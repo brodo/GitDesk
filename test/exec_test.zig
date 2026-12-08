@@ -4322,6 +4322,54 @@ test "a reset sets the branch back to a commit, and what the commits after it ch
     try expectEqualStrings("2\n", try s.read("work/a.txt"));
 }
 
+test "the reflog lists where HEAD was, newest first, a commit no branch holds among them" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // A repository with no commit has no reflog yet.
+    try expectEqual(0, (try s.call(.@"Git.Reflog", repo, {})).entries.len);
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "2\n", "Fix the parser");
+    const lost = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "reset", "--hard", "--quiet", first });
+
+    const read = try s.call(.@"Git.Reflog", repo, {});
+    try expectEqual(3, read.entries.len);
+    const newest = read.entries[0];
+    try expectEqualStrings(first, newest.commit.sha);
+    try expect(std.mem.startsWith(u8, newest.subject, "reset: moving to "));
+    try expect(newest.time > 0);
+    try expectEqualStrings(lost, read.entries[1].commit.sha);
+    try expectEqualStrings("Fix the parser", read.entries[1].commit.summary);
+    try expectEqualStrings("commit: Fix the parser", read.entries[1].subject);
+    try expectEqualStrings("commit (initial): First", read.entries[2].subject);
+}
+
+test "a reset to an entry keeps the changes, and nothing is reset where one is in the way" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "2\n", "Second");
+    const second = try revParse(s, "work", "HEAD");
+    try s.write("work/b.txt", "b\n");
+    _ = try s.git("work", &.{ "add", "b.txt" });
+
+    try s.call(.@"Git.ResetKeep", repo, .{ .sha = first });
+    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("1\n", try s.read("work/a.txt"));
+    try expectEqualStrings("b\n", try s.read("work/b.txt"));
+
+    // A change of a file that differs between the two commits is in the way.
+    try s.write("work/a.txt", "mine\n");
+    _ = try s.expectFailure(.@"Git.ResetKeep", repo, .{ .sha = second });
+    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("mine\n", try s.read("work/a.txt"));
+    _ = try s.expectFailure(.@"Git.ResetKeep", repo, .{ .sha = "--hard" });
+}
+
 // ---- git's version, the app's state and git's global config ----
 
 test "git's version is the program the settings name and its three numbers; a git that is not there fails" {

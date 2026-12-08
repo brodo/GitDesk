@@ -113,6 +113,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
         .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
         .@"Op.ReadIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
+        .@"Op.ShowReflog" => &.{.@"Git.Reflog"},
         // The write, then the issues read again (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Op.CreateIssue" => &.{ .{ .@"Git.CreateIssue" = r }, .@"Git.Issues" },
         .@"Op.EditIssue",
@@ -264,6 +265,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // The box of the warning of a force push, and nothing else (ADR 0119).
         .@"Op.BeginRewrite", .@"Op.ConfirmAmend" => &.{off},
         .@"Op.ResetToCommit" => &.{.{ .@"Git.ResetMixed" = r }},
+        .@"Op.ResetToEntry" => &.{.{ .@"Git.ResetKeep" = r }},
         .@"Op.CheckoutCommit" => &.{ off, .{ .@"Git.CheckoutDetached" = r } },
         .@"Op.RevertCommit" => &.{.{ .@"Git.Revert" = r }},
         .@"Op.ReorderCommits" => &.{.{ .@"Git.Reorder" = r }},

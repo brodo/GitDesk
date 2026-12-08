@@ -259,6 +259,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Op.ShowIssues" => return Window.issuesShowable(a, app, call),
         .@"Op.SelectIssue" => return app.issueSelectable(call),
+        // What names an entry of the reflog is one of the reflog read.
+        .@"Op.ResetToEntry" => return Window.resetToEntryRequest(a, app, call),
         .@"Op.FilterIssues" => return app.issuesFilterable(call),
         .@"Op.CreateIssue" => Window.newIssue(a, app),
         .@"Op.EditIssueText" => return app.issueTextEditable(call),
@@ -436,13 +438,14 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     };
     const commit_templates = shared.pending_templates.get();
     var waits = shared.pane_waits or commit_templates != null or v.branchSwitchBehavior != null or v.editor != null or
-        v.terminal != null;
+        v.terminal != null or v.showReflog != null;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| waits = waits or @field(v, name) != null;
     if (!waits) return out;
     var settings = uim.typed.clone(a, shared.settings);
     settings.pane = shared.pane;
     if (commit_templates) |list| settings.commitTemplates = uim.typed.clone(a, list);
     if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
+    if (v.showReflog) |shown| settings.showReflog = shown;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;
     }
@@ -815,6 +818,14 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
             return .{ .request = app.diffRequest(.{ .plain = .{ .commits = .{
                 .shas = uim.typed.clone(a, picked.shas),
             } } }) };
+        },
+        // An entry of the reflog selects its commit, as a row of the history does; one the reflog
+        // read doesn't hold is refused.
+        .@"reflog.entry.select" => |choice| {
+            const entry = app.reflogEntry(choice.entry) orelse return invalid(op, "the reflog has no such entry");
+            const shas = must(a.alloc([]const u8, 1));
+            shas[0] = dupe(a, entry.commit.sha);
+            return .{ .request = app.diffRequest(.{ .plain = .{ .commits = .{ .shas = shas } } }) };
         },
         .@"diff.expandWholeFile" => return .{ .request = app.diffRequest(.{ .wholeFile = shownDiff(a, app) }) },
         // The lines shown around the hunks are hidden again, as the diff was before it grew.

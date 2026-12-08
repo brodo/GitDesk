@@ -384,18 +384,19 @@ test "the app settings show the branch git's global config names for new reposit
     try expect(!holds(j, .@"Op.SaveSettings"));
 }
 
-test "the settings have a pane each for Integrations, Git, Prompts and Templates, titled by the one shown" {
+test "the settings have a pane each for Integrations, Git, Appearance, Prompts and Templates, titled by the one shown" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
     var model = (try j.shown()).top().view_model.AppSettingsDialog;
-    const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts, .templates };
+    const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates };
     try std.testing.expectEqualSlices(t.SettingsPane, all, model.panes.?);
     // A first start shows Integrations.
     try expectEqual(.integrations, model.pane.?);
     try expectEqualStrings("Integrations", model.title);
     var first: ?u64 = null;
-    for ([_]t.SettingsPane{ .git, .prompts, .integrations }, [_][]const u8{ "Git", "Prompts", "Integrations" }) |
+    const titles = [_][]const u8{ "Git", "Appearance", "Prompts", "Integrations" };
+    for ([_]t.SettingsPane{ .git, .appearance, .prompts, .integrations }, titles) |
         pane,
         title,
     | {
@@ -1025,6 +1026,13 @@ test "every confirmation says what it asks, names what it acts on and whether it
                 "stay in your files.",
             "Reset",
         }, true) },
+        // The reflog read names the commit; none is read here.
+        .{ .ConfirmResetToEntryDialog, asks(.ConfirmResetToEntryDialog, .{ .sha = "a1" }, .{
+            "Reset to Entry",
+            "Reset main to a1? Your changes stay in your files, and the commits it leaves stay in the reflog. " ++
+                "Where a change is in the way, nothing is reset.",
+            "Reset",
+        }, true) },
         .{ .ConfirmDeleteTagDialog, asks(.ConfirmDeleteTagDialog, .{ .sha = "b2c3d4e5f6" }, .{
             "Delete Tags", "Are you sure you want to delete the tags v1.0 and v1.1?", "Delete",
         }, true) },
@@ -1322,7 +1330,7 @@ test "the settings have the same panes whatever the shell can do, and none asks 
         try j.openSettings(.{});
         try j.expectStack(&.{.AppSettingsDialog});
         const panes = (try j.shown()).top().view_model.AppSettingsDialog.panes.?;
-        const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts, .templates };
+        const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates };
         try std.testing.expectEqualSlices(t.SettingsPane, all, panes);
     }
 }

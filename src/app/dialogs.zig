@@ -73,6 +73,10 @@ pub fn confirmation(
             .branch = s.branch,
             .commit = commitName(a, app, params.sha),
         } },
+        .ConfirmResetToEntryDialog => .{ .resetToEntry = .{
+            .branch = if (s.tip == .detached) null else s.branch,
+            .commit = entryName(a, app, params.sha),
+        } },
         // The one tag named, or all of them.
         .ConfirmDeleteTagDialog => .{ .deleteTag = if (params.tag) |tag|
             must(a.dupe([]const u8, &.{tag}))
@@ -553,4 +557,13 @@ fn chosen(held: ?t.ProgramChoice, id: []const u8) bool {
 /// The commit `sha` by its name, with its summary if the history or the comparison has it.
 fn commitName(a: Allocator, app: *const Window, sha: []const u8) []const u8 {
     return texts.commitName(a, sha, if (app.commitOf(sha)) |commit| commit.summary else null);
+}
+
+/// The commit `sha` of an entry of the reflog, by its name: its summary as the reflog read it.
+fn entryName(a: Allocator, app: *const Window, sha: []const u8) []const u8 {
+    const read = app.reflog.get() orelse return texts.commitName(a, sha, null);
+    for (read.entries) |entry| {
+        if (core.eql(entry.commit.sha, sha)) return texts.commitName(a, sha, entry.commit.summary);
+    }
+    return texts.commitName(a, sha, null);
 }

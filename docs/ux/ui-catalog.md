@@ -762,6 +762,41 @@ the commits after `title`, the name of the branch whose history is listed.
 
 `CompareEmptyView`: illustration with "No commit selected".
 
+### 6.3 `ReflogView`
+
+The area Reflog, the last row of the sidebar (`Area.reflog`) and View › Reflog ⌘5, is
+`ReflogView`, with a `ReflogModel`: where HEAD was, as Tower's Reflog shows it
+([decisions](../decisions.md)). GitHub Desktop has none. `Op.ShowReflog` shows it as the call is
+made and reads the newest 500 entries (`Git.Reflog`); the list says "Loading…" (`count`) until
+the first read is in, and a read that fails says so in the notice. The box "Show Reflog in the
+sidebar" of the settings' pane Appearance (`settings.showReflog`) hides it: the sidebar lists it
+no more, View › Reflog is dimmed, and `ReflogView` requires `reflogShown`, so a window on it
+shows `HistoryView`.
+
+- `ReflogRow`
+  - Kind: row
+  - Notes: The initials of the author of the entry's commit, what moved HEAD there (`subject`,
+    as git words it: "commit: Fix the parser", "checkout: moving from main to topic") and the
+    commit's tags, over its short sha, summary and when HEAD moved (`byline`). The header counts
+    them, "12 entries"
+  - Actions: `reflog.entry.select` with the entry's place, `reflog.entry.contextMenu` with its
+    commit; the view takes the history's actions of a commit's file and its diff
+- The detail: the `CommitDetails` of the entry selected (`commit`), without the toggle of its
+  description, and what moved HEAD to it and when (`moved`), over the files of its commit
+  (`files`, `filesLabel`) beside the diff of the one selected (`diff`), as the history shows a
+  commit's: `reflog.entry.select` is an `Op.LoadDiff` that selects the entry's commit as the
+  window's selection, as `commit.select` does, and reads its diff without a file, whose files it
+  lists; `commitFile.select` reads a file's, an image in the image viewer, and a merge commit,
+  the first commit and a commit git no longer has read and fail as the history's do. A commit
+  selected in the history leaves no entry selected. The icon of Reflog over "No entry selected"
+  (`placeholder`) while none is.
+
+`ReflogEntryContextMenu`: *Create Branch from Entry…*, which opens `CreateBranchDialog` at the
+entry's commit, and *Reset to Entry…*, absent while something waits, which asks in
+`ConfirmResetToEntryDialog` ("Reset to Entry", destructive) and resets the current branch to it
+as `git reset --keep` does (`Op.ResetToEntry`, `Git.ResetKeep`). The menu of a commit the reflog
+no longer lists goes.
+
 ## 7. Issues
 
 The issues a repository keeps under `refs/issues/`, as `git issue`
@@ -1305,8 +1340,9 @@ The dialog has side tabs; Save writes all of them at once.
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
-GitDesk's settings are a window with a pane each for Integrations, Git, Prompts and Templates, the
-pane Templates the list of GitDesk's commit templates with + and −, and the name and the message of
+GitDesk's settings are a window with a pane each for Integrations, Git, Appearance, Prompts and
+Templates, the pane Appearance the box "Show Reflog in the sidebar" (`showReflog`), the pane
+Templates the list of GitDesk's commit templates with + and −, and the name and the message of
 the one selected (ADR 0292); the pane
 shown picked by `settings.pane.select` with a `SettingsPane` and saved with the settings, so they
 open at it, after a restart too; the window is titled by it (`FormDialogModel.panes`, `.pane`,
@@ -1321,8 +1357,8 @@ saved
 [ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).
 The form, `AppSettingsFields`, holds the editor and the terminal, the Author's name and
 email, `defaultBranch` ("Default branch name for new repositories"), a box per setting key of
-section 8.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
-`BranchSwitchBehavior.text`), and opens with what the core keeps.
+section 8.4 (labelled by `Prompt.text`), `branchSwitchBehavior` (worded by
+`BranchSwitchBehavior.text`) and `showReflog`, and opens with what the core keeps.
 `defaultBranch` opens with the branch `init.defaultBranch` of git's global config names, which
 `Git.Identity` reads, else `main`; a name git doesn't take has the hint "Will be saved as …",
 an empty one the error "Required", and it is written (`Git.SetGlobalConfig`,

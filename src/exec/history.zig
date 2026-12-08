@@ -1,6 +1,7 @@
 //! The history of a commit as the status and the pages after it read it: a page of its commits
 //! with `git log`, which of them a remote holds, and how many commits it has, which the executors
-//! count once for each HEAD of a working tree (docs/architecture-executors.md).
+//! count once for each HEAD of a working tree; and HEAD's reflog, where HEAD was
+//! (docs/architecture-executors.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -143,6 +144,60 @@ pub const History = struct {
     }
 };
 
+/// The newest entries of HEAD's reflog, as `git log --walk-reflogs` lists them: where HEAD was and
+/// what moved it there, each with its commit as the history reads one.
+pub const Reflog = struct {
+    /// A record of the entry's selector at its raw date, `HEAD@{1700000000 +0100}`, and what moved
+    /// HEAD there, in front of the fields of a commit of `History.format`.
+    const format = "--format=%gd%x00%gs%x00" ++ History.fields_format;
+    const fields = 2 + History.fields;
+
+    /// The newest `limit` entries; none where HEAD has no commit or no reflog, which git skips
+    /// (`--ignore-missing`). A commit git no longer has is no entry: git leaves it out.
+    pub fn read(r: *Run, limit: u32) git.Error!t.Reflog {
+        const args = try argsOf(r.arena, limit);
+        return .{ .entries = try parseReflog(r.arena, try r.out(args)) };
+    }
+
+    fn argsOf(a: Allocator, limit: u32) Allocator.Error![]const []const u8 {
+        const args = [_][]const u8{ "log", "--walk-reflogs", "--ignore-missing", "-z", format, "--date=raw" } ++
+            History.decorations ++ [_][]const u8{
+            "--no-color",       "--no-show-signature", try a.print("--max-count={d}", .{limit}),
+            "--end-of-options", "HEAD",                "--",
+        };
+        return a.dupe([]const u8, &args);
+    }
+};
+
+/// Reads the output of `Reflog`'s log: for each entry its selector at its raw date and what moved
+/// HEAD, then a commit as `parseLog` reads one. A commit is named as often as HEAD was at it. An
+/// entry whose selector holds no date is at the time 0.
+pub fn parseReflog(a: Allocator, text: []const u8) Allocator.Error![]t.ReflogEntry {
+    var entries: std.ArrayList(t.ReflogEntry) = .empty;
+    var fields = std.mem.splitScalar(u8, text, 0);
+    while (true) {
+        var record: [Reflog.fields][]const u8 = undefined;
+        for (&record) |*field| field.* = fields.next() orelse return entries.items;
+        const selector, const subject = record[0..2].*;
+        if (record[2].len == 0) continue;
+        const moved = movedAt(selector);
+        try entries.append(a, .{
+            .commit = try commitOf(a, record[2..].*),
+            .subject = subject,
+            .time = if (moved) |at| at.time else 0,
+            .offset = if (moved) |at| at.offset else 0,
+        });
+    }
+}
+
+/// When a reflog's selector at a raw date, `HEAD@{1700000000 +0100}`, says HEAD moved; null for
+/// one that holds no raw date.
+fn movedAt(selector: []const u8) ?t.Author {
+    const open = std.mem.findScalar(u8, selector, '{') orelse return null;
+    if (selector.len < open + 2 or selector[selector.len - 1] != '}') return null;
+    return authorOf("", "", selector[open + 1 .. selector.len - 1]);
+}
+
 /// The commits of the history of a commit a search finds, as `HistoryPage.search` lists them: the
 /// commit whose sha starts with the text first, then those whose message holds it, newest first.
 pub const Search = struct {
@@ -274,24 +329,30 @@ pub fn parseLog(a: Allocator, text: []const u8) Allocator.Error![]t.CommitInfo {
     while (true) {
         var record: [History.fields][]const u8 = undefined;
         for (&record) |*field| field.* = fields.next() orelse return commits.items;
-        const sha, const parents, const name, const email, const date, const summary, const refs, const body = record;
+        const sha = record[0];
         if (sha.len == 0) continue;
         if ((try shas.getOrPut(a, sha)).found_existing) continue;
-        var tags: std.ArrayList([]const u8) = .empty;
-        var names = std.mem.tokenizeSequence(u8, refs, ", ");
-        while (names.next()) |ref| if (cut(ref, "tag: refs/tags/")) |tag| try tags.append(a, tag);
-        std.mem.sort([]const u8, tags.items, {}, before);
-        const description = std.mem.trimEnd(u8, body, "\r\n");
-        try commits.append(a, .{
-            .sha = sha,
-            .summary = summary,
-            .pushed = false,
-            .tags = tags.items,
-            .author = authorOf(name, email, date),
-            .description = if (description.len != 0) description else null,
-            .merge = std.mem.findScalar(u8, std.mem.trim(u8, parents, " "), ' ') != null,
-        });
+        try commits.append(a, try commitOf(a, record));
     }
+}
+
+/// The commit of a record of the fields of `History.format`; `pushed` is left false.
+fn commitOf(a: Allocator, record: [History.fields][]const u8) Allocator.Error!t.CommitInfo {
+    const sha, const parents, const name, const email, const date, const summary, const refs, const body = record;
+    var tags: std.ArrayList([]const u8) = .empty;
+    var names = std.mem.tokenizeSequence(u8, refs, ", ");
+    while (names.next()) |ref| if (cut(ref, "tag: refs/tags/")) |tag| try tags.append(a, tag);
+    std.mem.sort([]const u8, tags.items, {}, before);
+    const description = std.mem.trimEnd(u8, body, "\r\n");
+    return .{
+        .sha = sha,
+        .summary = summary,
+        .pushed = false,
+        .tags = tags.items,
+        .author = authorOf(name, email, date),
+        .description = if (description.len != 0) description else null,
+        .merge = std.mem.findScalar(u8, std.mem.trim(u8, parents, " "), ' ') != null,
+    };
 }
 
 /// The author of a commit from its name, email and raw date, `1700000000 -0330`; null for a date
@@ -372,6 +433,26 @@ test "a sha a log names twice is one commit, where it is named first" {
     try expectEqual(2, commits.len);
     try expectEqualStrings("First", commits[0].summary);
     try expectEqualStrings("def", commits[1].sha);
+}
+
+test "an entry of the reflog has when and why HEAD moved, and its commit, named as often as HEAD was at it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const commit = "abc\x00\x00Ada\x00ada@example.com\x001700000000 +0000\x00Fix it\x00tag: refs/tags/v1\x00\x00";
+    const text = "HEAD@{1700000600 +0130}\x00reset: moving to HEAD~1\x00" ++ commit ++
+        "HEAD@{1700000300 -0200}\x00commit: Fix it\x00" ++ commit ++
+        "HEAD@{0}\x00\x00" ++ commit;
+    const entries = try parseReflog(arena.allocator(), text);
+    try expectEqual(3, entries.len);
+    try expectEqualStrings("reset: moving to HEAD~1", entries[0].subject);
+    try expectEqual(.{ 1700000600, 90 }, .{ entries[0].time, entries[0].offset });
+    try expectEqual(.{ 1700000300, -120 }, .{ entries[1].time, entries[1].offset });
+    try expectEqualStrings("abc", entries[1].commit.sha);
+    try expectEqualStrings("Fix it", entries[1].commit.summary);
+    try expectEqualStrings("v1", entries[1].commit.tags[0]);
+    // A selector without a raw date is at the time 0, and git may write no words.
+    try expectEqual(0, entries[2].time);
+    try expectEqualStrings("", entries[2].subject);
 }
 
 test "a text of four hex digits or more can be a prefix of a sha, in small letters" {

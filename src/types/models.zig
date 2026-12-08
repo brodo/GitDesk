@@ -523,6 +523,53 @@ pub const StashModel = struct {
     diff: DiffArea,
 };
 
+/// The area Reflog: where HEAD was, the newest entry first, and the entry selected
+/// (docs/decisions.md). A row sends `reflog.entry.select` with its place, and its menu
+/// `reflog.entry.contextMenu` with its commit.
+pub const ReflogModel = struct {
+    notice: ?Notice = null,
+    chrome: Chrome,
+    /// The entries, newest first; null until the reflog of the working tree open was read.
+    rows: ?[]const ReflogRow = null,
+    /// What the rows are, as a number: rows that are the same have the same key, so a shell that
+    /// drew them draws them again only where it changed.
+    rowsKey: u64 = 0,
+    /// How many entries the list shows, in words: "12 entries"; "Loading…" while the first read
+    /// runs; `texts.no_reflog_entries` with none.
+    count: []const u8,
+    /// The commit of the entry selected, as the history's details show one; null while none is.
+    commit: ?CommitDetails = null,
+    /// What moved HEAD to the entry selected, and when: "reset: moving to HEAD~1 · 3 hours ago";
+    /// null while none is.
+    moved: ?[]const u8 = null,
+    /// The files the commit of the entry selected changes, as the history lists a commit's, and
+    /// how many in words; null until its diff without a file is read, and while none is selected.
+    files: ?[]const CommittedFile = null,
+    filesLabel: ?[]const u8 = null,
+    /// The diff of the file selected of the commit, or why there is none, as the history's.
+    diff: DiffArea = .nothingSelected,
+    /// What the detail says while no entry is selected: `texts.no_reflog_entry_selected`.
+    placeholder: []const u8,
+};
+
+/// An entry of the reflog as its row shows it.
+pub const ReflogRow = struct {
+    /// Its place: 0 for the newest, `HEAD@{0}`, which `reflog.entry.select` sends.
+    entry: u32,
+    /// The commit HEAD was at, which its menu names.
+    sha: []const u8,
+    /// What moved HEAD there, in git's words: "checkout: moving from main to topic".
+    subject: []const u8,
+    /// The commit's short sha and summary, and how long ago HEAD moved there:
+    /// "4e99f16 Fix it · 3 hours ago", in the words of the history's bylines (`texts.byline`).
+    byline: []const u8,
+    /// The initials of the commit's author, for an avatar; null where the name is not known.
+    initials: ?[]const u8 = null,
+    /// The tags of the commit.
+    tags: []const []const u8 = &.{},
+    selected: bool = false,
+};
+
 /// The area Issues: the list of the issues the filter shows, and the issue selected
 /// (docs/adr/0286-issues-are-an-area-of-the-window.md). The list's controls send `issues.search`,
 /// `issues.state` and `issues.label`, a row and an issue the detail names `issue.select`.

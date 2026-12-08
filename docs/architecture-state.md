@@ -177,6 +177,8 @@ The library's rule, applied to GitDesk:
     `templateText`; a pick of the commit form's menu Templates fills its message with git's
     template or one of these
     ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
+    Whether the sidebar lists the Reflog is saved as `settings.showReflog`, which saved state
+    without the key reads as shown ([decisions](decisions.md)).
     The diff settings are saved as `diff`, the layout Words as `unified` with `words: true`,
     which a GitDesk without Words reads as the unified layout, and the store reads back as Words
     ([ADR 0289](adr/0289-the-diff-compares-by-words.md)).
@@ -358,14 +360,16 @@ The library's rule, applied to GitDesk:
     a commit and amend mode left find it, not in amend mode nor while an operation waits, whose
     message git takes in its place: the core sets it, nothing of it is touched, and it is the
     draft from then on
-- The area of the repository shown: the changes, the history, the issues or the stash
+- The area of the repository shown: the changes, the history, the issues, the stash or the reflog
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView`,
-    `IssuesView` or `StashView`
-  - Why: The sidebar lists the areas, and the model of each of the four main views carries its
+    `IssuesView`, `StashView` or `ReflogView`
+  - Why: The sidebar lists the areas, and the model of each of the five main views carries its
     rows beside the toolbar, in its `chrome`, a `Chrome`
     ([ADR 0213](adr/index.md#0213)):
-    `chrome.sidebar.areas`, Changes, History and Issues while a repository is open and Stashed
-    Changes under them while the current branch has a stash (`repo.hasStash`), none while no
+    `chrome.sidebar.areas`, Changes, History, Issues and, while the settings show it
+    (`settings.showReflog`), Reflog while a repository is open and
+    Stashed Changes before Reflog while the current branch has a stash (`repo.hasStash`), none
+    while no
     repository is open, each an `Area` worded by `Area.text`, the one shown `selected`, Changes
     with the count of the changed files as its `badge` and Issues with the count of the open
     issues read. `area.select` goes to the area its payload `AreaChoice` names,

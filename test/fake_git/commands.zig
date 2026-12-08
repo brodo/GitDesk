@@ -960,6 +960,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
         // It writes the objects of the merge it works out, which no status reads.
         .@"Git.MergeTree" => true,
+        .@"Git.Reflog" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         // The issues are kept apart from the working tree, the index and the refs a status reads. A
         // sync fetches their refs alone, with `--no-tags --no-write-fetch-head`, as git-native-issuez
@@ -1085,6 +1086,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Log",
         .@"Git.Compare",
         .@"Git.MergeTree",
+        .@"Git.Reflog",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
         .@"Git.Clone",
@@ -1316,6 +1318,7 @@ pub fn leaveWork(
         // A read cancelled is one the user stopped, not one that failed.
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel" => {},
+        .@"Git.Reflog" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Git.Issues" => {},
         // The library writes an issue in one transaction of its refs: none, or all of it.
@@ -1564,6 +1567,39 @@ pub fn run(
     request: M.RequestOf(effect),
     subject: ?M.Subject,
 ) Error!M.ResultOf(effect) {
+    const path = if (subject) |s| s.repository else null;
+    const before = if (path) |p| if (world.find(p)) |r| headOf(r) else null else null;
+    const ran = perform(world, a, effect, request, subject);
+    if (path) |p| if (world.find(p)) |r| try headMoved(world, r, before, @tagName(effect));
+    return ran;
+}
+
+/// Where HEAD names, and how many entries its reflog had then.
+const Head = struct { branch: []const u8, tip: ?[]const u8, entries: usize };
+
+fn headOf(repo: *const Repo) Head {
+    return .{ .branch = repo.branch, .tip = tipOf(repo), .entries = repo.reflog.items.len };
+}
+
+/// HEAD of `repo` was at `before`: where the command `by` moved it, the reflog gains an entry, as
+/// git's does. A command that ran another, which wrote the entry, adds none of its own.
+fn headMoved(world: *World, repo: *Repo, before: ?Head, by: []const u8) !void {
+    const now = tipOf(repo) orelse return;
+    if (before) |was| {
+        if (eql(was.branch, repo.branch) and sameText(was.tip, now)) return;
+        if (repo.reflog.items.len > was.entries) return;
+    }
+    const name = by[(std.mem.indexOfScalar(u8, by, '.') orelse 0) + 1 ..];
+    try repo.reflog.append(world.w(), .{ .sha = now, .subject = name });
+}
+
+fn perform(
+    world: *World,
+    a: Allocator,
+    comptime effect: M.Effect,
+    request: M.RequestOf(effect),
+    subject: ?M.Subject,
+) Error!M.ResultOf(effect) {
     switch (effect) {
         // ---- the saved state and git's global config ----
         .@"State.Read" => return .{
@@ -1702,6 +1738,26 @@ pub fn run(
             const commits = try a.alloc(t.CommitInfo, page.len);
             for (commits, page) |*info, c| info.* = try infoOf(a, git, c, pushed.has(c));
             return .{ .commits = commits, .total = (try world.reach(a, &.{from.sha})).count() };
+        },
+        // Where HEAD was, newest first, each entry with the time of its commit.
+        .@"Git.Reflog" => {
+            const repo = try world.subjectRepo(subject);
+            const pushed = try world.reach(a, try world.trackingTips(a, repo.git));
+            const held = repo.reflog.items;
+            const oldest = held.len - @min(held.len, t.reflog_limit);
+            var entries: std.ArrayList(t.ReflogEntry) = .empty;
+            var i = held.len;
+            while (i > oldest) {
+                i -= 1;
+                const c = world.commitOf(held[i].sha) orelse continue;
+                try entries.append(a, .{
+                    .commit = try infoOf(a, repo.git, c, pushed.has(c)),
+                    .subject = held[i].subject,
+                    .time = c.author.time,
+                    .offset = c.author.offset,
+                });
+            }
+            return .{ .entries = entries.items };
         },
         // The commits each branch has that the other hasn't, each newest first, as one log of
         // both shows them.
@@ -2636,6 +2692,21 @@ pub fn run(
             try repo.resolved.appendSlice(world.w(), kept.items);
             try repo.stages.appendSlice(world.w(), stages);
             // A file added that the index no longer holds is untracked: `.gitignore` may leave it out.
+            try world.ignore(repo, repo.ignored);
+        },
+        // HEAD, and its branch, go to the commit, and the working tree with it where a file
+        // differs between the two: git refuses where such a file has a change, and in a merge.
+        // The other changes stay, none of them added.
+        .@"Git.ResetKeep" => {
+            const repo = try world.subjectRepo(subject);
+            const target = world.commitOf(request.sha) orelse
+                return world.fail("fatal: Could not parse object '{s}'.", .{request.sha});
+            if (repo.operation == .merge)
+                return world.fail("fatal: Cannot do a keep reset in the middle of a merge.", .{});
+            try world.noneConflicted(repo);
+            try world.indexFree(a, repo);
+            try world.moveTo(a, repo, target.sha, "reset");
+            resetIndex(repo);
             try world.ignore(repo, repo.ignored);
         },
         // `git switch` refuses while an operation waits, as for a branch.

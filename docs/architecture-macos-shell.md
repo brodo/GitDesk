@@ -469,8 +469,9 @@ Why: [ADR 0045](adr/index.md#0045).
   in a sheet (`ShippedTextSheet`): the files at the repository's root, which the build hands
   the machine as modules it embeds (`src/shipped.zig`), as it hands it the version. It has no
   Close, as the system's About panel has none, and no check for updates
-  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the four
-  panes their `FormDialogModel` lists for it, Integrations, Git, Prompts and Templates, named by
+  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the five
+  panes their `FormDialogModel` lists for it, Integrations, Git, Appearance, Prompts and
+  Templates, named by
   `gd_SettingsPane_text`
   ([ADR 0175](adr/index.md#0175)). `SettingsPanel` (`Settings.swift`) draws them in the
   window of the settings: a toolbar of the system's style of a settings window with a button

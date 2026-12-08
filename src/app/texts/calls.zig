@@ -48,6 +48,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.SearchHistory" => "Couldn't search the history",
         .@"Op.LoadCompare" => "Couldn't compare the branches",
         .@"Op.ShowIssues" => "Couldn't read the issues",
+        .@"Op.ShowReflog" => "Couldn't read the reflog",
         .@"Op.Fetch" => "Couldn't fetch",
         // A change of the settings, which applies at once (ADR 0260).
         .@"Op.SaveSettings" => "Couldn't save the settings",
@@ -152,6 +153,8 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.EditRemoteUrl" => "Couldn't Save the URL",
         .@"Op.RemoveRemote" => "Couldn't Remove the Remote",
         .@"Op.ResetToCommit" => "Couldn't Reset to the Commit",
+        .@"Op.ResetToEntry" => "Couldn't Reset to the Entry",
+        .@"Op.ShowReflog" => "Couldn't Read the Reflog",
         .@"Op.ResolveConflictedFile" => "Couldn't Resolve the File",
         .@"Op.RestoreStash" => "Couldn't Restore the Stash",
         .@"Op.RevertCommit" => "Couldn't Revert the Commit",
@@ -425,10 +428,16 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.SwitchWorktree" => "Opening the worktree\u{2026}",
         .@"Op.AddWorktree" => "Adding the worktree\u{2026}",
         .@"Op.RemoveWorktree" => "Removing the worktree\u{2026}",
-        .@"Op.RefreshStatus" => if (waits_for == .@"Git.Issues")
-            "Reading the issues\u{2026}"
+        .@"Op.RefreshStatus" => switch (waits_for) {
+            .@"Git.Issues" => "Reading the issues\u{2026}",
+            .@"Git.Reflog" => "Reading the reflog\u{2026}",
+            else => "Reading the changes\u{2026}",
+        },
+        .@"Op.ShowReflog" => "Reading the reflog\u{2026}",
+        .@"Op.ResetToEntry" => if (waits_for == .@"Git.Reflog")
+            "Reading the reflog\u{2026}"
         else
-            "Reading the changes\u{2026}",
+            "Resetting to the entry\u{2026}",
         .@"Op.LoadDiff" => "Loading the diff\u{2026}",
         .@"Op.ShowBranch" => "Loading the history\u{2026}",
         .@"Op.SearchHistory" => "Searching the history\u{2026}",

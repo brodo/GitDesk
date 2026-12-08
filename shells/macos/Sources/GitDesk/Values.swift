@@ -174,6 +174,7 @@ struct RepositoryModel {
             ?? gd_model_HistoryView(entry)?.pointee.chrome
             ?? gd_model_StashView(entry)?.pointee.chrome
             ?? gd_model_IssuesView(entry)?.pointee.chrome
+            ?? gd_model_ReflogView(entry)?.pointee.chrome
         else { return nil }
         sidebar = chrome.sidebar
         repository = optional(chrome.has_repository, chrome.repository)

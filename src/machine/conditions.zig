@@ -30,8 +30,8 @@ pub fn Of(comptime M: type) type {
                 .changes => .ChangesView,
                 .history => .HistoryView,
                 .stash => .StashView,
-                // Issues reads them again, and shows every milestone's.
-                .issues => return false,
+                // Issues reads them again, and shows every milestone's; the Reflog reads it again.
+                .issues, .reflog => return false,
             });
         }
 
@@ -49,6 +49,16 @@ pub fn Of(comptime M: type) type {
 
         pub fn areaIsIssues(payload: Payload) bool {
             return areaOf(payload) == .issues;
+        }
+
+        pub fn areaIsReflog(payload: Payload, showReflog: bool) bool {
+            return showReflog and areaOf(payload) == .reflog;
+        }
+
+        /// The Reflog shows a repository open while the settings show it; a window on it moves to
+        /// the History when they hide it.
+        pub fn reflogShown(open: bool, showReflog: bool) bool {
+            return open and showReflog;
         }
 
         // A condition with reasons of a global action gives `noRepository` in the list of repositories
@@ -635,6 +645,17 @@ pub fn Of(comptime M: type) type {
             return open and listed;
         }
 
+        /// The menu of an entry of the reflog is of a commit the reflog read holds.
+        pub fn entryListed(open: bool, held: bool) bool {
+            return open and held;
+        }
+
+        /// Nothing waits: no merge, rebase, cherry-pick, revert or `git am`, and no conflicts a
+        /// command left.
+        pub fn nothingWaits(operation: ?t.Operation, open: bool) bool {
+            return open and operation == null;
+        }
+
         /// The rows of the menu of a diff's gutter are of the diff shown: of a change of the working
         /// tree where the menu names no commit, and else of a file of the one commit it names.
         pub fn gutterRowsShown(open: bool, of: ?t.FileOf, file: bool, commit: ?bool, row: bool) bool {
@@ -1146,6 +1167,7 @@ pub fn Of(comptime M: type) type {
                 .ChangesView,
                 .HistoryView,
                 .StashView,
+                .ReflogView,
                 .RemoteActionMenu,
                 .BranchContextMenu,
                 .RemoteBranchContextMenu,

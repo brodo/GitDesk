@@ -162,6 +162,19 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Reset the current branch, or a detached HEAD, to the commit of an entry of the reflog, which
+    // keeps the changes of the working tree (docs/decisions.md).
+    .{
+        .name = .ConfirmResetToEntryDialog,
+        .kind = .dialog,
+        .params = t.Commit,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.ResetToEntry") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // † Delete a local tag.
     .{
         .name = .ConfirmDeleteTagDialog,

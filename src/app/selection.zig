@@ -188,9 +188,16 @@ pub fn listedCommitFiles(app: *const Window) ?[]const t.ChangedFile {
     return if (app.showsSelectedCommits()) app.selection.commit_files.get() else null;
 }
 
-/// Whether the history lists the file at `path` of the commits selected.
+/// The files the Reflog lists of the commit of the entry selected: those its diff named, while it
+/// shows them; null while it shows none.
+pub fn entryCommitFiles(app: *const Window) ?[]const t.ChangedFile {
+    return if (app.entryShowsSelectedCommit()) app.selection.commit_files.get() else null;
+}
+
+/// Whether the history, or the Reflog, lists the file at `path` of the commits selected.
 pub fn listsCommitFile(app: *const Window, path: []const u8) bool {
-    for (app.listedCommitFiles() orelse &.{}) |file| if (std.mem.eql(u8, file.path, path)) return true;
+    const listed = app.listedCommitFiles() orelse app.entryCommitFiles() orelse &.{};
+    for (listed) |file| if (std.mem.eql(u8, file.path, path)) return true;
     return false;
 }
 

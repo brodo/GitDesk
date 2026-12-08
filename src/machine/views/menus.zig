@@ -226,6 +226,21 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
+    // Right-click on an entry of the reflog (params: its commit): a branch made at it, or the
+    // current branch reset to it, as Tower's menu of an entry offers them (docs/decisions.md). It
+    // closes as its entry goes.
+    .{
+        .name = .ReflogEntryContextMenu,
+        .kind = .menu,
+        .requires = .{ .holds = .entryListed, .otherwise = .back },
+        .params = t.Commit,
+        .actions = &.{
+            // It is given its commit as the start of the branch.
+            .{ .name = .@"reflog.createBranch", .do = .to(.CreateBranchDialog), .given = t.StartPoint },
+            .{ .name = .@"reflog.reset", .do = .to(.ConfirmResetToEntryDialog), .when = .nothingWaits },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
     // The options of the filter of the changed files: included, excluded, new, modified and
     // deleted, which the app core keeps. A toggle leaves the popover open
     // (docs/adr/index.md#0153).

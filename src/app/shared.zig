@@ -164,6 +164,7 @@ pub const Shared = struct {
             .email = identity.email,
             .defaultBranch = shared.defaultBranch(),
             .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
+            .showReflog = shared.settings.showReflog,
         };
         inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
             @field(fields, name) = @field(shared.settings.prompts, name);

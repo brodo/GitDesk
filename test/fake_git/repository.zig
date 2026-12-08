@@ -290,7 +290,13 @@ pub const Repo = struct {
     /// since 1970-01-01 00:00 UTC; null for never. A fetch and a pull write it, in the app or
     /// outside it; a clone and a push don't.
     fetched: ?i64 = null,
+    /// Where HEAD was, oldest first, as its reflog holds it: each command of the app that moved
+    /// HEAD adds an entry (`headMoved` of commands.zig).
+    reflog: std.ArrayList(Moved) = .empty,
 };
+
+/// An entry of HEAD's reflog: the commit HEAD moved to, and what moved it there.
+pub const Moved = struct { sha: []const u8, subject: []const u8 };
 
 /// Why every command in a repository's folder fails, while it does.
 pub const Away = enum {

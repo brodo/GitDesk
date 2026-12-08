@@ -228,6 +228,7 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
         case GD_VIEW_ChangesView: return ChangesScreen(core: core)
         case GD_VIEW_HistoryView: return HistoryScreen(core: core)
         case GD_VIEW_StashView: return StashScreen(core: core)
+        case GD_VIEW_ReflogView: return ReflogScreen(core: core)
         case GD_VIEW_IssuesView: return IssuesScreen(core: core)
         case GD_VIEW_StartErrorView: return StartErrorScreen(core: core)
         case GD_VIEW_MissingRepositoryView: return MissingRepositoryScreen(core: core)

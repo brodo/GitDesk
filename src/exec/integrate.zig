@@ -115,3 +115,11 @@ pub fn resetMixed(work: *Work, sha: []const u8) !void {
     try work.inSubject();
     _ = try work.run.out(&.{ "reset", "--quiet", "--mixed", "--end-of-options", sha, "--" });
 }
+
+/// Sets HEAD, and the branch it is on, back or forth to the commit `sha`, an entry of the reflog:
+/// the files the two commits differ in take `sha`'s content, and the changes of the working tree
+/// stay. Where a changed file differs between them, git refuses, and nothing moves.
+pub fn resetKeep(work: *Work, sha: []const u8) !void {
+    try work.inSubject();
+    _ = try work.run.out(&.{ "reset", "--quiet", "--keep", "--end-of-options", sha, "--" });
+}

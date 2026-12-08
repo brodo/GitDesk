@@ -136,13 +136,15 @@ pub const FilterParams = struct {
 };
 
 /// An area of the repository open, a row of the sidebar, in the order of the rows: Issues is the
-/// third, which is always there, and the stash's comes and goes under it. Its title is `text`
-/// (docs/adr/index.md#0213, docs/adr/0286-issues-are-an-area-of-the-window.md).
+/// third, which is always there, the stash's comes and goes under it, and the Reflog is the last,
+/// as Tower lists it under its others. Its title is `text`
+/// (docs/adr/index.md#0213, docs/adr/0286-issues-are-an-area-of-the-window.md, docs/decisions.md).
 pub const Area = enum {
     changes,
     history,
     issues,
     stash,
+    reflog,
 
     /// The title of its row and of its item of the View menu.
     pub fn text(area: Area) []const u8 {
@@ -151,6 +153,7 @@ pub const Area = enum {
             .history => texts.history,
             .stash => texts.stashed_changes,
             .issues => texts.issues,
+            .reflog => texts.reflog,
         };
     }
 
@@ -161,6 +164,7 @@ pub const Area = enum {
             .history => texts.history_help,
             .stash => texts.stash_help,
             .issues => texts.issues_help,
+            .reflog => texts.reflog_help,
         };
     }
 };
@@ -168,6 +172,11 @@ pub const Area = enum {
 /// The area `area.select` goes to.
 pub const AreaChoice = struct {
     area: Area,
+};
+
+/// An entry of the reflog the area Reflog lists, by its place: 0 is the newest, `HEAD@{0}`.
+pub const ReflogChoice = struct {
+    entry: u32,
 };
 
 /// An issue, by its id: the row of the list, or an issue the detail names, that `issue.select`

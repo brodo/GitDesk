@@ -1,6 +1,6 @@
 //! Journeys: the history. Its commits load in pages, which are kept while
 //! the first page is unchanged; a branch can be compared; and commits are
-//! selected, dragged and reordered.
+//! selected, dragged and reordered. The reflog lists where HEAD was.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -3309,4 +3309,195 @@ test "a commit of a remote's branch offers what leaves the current branch, and p
     try expectEqualStrings("feature-x", listed_ones[1]);
     j.edit(.{ .CherryPickDialog = .{ .branch = "main" } });
     try expect((try j.form(.CherryPickDialog)).valid());
+}
+
+/// Where HEAD was: a commit undone, which no branch holds any more, and the commit before it.
+const moved_head: t.Reflog = .{ .entries = &.{
+    .{
+        .commit = .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+        .subject = "reset: moving to HEAD~1",
+        .time = 1794839400,
+    },
+    .{
+        .commit = .{ .sha = "lost", .summary = "Fix the parser", .pushed = false, .tags = &.{} },
+        .subject = "commit: Fix the parser",
+        .time = 1794839300,
+    },
+} };
+
+test "the reflog lists where HEAD was, and an entry selected shows its commit and what moved HEAD there" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"area.select", .{ .area = .reflog });
+    try j.expectStack(&.{.ReflogView});
+    try expectEqualStrings("Loading\u{2026}", (try j.modelOf(.ReflogView)).count);
+    try expectEqual(null, (try j.modelOf(.ReflogView)).rows);
+    try j.expectRunning(&.{.@"Op.ShowReflog"});
+    try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+    try expectEqual(0, j.unresolved());
+
+    var model = try j.modelOf(.ReflogView);
+    try expectEqualStrings("2 entries", model.count);
+    try expectEqual(2, model.rows.?.len);
+    try expectEqualStrings("commit: Fix the parser", model.rows.?[1].subject);
+    try expectEqual(null, model.commit);
+    try expectEqualStrings("No entry selected", model.placeholder);
+
+    j.send(.@"reflog.entry.select", .{ .entry = 1 });
+    model = try j.modelOf(.ReflogView);
+    try expect(model.rows.?[1].selected and !model.rows.?[0].selected);
+    try expectEqualStrings("lost", model.commit.?.sha);
+    try expect(std.mem.startsWith(u8, model.moved.?, "commit: Fix the parser"));
+    // Its commit's files are read with its diff, as a commit of the history's are.
+    try expectEqual(null, model.files);
+    const asked = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
+    try expectEqualStrings("lost", asked.extent.plain.commits.shas[0]);
+    const clean = j.status(.{ .changes = no_changes });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, clean);
+    model = try j.modelOf(.ReflogView);
+    try expectEqual(journey.app_js_modified.len, model.files.?.len);
+    try expectEqualStrings("app.js", model.files.?[0].path);
+    try expect(std.mem.endsWith(u8, model.filesLabel.?, "changed file"));
+    try expectEqual(.nothingSelected, std.meta.activeTag(model.diff));
+    // A file picked shows its diff, of the entry's commit.
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    const file = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".extent.plain.commit;
+    try expectEqualStrings("app.js", file.path);
+    try expectEqualStrings("lost", file.shas[0]);
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
+        .path = "app.js",
+        .hunks = &.{.{
+            .header = "@@ -4 +4 @@",
+            .oldStart = 4,
+            .oldLines = 1,
+            .newStart = 4,
+            .newLines = 1,
+            .lines = &.{},
+        }},
+    } }, clean);
+    model = try j.modelOf(.ReflogView);
+    try expect(model.files.?[0].selected);
+    try expectEqual(.lines, std.meta.activeTag(model.diff));
+    try expectEqualStrings("lost", model.commit.?.sha);
+    // An entry the reflog doesn't hold is refused, as a file the history doesn't list is: the
+    // one selected stays.
+    j.send(.@"reflog.entry.select", .{ .entry = 2 });
+    try expectEqualStrings("the reflog has no such entry", (try j.shown()).@"error".?.cause);
+    j.send(.@"dialog.cancel", {});
+    try expectEqualStrings("lost", (try j.modelOf(.ReflogView)).commit.?.sha);
+
+    // A commit selected in the history is the window's selection: the entry is so no more.
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"a1"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, clean);
+    j.send(.@"area.select", .{ .area = .reflog });
+    try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+    model = try j.modelOf(.ReflogView);
+    try expectEqual(null, model.commit);
+    try expectEqual(null, model.files);
+    j.send(.@"reflog.entry.select", .{ .entry = 1 });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, clean);
+    try expectEqualStrings("lost", (try j.modelOf(.ReflogView)).commit.?.sha);
+
+    // A refresh reads it again, and the entry selected stays selected where it is still listed.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .changes = no_changes }) });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Reflog" = moved_head });
+    // The issues follow, last.
+    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .changes = no_changes }));
+    try expectEqual(0, j.unresolved());
+    try expectEqualStrings("lost", (try j.modelOf(.ReflogView)).commit.?.sha);
+}
+
+/// Whether the sidebar of the main view on top lists the area `area`.
+fn sidebarLists(j: *Journey, area: t.Area) !bool {
+    const top = (try j.top()).view_model;
+    const chrome = switch (top) {
+        inline .ChangesView, .HistoryView, .ReflogView => |model| model.chrome,
+        else => return error.TestExpectedView,
+    };
+    for (chrome.sidebar.areas) |item| if (item.area == area) return true;
+    return false;
+}
+
+/// The settings open, the box "Show Reflog in the sidebar" is set to `shown`, it is saved, and
+/// the settings close, which brings the repository's window forward again.
+fn showReflog(j: *Journey, shown: bool) !void {
+    try j.openSettings(.{});
+    j.edit(.{ .AppSettingsDialog = .{ .showReflog = shown } });
+    j.send(.@"settings.apply", .{ .field = .showReflog });
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqual(shown, j.state().settings.showReflog);
+    j.send(.@"window.close", {});
+}
+
+test "the settings hide the Reflog: the sidebar lists it no more, and a window on it shows the History" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    try expectEqualStrings("Show Reflog in the sidebar", M.labelOf(.AppSettingsDialog, .showReflog).?);
+    try expect(try sidebarLists(j, .reflog));
+    j.send(.@"area.select", .{ .area = .reflog });
+    try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+    try j.expectStack(&.{.ReflogView});
+
+    try showReflog(j, false);
+    try j.expectStack(&.{.HistoryView});
+    try expect(!try sidebarLists(j, .reflog));
+    try expect(try sidebarLists(j, .history));
+
+    // Shown again, the row is back, and selects it.
+    try showReflog(j, true);
+    try j.expectStack(&.{.HistoryView});
+    try expect(try sidebarLists(j, .reflog));
+    j.send(.@"area.select", .{ .area = .reflog });
+    try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+    try j.expectStack(&.{.ReflogView});
+}
+
+test "a branch is made from an entry of the reflog, and the current branch reset to one once confirmed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"area.select", .{ .area = .reflog });
+    try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+
+    // The menu of an entry starts the dialog of a new branch at its commit.
+    j.send(.@"reflog.entry.contextMenu", .{ .sha = "lost" });
+    try j.expectStack(&.{ .ReflogView, .ReflogEntryContextMenu });
+    j.send(.@"reflog.createBranch", {});
+    try j.expectStack(&.{ .ReflogView, .CreateBranchDialog });
+    j.edit(.{ .CreateBranchDialog = .{ .name = "parser" } });
+    j.send(.@"dialog.submit", {});
+    const create = (try j.request(.@"Op.CreateBranch")).request.@"Op.CreateBranch";
+    try expectEqualStrings("parser", create.name);
+    try expectEqualStrings("lost", create.from.?);
+    try j.finishWith(.@"Op.CreateBranch", j.status(.{ .changes = no_changes }));
+    // It is checked out, and the reflog read again after the status, as it lists the checkout.
+    const branches: []const []const u8 = &.{ "main", "feature-x", "parser" };
+    _ = try j.step(.@"Op.CheckoutBranch", .@"Git.Switch");
+    j.asked.clearRetainingCapacity();
+    const on_parser = j.status(.{ .changes = no_changes, .branches = branches, .branch = "parser" });
+    try j.finishWith(.@"Op.CheckoutBranch", on_parser);
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Reflog" });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.ReflogView});
+
+    // A reset asks first, and names the branch and the commit.
+    j.send(.@"reflog.entry.contextMenu", .{ .sha = "lost" });
+    j.send(.@"reflog.reset", {});
+    try j.expectStack(&.{ .ReflogView, .ConfirmResetToEntryDialog });
+    const asked = (try j.modelOf(.ConfirmResetToEntryDialog)).confirmation;
+    try expectEqualStrings("Reset to Entry", asked.title);
+    try expect(std.mem.startsWith(u8, asked.message, "Reset parser to lost \u{201c}Fix the parser\u{201d}?"));
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("lost", (try j.step(.@"Op.ResetToEntry", .@"Git.ResetKeep")).sha);
+    try expectEqualStrings("Resetting to the entry\u{2026}", (try j.busy()).?);
+    try j.finishWith(.@"Op.ResetToEntry", j.status(.{ .changes = no_changes }));
+    try j.expectStack(&.{.ReflogView});
+
+    // The menu of a commit the reflog doesn't list closes.
+    j.send(.@"reflog.entry.contextMenu", .{ .sha = "gone" });
+    try j.expectStack(&.{.ReflogView});
 }

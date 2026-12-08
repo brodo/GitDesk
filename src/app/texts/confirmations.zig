@@ -42,6 +42,9 @@ pub const Asked = union(enum) {
     commitHidden: struct { files: usize, branch: []const u8 },
     /// The branch that is reset, and the commit it is reset to, by its name.
     resetToCommit: struct { branch: []const u8, commit: []const u8 },
+    /// The branch that is reset to the commit of an entry of the reflog, null for a detached HEAD,
+    /// and that commit, by its name.
+    resetToEntry: struct { branch: ?[]const u8, commit: []const u8 },
     /// The tags of a commit that are deleted.
     deleteTag: []const []const u8,
     /// The published branch that is rewritten, and what rewrites it: a rebase, onto the base if
@@ -234,6 +237,18 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .message = must(a.print(
                 "Reset {s} to {s}? The commits after it are undone, and their changes stay in your files.",
                 .{ reset.branch, reset.commit },
+            )),
+            .primary = "Reset",
+            .destructive = true,
+        },
+        // Tower's Reset of an entry keeps the changes of the working tree; the commits the branch
+        // leaves stay in the reflog (docs/decisions.md).
+        .resetToEntry => |reset| .{
+            .title = "Reset to Entry",
+            .message = must(a.print(
+                "Reset {s} to {s}? Your changes stay in your files, and the commits it leaves stay in the " ++
+                    "reflog. Where a change is in the way, nothing is reset.",
+                .{ reset.branch orelse "HEAD", reset.commit },
             )),
             .primary = "Reset",
             .destructive = true,
@@ -470,6 +485,8 @@ test "a confirmation's title and button are in title case, but a title that is a
         .{ .removeRemote = .{ .remote = "fork", .trackedBy = &.{ "main", "topic" } } },
         .{ .commitHidden = .{ .files = 2, .branch = "main" } },
         .{ .resetToCommit = .{ .branch = "main", .commit = "a1" } },
+        .{ .resetToEntry = .{ .branch = "main", .commit = "a1" } },
+        .{ .resetToEntry = .{ .branch = null, .commit = "a1" } },
         .{ .deleteTag = &.{"v1"} },
         .{ .deleteTag = &.{ "v1", "v2" } },
         .{ .rebaseForcePush = .{ .branch = "main", .base = null, .rewrite = .rebase } },

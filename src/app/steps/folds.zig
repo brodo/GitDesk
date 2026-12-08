@@ -103,6 +103,7 @@ pub fn fold(
             // Read after a write of the description that another's edit refused.
             if (kept.failure) |failure| if (failure.name == .@"Issue.Changed") app.descriptionReread();
         },
+        .@"Git.Reflog" => app.takeReflog(result),
         // The issue made is selected, before it is read (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Git.CreateIssue" => app.selectIssue(result.id),
         .@"External.Programs" => app.shared.programs.set(app.gpa, result),

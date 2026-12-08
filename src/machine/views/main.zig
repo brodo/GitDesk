@@ -1,4 +1,5 @@
-//! The main views of a repository open: its changes, its history, its stash and its issues.
+//! The main views of a repository open: its changes, its history, its stash, its reflog and its
+//! issues.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -362,6 +363,47 @@ pub const views: []const uim.def.View = &.{
             compare_images,
             .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
             .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
+        },
+    },
+    // The Reflog of the sidebar: where HEAD was, entry by entry, the newest first, each with its
+    // commit, and the details of the entry selected, as Tower's Reflog lists them; an entry's menu
+    // makes a branch at it or resets the current branch to it (docs/decisions.md). The settings
+    // hide it, and a window on it shows the History.
+    .{
+        .name = .ReflogView,
+        .kind = .main,
+        .global = true,
+        .requires = .{ .holds = .reflogShown, .otherwise = .to(.HistoryView) },
+        .view_model = t.ReflogModel,
+        .lists = &diff_lists,
+        .actions = &.{
+            // A row selects its entry and its commit, whose files are read with their diff, as a
+            // commit of the history is; a file of them shows its diff.
+            .{ .name = .@"reflog.entry.select", .do = .to(.@"Op.LoadDiff"), .payload = t.ReflogChoice },
+            .{ .name = .@"commitFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
+            .{
+                .name = .@"diff.expand",
+                .do = .to(.@"Op.LoadDiff"),
+                .when = .diffCanExpand,
+                .payload = t.ExpandDiff,
+            },
+            .{ .name = .@"diff.expandWholeFile", .do = .to(.@"Op.LoadDiff"), .when = .diffCanExpand },
+            .{ .name = .@"diff.collapseExpanded", .do = .to(.@"Op.LoadDiff"), .when = .diffExpandedWhole },
+            .{
+                .name = .@"diff.text.contextMenu",
+                .do = .to(.DiffTextContextMenu),
+                .when = .diffShown,
+                .payload = t.DiffTextSide,
+            },
+            .{
+                .name = .@"diff.text.select",
+                .do = .to(.@"Op.SelectDiffText"),
+                .when = .diffShown,
+                .payload = t.DiffTextSelection,
+            },
+            .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
+            compare_images,
+            .{ .name = .@"reflog.entry.contextMenu", .do = .to(.ReflogEntryContextMenu), .payload = t.Commit },
         },
     },
     // The Issues of the sidebar, or a milestone of it: the issues the filter shows, nested under

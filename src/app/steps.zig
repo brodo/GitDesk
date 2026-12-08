@@ -25,7 +25,8 @@
 //! - the reads after the status read again what the window shows then: the diff, as the selection
 //!   asks for it (`shownAgain`, docs/adr/index.md#0082), the comparison asked for
 //!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
-//!   (`branchAgain`, ADR 0215) and, last, the issues (`issuesAgain`,
+//!   (`branchAgain`, ADR 0215), the reflog where the window read it (`reflogAgain`) and, last,
+//!   the issues (`issuesAgain`,
 //!   docs/adr/0286-issues-are-an-area-of-the-window.md). A call that only reads the repository
 //!   runs beside one that changes it, and what it read may be a state between two commands of
 //!   that one;
@@ -421,6 +422,20 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
             selection.commits.set(app.gpa, picked.shas);
             // Their files come with their diff.
             selection.commit_files.clear();
+            // The window has one selection: the entry of the reflog selected is so no more.
+            app.reflog_selected = null;
+            return;
+        },
+        // An entry of the reflog selects its commit, whose files come with its diff; the request
+        // names it, of the entry the reflog read holds (requests.zig).
+        .@"reflog.entry.select" => |choice| {
+            app.clearFileSelection();
+            const shas = call.request.extent.plain.commits.shas;
+            const same = if (selection.commits.get()) |before| eqlShas(before, shas) else false;
+            if (!same) selection.description = .{};
+            selection.commits.set(app.gpa, shas);
+            selection.commit_files.clear();
+            app.selectReflogEntry(choice.entry);
             return;
         },
         .@"diff.expandWholeFile", .@"diff.collapseExpanded", .@"diff.expand" => return,
@@ -781,11 +796,28 @@ fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
     if (comptime after == .@"Git.Status" or after == .@"Git.Diff") if (comparedAgain(op, call, app)) |next_read| {
         return next_read;
     };
-    if (comptime after != .@"Git.Log" and after != .@"Git.Issues") if (branchAgain(op, call, app)) |next_read| {
+    const past_log = after == .@"Git.Log" or after == .@"Git.Reflog" or after == .@"Git.Issues";
+    if (comptime !past_log) if (branchAgain(op, call, app)) |next_read| return next_read;
+    if (comptime after != .@"Git.Reflog" and after != .@"Git.Issues") if (reflogAgain(op, app)) |next_read| {
         return next_read;
     };
     if (comptime after != .@"Git.Issues") if (issuesAgain(op, call)) |next_read| return next_read;
     return end(op, call);
+}
+
+/// HEAD's reflog read again after the status of a call that can have moved HEAD, or of a refresh,
+/// whether its command failed or not, where the window read it: the operations that list
+/// `Git.Reflog` among their effects (docs/decisions.md). Null for another operation, and while the
+/// window has read none.
+fn reflogAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
+    if (comptime !readsReflogAgain(op)) return null;
+    if (app.reflog.get() == null) return null;
+    return .@"Git.Reflog";
+}
+
+/// Whether a call of `op` reads the reflog again after its status. Showing it reads its own.
+fn readsReflogAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.ShowReflog" and @hasField(M.Next(op), "Git.Reflog");
 }
 
 /// The issues read again, last, after the status of a refresh, whether something before failed
@@ -983,6 +1015,7 @@ fn stepFailed(
         const after_commands = comptime (effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus") or
             (effect == .@"Git.Compare" and readsComparisonAgain(op)) or
             (effect == .@"Git.Log" and readsBranchAgain(op)) or
+            (effect == .@"Git.Reflog" and readsReflogAgain(op)) or
             (effect == .@"Git.Issues" and readsIssuesAgain(op));
         if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
@@ -1132,9 +1165,9 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 }
 
 /// Whether the step of the name `name` is a read that follows a call's commands: the status, the
-/// diff shown, the comparison, the history and the issues.
+/// diff shown, the comparison, the history, the reflog and the issues.
 fn readsOnly(comptime name: []const u8) bool {
-    for ([_][]const u8{ "Git.Status", "Git.Diff", "Git.Log", "Git.Compare", "Git.Issues" }) |read| {
+    for ([_][]const u8{ "Git.Status", "Git.Diff", "Git.Log", "Git.Compare", "Git.Reflog", "Git.Issues" }) |read| {
         if (std.mem.eql(u8, name, read)) return true;
     }
     return false;

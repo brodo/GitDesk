@@ -234,6 +234,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   progress, the questions, the cancel and the errors of a fetch, and the list says how many issues
   git-native-issuez could not merge by itself, which `git issue` resolves
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
+  The area Reflog reads the newest 500 entries of HEAD's reflog as it shows, and again after a
+  refresh, a checkout and a reset to an entry while it was read (issue b64bdb1); an entry selected keeps its
+  selection while the reflog read again lists it; a branch made at an entry's commit starts at
+  it, and a reset to an entry, as `git reset --keep` does, is refused by git where a change is in
+  the way ([decisions](docs/decisions.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)).
@@ -458,8 +463,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the app carries in `Contents/Helpers`, over a clone's progress as over a fetch's
   ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))), a window of three panes titled
   by the repository open: a sidebar of the repository's areas, Changes with the count of the
-  changed files, History, Issues with the count of the open issues and Stashed Changes while the
-  branch has a stash, which collapses in a narrow
+  changed files, History, Issues with the count of the open issues, Stashed Changes while the
+  branch has a stash and Reflog, which collapses in a narrow
   window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, and whose
   areas, milestones, branches, remotes and worktrees have icons of GitDesk's own, the list and
   the detail
@@ -481,6 +486,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   issues are not pushed and how many could not be merged; Edit › Find › Search Issues ⌥⌘F goes
   to the list's search field
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md));
+  the area Reflog, View › Reflog ⌘5: where HEAD was, newest first, each entry with what moved
+  HEAD there over its commit's short sha, summary and when, the entry selected with its commit's
+  details, its changed files and the diff of the one picked, as the history shows a commit, and
+  a menu that makes a branch at the entry's commit or resets the current branch to
+  it, which asks first and keeps the changes, refusing where one is in the way; the settings'
+  pane Appearance hides it, and a window that shows it shows the History;
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
   their marks, the default one and those not published among them
@@ -540,7 +551,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
   the settings and About are windows of their own, the settings a pane each for Integrations,
-  Git, Prompts and Templates, GitDesk's commit templates, under a toolbar, which open at the
+  Git, Appearance, Prompts and Templates, GitDesk's commit templates, under a toolbar, which open at the
   pane shown last and apply each change at once, with no Save and no Cancel
   ([ADR 0260](docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)),
   About with the app's name and version and
@@ -705,7 +716,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 50 parts, each in sessions of its own on a repository and a state of its
+without a person in 51 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

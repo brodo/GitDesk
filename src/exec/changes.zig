@@ -346,6 +346,12 @@ pub fn log(work: *Work, request: t.HistoryPage) !t.HistoryResult {
     return .{ .commits = history.commits, .total = history.total };
 }
 
+/// The newest entries of HEAD's reflog of the subject (`t.reflog_limit`).
+pub fn reflog(work: *Work) !t.Reflog {
+    try work.inSubject();
+    return history_of.Reflog.read(&work.run, t.reflog_limit);
+}
+
 // ---- the index and commits ----
 
 /// Sets the index of `path`, or of every file, back to what the last

@@ -26,7 +26,7 @@ pub const operations: []const uim.def.Operation = &.{
     // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
     .{
         .name = .@"Op.CheckoutBranch",
-        .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff", .@"Git.Log" },
+        .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Reflog" },
         .then = .back,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
         .params = t.CheckoutParams,
@@ -49,6 +49,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Status",
             .@"Git.Diff",
             .@"Git.Log",
+            .@"Git.Reflog",
         },
         .then = .home,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},

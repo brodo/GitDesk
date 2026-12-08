@@ -467,11 +467,11 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expectEqual(.prompts, (try std.json.parseFromSliceLeaky(Saved, arena, paned, read_options)).settings.pane);
     _ = try std.json.parseFromSliceLeaky(Older, arena, paned, options);
     const newer = try std.json.parseFromSliceLeaky(Saved, arena,
-        \\{"welcomeCompleted":true,"settings":{"pane":"appearance","branchSwitchBehavior":"stash"}}
+        \\{"welcomeCompleted":true,"settings":{"pane":"accounts","branchSwitchBehavior":"stash"}}
     , read_options);
     try expectEqual(.integrations, newer.settings.pane);
     try expectEqual(.stash, newer.settings.branchSwitchBehavior);
-    const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, "\"appearance\"", .{});
+    const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, "\"accounts\"", .{});
     try expectEqual(.integrations, try std.json.parseFromValueLeaky(t.SettingsPane, arena, value, .{}));
 
     // GitDesk's commit templates: a file without the list has the starter, a list saved empty
@@ -494,6 +494,14 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expectEqualStrings("fix: \n\n# What broke\n", read_back.commitTemplates[0].text);
     try expectEqualStrings("Docs", read_back.commitTemplates[1].name);
     _ = try std.json.parseFromSliceLeaky(Older, arena, templated, options);
+
+    // Whether the sidebar lists the Reflog: a file without it, an older GitDesk's, shows it; hidden,
+    // it is written and read back, and an older GitDesk skips it (docs/decisions.md).
+    try expect(older.settings.showReflog);
+    try expect(some.settings.showReflog);
+    const hidden = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = .{ .showReflog = false } }, .{});
+    try expect(!(try std.json.parseFromSliceLeaky(Saved, arena, hidden, read_options)).settings.showReflog);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, hidden, options);
 
     var saved: Saved = .{};
     try promptOff(&saved, arena, .{ .prompt = .removingWorktrees });

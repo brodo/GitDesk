@@ -785,6 +785,9 @@ pub const Journey = struct {
                     // The issues read again after a fetch or a push are those the window holds.
                 else if (effect == .@"Git.Issues")
                     .{ .@"Git.Issues" = uim.typed.clone(j.arena.allocator(), j.app.issues.get() orelse t.Issues{}) }
+                    // So is the reflog read again after a command.
+                else if (effect == .@"Git.Reflog")
+                    .{ .@"Git.Reflog" = uim.typed.clone(j.arena.allocator(), j.app.reflog.get() orelse t.Reflog{}) }
                 else {
                     std.debug.print("{t} has a result: answer it\n", .{effect});
                     return error.TestStepHasAResult;

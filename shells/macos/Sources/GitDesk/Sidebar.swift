@@ -279,6 +279,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         case GD_Area_history: "history"
         case GD_Area_issues: "issues"
         case GD_Area_stash: "stash"
+        case GD_Area_reflog: "reflog"
         default: "changes"
         }
     }
@@ -288,6 +289,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         case GD_Area_history: .history
         case GD_Area_issues: .issues
         case GD_Area_stash: .stash
+        case GD_Area_reflog: .reflog
         default: .changes
         }
     }

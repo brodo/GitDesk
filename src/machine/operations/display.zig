@@ -20,8 +20,8 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{ .@"Git.Diff", .@"Git.Status" },
     },
-    // Read the status of the repository again, the diff that is shown, and last the issues
-    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // Read the status of the repository again, the diff that is shown, the reflog where it was
+    // read, and last the issues (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.RefreshStatus",
         .then = .stay,
@@ -29,7 +29,7 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
-        .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log", .@"Git.Issues" },
+        .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log", .@"Git.Reflog", .@"Git.Issues" },
     },
     // Read the issues and milestones the repository keeps, as a window opens a working tree, once
     // the status shows: the window shows its views at once, and a read that fails says nothing

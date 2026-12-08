@@ -28,6 +28,26 @@ pub fn commitsFound(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s} found", .{ count, plural(count, "commit", "commits") }));
 }
 
+/// How many entries the reflog lists: "No entries", "1 entry", "12 entries".
+pub fn reflogCount(a: Allocator, count: usize) []const u8 {
+    if (count == 0) return M.texts.no_reflog_entries;
+    return must(a.print("{d} {s}", .{ count, plural(count, "entry", "entries") }));
+}
+
+/// The line under what moved HEAD in a row of the reflog: the commit's short sha and its summary,
+/// and when HEAD moved there: "4e99f16 Fix it · 3 hours ago".
+pub fn reflogByline(a: Allocator, short_sha: []const u8, summary: []const u8, moved: []const u8) []const u8 {
+    if (summary.len == 0) return must(a.print("{s} \u{00b7} {s}", .{ short_sha, moved }));
+    return must(a.print("{s} {s} \u{00b7} {s}", .{ short_sha, summary, moved }));
+}
+
+/// What moved HEAD to an entry of the reflog, and when, as the detail says it:
+/// "reset: moving to HEAD~1 · 3 hours ago".
+pub fn reflogMoved(a: Allocator, subject: []const u8, moved: []const u8) []const u8 {
+    if (subject.len == 0) return moved;
+    return must(a.print("{s} \u{00b7} {s}", .{ subject, moved }));
+}
+
 /// The help and what VoiceOver says of the button of a commit's description, by whether the
 /// description is expanded: GitHub Desktop's tooltips, and its labels with the description named,
 /// which the button alone shows whole (`expandable-commit-summary.tsx`).

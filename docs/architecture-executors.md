@@ -13,8 +13,9 @@ Why: [ADR 0042](adr/index.md#0042).
     - git itself: `Git.Version`, which runs `git --version` and reads its first three numbers
       (ADR 0162)
     - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
-    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`, and
-      `Git.MergeTree`, which foresees a merge of a branch into HEAD without writing it
+    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`,
+      `Git.MergeTree`, which foresees a merge of a branch into HEAD without writing it, and
+      `Git.Reflog`, the newest entries of HEAD's reflog
     - making a repository: `Git.Init`, `Git.Clone`
     - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
       `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`,
@@ -27,7 +28,8 @@ Why: [ADR 0042](adr/index.md#0042).
     - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
       `Git.CheckoutDetached` for a commit without a branch
     - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
-      `Git.Rebase`, `Git.CherryPick`, `Git.ResetMixed`
+      `Git.Rebase`, `Git.CherryPick`, `Git.ResetMixed`, and `Git.ResetKeep`, which keeps the
+      changes and refuses where one is in the way
     - commits of the current branch written again: `Git.Reorder`, `Git.Squash`, and `Git.Reword`
       for a commit's message, which amends HEAD's alone
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`

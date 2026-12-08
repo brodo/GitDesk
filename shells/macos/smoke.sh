@@ -61,7 +61,11 @@
 #                        remote on github.com, a person and an address, which the UI script
 #                        answers in place of a browser, as opened and as refused, and the id of
 #                        an issue of `git issue`, which selects it in the area Issues
-#   branches            the sidebar's branches in folders, their marks, their group closed and
+#   reflog               the reflog: a commit undone listed and selected with its files and a
+#                        file's diff, its menu, a branch made at it, the branch reset to another
+#                        entry once that is confirmed, and the Reflog hidden by the settings and
+#                        shown again
+#   branches             the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
 #   pinned               a branch pinned from its row's menu to the group Pinned over Branches,
@@ -70,7 +74,7 @@
 #   review-branches      the marks Fully merged and Stale, light and dark; Branch › Review
 #                        Branches… with the merged branch picked, the warning of a branch not
 #                        fully merged, nothing picked, both deleted, and a review that lists none
-#   worktrees          a linked worktree in the sidebar, its group closed and opened, switching
+#   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
 #                        to it and back, and one added by the group's button and removed
 #   issues               the issues `git issue` wrote: the sidebar's count and milestones, the
 #                        list with a parent closed and opened, a blocked sub-issue and the links of
@@ -199,7 +203,8 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
-under-popovers text-selection find diff-colors words images history history-search commit-links branches pinned
+under-popovers text-selection find diff-colors words images history history-search commit-links reflog branches
+pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message patches dialogs conflict-marks remote remote-branches remotes copying
 open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
@@ -1704,6 +1709,95 @@ SCRIPT
 session
 }
 
+# ---- the reflog ----
+part_reflog() {
+begin reflog
+numbers_repo
+open_repo
+# A commit undone, which no branch holds: the reflog lists it, a branch is made at it, and the
+# branch is reset to another entry once that is confirmed.
+spelled="$(git rev-parse HEAD)"
+# No change, so the new branch is checked out without asking what to do with one.
+rm new.txt
+printf 'parse\nthe numbers\n' > parser.txt
+git add parser.txt
+git commit -q -m "Fix the parser"
+lost="$(git rev-parse HEAD)"
+git reset -q --hard HEAD~1
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.reflog
+select sidebar.reflog
+wait reflog.entries
+rows reflog.entries 4
+expect reflog.count 4 entries
+expect entry:0 reset: moving to HEAD~1
+expect entry:1 commit: Fix the parser
+expect reflog.placeholder No entry selected
+snapshot $out/reflog-1-list
+click entry:1
+selected reflog.entries 1
+expect history.summary Fix the parser
+expect reflog.moved commit: Fix the parser
+# The files of the entry's commit, and the diff of the one picked, as the history shows them.
+rows reflog.files 1
+is reflog.filesLabel 1 changed file
+click commitFile:parser.txt
+rows diff.lines 3
+expect diff.name:parser.txt parser.txt
+snapshot $out/reflog-2-entry
+rightclick entry:1
+item menu.reflogCreateBranch Create Branch from Entry…
+item menu.reflogReset Reset to Entry…
+snapshot $out/reflog-3-menu
+pick menu.reflogCreateBranch
+wait field:name
+type field:name parser
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+holds test "\$(git rev-parse parser)" = $lost
+rows reflog.entries 5
+rightclick entry:3
+pick menu.reflogReset
+expect dialog.title Reset to Entry
+expect dialog.submit Reset
+snapshot $out/reflog-4-reset
+click dialog.submit
+gone dialog.title
+holds test "\$(git rev-parse parser)" = $spelled
+rows reflog.entries 6
+# The settings' box of the pane Appearance hides the Reflog: the sidebar lists it no more, View ›
+# Reflog is dimmed, and the window shows the History; ticked again, the row is back.
+key cmd+,
+toolbar settings.pane.appearance
+keytitle Appearance
+expect field:showReflog Show Reflog in the sidebar
+state field:showReflog on
+click field:showReflog
+state field:showReflog off
+holds grep -Eq '"showReflog": ?false' $tmp/state/state.json
+snapshot $out/reflog-5-settings
+key cmd+w
+gone field:showReflog
+gone sidebar.reflog
+wait history.commits
+menubardisabled menubar.area.select.reflog
+snapshot $out/reflog-6-hidden
+key cmd+,
+keytitle Appearance
+click field:showReflog
+state field:showReflog on
+holds grep -Eq '"showReflog": ?true' $tmp/state/state.json
+key cmd+w
+gone field:showReflog
+wait sidebar.reflog
+menubar menubar.area.select.reflog
+wait reflog.entries
+quit
+SCRIPT
+session
+}
+
 # ---- the branches of the sidebar ----
 part_branches() {
 begin branches
@@ -2672,7 +2766,7 @@ rightclick file:numbers.txt
 pick menu.discard
 rows changes.files 1
 gone dialog.title
-# The settings: a pane each for Integrations, Git, Prompts and Templates, switched by the toolbar,
+# The settings: a pane each for Integrations, Git, Appearance, Prompts and Templates, switched by the toolbar,
 # which marks the one shown and titles the window; a first start shows Integrations. Each change
 # applies at once, a text field's once it is left, and nothing saves or cancels (ADR 0260).
 appearance light

@@ -54,6 +54,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .linesOfWorkingTree, "the gutter's menu leaves the item out" },
     .{ .moving, "keys of the history while commits are moved, with no control" },
     .{ .notMoving, "a gesture on a commit's row, which has no control" },
+    .{ .nothingWaits, "the menu of an entry of the reflog leaves Reset out while something waits" },
     .{ .openRepositoryHasAlias, "Remove Alias is dimmed on a repository without an alias" },
     .{ .operationInProgress, "View Conflicts… is dimmed while nothing waits" },
     .{ .patchNotApplied, "the conflicts dialog hides Skip where no patch waits" },
@@ -287,7 +288,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(85, with_subject);
+    try std.testing.expectEqual(87, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 
@@ -428,7 +429,8 @@ const World = struct {
 };
 
 // The stash requires a stash, and leads to the changes, which require the repository. The menu of
-// a file, of a commit and of a diff's gutter requires the repository and the row it is of.
+// a file, of a commit and of a diff's gutter requires the repository and the row it is of. The
+// Reflog requires the repository and the settings that show it, and leads to the history.
 test "a view that shows the repository requires it, and is left where it is gone" {
     inline for (gitdesk.machine.views) |v| {
         const view = @field(g.View, @tagName(v.name));
@@ -443,6 +445,7 @@ test "a view that shows the repository requires it, and is left where it is gone
                 .CommittedFileContextMenu => .commitFileListed,
                 .CommitContextMenu => .commitListed,
                 .DiffGutterContextMenu => .gutterRowsShown,
+                .ReflogView => .reflogShown,
                 else => .repositoryOpen,
             };
             try std.testing.expectEqual(holds, requires.holds);

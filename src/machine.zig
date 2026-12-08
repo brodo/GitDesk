@@ -186,6 +186,8 @@ pub const machine: uim.Machine = .{
         // The commit of a menu is one the history lists, of the branch shown or of the tab of the
         // comparison shown.
         .{ .name = .commitIsListed, .of = .param(.sha), .type = bool },
+        // The commit of an entry's menu is of an entry the reflog read holds.
+        .{ .name = .reflogHolds, .of = .param(.sha), .type = bool },
         // The rows of the menu of a diff's gutter are of the diff shown: of its file, of the one
         // commit selected where the menu names one, and up to a row the diff has.
         .{ .name = .diffIsOfPath, .of = .param(.path), .type = bool },
@@ -206,6 +208,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsStash, .reads = &.{.payload} },
         .{ .name = .areaIsIssues, .reads = &.{.payload} },
+        // The Reflog is an area while the settings show it (docs/decisions.md).
+        .{ .name = .areaIsReflog, .reads = &.{ .payload, .state(.@"settings.showReflog") } },
+        .{ .name = .reflogShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showReflog") } },
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
         // test/gitdesk_machine_test.zig says why each other one needs none
@@ -452,6 +457,10 @@ pub const machine: uim.Machine = .{
         // The menu of a commit is of one the history lists, and that of a diff's gutter of rows of
         // the diff shown, as the menu of a file is of its row.
         .{ .name = .commitListed, .reads = &.{ .window(.repositoryOpen), .projection(.commitIsListed) } },
+        .{ .name = .entryListed, .reads = &.{ .window(.repositoryOpen), .projection(.reflogHolds) } },
+        // HEAD is reset to an entry of the reflog while nothing waits, as git refuses a reset
+        // --keep in the middle of one.
+        .{ .name = .nothingWaits, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
         .{ .name = .gutterRowsShown, .reads = &.{
             .window(.repositoryOpen),
             .window(.@"selection.diffOf"),
@@ -883,6 +892,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .areaIsHistory, .do = .to(.HistoryView) },
             .{ .when = .areaIsStash, .do = .to(.StashView) },
             .{ .when = .areaIsIssues, .do = .to(.@"Op.ShowIssues") },
+            .{ .when = .areaIsReflog, .do = .to(.@"Op.ShowReflog") },
         }, .otherwise = .to(.ChangesView) },
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
@@ -1209,6 +1219,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Rebase", .request = t.Branch },
         .{ .name = .@"Git.CherryPick", .request = t.CherryPickRequest },
         .{ .name = .@"Git.ResetMixed", .request = t.Commit },
+        // HEAD's reflog, and HEAD set back to a commit of it keeping the changes (`git reset --keep`).
+        .{ .name = .@"Git.Reflog", .result = t.Reflog },
+        .{ .name = .@"Git.ResetKeep", .request = t.Commit },
         // ---- the stash, and tags ----
         .{ .name = .@"Git.StashPush", .result = t.Stashed },
         .{ .name = .@"Git.StashDrop" },

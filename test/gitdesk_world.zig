@@ -134,6 +134,8 @@ pub const Core = struct {
         .ChangesView,
         // f0ae552: the files of the stash and the diff of one.
         .StashView,
+        // f0ae552: a row of every entry of the reflog read, up to 500, with no range.
+        .ReflogView,
         // 1d4a815 "A dialog that picks a branch builds every branch with each event": every
         // branch, with no range, in the three views of its model, and the branches no worktree
         // has checked out in the dialog of a new worktree.

@@ -144,6 +144,8 @@ pub const AppSettingsFields = struct {
     removingWorktrees: ?bool = null,
     committingHiddenChanges: ?bool = null,
     branchSwitchBehavior: ?BranchSwitchBehavior = null,
+    /// The sidebar lists the Reflog (docs/decisions.md).
+    showReflog: ?bool = null,
     /// The commit template selected in the pane Templates, its name and its text, whose first line
     /// is the summary; empty while none is selected
     /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
@@ -168,6 +170,7 @@ pub const AppSettingsFields = struct {
             .email => "Email",
             .defaultBranch => "Default branch name for new repositories",
             .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
+            .showReflog => "Show Reflog in the sidebar",
             .templateName => "Name",
             .templateText => "Message",
             inline else => |prompt| @field(Prompt, @tagName(prompt)).text(),
@@ -205,6 +208,9 @@ pub const StateSettings = struct {
     /// has no list of them, a first start's or an older GitDesk's, starts with the starter; a list
     /// saved, empty too, is kept as it is, so templates deleted stay deleted.
     commitTemplates: []const CommitTemplate = &.{CommitTemplate.starter},
+    /// The sidebar lists the Reflog, and View › Reflog shows it; saved state without the key, an
+    /// older GitDesk's, shows it (docs/decisions.md).
+    showReflog: bool = true,
 };
 
 /// A commit template of GitDesk's: its name, which the menu of the commit form lists, and its text,
@@ -294,6 +300,8 @@ pub const SettingsPane = enum {
     /// The identity of git's global config, the branch a new repository starts on, and the button
     /// that opens the file.
     git,
+    /// What the window shows: whether the sidebar lists the Reflog.
+    appearance,
     /// The confirmations, and what a branch switch does with the changes.
     prompts,
     /// GitDesk's commit templates, a list of them beside the name and the message of the one
@@ -304,6 +312,7 @@ pub const SettingsPane = enum {
         return switch (pane) {
             .integrations => "Integrations",
             .git => "Git",
+            .appearance => "Appearance",
             .prompts => "Prompts",
             .templates => "Templates",
         };
@@ -351,6 +360,7 @@ pub const SettingsField = enum {
     removingWorktrees,
     committingHiddenChanges,
     branchSwitchBehavior,
+    showReflog,
     templateName,
     templateText,
 

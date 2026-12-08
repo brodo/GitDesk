@@ -140,7 +140,8 @@ GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 (`shells/macos/Sources/GitDesk/Window.swift`,
 [ADR 0213](../adr/index.md#0213)): the
 sidebar at the window's full height, the list and the detail. The sidebar lists the areas of the
-repository, Changes, History, Issues and Stashed Changes while there is a stash, each row with a
+repository, Changes, History, Issues, Stashed Changes while there is a stash, and Reflog, where
+HEAD was, last, as Tower lists its Reflog last among the views of the repository, each row with a
 symbol in the accent color, its title, and its count beside it, of the changed files or of the
 open issues, as Mail has a mailbox's; the row of the
 area shown is selected, and selecting a row shows its area. Under the areas, the group
@@ -651,8 +652,9 @@ branch is three nodes joined by a line and a curve, as GitHub Desktop's and Towe
 a remote a cloud with a node under it; a worktree a folder with a small branch on it; Changes
 a sheet with a plus and a minus; History three commits on a line beside a clock; Issues a
 circle with a dot in it, as GitHub marks an open issue; a milestone a signpost, as GitHub's is;
-Stashed Changes a sheet in a tray. The placeholder of the detail of the issues shows the icon
-of Issues, 44 points square, in tertiary color. A folder of branches has the symbol `folder` and the row
+Stashed Changes a sheet in a tray; Reflog an arrow that turns back round a commit. The
+placeholder of the detail of the issues shows the icon of Issues, 44 points square, in tertiary
+color, and that of the reflog the icon of Reflog. A folder of branches has the symbol `folder` and the row
 checked out or open `checkmark`, and every other icon of the app is a symbol of SF Symbols,
 loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`).
 
@@ -1071,7 +1073,10 @@ Check Out, which checks out the local branch that tracks it or makes one, and Co
 which copies the remote's name before the branch's; it has no Delete…. A worktree's menu, from
 its row in the sidebar, has two
 groups: Switch to Worktree, absent on the worktree open; Remove…, absent on the main worktree and
-the one open, and Show in Finder. The list of repositories of the toolbar is a menu too, whose
+the one open, and Show in Finder. An entry of the reflog has a menu of one group, from its row:
+Create Branch from Entry… and Reset to Entry…, absent while something waits; neither is in the
+menu bar, as the reflog's rows are no commits of a branch the Commit menu acts on (a gap,
+issue 423a53d). The list of repositories of the toolbar is a menu too, whose
 rows have no menu
 ([ADR 0223](../adr/index.md#0223)).
 
@@ -1122,7 +1127,8 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J, and after a separator Search Issues
 ⌥⌘F), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
-Stashed Changes ⌘4, in the order of the sidebar's rows, each its place as its key; Show
+Stashed Changes ⌘4, Reflog ⌘5, in the order of the sidebar's rows, each its place as its key,
+as Tower gives its Reflog ⌘5; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
 Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Check Out Commit,
 Reorder Commit, Edit Commit Message…, Revert Changes in Commit, Cherry-pick Commit…; Create
@@ -1227,9 +1233,11 @@ nothing of tabs.
 GitDesk: App › Settings… ⌘, opens the settings in a window of their own, which comes forward
 where it is open, with its close button alone, minimize and zoom dimmed
 ([ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)). Its toolbar,
-in the system's style of a settings window, has a button per pane, Integrations, Git, Prompts and
-Templates, each with its symbol and its name, the one of the pane shown selected; it can't be
-customized or hidden. Templates is a list of the commit templates beside the Name and the Message
+in the system's style of a settings window, has a button per pane, Integrations, Git, Appearance,
+Prompts and Templates, each with its symbol and its name, the one of the pane shown selected; it
+can't be customized or hidden. Appearance holds what the window shows: the box "Show Reflog in
+the sidebar", which, cleared, takes the Reflog out of the sidebar and View › Reflog, and moves a
+window that shows it to the History. Templates is a list of the commit templates beside the Name and the Message
 of the one selected
 ([A list that people add to](#a-list-that-people-add-to)), 640 points wide where the other
 panes are 480, so that the fields keep a form's width beside the list. The window is titled by
@@ -1692,7 +1700,7 @@ says that the click was taken.
 | ⌘? | Help menu | app | — |
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 
-Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘R,
+Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘R,
 ⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
 ⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⇧⌘A and ⌃⌘S. The table has no key with K or R.
 

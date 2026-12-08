@@ -469,6 +469,28 @@ pub const HistoryResult = struct {
     total: u32,
 };
 
+/// The newest entries of HEAD's reflog, newest first: where HEAD was, each a commit and what moved
+/// HEAD to it. A repository without one, or whose HEAD has no commit, has none.
+pub const Reflog = struct {
+    entries: []const ReflogEntry = &.{},
+};
+
+/// How many entries of HEAD's reflog `Git.Reflog` reads, the newest: git keeps those of 90 days.
+pub const reflog_limit: u32 = 500;
+
+/// An entry of HEAD's reflog, `HEAD@{n}` where it is the nth of the newest first.
+pub const ReflogEntry = struct {
+    /// The commit HEAD was at, as the history reads one: `pushed` is left false.
+    commit: CommitInfo,
+    /// What moved HEAD there, in git's words: "checkout: moving from main to topic",
+    /// "reset: moving to HEAD~1", "commit (amend): Fix it". Empty where git wrote none.
+    subject: []const u8,
+    /// When: seconds since 1970-01-01 00:00 UTC.
+    time: i64,
+    /// The time zone of whoever moved it then, in minutes east of UTC: 60 for +0100.
+    offset: i16 = 0,
+};
+
 pub const CreateRepositoryRequest = struct {
     /// Where the repository is created: the folder of the form and the name in it.
     path: []const u8,

@@ -94,6 +94,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.KeyboardShortcutsModel => .{ .title = M.texts.keyboard_shortcuts },
         t.StashModel => stash(a, app, running),
         t.IssuesModel => Window.issuesModel(a, app, chrome(a, app, .issues, running), running),
+        t.ReflogModel => reflog(a, app, running),
         t.NewIssueModel => Window.newIssueModel(a, app),
         t.DiffSettingsModel => diffSettings(a, app),
         t.ChangesFilterModel => changesFilter(a, app),
@@ -146,8 +147,9 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
 /// Changes, with the count of the changed files, and History while a repository is open,
 /// Stashed Changes while the current branch has a stash
 /// (docs/adr/index.md#0213), and Issues, with the count of the open ones once they were read,
-/// and the open milestones under them (docs/adr/0286-issues-are-an-area-of-the-window.md); then
-/// the local branches pinned, the others, and the worktrees (docs/adr/index.md#0225). The row selected is the area
+/// and the open milestones under them (docs/adr/0286-issues-are-an-area-of-the-window.md), and the
+/// Reflog while the settings show it; then the local branches pinned, the others, and the
+/// worktrees (docs/adr/index.md#0225). The row selected is the area
 /// shown, or of the history the branch it shows, or of the issues the milestone they show, never
 /// two of them (docs/adr/index.md#0215).
 fn sidebar(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
@@ -178,13 +180,14 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     var areas: std.ArrayList(t.AreaItem) = .empty;
     for (std.enums.values(t.Area)) |area| {
         if (area == .stash and !s.stash) continue;
+        if (area == .reflog and !app.shared.settings.showReflog) continue;
         must(areas.append(a, .{
             .area = area,
             .selected = area == shown and branch_shown == null and !milestone_shown,
             .badge = switch (area) {
                 .changes => texts.areaBadge(a, s.changes.len),
                 .issues => texts.areaBadge(a, app.openIssues()),
-                .history, .stash => null,
+                .history, .stash, .reflog => null,
             },
         }));
     }
@@ -757,27 +760,31 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
 
 /// The details of the commit `sha`, if the history has loaded it or the comparison lists it.
 fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
-    if (app.commitOf(sha)) |commit| {
-        const context = links.linkContext(a, app);
-        return .{
-            .sha = commit.sha,
-            .shortSha = texts.shortSha(commit.sha),
-            .summary = commit.summary,
-            .description = commit.description,
-            .summaryParts = links.messageParts(a, commit.summary, context),
-            .descriptionParts = if (commit.description) |text| links.messageParts(a, text, context) else &.{},
-            .toggle = if (app.describedCommit() != null and app.selection.description.toggles())
-                texts.descriptionToggle(app.selection.description.expanded)
-            else
-                null,
-            .authorName = if (commit.author) |author| author.name else null,
-            .authorEmail = if (commit.author) |author| author.email else null,
-            .initials = if (commit.author) |author| texts.initials(a, author.name) else null,
-            .date = if (commit.author) |author| texts.date(a, author, true) else null,
-            .tags = commit.tags,
-        };
+    const commit = app.commitOf(sha) orelse return null;
+    var out = commitDetails(a, app, commit);
+    if (app.describedCommit() != null and app.selection.description.toggles()) {
+        out.toggle = texts.descriptionToggle(app.selection.description.expanded);
     }
-    return null;
+    return out;
+}
+
+/// The details of `commit`, its message with its links, without the button of its description:
+/// the history's, and the reflog's of the commit of the entry selected.
+pub fn commitDetails(a: Allocator, app: *const Window, commit: t.CommitInfo) t.CommitDetails {
+    const context = links.linkContext(a, app);
+    return .{
+        .sha = commit.sha,
+        .shortSha = texts.shortSha(commit.sha),
+        .summary = commit.summary,
+        .description = commit.description,
+        .summaryParts = links.messageParts(a, commit.summary, context),
+        .descriptionParts = if (commit.description) |text| links.messageParts(a, text, context) else &.{},
+        .authorName = if (commit.author) |author| author.name else null,
+        .authorEmail = if (commit.author) |author| author.email else null,
+        .initials = if (commit.author) |author| texts.initials(a, author.name) else null,
+        .date = if (commit.author) |author| texts.date(a, author, true) else null,
+        .tags = commit.tags,
+    };
 }
 
 fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.StashModel {
@@ -787,6 +794,61 @@ fn stash(a: Allocator, app: *const Window, running: []const core.Running) t.Stas
         .files = committedFiles(a, app, .stash, s.stashFiles),
         .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };
+}
+
+/// The area Reflog: the entries read, each with how long ago HEAD moved there as of the model's
+/// time, and the commit of the one selected with its files and the diff of the file selected;
+/// "Loading…" while the first read runs.
+fn reflog(a: Allocator, app: *const Window, running: []const core.Running) t.ReflogModel {
+    var out: t.ReflogModel = .{
+        .chrome = chrome(a, app, .reflog, running),
+        .count = M.texts.no_reflog_entries,
+        .placeholder = M.texts.no_reflog_entry_selected,
+    };
+    const read = app.reflog.get() orelse {
+        for (running) |*r| if (r.call(.@"Op.ShowReflog") != null) {
+            out.count = texts.loading;
+        };
+        return out;
+    };
+    const selected = app.selectedReflogEntry();
+    const rows = must(a.alloc(t.ReflogRow, read.entries.len));
+    var h: std.hash.Wyhash = .init(0);
+    for (rows, read.entries, 0..) |*row, entry, place| {
+        const commit = entry.commit;
+        const moved = movedAt(a, app, entry);
+        row.* = .{
+            .entry = @intCast(place),
+            .sha = commit.sha,
+            .subject = entry.subject,
+            .byline = texts.reflogByline(a, texts.shortSha(commit.sha), commit.summary, moved),
+            .initials = if (commit.author) |author| texts.initials(a, author.name) else null,
+            .tags = commit.tags,
+            .selected = selected == place,
+        };
+        uim.typed.hash(&h, row.*);
+    }
+    out.rows = rows;
+    out.rowsKey = h.final();
+    out.count = texts.reflogCount(a, rows.len);
+    if (selected) |place| {
+        const entry = read.entries[place];
+        out.commit = commitDetails(a, app, entry.commit);
+        out.moved = texts.reflogMoved(a, entry.subject, movedAt(a, app, entry));
+        // Its commit's files and the diff of the one selected, as the history shows a commit's.
+        if (app.entryCommitFiles()) |changed| {
+            out.files = committedFiles(a, app, .commit, changed);
+            out.filesLabel = texts.changedFiles(a, changed.len);
+        }
+        if (app.entryShowsSelectedCommit()) out.diff = diffArea(a, app, .commit, .nothingSelected, running);
+    }
+    return out;
+}
+
+/// When HEAD moved to `entry`, as of the model's time: "3 hours ago", from seven days on the date in
+/// the time zone of whoever moved it.
+fn movedAt(a: Allocator, app: *const Window, entry: t.ReflogEntry) []const u8 {
+    return texts.when(a, .{ .name = "", .email = "", .time = entry.time, .offset = entry.offset }, app.shared.now);
 }
 
 /// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is

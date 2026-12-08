@@ -66,6 +66,7 @@ const Handoff = shared_state.Handoff;
 const commit_history = @import("app/history.zig");
 const area_issues = @import("app/issues.zig");
 const message_links = @import("app/links.zig");
+const area_reflog = @import("app/reflog.zig");
 pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
 const selections = @import("app/selection.zig");
@@ -133,7 +134,7 @@ pub const FileOf = t.FileOf;
 
 /// The fields of a form the user edited, by their index in the form's fields type.
 pub const Touched = std.bit_set.Integer(max_fields);
-const max_fields = 16;
+const max_fields = 32;
 
 comptime {
     for (@typeInfo(M.Form).@"enum".field_names) |name| {
@@ -187,6 +188,11 @@ pub const Window = struct {
     issues: Held(t.Issues) = .{},
     /// What the list of the area Issues shows, and the issue selected.
     issues_area: area_issues.IssuesArea = .{},
+    /// The newest entries of HEAD's reflog of the working tree open, as `Op.ShowReflog`, a reset to
+    /// one of them or a refresh while one was read last read them: none until the area Reflog
+    /// was shown in it. The entry selected, by its place, which a read keeps where it holds it.
+    reflog: Held(t.Reflog) = .{},
+    reflog_selected: ?u32 = null,
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -353,6 +359,7 @@ pub const Window = struct {
         app.repository_settings.clear();
         app.issues.clear();
         app.issues_area.clear();
+        app.clearReflog();
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -428,6 +435,17 @@ pub const Window = struct {
     pub const searchedBy = commit_history.searchedBy;
     pub const startSearch = commit_history.startSearch;
     pub const clearSearch = commit_history.clearSearch;
+
+    // ---- the area Reflog (app/reflog.zig) ----
+
+    pub const takeReflog = area_reflog.takeReflog;
+    pub const selectReflogEntry = area_reflog.selectReflogEntry;
+    pub const selectedReflogEntry = area_reflog.selectedReflogEntry;
+    pub const reflogHolds = area_reflog.reflogHolds;
+    pub const clearReflog = area_reflog.clearReflog;
+    pub const reflogEntry = area_reflog.reflogEntry;
+    pub const entryShowsSelectedCommit = area_reflog.entryShowsSelectedCommit;
+    pub const resetToEntryRequest = area_reflog.resetRequest;
 
     // ---- the area Issues (app/issues.zig) ----
     // docs/adr/0286-issues-are-an-area-of-the-window.md
@@ -550,6 +568,7 @@ pub const Window = struct {
     pub const showsSelectedCommits = selections.showsSelectedCommits;
     pub const listedCommitFiles = selections.listedCommitFiles;
     pub const listsCommitFile = selections.listsCommitFile;
+    pub const entryCommitFiles = selections.entryCommitFiles;
     const diffIsOfPath = selections.diffIsOfPath;
     const diffIsOfCommit = selections.diffIsOfCommit;
     const diffHasRow = selections.diffHasRow;
@@ -804,6 +823,7 @@ pub const Window = struct {
             .pathIsChanged => app.isChanged(argument),
             .pathIsOfCommits => app.listsCommitFile(argument),
             .commitIsListed => app.listedList().placeOf(argument) != null,
+            .reflogHolds => app.reflogHolds(argument),
             .diffIsOfPath => app.diffIsOfPath(argument),
             .diffIsOfCommit => app.diffIsOfCommit(argument),
             .diffHasRow => app.diffHasRow(argument),
@@ -814,7 +834,8 @@ pub const Window = struct {
 
     /// What an action is given where `view` takes it, with the view's params: the menu bar's
     /// items, the file or the one commit selected, which their menus hold as their params; Create
-    /// Branch from Commit… of a commit's menu, its commit as the start; and the dialog that creates
+    /// Branch from Commit… of a commit's menu and Create Branch from Entry… of an entry's of the
+    /// reflog, its commit as the start; and the dialog that creates
     /// a repository, opened from the one that adds one, where that one's path says to start
     /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
     pub fn given(
@@ -836,7 +857,7 @@ pub const Window = struct {
                 .@"commit.createBranch" => .{ .sha = app.selectedCommit(), .startPoint = app.selectedCommit() },
                 else => .{ .sha = app.selectedCommit() },
             },
-            .CommitContextMenu => .{ .startPoint = params.sha },
+            .CommitContextMenu, .ReflogEntryContextMenu => .{ .startPoint = params.sha },
             // The path typed so far: its last part is the name, the folder around it the path.
             .AddLocalRepositoryDialog => at: {
                 const values = app.forms.get(.AddLocalRepositoryDialog) orelse break :at .{};
@@ -1024,6 +1045,7 @@ pub const Window = struct {
         app.repository_settings.clear();
         app.issues.clear();
         app.issues_area.clear();
+        app.clearReflog();
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();

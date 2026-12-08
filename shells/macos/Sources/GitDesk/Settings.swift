@@ -25,6 +25,7 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
     private static let symbols: [gd_SettingsPane: String] = [
         GD_SettingsPane_integrations: "puzzlepiece.extension",
         GD_SettingsPane_git: "arrow.triangle.branch",
+        GD_SettingsPane_appearance: "circle.lefthalf.filled",
         GD_SettingsPane_prompts: "exclamationmark.bubble",
         GD_SettingsPane_templates: "doc.text",
     ]
@@ -32,6 +33,7 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
     private static let identifiers: [gd_SettingsPane: NSToolbarItem.Identifier] = [
         GD_SettingsPane_integrations: NSToolbarItem.Identifier("settings.pane.integrations"),
         GD_SettingsPane_git: NSToolbarItem.Identifier("settings.pane.git"),
+        GD_SettingsPane_appearance: NSToolbarItem.Identifier("settings.pane.appearance"),
         GD_SettingsPane_prompts: NSToolbarItem.Identifier("settings.pane.prompts"),
         GD_SettingsPane_templates: NSToolbarItem.Identifier("settings.pane.templates"),
     ]

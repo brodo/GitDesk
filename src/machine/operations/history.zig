@@ -1,6 +1,7 @@
 //! The operations on the history: reset to, check out and revert a commit, reorder and squash
 //! commits, edit a commit's message, create and delete a tag, the history or the branch shown, and
-//! its search.
+//! its search; the reflog, and a reset to an entry of it. An entry is selected by `Op.LoadDiff`,
+//! as a commit is.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -231,4 +232,27 @@ pub const operations: []const uim.def.Operation = &.{
     // which the app core holds
     // (docs/adr/index.md#0222).
     .{ .name = .@"Op.ShowHistory", .then = .to(.HistoryView), .mode = .concurrent },
+    // Show the area Reflog, its newest entries read again; what was read before shows until they
+    // arrive (docs/decisions.md).
+    .{
+        .name = .@"Op.ShowReflog",
+        .then = .to(.ReflogView),
+        .mode = .concurrent,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Reflog"},
+    },
+    // git reset --keep to the commit of an entry of the reflog: HEAD and the branch it is on move
+    // there, and the changes of the working tree stay, or nothing moves where one is in the way.
+    // The reflog is read again, which holds the reset as its newest entry.
+    .{
+        .name = .@"Op.ResetToEntry",
+        .effects = &.{ .@"Git.ResetKeep", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log", .@"Git.Reflog" },
+        .then = .back,
+        .params = t.Commit,
+        .request = t.Commit,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
 };

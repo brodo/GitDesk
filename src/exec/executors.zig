@@ -85,6 +85,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Log",
     .@"Git.Compare",
     .@"Git.MergeTree",
+    .@"Git.Reflog",
     // Changes of a working tree, and making one.
     .@"Git.Init",
     .@"Git.Clone",
@@ -111,6 +112,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Rebase",
     .@"Git.CherryPick",
     .@"Git.ResetMixed",
+    .@"Git.ResetKeep",
     // Commits of the current branch written again.
     .@"Git.Reorder",
     .@"Git.Squash",
@@ -346,6 +348,7 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Compare",
         // It writes the objects of its merge alone, each whole or not at all.
         .@"Git.MergeTree",
+        .@"Git.Reflog",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
         .@"Git.Clone",
@@ -387,6 +390,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Log" => changes.log(work, request),
         .@"Git.Compare" => branches.compare(work, request.branch),
         .@"Git.MergeTree" => branches.mergeTree(work, request.branch),
+        .@"Git.Reflog" => changes.reflog(work),
         .@"File.Write" => changes.writeFile(work, request),
         .@"File.AppendLine" => changes.appendLine(work, request),
         .@"Git.ResetIndex" => changes.resetIndex(work, request.path),
@@ -408,6 +412,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Rebase" => integrate.rebase(work, request.branch),
         .@"Git.CherryPick" => integrate.cherryPick(work, request),
         .@"Git.ResetMixed" => integrate.resetMixed(work, request.sha),
+        .@"Git.ResetKeep" => integrate.resetKeep(work, request.sha),
         .@"Git.Reorder" => rewrite.reorder(work, request),
         .@"Git.Squash" => rewrite.squash(work, request),
         .@"Git.Reword" => rewrite.reword(work, request),

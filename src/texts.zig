@@ -82,6 +82,15 @@ pub const history = "History";
 pub const changes_help = "Show the changes of the working tree";
 pub const history_help = "Show the history of the current branch";
 pub const stash_help = "Show the changes stashed on the current branch";
+// The area Reflog: the title and the help of its row, the title of its list, what its list says
+// with no entry, what its detail says while none is selected, and the items of an entry's menu
+// (`reflog.createBranch`, `reflog.reset`), worded as Tower's are (docs/decisions.md).
+pub const reflog = "Reflog";
+pub const reflog_help = "Show where HEAD was, to restore a lost commit or a deleted branch";
+pub const no_reflog_entries = "No entries";
+pub const no_reflog_entry_selected = "No entry selected";
+pub const create_branch_from_entry_ellipsis = "Create Branch from Entry\u{2026}";
+pub const reset_to_entry_ellipsis = "Reset to Entry\u{2026}";
 // The area Issues (docs/adr/0286-issues-are-an-area-of-the-window.md): the title and the help of
 // its row, the title of the sidebar's group of milestones (`Sidebar.milestones`), the placeholder
 // of the list's search field (`issues.search`), the menu of its labels and its item of every label

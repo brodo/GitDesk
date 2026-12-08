@@ -88,13 +88,14 @@ enum SharedItems {
 @MainActor
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
-    /// branch, a remote, a remote's branch, a worktree and the gutter and the text of a diff, the
+    /// branch, a remote, a remote's branch, a worktree, an entry of the reflog and the gutter and
+    /// the text of a diff, the
     /// remote's menu, the strategies of the merge of a comparison, the options of the next commit,
     /// the commit templates, and the list of repositories.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_RemoteContextMenu, GD_VIEW_RemoteBranchContextMenu,
-         GD_VIEW_WorktreeContextMenu,
+         GD_VIEW_WorktreeContextMenu, GD_VIEW_ReflogEntryContextMenu,
          GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
          GD_VIEW_CommitTemplatesMenu, GD_VIEW_RepositoryListFoldout].contains(view)
@@ -307,6 +308,13 @@ enum Menus {
             open.add("Show in Finder", id: "menu.showInFinder", action: GD_ACTION_worktree_showInFinder, in: shown) {
                 core.send(gd_send_worktree_showInFinder)
             }
+        } else if shown.view == GD_VIEW_ReflogEntryContextMenu {
+            // A branch made at the entry's commit; the current branch reset to it, absent while
+            // something waits.
+            open.add(GD_TEXT_create_branch_from_entry_ellipsis, id: "menu.reflogCreateBranch",
+                     action: GD_ACTION_reflog_createBranch, in: shown) { core.send(gd_send_reflog_createBranch) }
+            open.add(GD_TEXT_reset_to_entry_ellipsis, id: "menu.reflogReset", action: GD_ACTION_reflog_reset,
+                     in: shown) { core.send(gd_send_reflog_reset) }
         } else if let model = gd_model_MergeStrategyMenu(top)?.pointee {
             for choice in list(model.strategies, model.strategies_len) {
                 let strategy = choice.strategy
@@ -632,7 +640,8 @@ enum MainMenu {
         view.addItem(.separator())
         // The areas of the repository, as the sidebar lists them, each its number as its key.
         for (area, name, key) in [(GD_Area_changes, "changes", "1"), (GD_Area_history, "history", "2"),
-                                  (GD_Area_issues, "issues", "3"), (GD_Area_stash, "stash", "4")] {
+                                  (GD_Area_issues, "issues", "3"), (GD_Area_stash, "stash", "4"),
+                                  (GD_Area_reflog, "reflog", "5")] {
             view.addItem(areaItem(text(gd_Area_text(area)), area, name: name, key: key))
         }
         view.addItem(.separator())

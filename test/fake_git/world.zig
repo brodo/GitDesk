@@ -2184,9 +2184,10 @@ fn sameShas(x: []const []const u8, y: []const []const u8) bool {
     return true;
 }
 
-/// The sidebar: an area for the changes, counting them, and for the history, and one for the stash
-/// while there is one; a row for each local branch, the one checked out marked current and the
-/// default one default, each published as git says; a row for each branch of a remote, as the last
+/// The sidebar: an area for the changes, counting them, for the history and the issues, for the
+/// Reflog while the settings show it, and one for the stash while there is one; a row for each
+/// local branch, the one checked out marked current and the default one default, each published
+/// as git says; a row for each branch of a remote, as the last
 /// fetch saw them; and the worktrees, while there are more than one. Held to the status `fresh`,
 /// which equals the core's: it holds the sidebar's model to it.
 fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problems: *uim.sim.Problems) !void {
@@ -2203,6 +2204,7 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     expected.set(.changes, 1);
     expected.set(.history, 1);
     expected.set(.issues, 1);
+    if (app.shared.settings.showReflog) expected.set(.reflog, 1);
     if (fresh.stash) expected.set(.stash, 1);
     if (!std.mem.eql(usize, &areas.values, &expected.values))
         try problems.add("the sidebar has {d} areas, and the stash is there: {}", .{ sidebar.areas.len, fresh.stash });

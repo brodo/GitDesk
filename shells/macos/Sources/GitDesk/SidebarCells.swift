@@ -7,7 +7,7 @@ import CGitDesk
 /// The icon of a row of the sidebar: GitDesk's own, a template image drawn from
 /// `sidebar-<name>.svg` of the bundle's resources, 16 points square, or for a folder the system's.
 enum SidebarIcon: String {
-    case branch, remote, worktree, changes, history, issues, stash, milestone, folder
+    case branch, remote, worktree, changes, history, issues, stash, reflog, milestone, folder
 
     /// The image for a row of the sidebar's size `style`, which people choose in the system's
     /// settings: one of GitDesk's own is 14, 16 or 18 points square, as tall beside the row's text
