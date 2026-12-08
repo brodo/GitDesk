@@ -473,10 +473,10 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     var form = try j.form(.MergeDialog);
     try expectEqual(.merge, form.fields.mergeOrSquash.?);
     try expectEqual(.quiet, form.state(.branch)); // nothing picked yet, and nothing said
-    j.edit(.{ .MergeDialog = .{ .branch = "main" } });
+    try j.pick(.{ .MergeDialog = .{ .branch = "main" } });
     form = try j.form(.MergeDialog);
     try expectEqualStrings("Already on main", form.errors.branch.?);
-    j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .MergeDialog = .{ .branch = "feature-x" } });
 
     j.send(.@"dialog.submit", {});
     const request = (try j.request(.@"Op.Merge")).request.@"Op.Merge";
@@ -810,7 +810,7 @@ test "a squash merge sends its strategy" {
     try expectEqual(1, model.branches.len); // not the current branch
     try expectEqualStrings("feature-x", model.branches[0]);
     try expectEqual(null, model.status); // nothing is picked
-    j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .MergeDialog = .{ .branch = "feature-x" } });
     model = (try j.shown()).top().view_model.MergeDialog;
     try expectEqualStrings("This will squash the commits of feature-x into one commit on main", model.status.?);
     j.edit(.{ .MergeDialog = .{ .mergeOrSquash = .merge } });
@@ -845,7 +845,7 @@ test "the merge and the rebase dialogs count the commits of the branch picked, a
         .{ "uncounted", .merge, "This will merge uncounted into main", true },
     };
     for (merges) |case| {
-        j.edit(.{ .MergeDialog = .{ .branch = case[0], .mergeOrSquash = case[1] } });
+        try j.pick(.{ .MergeDialog = .{ .branch = case[0], .mergeOrSquash = case[1] } });
         try expectEqualStrings(case[2], (try j.shown()).top().view_model.MergeDialog.status.?);
         try expectEqual(case[3], try j.can(.@"dialog.submit"));
         try expectEqual(null, (try j.form(.MergeDialog)).errors.branch);
@@ -859,13 +859,13 @@ test "the merge and the rebase dialogs count the commits of the branch picked, a
         .{ "uncounted", null, "This will update main by applying its commits on top of uncounted", true },
     };
     for (rebases) |case| {
-        j.edit(.{ .RebaseDialog = .{ .branch = case[0] } });
+        try j.pick(.{ .RebaseDialog = .{ .branch = case[0] } });
         try expectEqualStrings(case[2], (try j.shown()).top().view_model.RebaseDialog.status.?);
         try expectEqual(case[3], try j.can(.@"dialog.submit"));
         try expectEqual(null, (try j.form(.RebaseDialog)).errors.branch);
     }
     // A submit sent all the same is refused: nothing runs, and the status line still says why.
-    j.edit(.{ .RebaseDialog = .{ .branch = "behind" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "behind" } });
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog });
     try expectEqual(null, (try j.form(.RebaseDialog)).errors.branch);
@@ -884,9 +884,10 @@ test "the merge and the rebase dialogs say beforehand whether files would confli
     };
     j.notify(.{ .status = j.status(.{ .branches = branches, .branchCounts = counts, .changes = no_changes }) });
     j.send(.@"branch.merge.open", {});
-    // A branch picked is checked, and the dialog says so until git said what a merge of it does.
+    // A branch picked is checked, and the dialog says so until git said what a merge of it does:
+    // the edit of the field starts the read.
     j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.branch.select", .{ .branch = "feature-x" });
+    try expect(!try j.can(.@"dialog.branch.select"));
     var model = (try j.shown()).top().view_model.MergeDialog;
     try expectEqualStrings("Checking for ability to merge automatically\u{2026}", model.status.?);
     try expectEqual(.loading, model.preview.?);
@@ -906,7 +907,6 @@ test "the merge and the rebase dialogs say beforehand whether files would confli
 
     // A clean merge says what it brings.
     j.edit(.{ .MergeDialog = .{ .branch = "clean" } });
-    j.send(.@"dialog.branch.select", .{ .branch = "clean" });
     try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .clean });
     model = (try j.shown()).top().view_model.MergeDialog;
     try expectEqualStrings("This will merge 1 commit from clean into main", model.status.?);
@@ -915,7 +915,6 @@ test "the merge and the rebase dialogs say beforehand whether files would confli
     // git refuses to merge unrelated histories: the dialog says so, and its submit is off, with
     // nothing said of an error.
     j.edit(.{ .MergeDialog = .{ .branch = "other" } });
-    j.send(.@"dialog.branch.select", .{ .branch = "other" });
     try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .unrelated });
     model = (try j.shown()).top().view_model.MergeDialog;
     try expectEqualStrings("Unable to merge unrelated histories in this repository", model.status.?);
@@ -925,15 +924,14 @@ test "the merge and the rebase dialogs say beforehand whether files would confli
 
     // A git that can't say, older than 2.38, says what the merge brings, and foresees nothing.
     j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.branch.select", .{ .branch = "feature-x" });
     try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .unknown });
     model = (try j.shown()).top().view_model.MergeDialog;
     try expectEqualStrings("This will merge 2 commits from feature-x into main", model.status.?);
     try expectEqual(null, model.preview);
     try expect(try j.can(.@"dialog.submit"));
     // A branch that is no other one reads nothing, and says nothing.
-    j.send(.@"dialog.branch.select", .{ .branch = "main" });
-    j.send(.@"dialog.branch.select", .{ .branch = "gone" });
+    j.edit(.{ .MergeDialog = .{ .branch = "main" } });
+    j.edit(.{ .MergeDialog = .{ .branch = "gone" } });
     try j.expectRunning(&.{});
     try j.expectStack(&.{ .ChangesView, .MergeDialog });
 
@@ -942,11 +940,9 @@ test "the merge and the rebase dialogs say beforehand whether files would confli
     j.send(.@"dialog.cancel", {});
     j.send(.@"branch.rebase.open", {});
     // What the merge dialog read went with it.
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     var rebase = (try j.shown()).top().view_model.RebaseDialog;
     try expectEqual(null, rebase.preview);
-    try expectEqualStrings("This will update main by applying its 1 commit on top of feature-x", rebase.status.?);
-    j.send(.@"dialog.branch.select", .{ .branch = "feature-x" });
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     rebase = (try j.shown()).top().view_model.RebaseDialog;
     try expectEqualStrings("Checking for ability to rebase automatically\u{2026}", rebase.status.?);
     try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .{ .conflicts = 1 } });
@@ -954,7 +950,6 @@ test "the merge and the rebase dialogs say beforehand whether files would confli
     try expectEqualStrings("There will likely be 1 conflicted file when rebasing main onto feature-x", rebase.status.?);
     try expectEqual(.conflicts, rebase.preview.?);
     j.edit(.{ .RebaseDialog = .{ .branch = "other" } });
-    j.send(.@"dialog.branch.select", .{ .branch = "other" });
     try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .unrelated });
     rebase = (try j.shown()).top().view_model.RebaseDialog;
     try expectEqualStrings("This will update main by applying its 1 commit on top of other", rebase.status.?);
@@ -967,13 +962,13 @@ test "rebasing a published branch warns about the force push first" {
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "gone" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "gone" } });
     try expectEqualStrings(
         "Branch gone no longer exists",
         (try j.form(.RebaseDialog)).errors.branch.?,
     );
     try expectEqual(null, (try j.shown()).top().view_model.RebaseDialog.status); // no branch to pick is picked
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     const model = (try j.shown()).top().view_model.RebaseDialog;
     try expectEqualStrings("Rebase main", model.title);
     try expectEqualStrings("Start Rebase", model.primary);
@@ -1020,7 +1015,7 @@ test "a rebase warns of the force push only where the upstream holds a commit it
             .branchCounts = &.{.{ .branch = "feature-x", .tip = "f1", .counts = case.counts }},
         }) });
         j.send(.@"branch.rebase.open", {});
-        j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+        try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
         try expectEqual(case.warns, j.state().repo.rebaseRewritesUpstream);
         j.send(.@"dialog.submit", {});
         if (case.warns) {
@@ -1036,7 +1031,7 @@ test "a rebase warns of the force push only where the upstream holds a commit it
     // A branch without an upstream warns of nothing, whatever the counts.
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .published = main_unpublished }) });
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     try expect(!j.state().repo.rebaseRewritesUpstream);
     j.send(.@"dialog.submit", {});
     _ = try j.request(.@"Op.Rebase");
@@ -1048,7 +1043,7 @@ test "the warning of a force push ticked not to show again turns its prompt off 
     // Over changes: confirmed, the warning turns the prompt off, then the question to stash
     // takes its place; cancelled there, the prompt stays off, as GitHub Desktop saves it on Begin.
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
     const box = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.dontShowAgain.?;
@@ -1080,7 +1075,7 @@ test "the warning of a force push confirmed with its box clear turns nothing off
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     j.send(.@"dialog.submit", {});
     // The confirmation's call asks for nothing, and the rebase goes on in the same message.
@@ -1095,7 +1090,7 @@ test "a rebase that stops at a conflict fails as one, and shows the conflicts in
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .published = &.{"feature-x"} }) });
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).request.@"Op.Rebase".branch);
     // git stops at a conflict and waits; the status read after it names the rebase.
@@ -1115,7 +1110,7 @@ test "a rebase that stops at a conflict fails as one, and shows the conflicts in
 fn openRebaseWarning(j: *Journey) !void {
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
 }
@@ -1142,10 +1137,10 @@ test "a base edited under the warning about the force push to one that doesn't e
     const j = try Journey.start(.{});
     defer j.destroy();
     try openRebaseWarning(j);
-    j.edit(.{ .RebaseDialog = .{ .branch = "gone" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "gone" } });
     try expectInvalidBase(j, "Branch gone no longer exists");
     // Another base is picked, and the warning names it.
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
     const warning = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
@@ -1170,7 +1165,7 @@ const main_unpublished: []const []const u8 = &.{"feature-x"};
 fn openStashQuestion(j: *Journey) !void {
     j.notify(.{ .status = j.status(.{ .published = main_unpublished }) });
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog });
 }
@@ -1213,7 +1208,7 @@ test "a rebase of a published branch over changes warns, then asks, and cancelli
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     // The warning of the force push first; confirmed, the question takes its place.
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
@@ -1300,7 +1295,7 @@ test "a base deleted while the question that overwrites the stash is open closes
     // main has a stash: the question to stash is followed by the one that overwrites it (ADR 0247).
     j.notify(.{ .status = j.status(.{ .published = main_unpublished, .stash = true }) });
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
@@ -2019,7 +2014,7 @@ test "a rebase of a published branch warns of the force push only while Settings
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"branch.rebase.open", {});
-    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    try j.pick(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     // As GitHub Desktop's `startRebase` reads `askForConfirmationOnForcePush`.
     try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).request.@"Op.Rebase".branch);

@@ -29,7 +29,10 @@ const views: []const report.View = views: {
 const actions: []const []const u8 = actions: {
     @setEvalBranchQuota(1_000_000);
     var out: []const []const u8 = &.{};
-    for (std.meta.fieldNames(M.Action)) |name| out = out ++ .{name};
+    // An action the edits of a field alone send is no message of the shell's.
+    for (std.meta.fieldNames(M.Action)) |name| {
+        if (!M.sentByEditsAlone(@field(M.Action, name))) out = out ++ .{name};
+    }
     break :actions out;
 };
 

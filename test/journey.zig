@@ -575,6 +575,22 @@ pub const Journey = struct {
         j.collect();
     }
 
+    /// Picks a branch in the merge or the rebase dialog: the edit of its field, and the read of
+    /// what a merge of it would do that the edit starts, where it starts one, which git can't
+    /// say, so that the dialog words what the counts say (`Op.PreviewMerge`, ADR 0298). The read
+    /// is left out of the steps `expectSteps` reads.
+    pub fn pick(j: *Journey, fields: M.Fields) !void {
+        j.edit(fields);
+        for ((try j.shown()).running) |r| if (r.op == .@"Op.PreviewMerge") {
+            try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .unknown });
+            break;
+        };
+        var i: usize = 0;
+        while (i < j.asked.items.len) {
+            if (j.asked.items[i].op == .@"Op.PreviewMerge") _ = j.asked.orderedRemove(i) else i += 1;
+        }
+    }
+
     /// Opens the app's settings, which read the diff and merge tools installed and the programs the
     /// shell finds first: none, and `programs` (docs/adr/index.md#0207).
     pub fn openSettings(j: *Journey, programs: t.Programs) !void {

@@ -14,10 +14,12 @@ pub const activated: uim.def.Action = .{
     .when = .repositoryOpen,
 };
 
-/// A branch picked in the dialog of a merge or of a rebase, beside the edit of its field: git
-/// works out whether a merge of it would conflict (`Op.PreviewMerge`).
+/// A branch picked in the dialog of a merge or of a rebase: the edit of its field sends it, and git
+/// works out whether a merge of it would conflict (`Op.PreviewMerge`,
+/// docs/adr/0298-an-edit-of-a-field-sends-an-action.md).
 const preview: uim.def.Action = .{
     .name = .@"dialog.branch.select",
+    .on_edit = .branch,
     .do = .to(.@"Op.PreviewMerge"),
     .payload = t.Branch,
 };

@@ -569,8 +569,6 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         case .rebase: core.edit(form, branch, gd_edit_RebaseDialog_branch)
         case .cherryPick: core.edit(form, branch, gd_edit_CherryPickDialog_branch)
         }
-        // The core reads what a merge of it would do.
-        if picks != .cherryPick { core.send(branch, gd_send_dialog_branch_select) }
     }
 
     @objc private func pickStrategy() {
