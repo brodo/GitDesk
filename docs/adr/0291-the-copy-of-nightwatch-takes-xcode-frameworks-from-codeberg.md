@@ -2,8 +2,8 @@
 
 ## What a person sees
 
-A build of GitDesk on a Mac whose cache of Zig's packages lacks xcode-frameworks, as every run
-of CI is, fails before it builds anything:
+A build of GitDesk on a Mac whose cache of Zig's packages lacks xcode-frameworks, as a run of CI
+whose cache of packages is cold does, fails before it builds anything:
 
 ```
 info: fetching lazy dependency N-V-__8AALShqgXkvqYU6f__FrA22SMWmi2TXCJjNTO1m8XJ

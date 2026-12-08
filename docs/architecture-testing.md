@@ -378,12 +378,12 @@ The job of GitHub Actions `.github/workflows/daily-simulation.yml` runs it each 
 UTC, and by hand from the repository's Actions page, where `workflow_dispatch` takes a date or
 seeds, passed on as `-Ddate` or `-Dseeds`. It runs on GitHub's hosted Linux runner: the
 exploration needs no git, no macOS shell and no display. It installs Zig 0.17.1 and fetches
-what `build.zig.zon` names. GitHub mails a day that fails to the person who last changed the
-workflow's schedule, and a run by hand to the person who started it. The failed job's summary
-says the seeds and the command that runs them again, and its artifact `histories`, unpacked at
-a checkout's root, holds `zig-out/histories/` with the history of the round that failed, and
-the run's log. The day is run again in a checkout of the commit the summary names, with
-`-Dseeds`. The job files no issue.
+what `build.zig.zon` names, through the cache of packages (below). GitHub mails a day that
+fails to the person who last changed the workflow's schedule, and a run by hand to the person
+who started it. The failed job's summary says the seeds and the command that runs them again,
+and its artifact `histories`, unpacked at a checkout's root, holds `zig-out/histories/` with the
+history of the round that failed, and the run's log. The day is run again in a checkout of the
+commit the summary names, with `-Dseeds`. The job files no issue.
 
 The job `.github/workflows/full-suite.yml` runs `zig build test` on each push to `main`, and by
 hand from the Actions page, on a macOS runner GitHub hosts, on Apple silicon: the tests against
@@ -393,7 +393,23 @@ machine of its own. The failed job's summary names the seeds of the simulation t
 with what each said, and `tools/slot.sh test zig build test-sim`, which runs them again, as
 they are fixed; where no seed failed, it points to the log. Its artifact `histories` holds
 `zig-out/histories/` and the run's log, as the daily job's does. uim's repository runs its
-suite so too, in its own job.
+suite so too, in its own job; uim takes no package.
+
+The daily job, the full suite's and the spike of the smoke test
+(`.github/workflows/smoke-spike.yml`) fetch through `.github/actions/zig-packages`, which keeps
+Zig's packages between runs in a cache of GitHub Actions: the archives of Zig's global cache,
+`p/`, from which Zig unpacks a package into `zig-pkg/` without a server. Its key is the
+runner's platform, Zig's version and the hash of `build.zig.zon` and
+`third_party/*/build.zig.zon`, which name each package by hash; the two jobs on macOS share it,
+and the daily one, whose build takes no lazy package of the Mac's, has its own. The step
+restores the cache, runs `zig build --fetch` and `zig build -l`, which configures the build and
+so fetches the lazy packages it takes, and where the key was not found saves the archives of the
+packages the build took at once, before a test can fail. A key that changed restores the cache
+of the last key of its platform, and fetches only what changed: a server is reached for a
+package the cache lacks, and a server that is down fails that step then alone. The step's log
+and the job's summary say whether the packages came from the cache, and which of its keys.
+mlugg/setup-zig keeps the global cache too, under keys of its own, and saves it empty where it
+outgrows 2 GiB; a package is the same file in both caches.
 
 The coverage of `zig build test` is the exploration's and the journeys' together. Each journey
 runs with a counter of the library's on its runtime (`S.Counter`, `test/journey.zig`), which

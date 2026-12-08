@@ -38,8 +38,8 @@ jobs:
         with:
           version: 0.17.1
 
-      - name: Fetch what build.zig.zon names
-        run: zig build --fetch
+      - name: Fetch what build.zig.zon names, through the cache
+        uses: ./.github/actions/zig-packages
 
       - name: Explore the seeds of the day
         id: explore

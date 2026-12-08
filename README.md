@@ -594,7 +594,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   through the askpass helper
 - `build.zig`: Builds and tests GitDesk's Zig side
 - `.github/workflows/`: The jobs of GitHub Actions: the daily simulation, and the full suite on
-  each push to `main`
+  each push to `main`; `.github/actions/zig-packages` fetches Zig's packages for them, through a
+  cache kept between runs
 
 ## Building and testing
 

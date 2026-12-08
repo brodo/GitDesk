@@ -1,0 +1,86 @@
+# Zig's packages, kept between the runs of CI: a job reaches a package's server only for a package
+# its cache lacks. It fetches what build.zig.zon names, eager and lazy, after the cache is
+# restored, saves the cache at once where it changed, before a step that may fail, and says in the
+# job's summary where the packages came from (docs/architecture-testing.md, the jobs of CI). It
+# runs after actions/checkout and mlugg/setup-zig.
+#
+# What is kept is the global cache's `p/`, the archives Zig fetched, by hash: Zig unpacks a
+# package into the project's `zig-pkg/` from its archive there and reaches no server. The cache's
+# key is the platform's, as a build on macOS takes lazy packages one on Linux doesn't, Zig's
+# version, and the hash of the build.zig.zon files that name the packages: the root's, which names
+# uim and the others by hash, and those of third_party/. A key that changed restores the cache of
+# the last key of the same platform and version, fetches what it lacks, and saves under the new
+# key what the build takes, and nothing else.
+#
+# mlugg/setup-zig, which comes first, sets ZIG_GLOBAL_CACHE_DIR to `.zig-cache` in the workspace
+# and keeps that folder too, under keys of its own, and saves it empty where it outgrows its
+# limit of 2 GiB. This cache is restored after setup-zig's and saved before setup-zig's post
+# step, and a package is the same file in both.
+name: Zig's packages
+description: Restore Zig's packages from the cache, fetch what build.zig.zon names, and save them
+
+runs:
+  using: composite
+  steps:
+    - name: Name the cache
+      id: key
+      shell: bash
+      run: |
+        prefix="zig-packages-$RUNNER_OS-$(zig version)-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix${{ hashFiles('build.zig.zon', 'third_party/*/build.zig.zon') }}" >> "$GITHUB_OUTPUT"
+        echo "dir=$ZIG_GLOBAL_CACHE_DIR/p" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the packages
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.dir }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+
+    # `--fetch` leaves a lazy dependency to the build that asks for it; listing the steps
+    # configures the build, which fetches the lazy ones the build takes on this platform.
+    # `--fetch=all` would fetch every lazy dependency of dvui's backends too.
+    - name: Fetch what build.zig.zon names
+      shell: bash
+      run: |
+        zig build --fetch
+        zig build -l > /dev/null
+
+    # Only the archives of the packages the build took are saved: those of a key before stay out.
+    - name: Leave out the packages the build doesn't take
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        DIR: ${{ steps.key.outputs.dir }}
+      run: |
+        shopt -s nullglob
+        for archive in "$DIR"/*.tar.gz; do
+          hash=$(basename "$archive" .tar.gz)
+          [ -d "zig-pkg/$hash" ] || rm "$archive"
+        done
+
+    - name: Save the packages
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.dir }}
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Say where the packages came from
+      shell: bash
+      env:
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+        KEY: ${{ steps.key.outputs.key }}
+        MATCHED: ${{ steps.restore.outputs.cache-matched-key }}
+      run: |
+        if [ "$HIT" = true ]; then
+          line="Zig's packages came from the cache, $KEY: no package was fetched."
+        elif [ -n "$MATCHED" ]; then
+          line="Zig's packages came from the cache, $MATCHED, and those it lacked from their servers; saved as $KEY."
+        else
+          line="Zig's packages came from their servers: the cache held none; saved as $KEY."
+        fi
+        echo "$line"
+        printf '%s\n\n' "$line" >> "$GITHUB_STEP_SUMMARY"
