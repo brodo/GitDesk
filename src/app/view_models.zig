@@ -827,6 +827,7 @@ pub fn commitDetails(a: Allocator, app: *const Window, commit: t.CommitInfo) t.C
         .initials = if (commit.author) |author| texts.initials(a, author.name) else null,
         .date = if (commit.author) |author| texts.date(a, author, true) else null,
         .tags = commit.tags,
+        .signature = if (app.signatureOf(commit.sha)) |signature| texts.signatureLine(a, signature) else null,
     };
 }
 

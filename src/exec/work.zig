@@ -158,6 +158,19 @@ pub const Work = struct {
         return where;
     }
 
+    /// The program `name` in the first folder of git's search path that has one that runs; null
+    /// where none has.
+    pub fn onSearchPath(work: *Work, name: []const u8) !?[]const u8 {
+        const search = work.run.git.env.get("PATH") orelse return null;
+        var folders = std.mem.splitScalar(u8, search, std.fs.path.delimiter);
+        while (folders.next()) |folder| {
+            if (!std.fs.path.isAbsolute(folder)) continue;
+            const path = try std.fs.path.join(work.arena, &.{ folder, name });
+            if (runs(work.io, path)) return path;
+        }
+        return null;
+    }
+
     /// Stops the commands of the work when its call is cancelled, and
     /// reports the progress git prints.
     pub fn watch(work: *Work) void {
@@ -190,3 +203,12 @@ pub const Work = struct {
         }
     }
 };
+
+/// Whether `path` is a file that runs.
+pub fn runs(io: Io, path: []const u8) bool {
+    const cwd = Io.Dir.cwd();
+    const stat = cwd.statFile(io, path, .{}) catch return false;
+    if (stat.kind != .file) return false;
+    cwd.access(io, path, .{ .execute = true }) catch return false;
+    return true;
+}

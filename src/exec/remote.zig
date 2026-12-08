@@ -15,6 +15,7 @@ const branches = @import("branches.zig");
 const disk = @import("disk.zig");
 const branch_config = @import("branch_config.zig");
 const stash = @import("stash.zig");
+const signing = @import("signing.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -114,7 +115,7 @@ pub fn removeRemote(work: *Work, request: t.Remote) !void {
 }
 
 /// What the repository settings start with: the URL of `origin`, what `.gitignore` at the top of
-/// the working tree holds, and the name and email of the repository's own config
+/// the working tree holds, and the name and email and the signing of the repository's own config
 /// (docs/adr/index.md#0121).
 pub fn readSettings(work: *Work) !t.RepositorySettings {
     try work.inSubject();
@@ -131,6 +132,7 @@ pub fn readSettings(work: *Work) !t.RepositorySettings {
         .remoteUrl = url,
         .ignored = ignored,
         .identity = if (name == null and email == null) null else .{ .name = name orelse "", .email = email orelse "" },
+        .signing = try signing.configured(&work.run, "--local"),
     };
 }
 

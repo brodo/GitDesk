@@ -42,17 +42,18 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Read what the repository settings start with: the URL of origin, .gitignore, and the
-    // repository's own identity (docs/adr/index.md#0121).
+    // Read the keys that can sign, then what the repository settings start with: the URL of
+    // origin, .gitignore, and the repository's own identity and signing (docs/adr/index.md#0121).
     .{
         .name = .@"Op.LoadRepositorySettings",
-        .effects = &.{.@"Git.RepositorySettings"},
+        .effects = &.{ .@"Git.SigningKeys", .@"Git.RepositorySettings" },
         .then = .to(.RepositorySettingsDialog),
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
     },
-    // Write what changed of the remote URL, .gitignore and the local git config; publish the
+    // Write what changed of the remote URL, .gitignore and the local git config, its identity and
+    // its signing; publish the
     // branch once a remote is set, where the dialog was opened to give it one.
     .{
         .name = .@"Op.SaveRepositorySettings",
@@ -61,6 +62,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.RemoveRemote",
             .@"File.Write",
             .@"Git.SetLocalConfig",
+            .@"Git.SetLocalSigning",
             .@"Git.Push",
             .@"Git.Answer",
             .@"Git.GiveUp",

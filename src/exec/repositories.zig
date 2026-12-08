@@ -1,5 +1,5 @@
 //! The executors of the app's state and its repositories: the saved state
-//! (store.zig), git's version, the identity in git's global config, the
+//! (store.zig), git's version, the identity and the signing in git's global config, the
 //! status of a repository, where the top of a working tree is and what a branch or a revision
 //! names there, and a new repository.
 
@@ -9,6 +9,7 @@ const shared = @import("shared.zig");
 const disk = @import("disk.zig");
 const status_of = @import("status.zig");
 const git = @import("git.zig");
+const signing = @import("signing.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -42,8 +43,8 @@ pub fn readVersion(work: *Work) !t.GitVersion {
     return .{ .program = try work.arena.dupe(u8, program), .version = version };
 }
 
-/// The name and the email of git's global config, none if it has neither, and the branch a new
-/// repository starts on, if it names one.
+/// The name and the email of git's global config, none if it has neither, the branch a new
+/// repository starts on, if it names one, and how it signs.
 pub fn readIdentity(work: *Work) !t.MaybeIdentity {
     try work.inGlobalConfig();
     const name = try configValue(work, "user.name");
@@ -52,6 +53,7 @@ pub fn readIdentity(work: *Work) !t.MaybeIdentity {
     return .{
         .identity = if (name.len == 0 and email.len == 0) null else .{ .name = name, .email = email },
         .defaultBranch = if (branch.len == 0) null else branch,
+        .signing = try signing.configured(&work.run, "--global") orelse .{},
     };
 }
 
@@ -60,15 +62,10 @@ fn configValue(work: *Work, key: []const u8) ![]const u8 {
     return try work.run.configLine(&.{ "config", "--global", "--get", key }) orelse "";
 }
 
-/// Writes a value of git's global config.
+/// Writes a value of git's global config; an empty key to sign with, or kind of it, is unset.
 pub fn setGlobalConfig(work: *Work, value: t.ConfigValue) !void {
     try work.inGlobalConfig();
-    const key = switch (value.key) {
-        .userName => "user.name",
-        .userEmail => "user.email",
-        .initDefaultBranch => "init.defaultBranch",
-    };
-    _ = try work.run.out(&.{ "config", "--global", key, value.value });
+    try signing.write(&work.run, "--global", value.key, value.value);
 }
 
 /// A fresh status of the working tree `read.worktree`. A folder that is not the top of a working

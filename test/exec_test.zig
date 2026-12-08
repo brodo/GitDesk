@@ -6595,6 +6595,88 @@ test "the repository settings read the URL of origin, .gitignore and the reposit
     _ = try s.expectFailure(.@"Git.RemoveRemote", repo, .{ .remote = "origin" });
 }
 
+test "signing lists the keys of ~/.ssh, signs with the one the config names, and checks the signature" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // A key of SSH, made in the sandbox's home, with no passphrase: no gpg is needed.
+    try s.write("home/.ssh/config", "");
+    const key_file = try s.path("home/.ssh/id_ed25519");
+    const made = try std.process.run(s.arena(), s.io, .{
+        .argv = &.{ "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "ada@example.com", "-f", key_file },
+    });
+    if (!made.term.success()) return error.SkipZigTest;
+    const public = try std.mem.concat(s.arena(), u8, &.{ key_file, ".pub" });
+    const keys = (try s.call(.@"Git.SigningKeys", null, {})).keys;
+    var listed: ?t.SigningKey = null;
+    for (keys) |key| if (key.key.format == .ssh) {
+        listed = key;
+    };
+    try expectEqualStrings(public, listed.?.key.id);
+    try expectEqualStrings("ada@example.com", listed.?.name);
+    try expectEqualStrings("~/.ssh/id_ed25519.pub", listed.?.detail);
+
+    // Nothing signs, until git's global config says so.
+    try expectEqual(t.Signing{}, (try s.call(.@"Git.Identity", null, {})).signing);
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .commitGpgSign, .value = "true" });
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .tagGpgSign, .value = "true" });
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userSigningKey, .value = public });
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .gpgFormat, .value = "ssh" });
+    const signing = (try s.call(.@"Git.Identity", null, {})).signing;
+    try expect(signing.commits and signing.tags);
+    try expectEqual(.ssh, signing.key.?.format);
+    try expectEqualStrings(public, signing.key.?.id);
+
+    // A commit is signed; git checks no SSH signature without a file of the allowed signers.
+    try s.write("work/a.txt", "a\n");
+    _ = try s.commit(repo, commitOf("Signed"), &.{"a.txt"});
+    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    var signature = (try signatureIn(s, repo, head)).?;
+    try expectEqual(.ssh, signature.format);
+    try expectEqual(.unchecked, signature.check);
+    // With one that names the key, it holds, by its principal and the key's fingerprint.
+    const data = std.mem.trim(u8, try s.read("home/.ssh/id_ed25519.pub"), "\n");
+    try s.write("home/.ssh/allowed_signers", try std.mem.concat(s.arena(), u8, &.{ "ada@example.com ", data, "\n" }));
+    const allowed = try s.path("home/.ssh/allowed_signers");
+    _ = try s.git("work", &.{ "config", "--global", "gpg.ssh.allowedSignersFile", allowed });
+    signature = (try signatureIn(s, repo, head)).?;
+    try expectEqual(.good, signature.check);
+    try expectEqualStrings("ada@example.com", signature.signer.?);
+    try expect(std.mem.startsWith(u8, signature.key.?, "SHA256:"));
+    // So is a tag.
+    try s.call(.@"Git.Tag", repo, .{ .name = "v1", .sha = head });
+    try expect(std.mem.find(u8, try s.git("work", &.{ "cat-file", "tag", "v1" }), "BEGIN SSH SIGNATURE") != null);
+
+    // The repository's own config signs nothing: its commits are not signed.
+    try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).signing);
+    try s.call(.@"Git.SetLocalSigning", repo, .{ .signing = .{} });
+    try expectEqual(t.Signing{}, (try s.call(.@"Git.RepositorySettings", repo, {})).signing.?);
+    try s.write("work/b.txt", "b\n");
+    _ = try s.commit(repo, commitOf("Not signed"), &.{"b.txt"});
+    const unsigned = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    try expectEqual(null, try signatureIn(s, repo, unsigned));
+    // Unset, twice as once, git's global config signs again.
+    try s.call(.@"Git.SetLocalSigning", repo, .{});
+    try s.call(.@"Git.SetLocalSigning", repo, .{});
+    try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).signing);
+
+    // No key: git's global config names none, unset twice as once.
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userSigningKey, .value = "" });
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .gpgFormat, .value = "" });
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userSigningKey, .value = "" });
+    try expectEqual(null, (try s.call(.@"Git.Identity", null, {})).signing.key);
+}
+
+/// The message of a plain commit whose summary is `summary`.
+fn commitOf(summary: []const u8) t.CommitMessage {
+    return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
+}
+
+/// The signature of the commit `sha` of `repo`, as the diff of it reads it.
+fn signatureIn(s: *Sandbox, repo: []const u8, sha: []const u8) !?t.Signature {
+    return (try s.call(.@"Git.Diff", repo, plainDiff(.{ .commits = .{ .shas = &.{sha} } }))).signature;
+}
+
 test "a remote is added by name, its URL edited, renamed with its trackers and removed, as the status lists" {
     const s = try Sandbox.create();
     defer s.destroy();

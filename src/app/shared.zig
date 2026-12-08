@@ -38,6 +38,12 @@ pub const Shared = struct {
     /// The branch a new repository starts on, as git's global config names it; null where it names
     /// none, when it is `t.new_repository_branch`.
     default_branch: Held([]const u8) = .{},
+    /// How git's global config signs, as it was read at start and the settings wrote it; null
+    /// before it was read, when it signs nothing (docs/decisions.md).
+    signing: Held(t.Signing) = .{},
+    /// The keys that can sign, as the settings or the repository settings read them as they
+    /// opened; null where the read failed or none ran.
+    signing_keys: Held(t.SigningKeys) = .{},
     /// The app's settings, as the saved state holds them: the defaults until it is read
     /// (docs/adr/index.md#0119).
     settings: t.StateSettings = .{},
@@ -197,10 +203,11 @@ pub const Shared = struct {
         };
     }
 
-    /// The fields of the settings as they were saved: the settings the core keeps, the identity of
-    /// git's global config, and the branch a new repository starts on (ADR 0119).
+    /// The fields of the settings as they were saved: the settings the core keeps, the identity and
+    /// the signing of git's global config, and the branch a new repository starts on (ADR 0119).
     pub fn savedFields(shared: *const Shared) t.AppSettingsFields {
         const identity: t.Identity = shared.identity.get() orelse .{ .name = "", .email = "" };
+        const signing = shared.globalSigning();
         var fields: t.AppSettingsFields = .{
             .editor = forms.choiceOf(shared.settings.editor),
             .terminal = forms.choiceOf(shared.settings.terminal),
@@ -209,6 +216,9 @@ pub const Shared = struct {
             .name = identity.name,
             .email = identity.email,
             .defaultBranch = shared.defaultBranch(),
+            .signCommits = signing.commits,
+            .signTags = signing.tags,
+            .signingKey = forms.keyChoiceOf(signing.key),
             .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
         };
         inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
@@ -543,14 +553,33 @@ pub const Shared = struct {
         return settings;
     }
 
-    /// git's global config holds what `written` set, as a call of the settings wrote it.
+    /// git's global config holds what `written` set, as a call of the settings wrote it. The key to
+    /// sign with is written as `user.signingKey` and then `gpg.format`: its kind is taken as the
+    /// second is written.
     pub fn configWritten(shared: *Shared, written: t.ConfigValue) void {
         const was: t.Identity = shared.identity.get() orelse .{ .name = "", .email = "" };
+        var signing: t.Signing = shared.globalSigning();
         switch (written.key) {
-            .userName => shared.identity.set(shared.gpa, .{ .name = written.value, .email = was.email }),
-            .userEmail => shared.identity.set(shared.gpa, .{ .name = was.name, .email = written.value }),
-            .initDefaultBranch => shared.default_branch.set(shared.gpa, written.value),
+            .userName => return shared.identity.set(shared.gpa, .{ .name = written.value, .email = was.email }),
+            .userEmail => return shared.identity.set(shared.gpa, .{ .name = was.name, .email = written.value }),
+            .initDefaultBranch => return shared.default_branch.set(shared.gpa, written.value),
+            .commitGpgSign => signing.commits = eql(written.value, "true"),
+            .tagGpgSign => signing.tags = eql(written.value, "true"),
+            .userSigningKey => signing.key = if (written.value.len == 0) null else .{
+                .format = if (signing.key) |key| key.format else .openpgp,
+                .id = written.value,
+            },
+            .gpgFormat => if (signing.key) |key| {
+                const format = std.meta.stringToEnum(t.SigningFormat, written.value) orelse .openpgp;
+                signing.key = .{ .format = format, .id = key.id };
+            },
         }
+        shared.signing.set(shared.gpa, signing);
+    }
+
+    /// How git's global config signs: nothing until it was read.
+    pub fn globalSigning(shared: *const Shared) t.Signing {
+        return shared.signing.get() orelse .{};
     }
 
     /// A call of the settings that wrote `request` is done: what waits and is now saved waits no
@@ -641,6 +670,8 @@ pub const Shared = struct {
         shared.open_worktrees.clear();
         shared.identity.clear();
         shared.default_branch.clear();
+        shared.signing.clear();
+        shared.signing_keys.clear();
         shared.programs.clear();
         shared.compare_tools.clear();
         shared.settings_held.clear();

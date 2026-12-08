@@ -16,6 +16,32 @@ const listed = words.listed;
 /// What the history's header counts while the first page of a branch loads.
 pub const loading = "Loading\u{2026}";
 
+/// A commit's signature as its details show it, in the words of what git says of it, with its
+/// signer and its key, and how it stands, as Tower's mark of a signature shows it: green, yellow or
+/// red (docs/decisions.md).
+pub fn signatureLine(a: Allocator, signature: t.Signature) t.SignatureLine {
+    const standing: t.SignatureStanding, const text: []const u8 = switch (signature.check) {
+        .good => .{ .good, "Good signature" },
+        .untrusted => .{ .doubtful, "Signed with a key that is not trusted" },
+        .expired => .{ .doubtful, "Good signature that has expired" },
+        .expiredKey => .{ .doubtful, "Signed with a key that has expired" },
+        .revokedKey => .{ .bad, "Signed with a key that was revoked" },
+        .missingKey => .{ .doubtful, "Signed, and can't be checked: the key is missing" },
+        .bad => .{ .bad, "Bad signature" },
+        .unchecked => .{ .doubtful, switch (signature.format) {
+            .ssh => "Signed, and can't be checked: git has no allowed signers file",
+            .openpgp => "Signed, and can't be checked",
+        } },
+    };
+    const kind = signature.format.text();
+    const key = if (signature.key) |id| must(a.print("{s} key {s}", .{ kind, id })) else "";
+    const detail = if (signature.signer) |signer|
+        (if (key.len != 0) must(a.print("{s} · {s}", .{ signer, key })) else signer)
+    else
+        key;
+    return .{ .standing = standing, .text = text, .detail = detail };
+}
+
 /// How many commits a history has: "1 commit", "70 commits".
 pub fn commitCount(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));

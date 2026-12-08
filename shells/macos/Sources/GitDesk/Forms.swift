@@ -357,9 +357,10 @@ enum FormFields {
 
         /// A program to open things with, of the choices the model lists, `items`: a popup of
         /// their names, with the mark of one the shell didn't find under its name, and the one
-        /// the model says is chosen selected. Picking one sends its choice as an edit.
+        /// the model says is chosen selected. Picking one sends its choice as an edit. `editable` and
+        /// `applies` are a checkbox's.
         func program(_ name: String, _ field: Field, items: @escaping (Shown) -> [gd_ProgramItem],
-                     applies: gd_SettingsField? = nil,
+                     editable: ((Shown) -> Bool)? = nil, applies: gd_SettingsField? = nil,
                      edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_ProgramChoice>?) -> UInt64)
             -> Row {
             let (id, core) = (self.id, self.core)
@@ -397,6 +398,7 @@ enum FormFields {
                         popup.menu?.addItem(menuItem)
                     }
                 }
+                if let editable { popup.isEnabled = editable(shown) }
                 guard current else { return }
                 popup.selectItem(at: listed.firstIndex { $0.chosen != 0 } ?? -1)
             })
@@ -473,11 +475,16 @@ enum FormFields {
             let f = Form(id: form, core: core, label: gd_RepositorySettingsDialog_label,
                          error: gd_RepositorySettingsDialog_error, hint: gd_RepositorySettingsDialog_hint,
                          fields: gd_form_RepositorySettingsDialog)
-            // The name and the email are read-only while the model says they are not the
-            // repository's own (ADR 0143).
+            // The name, the email and the signing are read-only while the model says they are not
+            // the repository's own (ADR 0143).
             let identity: (Shown) -> Bool = { shown in
                 guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return true }
                 return optional(model.has_identityEditable, model.identityEditable).map { $0 != 0 } ?? true
+            }
+            let keys: (Shown) -> [gd_ProgramItem] = { shown in
+                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee, model.has_signingKeys != 0
+                else { return [] }
+                return Array(list(model.signingKeys, model.signingKeys_len))
             }
             return [
                 f.text("remoteUrl", GD_RepositorySettingsDialog_remoteUrl, has: \.has_remoteUrl,
@@ -491,6 +498,12 @@ enum FormFields {
                        editable: identity, edit: gd_edit_RepositorySettingsDialog_name),
                 f.text("email", GD_RepositorySettingsDialog_email, has: \.has_email, value: \.email,
                        editable: identity, edit: gd_edit_RepositorySettingsDialog_email),
+                f.flag("signCommits", GD_RepositorySettingsDialog_signCommits, has: \.has_signCommits,
+                       value: \.signCommits, editable: identity, edit: gd_edit_RepositorySettingsDialog_signCommits),
+                f.flag("signTags", GD_RepositorySettingsDialog_signTags, has: \.has_signTags, value: \.signTags,
+                       editable: identity, edit: gd_edit_RepositorySettingsDialog_signTags),
+                f.program("signingKey", GD_RepositorySettingsDialog_signingKey, items: keys, editable: identity,
+                          edit: gd_edit_RepositorySettingsDialog_signingKey),
             ]
         // git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). The username is
         // asked for unless the URL names one, as the model says; AutoFill may fill the sign-in from
@@ -746,6 +759,10 @@ enum FormFields {
             guard let model = model(shown), model.has_mergeTools != 0 else { return [] }
             return Array(list(model.mergeTools, model.mergeTools_len))
         }
+        let signingKeys: (Shown) -> [gd_ProgramItem] = { shown in
+            guard let model = model(shown), model.has_signingKeys != 0 else { return [] }
+            return Array(list(model.signingKeys, model.signingKeys_len))
+        }
         // The label of the boxes, as a field's label is drawn.
         let before = GitDesk.label(GD_TEXT_show_confirmation_before)
         before.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
@@ -824,6 +841,13 @@ enum FormFields {
                 f.text("defaultBranch", GD_AppSettingsDialog_defaultBranch, has: \.has_defaultBranch,
                        value: \.defaultBranch, applies: GD_SettingsField_defaultBranch,
                        edit: gd_edit_AppSettingsDialog_defaultBranch),
+                // Signing, of git's global config (docs/decisions.md).
+                f.flag("signCommits", GD_AppSettingsDialog_signCommits, has: \.has_signCommits, value: \.signCommits,
+                       applies: GD_SettingsField_signCommits, edit: gd_edit_AppSettingsDialog_signCommits),
+                f.flag("signTags", GD_AppSettingsDialog_signTags, has: \.has_signTags, value: \.signTags,
+                       applies: GD_SettingsField_signTags, edit: gd_edit_AppSettingsDialog_signTags),
+                f.program("signingKey", GD_AppSettingsDialog_signingKey, items: signingKeys,
+                          applies: GD_SettingsField_signingKey, edit: gd_edit_AppSettingsDialog_signingKey),
                 button(GD_TEXT_edit_git_config, identifier: "settings.editGitConfig",
                        action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
             ],

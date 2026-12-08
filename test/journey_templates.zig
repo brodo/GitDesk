@@ -222,8 +222,7 @@ test "Edit Templates… opens the settings at the pane Templates, and brings for
     // With no template, the menu has only Edit Templates….
     try expectEqual(0, (try j.shown()).top().view_model.CommitTemplatesMenu.items.len);
     j.send(.@"commitTemplates.edit", {});
-    try j.answer(.@"Op.ListPrograms", .{ .@"Git.CompareTools" = .{} });
-    try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = .{} });
+    try j.listPrograms(.{}, .{}, .{});
     const settings = j.window.?;
     try expect(settings != repository);
     try j.expectStack(&.{.AppSettingsDialog});

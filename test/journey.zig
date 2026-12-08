@@ -581,12 +581,32 @@ pub const Journey = struct {
         try j.openSettingsWith(.{}, programs);
     }
 
-    /// Opens the app's settings, which find the diff and merge tools `tools` and the programs
-    /// `programs` (docs/decisions.md).
+    /// Opens the app's settings, which find no key that signs, the diff and merge tools `tools` and
+    /// the programs `programs` (docs/decisions.md).
     pub fn openSettingsWith(j: *Journey, tools: t.CompareTools, programs: t.Programs) !void {
+        try j.openSettingsKeys(.{}, tools, programs);
+    }
+
+    /// Opens the app's settings, which find the keys that sign `keys`, the diff and merge tools
+    /// `tools` and the programs `programs` (docs/decisions.md).
+    pub fn openSettingsKeys(j: *Journey, keys: t.SigningKeys, tools: t.CompareTools, programs: t.Programs) !void {
         j.send(.@"app.settings.open", {});
+        try j.listPrograms(keys, tools, programs);
+    }
+
+    /// The settings that open find the keys that sign `keys`, the diff and merge tools `tools` and
+    /// the programs `programs`.
+    pub fn listPrograms(j: *Journey, keys: t.SigningKeys, tools: t.CompareTools, programs: t.Programs) !void {
+        try j.answer(.@"Op.ListPrograms", .{ .@"Git.SigningKeys" = keys });
         try j.answer(.@"Op.ListPrograms", .{ .@"Git.CompareTools" = tools });
         try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = programs });
+    }
+
+    /// The repository settings that opened read the keys that sign, none, and then what the
+    /// repository has, `read`.
+    pub fn loadRepositorySettings(j: *Journey, read: t.RepositorySettings) !void {
+        try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.SigningKeys" = .{} });
+        try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
     }
 
     pub fn notify(j: *Journey, notification: M.Notification) void {

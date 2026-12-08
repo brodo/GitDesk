@@ -140,15 +140,21 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         .AppSettingsDialog => app.forms.edit(.AppSettingsDialog, shared.appliedFields()),
         // The tool selected, as it is applied (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
         .CustomToolsDialog => app.forms.edit(.CustomToolsDialog, shared.customToolFields()),
-        // What the repository has, as it was read just before (ADR 0121).
+        // What the repository has, as it was read just before (ADR 0121): a local config where it
+        // has a name and email or a signing of its own, whose fields show the global config's
+        // where it has none of them.
         .RepositorySettingsDialog => if (app.repository_settings.get()) |read| {
             const local = read.identity;
+            const signing = read.signing orelse shared.globalSigning();
             app.forms.edit(.RepositorySettingsDialog, .{
                 .remoteUrl = read.remoteUrl orelse "",
                 .ignored = read.ignored,
-                .gitConfig = if (local != null) .local else .global,
+                .gitConfig = if (local != null or read.signing != null) .local else .global,
                 .name = if (local) |who| who.name else if (shared.identity.get()) |who| who.name else "",
                 .email = if (local) |who| who.email else if (shared.identity.get()) |who| who.email else "",
+                .signCommits = signing.commits,
+                .signTags = signing.tags,
+                .signingKey = forms.keyChoiceOf(signing.key),
             });
         },
         // What a dialog that makes or adds a repository made is not made yet. The dialog that

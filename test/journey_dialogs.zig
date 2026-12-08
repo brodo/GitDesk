@@ -367,7 +367,7 @@ test "the app settings set the branch a new repository starts on, writing it onl
     try expectEqual(.initDefaultBranch, written.key);
     try expectEqualStrings("my-trunk", written.value);
     try j.finishEmpty(.@"Op.SaveSettings");
-    try j.expectSteps(&.{ .@"Git.CompareTools", .@"External.Programs", .@"Git.SetGlobalConfig" });
+    try j.expectSteps(&.{ .@"Git.SigningKeys", .@"Git.CompareTools", .@"External.Programs", .@"Git.SetGlobalConfig" });
 
     // The settings open with what was written.
     j.send(.@"window.close", {});
@@ -1264,7 +1264,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     j.send(.@"dialog.cancel", {});
 
     j.send(.@"repository.settings.open", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+    try j.loadRepositorySettings(.{});
     try expectEqual(null, (try j.shown()).top().view_model.RepositorySettingsDialog.explanation); // it has a remote
 }
 
@@ -1561,7 +1561,7 @@ test "the repository settings start with what the repository has, and save what 
     j.send(.@"repository.settings.open", {});
     try expectEqual(.@"Op.LoadRepositorySettings", (try j.shown()).blocking().?.op);
     try expectEqualStrings("Reading the repository settings\u{2026}", (try j.busy()).?);
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
+    try j.loadRepositorySettings(read);
     var form = try j.form(.RepositorySettingsDialog);
     try expectEqualStrings(read.remoteUrl.?, form.fields.remoteUrl.?);
     try expectEqualStrings("*.log\n", form.fields.ignored.?);
@@ -1577,11 +1577,11 @@ test "the repository settings start with what the repository has, and save what 
     // Nothing changed: no command, and the status.
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.RepositorySettings", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.SigningKeys", .@"Git.RepositorySettings", .@"Git.Status" });
 
     // The URL, the ignored files and the identity of git's global config.
     j.send(.@"repository.settings.open", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
+    try j.loadRepositorySettings(read);
     j.edit(.{ .RepositorySettingsDialog = .{
         .remoteUrl = " https://example.com/ada/other.git ",
         .ignored = "*.log\nbuild/\n",
@@ -1605,7 +1605,7 @@ test "the repository settings start with what the repository has, and save what 
 
     // A URL that is emptied removes the remote, and the dialog says so; a local identity is checked.
     j.send(.@"repository.settings.open", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{ .remoteUrl = read.remoteUrl } });
+    try j.loadRepositorySettings(.{ .remoteUrl = read.remoteUrl });
     form = try j.form(.RepositorySettingsDialog);
     try expectEqual(.global, form.fields.gitConfig.?);
     try expectEqualStrings("Ada", form.fields.name.?); // git's global identity, for a start
@@ -1685,7 +1685,7 @@ test "a report of the removal of the remote that comes once the save went on is 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.settings.open", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
+    try j.loadRepositorySettings(read);
     // The URL emptied removes the remote, and a name of its own writes the local identity after.
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "", .name = "Ada" } });
     j.send(.@"dialog.submit", {});
@@ -1710,7 +1710,7 @@ test "a report of the remote's URL set that comes once the save went on is refus
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.settings.open", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
+    try j.loadRepositorySettings(read);
     // Another URL sets the remote, and a name of its own writes the local identity after.
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/other.git", .name = "Ada" } });
     j.send(.@"dialog.submit", {});
@@ -1744,7 +1744,7 @@ test "the app settings hold the prompts and the branch switch, each saved with t
     try expect(saved.settings.?.prompts.undoCommit and saved.settings.?.prompts.forcePushing);
     try expectEqual(null, saved.name);
     try j.answer(.@"Op.SaveSettings", .{ .@"State.Settings" = {} });
-    try j.expectSteps(&.{ .@"Git.CompareTools", .@"External.Programs", .@"State.Settings" });
+    try j.expectSteps(&.{ .@"Git.SigningKeys", .@"Git.CompareTools", .@"External.Programs", .@"State.Settings" });
     try expect(j.state().settings.prompts.undoCommit);
     // So does a radio button.
     applySetting(j, .{ .branchSwitchBehavior = .bring }, .branchSwitchBehavior);
@@ -1794,8 +1794,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
     const reading = j.last.?.blocking(j.window.?).?;
     try expectEqual(.@"Op.ListPrograms", reading.op);
     try expectEqualStrings("Opening the settings\u{2026}", reading.doing);
-    try j.answer(.@"Op.ListPrograms", .{ .@"Git.CompareTools" = .{} });
-    try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = installed });
+    try j.listPrograms(.{}, .{}, installed);
     try j.expectStack(&.{.AppSettingsDialog});
     var model = (try j.shown()).top().view_model.AppSettingsDialog;
     try expectEqualStrings("Default*, Write, Code", try itemNames(j, model.editors.?));
@@ -1878,7 +1877,8 @@ test "a read of the programs that fails opens the settings all the same, with no
     try j.openSettings(installed);
     j.send(.@"window.close", {});
     j.send(.@"app.settings.open", {});
-    // The tools that fail are left out, and the programs are read all the same.
+    // The keys and the tools that fail are left out, and the programs are read all the same.
+    try j.fail(.@"Op.ListPrograms", .{ .name = .@"Git.Failed", .cause = "No keys." });
     try j.fail(.@"Op.ListPrograms", .{ .name = .@"Git.Failed", .cause = "No tools." });
     try j.fail(.@"Op.ListPrograms", .{ .name = .@"Shell.Refused", .cause = "No list." });
     try j.expectStack(&.{.AppSettingsDialog});

@@ -164,6 +164,24 @@ pub fn choiceOf(program: ?t.Program) t.ProgramChoice {
     return if (program) |p| .{ .program = p.id } else .default;
 }
 
+/// The choice of the key to sign with that names `key`: the default for none.
+pub fn keyChoiceOf(key: ?t.SigningKeyId) t.ProgramChoice {
+    return if (key) |k| .{ .program = k.id } else .default;
+}
+
+/// The key to sign with that `choice` names: one of `found` by its id, else the one `named`, the
+/// key the config names, where its id is that; one of neither is of GPG, as git takes an id without
+/// `gpg.format`. None for the default.
+pub fn keyOf(choice: t.ProgramChoice, found: []const t.SigningKey, configured: ?t.SigningKeyId) ?t.SigningKeyId {
+    const id = switch (choice) {
+        .default => return null,
+        .program => |id| id,
+    };
+    for (found) |key| if (std.mem.eql(u8, key.key.id, id)) return key.key;
+    if (configured) |key| if (std.mem.eql(u8, key.id, id)) return key;
+    return .{ .format = .openpgp, .id = id };
+}
+
 /// The program of `kind` whose id is `id`: one that was found or the person added, else the one
 /// the settings name; null where it is neither.
 pub fn programOf(found: Found, settings: t.StateSettings, kind: ProgramKind, id: []const u8) ?t.Program {

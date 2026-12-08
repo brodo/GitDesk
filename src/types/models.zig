@@ -515,6 +515,29 @@ pub const CommitDetails = struct {
     /// When it was written, in the author's time zone: "2026-11-17 14:03 +0100".
     date: ?[]const u8 = null,
     tags: []const []const u8,
+    /// Its signature, as git checked it; null for a commit that is not signed, and until the
+    /// diff of the commit without a file was read (docs/decisions.md).
+    signature: ?SignatureLine = null,
+};
+
+/// A commit's signature as its details show it: a mark of how it stands, and words.
+pub const SignatureLine = struct {
+    standing: SignatureStanding,
+    /// What git says of it: "Good signature", "Signed with a key that is not trusted".
+    text: []const u8,
+    /// By whom and with what: "Ada Lovelace <ada@example.com> · SSH key SHA256:…"; empty where git
+    /// names neither.
+    detail: []const u8,
+};
+
+/// How a signature stands, which its mark shows as Tower's does: green, yellow or red.
+pub const SignatureStanding = enum {
+    /// Good, by a key that is trusted.
+    good,
+    /// Good but not trusted, expired, or not checked.
+    doubtful,
+    /// Bad, or by a key that was revoked.
+    bad,
 };
 
 /// A part of a commit's summary or description, as the details draw it: text, or a link, which a
@@ -996,9 +1019,9 @@ pub const FormDialogModel = struct {
     /// The branches its field `branch` offers to pick from, where the form has one: those of
     /// `AddWorktreeDialog` that no worktree has checked out. Null for a dialog that offers none.
     branches: ?[]const []const u8 = null,
-    /// Where the form has the name and the email of a repository's own config, whether they can be
-    /// edited: false while git's global config is picked, whose name and email they show
-    /// read-only. Null for a dialog without them
+    /// Where the form has the name and the email of a repository's own config, whether they and
+    /// the fields of its signing can be edited: false while git's global config is picked, whose
+    /// values they show read-only. Null for a dialog without them
     /// (docs/adr/index.md#0143).
     identityEditable: ?bool = null,
     /// Where the form picks the license of a new repository, whether the license picked names a
@@ -1030,6 +1053,11 @@ pub const FormDialogModel = struct {
     /// (docs/decisions.md).
     diffTools: ?[]const ProgramItem = null,
     mergeTools: ?[]const ProgramItem = null,
+    /// The choices of the key that signs, of the app's settings and of the repository settings:
+    /// "None" first, then the keys found, each with its kind and what tells it from the others as
+    /// its mark, "GPG · 4AEE18F83AFDEB23"; the key the config names where none found is it, marked
+    /// "Not found". Null for another dialog (docs/decisions.md).
+    signingKeys: ?[]const ProgramItem = null,
     /// The names of GitDesk's commit templates, a row each of the pane Templates in their order;
     /// null for another dialog (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     templates: ?[]const []const u8 = null,

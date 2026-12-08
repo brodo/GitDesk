@@ -74,7 +74,21 @@ pub const installed_tools = [_]t.Program{
     .{ .id = "vscode", .name = "Visual Studio Code" },
 };
 pub const gone_tool: t.Program = .{ .id = "kaleidoscope", .name = "Kaleidoscope" };
-/// The ids of the programs a user could pick, of any kind.
+/// The keys that can sign: one of gpg, one of `~/.ssh` and one the agent alone holds.
+pub const installed_keys = [_]t.SigningKey{
+    .{
+        .key = .{ .id = "3F1C9B2E7A4D5F60818293A4B5C6D7E84AEE18F8" },
+        .name = "Ada Lovelace <ada@example.com>",
+        .detail = "B5C6D7E84AEE18F8",
+    },
+    .{
+        .key = .{ .format = .ssh, .id = "/Users/ada/.ssh/id_ed25519.pub" },
+        .name = "ada@example.com",
+        .detail = "~/.ssh/id_ed25519.pub",
+    },
+    .{ .key = .{ .format = .ssh, .id = "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAda" }, .name = "ada@laptop" },
+};
+/// The ids of the programs and of the keys a user could pick, of any kind.
 const program_ids = [_][]const u8{
     gone_editor.id,
     installed_editors[0].id,
@@ -83,6 +97,9 @@ const program_ids = [_][]const u8{
     installed_tools[0].id,
     installed_tools[1].id,
     gone_tool.id,
+    installed_keys[0].key.id,
+    installed_keys[1].key.id,
+    installed_keys[2].key.id,
 };
 
 /// The tag of the release of the ordinary state, a few commits back.
@@ -255,6 +272,10 @@ pub const World = struct {
     /// The branch a new repository starts on, `init.defaultBranch` of git's global config, if it
     /// names one: `main`, as the global config of the tests against git does.
     default_branch: ?[]const u8 = t.new_repository_branch,
+    /// How git's global config signs commits and tags.
+    signing: t.Signing = .{},
+    /// The keys that can sign, as the executor finds them in gpg, in `~/.ssh` and in the agent.
+    signing_keys: t.SigningKeys = .{ .keys = &installed_keys },
     next_sha: u32 = 0x4e99f16,
     /// The number of the last tag or worktree made outside the app.
     made_outside: u32 = 0,
@@ -419,6 +440,8 @@ pub const World = struct {
     pub const setTip = repo_file.setTip;
     pub const makeCommit = repo_file.makeCommit;
     pub const madeBy = repo_file.madeBy;
+    pub const signsCommits = repo_file.signsCommits;
+    pub const signsTags = repo_file.signsTags;
     pub const at = repo_file.at;
     pub const commitOn = repo_file.commitOn;
     pub const commitEdits = repo_file.commitEdits;
@@ -860,6 +883,17 @@ pub const World = struct {
         // programs are.
         var pull_prng: std.Random.DefaultPrng = .init(world.seed ^ 0xbb67ae8584caa73b);
         if (one(pull_prng.random(), 3)) repo.pull_rebases = true;
+        // git's global config signs commits and tags with a key found, or with one that is gone,
+        // and the repository's own signs nothing: drawn apart, as the programs are.
+        var signing_prng: std.Random.DefaultPrng = .init(world.seed ^ 0x3c6ef372fe94f82b);
+        const s = signing_prng.random();
+        if (one(s, 4)) world.signing = .{
+            .commits = true,
+            .tags = s.boolean(),
+            .key = if (one(s, 4)) .{ .id = "0000GONE" } else installed_keys[s.uintLessThan(usize, 2)].key,
+        };
+        if (one(s, 8)) repo.local_signing = .{};
+        if (one(s, 8)) world.signing_keys = .{};
         // Now and then a cause that lasts is on from the start.
         if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
         // The repository was given an alias in a session before, as one in four users have: the

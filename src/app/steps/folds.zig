@@ -67,7 +67,9 @@ pub fn fold(
         .@"Git.Identity" => {
             app.shared.identity.setMaybe(app.gpa, result.identity);
             app.shared.default_branch.setMaybe(app.gpa, result.defaultBranch);
+            app.shared.signing.set(app.gpa, result.signing);
         },
+        .@"Git.SigningKeys" => app.shared.signing_keys.set(app.gpa, result),
         .@"Git.TopLevel", .@"Git.Init" => {
             // The call finds the top of one working tree, once.
             Always.at(.top_found_once, kept.top == null);
@@ -523,7 +525,10 @@ fn diffLoaded(app: *Window, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff)
         selection.file.set(app.gpa, path);
     } else selection.file.clear();
     // The diff of commits without a file names the files they change, which the history lists.
-    if (asked.of() == .commits) selection.commit_files.set(app.gpa, diff.files);
+    if (asked.of() == .commits) {
+        selection.commit_files.set(app.gpa, diff.files);
+        selection.signature.setMaybe(app.gpa, diff.signature);
+    }
     shows(app, read, asked, diff);
 }
 

@@ -163,7 +163,21 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                     // A read of the programs or of the tools that fails opens the settings all the
                     // same, which then know of none found (ADR 0207); the editors and the
                     // terminals are read after tools that failed.
+                    // So does a read of the keys that can sign, and the repository settings, which
+                    // then list none (docs/decisions.md).
+                    if (comptime op == .@"Op.LoadRepositorySettings") if (err.name != .Cancelled) {
+                        if (effect == .@"Git.SigningKeys") {
+                            app.shared.signing_keys.clear();
+                            call.kept.taken += 1;
+                            return .@"Git.RepositorySettings";
+                        }
+                    };
                     if (comptime op == .@"Op.ListPrograms") if (err.name != .Cancelled) switch (effect) {
+                        .@"Git.SigningKeys" => {
+                            app.shared.signing_keys.clear();
+                            call.kept.taken += 1;
+                            return .@"Git.CompareTools";
+                        },
                         .@"Git.CompareTools" => {
                             app.shared.compare_tools.clear();
                             call.kept.taken += 1;

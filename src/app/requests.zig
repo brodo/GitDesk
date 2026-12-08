@@ -546,7 +546,8 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 }
 
 /// What of the app's settings waits to be saved, each value as it was applied, checked and as git
-/// takes it: the identity and the branch a new repository starts on, each where it waits, and the
+/// takes it: the identity, the branch a new repository starts on and the signing, each where it
+/// waits, and the
 /// settings the core keeps with what waits of them over those saved, the commit templates among
 /// them, the parts of the sidebar View shows and the pane shown, where any of them waits. A call
 /// that replaced one in flight writes what that one would have, as what waits waits until a call
@@ -555,10 +556,16 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     const shared = app.shared;
     const v: t.AppSettingsFields = shared.pending.get() orelse .{};
+    const keys = if (shared.signing_keys.get()) |found| found.keys else &.{};
     var out: t.AppSettingsRequest = .{
         .name = if (v.name) |name| dupe(a, name) else null,
         .email = if (v.email) |email| dupe(a, email) else null,
         .defaultBranch = if (v.defaultBranch) |branch| dupe(a, branch) else null,
+        .signCommits = v.signCommits,
+        .signTags = v.signTags,
+        .signingKey = if (v.signingKey) |choice| .{
+            .key = uim.typed.clone(a, forms.keyOf(choice, keys, shared.globalSigning().key)),
+        } else null,
         // The groups of the repositories, which the saved state keeps beside the settings (ADR 0296).
         .repositoryGroups = if (shared.pending_groups.get()) |groups|
             .{ .groups = uim.typed.clone(a, groups) }
@@ -611,16 +618,41 @@ fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsP
     if (v.ignored) |ignored| if (!core.eql(ignored, read.ignored)) {
         out.ignored = dupe(a, ignored);
     };
-    const local: ?t.Identity = if (v.gitConfig == .local) identity(a, .{ .name = v.name, .email = v.email }) else null;
-    const same = if (local) |now| (if (read.identity) |was| core.eql(now.name, was.name) and
+    // A local config writes its name and email, and its signing, where each differs from what the
+    // form opened with: the repository's own, else the global config's, which it doesn't write.
+    // Its name and email are written as it is picked, as GitHub Desktop does, unless the form
+    // opened on a local config for a signing of the repository's own.
+    const shared = app.shared;
+    const local = v.gitConfig == .local;
+    const was_identity = read.identity orelse if (read.signing != null) shared.identity.get() else null;
+    const now_identity: ?t.Identity = if (local) identity(a, .{ .name = v.name, .email = v.email }) else null;
+    const same_identity = if (now_identity) |now| (if (was_identity) |was| core.eql(now.name, was.name) and
         core.eql(now.email, was.email) else false) else read.identity == null;
-    if (!same) out.localConfig = .{ .identity = local };
+    if (!same_identity) out.localConfig = .{ .identity = now_identity };
+    const was_signing: t.Signing = read.signing orelse shared.globalSigning();
+    const keys = if (shared.signing_keys.get()) |found| found.keys else &.{};
+    const named = if (read.signing) |signing| signing.key else shared.globalSigning().key;
+    const now_signing: ?t.Signing = if (local) .{
+        .commits = v.signCommits orelse false,
+        .tags = v.signTags orelse false,
+        .key = uim.typed.clone(a, forms.keyOf(v.signingKey orelse .default, keys, named)),
+    } else null;
+    const same_signing = if (now_signing) |now| sameSigning(now, was_signing) else read.signing == null;
+    if (!same_signing) out.localSigning = .{ .signing = now_signing };
     // The current branch, while it is one the remote doesn't have, once a remote is set.
     const s = app.st();
     const publishes = p.publishBranch == true and url.len != 0 and
         forms.contains(s.branches, s.branch) and !forms.contains(s.published, s.branch);
     if (publishes) out.publish = dupe(a, s.branch);
     return out;
+}
+
+/// Whether two configs sign alike: the same of commits and of tags, with the same key or none.
+fn sameSigning(one: t.Signing, other: t.Signing) bool {
+    if (one.commits != other.commits or one.tags != other.tags) return false;
+    const key = one.key orelse return other.key == null;
+    const was = other.key orelse return false;
+    return key.format == was.format and core.eql(key.id, was.id);
 }
 
 /// The commits to pick and the branch to pick them onto: what the dialog

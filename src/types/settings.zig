@@ -136,7 +136,7 @@ pub const BranchSwitchBehavior = enum {
 };
 
 /// The fields of the app's settings: the editor, the terminal and the diff and merge tools, the
-/// identity of git's global config, a checkbox per prompt, what a branch switch does with the
+/// identity and the signing of git's global config, a checkbox per prompt, what a branch switch does with the
 /// changes, and the name and the message of the commit template selected. The form opens with what
 /// the core keeps.
 pub const AppSettingsFields = struct {
@@ -150,6 +150,11 @@ pub const AppSettingsFields = struct {
     email: ?[]const u8 = null,
     /// The branch a new repository starts on, `init.defaultBranch` of git's global config.
     defaultBranch: ?[]const u8 = null,
+    /// git's global config signs commits and tags, with the key of the choices
+    /// `FormDialogModel.signingKeys` lists, by its id; `default` names none (docs/decisions.md).
+    signCommits: ?bool = null,
+    signTags: ?bool = null,
+    signingKey: ?ProgramChoice = null,
     removingRepositories: ?bool = null,
     discardingChanges: ?bool = null,
     discardingStash: ?bool = null,
@@ -172,6 +177,9 @@ pub const AppSettingsFields = struct {
         .name = "",
         .email = "",
         .defaultBranch = new_repository_branch,
+        .signCommits = false,
+        .signTags = false,
+        .signingKey = .default,
         .templateName = "",
         .templateText = "",
         .groupName = "",
@@ -188,6 +196,9 @@ pub const AppSettingsFields = struct {
             .name => "Name",
             .email => "Email",
             .defaultBranch => "Default branch name for new repositories",
+            .signCommits => sign_commits,
+            .signTags => sign_tags,
+            .signingKey => signing_key,
             .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
             .templateName => "Name",
             .templateText => "Message",
@@ -196,6 +207,11 @@ pub const AppSettingsFields = struct {
         };
     }
 };
+
+/// The labels of the fields of signing, the same in the settings and the repository settings.
+pub const sign_commits = "Sign commits";
+pub const sign_tags = "Sign tags";
+pub const signing_key = "Signing key";
 
 /// Which confirmations are shown, a field per `Prompt`: each is, until it is turned off.
 pub const StatePrompts = struct {
@@ -444,10 +460,21 @@ pub const AppSettingsRequest = struct {
     /// `init.defaultBranch` of git's global config, written where the settings changed it, as
     /// GitHub Desktop writes it only then.
     defaultBranch: ?[]const u8 = null,
+    /// `commit.gpgSign` and `tag.gpgSign` of git's global config, written where the settings
+    /// changed them, and the key, `user.signingKey` and `gpg.format` (docs/decisions.md).
+    signCommits: ?bool = null,
+    signTags: ?bool = null,
+    signingKey: ?SigningPick = null,
     /// Every group of the repositories, where a change of them waits
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
     repositoryGroups: ?RepositoryGroups = null,
     settings: ?StateSettings = null,
+};
+
+/// The key the settings picked to sign with; null for none, which unsets `user.signingKey` and
+/// `gpg.format`.
+pub const SigningPick = struct {
+    key: ?SigningKeyId = null,
 };
 
 /// A group of repositories the person named in the settings: its name, and the paths of its
@@ -482,8 +509,8 @@ pub const GroupMove = struct {
 pub const SettingsPane = enum {
     /// The editor and the terminal things open in, and the diff and merge tools.
     integrations,
-    /// The identity of git's global config, the branch a new repository starts on, and the button
-    /// that opens the file.
+    /// The identity of git's global config, the branch a new repository starts on, how commits
+    /// and tags are signed, and the button that opens the file.
     git,
     /// The confirmations, and what a branch switch does with the changes.
     prompts,
@@ -540,6 +567,9 @@ pub const SettingsField = enum {
     name,
     email,
     defaultBranch,
+    signCommits,
+    signTags,
+    signingKey,
     removingRepositories,
     discardingChanges,
     discardingStash,
@@ -566,6 +596,56 @@ pub const SettingsField = enum {
 /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
 pub const SettingsApply = struct {
     field: SettingsField,
+};
+
+/// The kind of key git signs with, `gpg.format`: GPG's, `openpgp`, which git takes where the
+/// config names none, or an SSH key's, `ssh`.
+pub const SigningFormat = enum {
+    openpgp,
+    ssh,
+
+    /// The kind as the settings and the history name it.
+    pub fn text(format: SigningFormat) []const u8 {
+        return switch (format) {
+            .openpgp => "GPG",
+            .ssh => "SSH",
+        };
+    }
+};
+
+/// What a git config says of signing: whether commits are signed, `commit.gpgSign`, and tags,
+/// `tag.gpgSign`, and the key they are signed with, `user.signingKey` with `gpg.format`; none where
+/// it names no key, and git's own way finds one, as GPG's key of the committer's email
+/// (docs/decisions.md).
+pub const Signing = struct {
+    commits: bool = false,
+    tags: bool = false,
+    key: ?SigningKeyId = null,
+};
+
+/// A key git signs with, as git's config names it: its kind, and `user.signingKey`, the
+/// fingerprint of a GPG key, the path of an SSH public key's file, or `key::` and an SSH public key
+/// the agent holds.
+pub const SigningKeyId = struct {
+    format: SigningFormat = .openpgp,
+    id: []const u8,
+};
+
+/// A key that can sign, which the settings offer: those of GPG with a secret key that signs, and
+/// the SSH public keys of `~/.ssh` and of the agent.
+pub const SigningKey = struct {
+    key: SigningKeyId,
+    /// Whose it is: the first user id of a GPG key, "Ada Lovelace <ada@example.com>", or the
+    /// comment of an SSH key; the name of its file where it has none.
+    name: []const u8,
+    /// Where it is told from the others: the last 16 digits of a GPG key's fingerprint, the file of
+    /// an SSH key under the home, `~/.ssh/id_ed25519.pub`, or empty for one of the agent alone.
+    detail: []const u8 = "",
+};
+
+/// The keys that can sign, in the order the settings list them: those of GPG first.
+pub const SigningKeys = struct {
+    keys: []const SigningKey = &.{},
 };
 
 /// The branch a repository GitDesk makes starts on where git's global config names none, as

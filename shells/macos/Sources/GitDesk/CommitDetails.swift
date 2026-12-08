@@ -4,7 +4,8 @@ import AppKit
 import CGitDesk
 
 /// The selected commit, `CommitDetails`: its summary, its description, and under them who wrote
-/// it, with the initials of the author, the name and the email, when, its short sha and its tags.
+/// it, with the initials of the author, the name and the email, when, its short sha and its tags,
+/// and under them its signature, where it is signed.
 /// The description is in a box of a few lines that scrolls, with a disclosure button beside it
 /// that shows it whole and collapses it again, while the core offers it
 /// (docs/ux/macos-conventions.md, "Disclosure buttons"). The links the core finds in the summary
@@ -28,6 +29,12 @@ final class CommitDetailsView {
     private let dateItem: NSStackView
     private let sha = NSTextField(labelWithString: "")
     private let tags = row([], spacing: 4)
+    /// The signature, where the commit is signed: a seal coloured by how it stands, what git says
+    /// of it, and the signer and the key in secondary text (docs/decisions.md).
+    private let seal = symbol("checkmark.seal.fill", size: 11)
+    private let signature = NSTextField(labelWithString: "")
+    private let signer = NSTextField(labelWithString: "")
+    private let signatureItem: NSStackView
     /// The event shown last, which offers the button's action and the report of the measure.
     private var shown: Shown?
     /// The commit shown, and whether its description is expanded and longer than its box collapsed,
@@ -76,7 +83,16 @@ final class CommitDetailsView {
         // The items keep to each other, the tags too, whatever width the details have.
         meta.setHuggingPriority(.defaultHigh, for: .horizontal)
         email.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        view = column([summary, descriptionRow, meta], spacing: 6)
+        signature.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        signer.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        signer.textColor = .secondaryLabelColor
+        signer.isSelectable = true
+        signer.lineBreakMode = .byTruncatingMiddle
+        signer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        signer.setAccessibilityIdentifier("history.signer")
+        signature.setAccessibilityIdentifier("history.signature")
+        signatureItem = row([seal, signature, signer], spacing: 4)
+        view = column([summary, descriptionRow, meta, signatureItem], spacing: 6)
         view.setCustomSpacing(10, after: descriptionRow)
         view.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
         for part in [summary, descriptionRow] {
@@ -145,7 +161,25 @@ final class CommitDetailsView {
         for name in list(commit.tags, commit.tags_len).map({ text($0) }) {
             tags.addArrangedSubview(TagBadge(name, identifier: "detailTag:\(name)"))
         }
+        showSignature(optional(commit.has_signature, commit.signature))
         fit()
+    }
+
+    /// Shows the signature `line`, and hides its row where there is none.
+    private func showSignature(_ line: gd_SignatureLine?) {
+        signatureItem.isHidden = line == nil
+        guard let line else { return }
+        let (name, color): (String, NSColor) = switch line.standing {
+        case GD_SignatureStanding_good: ("checkmark.seal.fill", .systemGreen)
+        case GD_SignatureStanding_bad: ("xmark.seal.fill", .systemRed)
+        default: ("exclamationmark.triangle.fill", .systemOrange)
+        }
+        seal.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        seal.contentTintColor = color
+        signature.stringValue = text(line.text)
+        signer.stringValue = text(line.detail)
+        signer.isHidden = signer.stringValue.isEmpty
     }
 
     /// Draws the description as tall as it is, expanded, or as its box, collapsed, and reports

@@ -260,6 +260,13 @@ Not run by anyone:
   opened in it as a diff, and a conflicted file merged and saved, and closed unsaved, with the
   box of the exit code ticked and cleared; the smoke test hands git a program of its own
   ([ADR 0297](adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md))
+- [ ] Signing with the person's own keys: the settings' Signing key listing their GPG keys, the
+  keys of `~/.ssh` and those of the agent (1Password's too, where `SSH_AUTH_SOCK` names it); a
+  commit and a tag signed with a GPG key whose passphrase pinentry asks for, and one of SSH
+  whose agent asks; a commit whose key gpg lacks, which fails with git's words; and the history
+  marking a GPG signature good, not trusted and of a missing key, and an SSH one good once
+  `gpg.ssh.allowedSignersFile` names the key; the smoke test signs with an SSH key of its own
+  that has no passphrase ([decisions](decisions.md))
 
 ## What the app ships
 

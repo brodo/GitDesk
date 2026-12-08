@@ -782,7 +782,12 @@ Issues, 44 points square, in tertiary color, that of the reflog the icon of Refl
 the files the icon of Files. A folder of branches has the symbol `folder` and the row checked
 out or open `checkmark`, a row of the area Files the Finder's icon of its type, and every other
 icon of the app is a symbol of SF Symbols,
-loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`).
+loaded by its name (`symbol` of `Controls.swift`, `Toolbar.swift`). The signature of a commit,
+under the line of its author, date, sha and tags in its details, is the one icon in a color of
+the system that says how it stands, as Tower colors its mark: `checkmark.seal.fill` in green for
+a good one, `xmark.seal.fill` in red for a bad one, `exclamationmark.triangle.fill` in orange for
+one that is not trusted or can't be checked, each with git's verdict beside it in words, so the
+color is never all it says, and the signer and the key in secondary text (docs/decisions.md).
 
 ## A file beside the commits of its lines
 
@@ -1459,9 +1464,15 @@ one selected ([A list that people add to](#a-list-that-people-add-to);
 [ADR 0297](../adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)). Its fields apply
 as a pane's do, so it has no Cancel, which would have nothing to throw away: Done, its default
 button, closes it, after the field being edited is applied, and so does Escape. It is 640 points
-wide, as Templates. What the sidebar shows is no setting of a pane: View's checked items show
-and hide its parts ([The menu bar](#the-menu-bar)). Templates is a list of the commit templates
-beside the Name and the Message of the one selected, and Repositories a list of the groups of the
+wide, as Templates. Git holds the Name, the Email and the default branch of git's global config,
+then the boxes Sign commits and Sign tags and the pop-up button Signing key, "None" first, then
+each key found by its name with its kind and what tells it apart as the item's subtitle ("GPG ·
+4AEE18F83AFDEB23", "SSH · ~/.ssh/id_ed25519.pub"), as the tools' pop-ups mark theirs; the
+repository's settings have the same three under Name and Email, dimmed as they are while the
+global config is picked (docs/decisions.md). What the sidebar shows is no setting of a pane:
+View's checked items show and hide its parts ([The menu bar](#the-menu-bar)). Templates is a
+list of the commit templates beside the Name and the Message of the one selected, and
+Repositories a list of the groups of the
 repositories beside the Name of the one selected and the repositories, each with its group
 ([A list that people add to](#a-list-that-people-add-to)), each 640 points wide where the other
 panes are 480, so that the fields keep a form's width beside the list. The window is titled by

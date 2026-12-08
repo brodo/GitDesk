@@ -15,6 +15,7 @@ const patch_of = @import("patch.zig");
 const stash_of = @import("stash.zig");
 const diff_syntax = @import("diff_syntax.zig");
 const images = @import("images.zig");
+const signing = @import("signing.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -104,7 +105,12 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             const base = if (head) "HEAD" else try emptyTree(r);
             break :at try patch(a, &args, &.{ literal, "diff-index", "-p" }, lines, &.{ base, "--", path });
         },
-        .commits => |commits| return filesOf(r, commits.shas),
+        // The files, and the signature of one commit (docs/decisions.md).
+        .commits => |commits| {
+            var listed = try filesOf(r, commits.shas);
+            if (commits.shas.len == 1) listed.signature = try signing.signatureOf(r, commits.shas[0]);
+            return listed;
+        },
         .commit => |commits| at: {
             const shas = commits.shas;
             if (shas.len == 0) return r.fail("no commit is named", .{});

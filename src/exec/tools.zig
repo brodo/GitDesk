@@ -20,6 +20,7 @@ const git = @import("git.zig");
 const changes = @import("changes.zig");
 const conflicts = @import("conflicts.zig");
 const Work = @import("work.zig").Work;
+const runs = @import("work.zig").runs;
 const t = shared.t;
 
 const literal = git.literal;
@@ -242,14 +243,7 @@ fn programOf(work: *Work, tool: Tool) !?[]const u8 {
         const path = try std.fs.path.join(a, &.{ folder, "usr", "bin", tool.program });
         return if (runs(work.io, path)) path else null;
     }
-    if (work.run.git.env.get("PATH")) |search| {
-        var folders = std.mem.splitScalar(u8, search, std.fs.path.delimiter);
-        while (folders.next()) |folder| {
-            if (!std.fs.path.isAbsolute(folder)) continue;
-            const path = try std.fs.path.join(a, &.{ folder, tool.program });
-            if (runs(work.io, path)) return path;
-        }
-    }
+    if (try work.onSearchPath(tool.program)) |path| return path;
     for (tool.at) |path| if (runs(work.io, path)) return path;
     return null;
 }
@@ -273,15 +267,6 @@ fn developerFolder(work: *Work) !?[]const u8 {
     if (!ran.term.success()) return null;
     const folder = std.mem.trim(u8, ran.stdout, " \r\n");
     return if (std.fs.path.isAbsolute(folder)) folder else null;
-}
-
-/// Whether `path` is a file that runs.
-fn runs(io: Io, path: []const u8) bool {
-    const cwd = Io.Dir.cwd();
-    const stat = cwd.statFile(io, path, .{}) catch return false;
-    if (stat.kind != .file) return false;
-    cwd.access(io, path, .{ .execute = true }) catch return false;
-    return true;
 }
 
 /// Whether the index or the last commit has the file `path`, as the diff of a change has it

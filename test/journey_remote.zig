@@ -458,7 +458,7 @@ test "the primary remote button does what the remote needs" {
     // Without a remote, the button leads to where its URL is entered, which says why it opened
     // (docs/adr/index.md#0121).
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+    try j.loadRepositorySettings(.{});
     try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
     const why = (try j.shown()).top().view_model.RepositorySettingsDialog;
     try expectEqualStrings(
@@ -486,7 +486,13 @@ test "the primary remote button does what the remote needs" {
     try std.testing.expectError(error.SourceOff, j.startTask(.AutoFetch));
     try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Push" = .{} });
     try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Status" = j.status(.{}) });
-    try j.expectSteps(&.{ .@"Git.RepositorySettings", .@"Git.SetRemote", .@"Git.Push", .@"Git.Status" });
+    try j.expectSteps(&.{
+        .@"Git.SigningKeys",
+        .@"Git.RepositorySettings",
+        .@"Git.SetRemote",
+        .@"Git.Push",
+        .@"Git.Status",
+    });
     try j.expectStack(&.{.ChangesView});
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
 }
@@ -496,7 +502,7 @@ test "a publish the remote rejects after the URL is saved asks to fetch in place
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{} }) });
     j.send(.@"remote.push", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+    try j.loadRepositorySettings(.{});
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.SetRemote" = {} });
@@ -510,7 +516,7 @@ test "a publish the remote rejects after the URL is saved asks to fetch in place
     j.send(.@"dialog.cancel", {});
     j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{} }) });
     j.send(.@"repository.settings.open", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+    try j.loadRepositorySettings(.{});
     try expectEqualStrings("Save", (try j.shown()).top().view_model.RepositorySettingsDialog.primary);
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", {});
@@ -833,7 +839,7 @@ test "a cancelled push, force push, publish, fetch, pull or save of the settings
     const no_remote: journey.Over = .{ .remote = false, .published = &.{} };
     j.notify(.{ .status = j.status(no_remote) });
     j.send(.@"remote.push", {});
-    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+    try j.loadRepositorySettings(.{});
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", {});
     try cancelAt(j, .@"Op.SaveRepositorySettings", .@"Git.Push", j.status(.{ .published = &.{} }));
@@ -872,7 +878,7 @@ test "the remote's button says what a click does, as the route takes it, and cou
         if (case.op) |op| {
             try j.finishWith(op, j.status(case.over));
         } else {
-            try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+            try j.loadRepositorySettings(.{});
             try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
             j.send(.@"dialog.cancel", {});
         }

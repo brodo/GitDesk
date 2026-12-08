@@ -400,7 +400,7 @@ test "every command of the remote the person starts may ask, and asks with the d
         defer k.destroy();
         k.notify(.{ .status = k.status(.{ .remote = false, .published = &.{} }) });
         k.send(.@"remote.push", {});
-        try k.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+        try k.loadRepositorySettings(.{});
         k.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
         k.send(.@"dialog.submit", {});
         try k.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.SetRemote" = {} });
@@ -447,7 +447,7 @@ test "the save of the repository settings that publishes asks with the dialog of
             defer k.destroy();
             k.notify(.{ .status = k.status(.{ .remote = false, .published = &.{} }) });
             k.send(.@"remote.push", {});
-            try k.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+            try k.loadRepositorySettings(.{});
             k.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "git@example.com:ada/demo.git" } });
             k.send(.@"dialog.submit", {});
             try k.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.SetRemote" = {} });

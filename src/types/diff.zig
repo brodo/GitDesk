@@ -9,6 +9,7 @@ const ChangedFile = status.ChangedFile;
 const Path = params.Path;
 const Shas = params.Shas;
 const CompareTool = @import("settings.zig").CompareTool;
+const SigningFormat = @import("settings.zig").SigningFormat;
 
 /// Rows of the diff of a file, as the list `diffLines` has them: `from` to `to`, the first row of
 /// the list being 1 (docs/adr/index.md#0112).
@@ -537,6 +538,40 @@ pub const DiscardParams = struct {
     wholeHunk: ?bool = null,
 };
 
+/// The signature of a commit, as git checks it: `%G?`, with the signer, `%GS`, and the key, `%GK`,
+/// each null where git names none (docs/decisions.md).
+pub const Signature = struct {
+    /// The commit signed.
+    sha: []const u8,
+    /// The kind of key it was made with, as the signature says.
+    format: SigningFormat,
+    check: SignatureCheck,
+    signer: ?[]const u8 = null,
+    key: ?[]const u8 = null,
+};
+
+/// What git says of a signature, a case per letter of `%G?` but `N`.
+pub const SignatureCheck = enum {
+    /// `G`: good, by a key that is trusted.
+    good,
+    /// `U`: good, by a key whose validity is unknown; of an SSH key, one the allowed signers don't
+    /// name.
+    untrusted,
+    /// `X`: good, and expired.
+    expired,
+    /// `Y`: good, by a key that has expired.
+    expiredKey,
+    /// `R`: good, by a key that was revoked.
+    revokedKey,
+    /// `E`: it can't be checked, as the key is missing.
+    missingKey,
+    /// `B`: bad.
+    bad,
+    /// `N` of a commit that is signed: git checked nothing, as it checks no SSH signature without
+    /// `gpg.ssh.allowedSignersFile`.
+    unchecked,
+};
+
 /// A file of the selected commits.
 pub const CommitsFile = struct {
     shas: []const []const u8,
@@ -642,6 +677,9 @@ pub const LoadedDiff = struct {
     /// diff adds it, and the new file's, none where it deletes it. One of them at least.
     oldImage: ?Image = null,
     newImage: ?Image = null,
+    /// Of the diff of one commit without a file, the commit's signature, as git checks it; null
+    /// for a commit that is not signed, and for any other diff.
+    signature: ?Signature = null,
 
     /// A line of the file is not shown: a hunk can still grow up or down.
     pub fn canExpand(diff: LoadedDiff) bool {

@@ -13,6 +13,7 @@ const Counted = status.Counted;
 const RemoteBranch = params.RemoteBranch;
 const MergeStrategy = params.MergeStrategy;
 const StateSettings = settings.StateSettings;
+const Signing = settings.Signing;
 const DiffHunk = diff.DiffHunk;
 const Layout = diff.Layout;
 
@@ -229,16 +230,27 @@ pub const GitVersion = struct {
     version: Version,
 };
 
-/// The name and email of git's global config, if it has either, and the branch a new repository
-/// starts on, `init.defaultBranch`, if it names one.
+/// The name and email of git's global config, if it has either, the branch a new repository
+/// starts on, `init.defaultBranch`, if it names one, and how its commits and tags are signed.
 pub const MaybeIdentity = struct {
     identity: ?Identity = null,
     defaultBranch: ?[]const u8 = null,
+    signing: Signing = .{},
 };
 
-/// A value of git's global config GitDesk writes: `user.name`, `user.email`, and
-/// `init.defaultBranch`, the branch a new repository starts on.
-pub const ConfigKey = enum { userName, userEmail, initDefaultBranch };
+/// A value of git's global config GitDesk writes: `user.name`, `user.email`,
+/// `init.defaultBranch`, the branch a new repository starts on, and those of signing,
+/// `commit.gpgSign` and `tag.gpgSign`, `true` or `false`, and `user.signingKey` and `gpg.format`,
+/// which an empty value unsets (docs/decisions.md).
+pub const ConfigKey = enum {
+    userName,
+    userEmail,
+    initDefaultBranch,
+    commitGpgSign,
+    tagGpgSign,
+    userSigningKey,
+    gpgFormat,
+};
 
 pub const ConfigValue = struct {
     key: ConfigKey,
@@ -677,12 +689,22 @@ pub const RepositorySettings = struct {
     /// The name and email of the repository's own config; null where it sets neither, and
     /// git's global config names the author. One it doesn't set is empty.
     identity: ?Identity = null,
+    /// How the repository's own config signs; null where it sets none of `commit.gpgSign`,
+    /// `tag.gpgSign`, `user.signingKey` and `gpg.format`, and git's global config says.
+    signing: ?Signing = null,
 };
 
 /// The name and email of a repository's own config: `Git.SetLocalConfig` sets both, or unsets
 /// both for null, so that git's global config names the author.
 pub const LocalConfig = struct {
     identity: ?Identity = null,
+};
+
+/// How a repository's own config signs: `Git.SetLocalSigning` sets `commit.gpgSign`, `tag.gpgSign`,
+/// and the key, unsetting `user.signingKey` and `gpg.format` where it names none; or unsets all four
+/// for null, so that git's global config says.
+pub const LocalSigning = struct {
+    signing: ?Signing = null,
 };
 
 /// What saving the repository settings changes: only what differs from what they started with.
@@ -695,6 +717,8 @@ pub const RepositorySettingsRequest = struct {
     ignored: ?[]const u8 = null,
     /// The repository's own name and email, set or unset; null leaves them.
     localConfig: ?LocalConfig = null,
+    /// The repository's own signing, set or unset; null leaves it.
+    localSigning: ?LocalSigning = null,
     /// The branch published to the remote once its URL is set; null publishes none.
     publish: ?[]const u8 = null,
 };

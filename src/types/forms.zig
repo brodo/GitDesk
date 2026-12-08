@@ -3,6 +3,8 @@
 
 const std = @import("std");
 const uim = @import("uim");
+const settings = @import("settings.zig");
+const ProgramChoice = settings.ProgramChoice;
 
 // The fields of the forms. A form opens with the `initial` of its type, or with every field
 // null (`uim.FormStore`). The fields type of a dialog's form labels each field (ADR 0076), and
@@ -79,6 +81,12 @@ pub const RemoteFields = struct {
     /// The name and email of the repository's own config, while `gitConfig` is `local`.
     name: ?[]const u8 = null,
     email: ?[]const u8 = null,
+    /// How the repository's own config signs, while `gitConfig` is `local`: commits, tags, and the
+    /// key of the choices `FormDialogModel.signingKeys` lists, by its id; `default` names none
+    /// (docs/decisions.md).
+    signCommits: ?bool = null,
+    signTags: ?bool = null,
+    signingKey: ?ProgramChoice = null,
 
     pub const initial: RemoteFields = .{
         .remoteUrl = "",
@@ -86,6 +94,9 @@ pub const RemoteFields = struct {
         .gitConfig = .global,
         .name = "",
         .email = "",
+        .signCommits = false,
+        .signTags = false,
+        .signingKey = .default,
     };
 
     pub fn label(field: std.meta.FieldEnum(RemoteFields)) []const u8 {
@@ -95,6 +106,9 @@ pub const RemoteFields = struct {
             .gitConfig => "Git Config",
             .name => "Name",
             .email => "Email",
+            .signCommits => settings.sign_commits,
+            .signTags => settings.sign_tags,
+            .signingKey => settings.signing_key,
         };
     }
 };

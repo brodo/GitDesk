@@ -38,6 +38,9 @@ pub const Selection = struct {
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
     commit_files: Held([]const t.ChangedFile) = .{},
+    /// The signature of the commit whose diff without a file arrived last, which names it; none
+    /// where it is not signed (docs/decisions.md).
+    signature: Held(t.Signature) = .{},
     /// The description of the one commit selected, as its details show it: other commits selected
     /// collapse it again, and say nothing of what was measured of it, as GitHub Desktop's
     /// `SelectedCommits` resets `isExpanded` (docs/decisions.md).
@@ -192,6 +195,14 @@ pub fn listedCommitFiles(app: *const Window) ?[]const t.ChangedFile {
 /// shows them; null while it shows none.
 pub fn entryCommitFiles(app: *const Window) ?[]const t.ChangedFile {
     return if (app.entryShowsSelectedCommit()) app.selection.commit_files.get() else null;
+}
+
+/// The signature of the commit `sha`, while the files of the commits selected that it is the one of
+/// are shown; null where it is not signed or not read.
+pub fn signatureOf(app: *const Window, sha: []const u8) ?t.Signature {
+    if (app.selection.commit_files.get() == null) return null;
+    const signature = app.selection.signature.get() orelse return null;
+    return if (std.mem.eql(u8, signature.sha, sha)) signature else null;
 }
 
 /// Whether the history, or the Reflog, lists the file at `path` of the commits selected.

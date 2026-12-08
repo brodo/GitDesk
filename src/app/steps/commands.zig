@@ -68,11 +68,16 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
                 .{ .@"Git.SetGlobalConfig" = .{ .key = .initDefaultBranch, .value = branch } }
             else
                 null,
+            if (r.signCommits) |on| global(.commitGpgSign, if (on) "true" else "false") else null,
+            if (r.signTags) |on| global(.tagGpgSign, if (on) "true" else "false") else null,
+            // The key, then its kind, each unset for none.
+            if (r.signingKey) |pick| global(.userSigningKey, if (pick.key) |key| key.id else "") else null,
+            if (r.signingKey) |pick| global(.gpgFormat, if (pick.key) |key| @tagName(key.format) else "") else null,
             if (r.repositoryGroups) |groups| .{ .@"State.RepositoryGroups" = groups } else null,
             if (r.settings) |settings| .{ .@"State.Settings" = settings } else null,
         },
         // The tools first: the shell's read of the programs ends the call.
-        .@"Op.ListPrograms" => &.{ .@"Git.CompareTools", .@"External.Programs" },
+        .@"Op.ListPrograms" => &.{ .@"Git.SigningKeys", .@"Git.CompareTools", .@"External.Programs" },
         .@"Op.OpenInDiffTool" => &.{.{ .@"Git.DiffTool" = r }},
         .@"Op.OpenExternal", .@"Op.OpenConflictExternally", .@"Op.OpenHelp", .@"Op.OpenLink" => &.{.{
             .@"External.Open" = r,
@@ -122,7 +127,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.RemoveAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository } }},
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
         .@"Op.SaveHistoryOptions" => &.{.{ .@"State.HistoryOptions" = r }},
-        .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
+        .@"Op.LoadRepositorySettings" => &.{ .@"Git.SigningKeys", .@"Git.RepositorySettings" },
         .@"Op.ReadIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
         .@"Op.ShowReflog" => &.{.@"Git.Reflog"},
         // The commits related to the issue selected; one of them, the page of the search that
@@ -155,6 +160,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             if (r.remoteUrl) |url| .{ .@"Git.SetRemote" = .{ .remote = "origin", .remoteUrl = url } } else null,
             if (r.ignored) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
             if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
+            if (r.localSigning) |config| .{ .@"Git.SetLocalSigning" = config } else null,
             if (r.publish) |branch| .{ .@"Git.Push" = .{
                 .branch = branch,
                 .kind = .plain,
@@ -403,6 +409,11 @@ fn made(comptime op: M.Operation, call: Rt.StepCall(op), s: M.Next(op)) M.Next(o
 
 /// The path of the README of a new repository, by which `made` knows the command that writes it.
 const readme_path = "README.md";
+
+/// The step of a save of the settings that writes `value` to `key` of git's global config.
+fn global(key: t.ConfigKey, value: []const u8) M.Next(.@"Op.SaveSettings") {
+    return .{ .@"Git.SetGlobalConfig" = .{ .key = key, .value = value } };
+}
 
 /// The push of the branch of a call of `op`, with the tags that wait for it.
 fn pushOf(comptime op: M.Operation, call: Rt.StepCall(op), kind: t.PushKind, may_ask: bool) M.Next(op) {

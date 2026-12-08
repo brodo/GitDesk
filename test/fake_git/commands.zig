@@ -986,6 +986,8 @@ pub fn keepsStatus(effect: M.Effect) bool {
         // The objects of a commit, which no status reads.
         .@"Git.Files", .@"Git.FileContent", .@"Git.Blame" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
+        // The keys are outside every repository.
+        .@"Git.SigningKeys" => true,
         // The issues are kept apart from the working tree, the index and the refs a status reads. A
         // sync fetches their refs alone, with `--no-tags --no-write-fetch-head`, as git-native-issuez
         // does: no tag, no branch of a remote and no time of a fetch changes.
@@ -1123,6 +1125,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.FileContent",
         .@"Git.Blame",
         .@"Git.RepositorySettings",
+        .@"Git.SigningKeys",
         .@"Git.Issues",
         .@"Git.IssueCommits",
         .@"Git.Clone",
@@ -1361,6 +1364,7 @@ pub fn leaveWork(
         // The link is made, or not at all.
         .@"CommandLineTool.Install" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
+        .@"Git.SigningKeys" => {},
         .@"Git.Issues", .@"Git.IssueCommits" => {},
         // The library writes an issue in one transaction of its refs: none, or all of it.
         .@"Git.CreateIssue", .@"Git.EditIssue" => if (random.boolean()) {
@@ -1405,6 +1409,13 @@ pub fn leaveWork(
                 .name = try world.keep(who.name),
                 .email = if (main.local_identity) |was| was.email else "",
             };
+        },
+        // Whether commits are signed set, and not the rest: git sets one key at a time.
+        .@"Git.SetLocalSigning" => if (repo) |r| if (request.signing) |signing| if (random.boolean()) {
+            const main = mainOf(r);
+            var was = main.local_signing orelse t.Signing{};
+            was.commits = signing.commits;
+            main.local_signing = was;
         },
         // A commit a hook refused: the index stays as it was. git applies a patch whole or not
         // at all, and a file restored is one file.
@@ -1749,19 +1760,31 @@ fn perform(
         .@"State.PromptOff" => switch (request.prompt) {
             inline else => |prompt| @field(world.settings.prompts, @tagName(prompt)) = false,
         },
-        .@"Git.Identity" => return .{ .identity = world.identity, .defaultBranch = world.default_branch },
+        .@"Git.Identity" => return .{
+            .identity = world.identity,
+            .defaultBranch = world.default_branch,
+            .signing = world.signing,
+        },
         .@"Git.SetGlobalConfig" => {
             var identity: t.Identity = world.identity orelse .{ .name = "", .email = "" };
+            const signing = &world.signing;
             switch (request.key) {
                 .userName => identity.name = try world.keep(request.value),
                 .userEmail => identity.email = try world.keep(request.value),
-                .initDefaultBranch => {
-                    world.default_branch = try world.keep(request.value);
-                    return;
+                .initDefaultBranch => world.default_branch = try world.keep(request.value),
+                .commitGpgSign => signing.commits = eql(request.value, "true"),
+                .tagGpgSign => signing.tags = eql(request.value, "true"),
+                // An id without a kind is GPG's, as git takes it without `gpg.format`.
+                .userSigningKey => signing.key = if (request.value.len == 0) null else .{
+                    .id = try world.keep(request.value),
+                },
+                .gpgFormat => if (signing.key) |*key| {
+                    key.format = std.meta.stringToEnum(t.SigningFormat, request.value) orelse .openpgp;
                 },
             }
-            world.identity = identity;
+            if (request.key == .userName or request.key == .userEmail) world.identity = identity;
         },
+        .@"Git.SigningKeys" => return world.signing_keys,
 
         // ---- reads ----
         .@"Git.Status" => {
@@ -1998,6 +2021,7 @@ fn perform(
                 .ignored = repo.ignored,
                 // The worktrees of a repository share its config.
                 .identity = mainOf(repo).local_identity,
+                .signing = mainOf(repo).local_signing,
             };
         },
         // The issues the worktrees of the repository share, which the library reads.
@@ -2087,6 +2111,14 @@ fn perform(
             repo.local_identity = if (request.identity) |who| .{
                 .name = try world.keep(who.name),
                 .email = try world.keep(who.email),
+            } else null;
+        },
+        .@"Git.SetLocalSigning" => {
+            const repo = mainOf(try world.subjectRepo(subject));
+            repo.local_signing = if (request.signing) |signing| .{
+                .commits = signing.commits,
+                .tags = signing.tags,
+                .key = if (signing.key) |key| .{ .format = key.format, .id = try world.keep(key.id) } else null,
             } else null;
         },
         // A worktree is added from any worktree of the repository, with a branch no worktree has
@@ -2246,6 +2278,7 @@ fn perform(
                 return world.fail("You asked to amend the most recent commit, but it would be empty.", .{});
             // `prepare-commit-msg` runs with `--no-verify` too, and its refusal changes nothing.
             if (hookRefuses(repo, summary, description)) return world.fail(hook_refused, .{});
+            try signable(world, world.signsCommits(repo));
             // The commit ends a merge, and a cherry-pick or a revert with no commit left; git's
             // sequencer keeps one with commits left waiting, and a rebase waits as it did. git
             // keeps the conflicts of the files resolved past the commit.
@@ -2305,9 +2338,11 @@ fn perform(
                     .description = request.description,
                     .author = old.author,
                 });
+                made.signed = world.signsCommits(repo);
                 try world.setTip(repo, made.sha);
             } else {
-                _ = try world.record(a, repo, summary, description, committed.items, merging_from);
+                const made = try world.record(a, repo, summary, description, committed.items, merging_from);
+                made.signed = world.signsCommits(repo);
             }
         },
         // Every file the index or the last commit has is as the last commit has it: a new file
@@ -3176,6 +3211,7 @@ fn perform(
                 return world.fail("fatal: tag '{s}' already exists", .{request.name});
             // A tag with a message, which names who made it.
             try world.identified(repo);
+            try signable(world, world.signsTags(repo));
             try setRef(world.w(), &repo.git.tags, try world.keep(request.name), target.sha);
         },
         .@"Git.TagDelete" => {
@@ -3291,6 +3327,30 @@ fn toolInstalled(world: *World, installed: []const t.Program, tool: t.CompareToo
     return world.fail("{s} was not found: its program is not installed", .{id});
 }
 
+/// The signature of the commit `sha`, as git checks it (src/exec/signing.zig): good of a GPG key
+/// gpg has, which names its owner and its long id; of one it lacks, the key is missing; of an SSH
+/// key, unchecked, as git has no allowed signers file.
+fn signatureOf(world: *World, sha: []const u8) ?t.Signature {
+    const key = (world.commitOf(sha) orelse return null).signed orelse return null;
+    if (key.format == .ssh) return .{ .sha = sha, .format = .ssh, .check = .unchecked };
+    for (world_file.installed_keys) |found| if (eql(found.key.id, key.id)) return .{
+        .sha = sha,
+        .format = .openpgp,
+        .check = .good,
+        .signer = found.name,
+        .key = found.detail,
+    };
+    return .{ .sha = sha, .format = .openpgp, .check = .missingKey, .key = key.id };
+}
+
+/// Fails where a commit or a tag is to be signed with `key`, which is not there, as gpg and
+/// ssh-keygen refuse to sign with it.
+fn signable(world: *World, signed: ?t.SigningKeyId) Failed!void {
+    const key = signed orelse return;
+    for (world_file.installed_keys) |found| if (eql(found.key.id, key.id)) return;
+    return world.fail("error: gpg failed to sign the data", .{});
+}
+
 /// The diff `request` asks for of `repo`, as the executor reads git's patch of it
 /// (src/exec/changes.zig), made from what the files hold (`text.diff`): of a file of the working
 /// tree, as it is there against the last commit; of a file of the commits named, from before the
@@ -3300,11 +3360,14 @@ fn toolInstalled(world: *World, installed: []const t.Program, tool: t.CompareToo
 /// one is cut out of it. A conflicted file of the working tree has no lines. A binary says so, and
 /// a file too long to read is none, where the two sides differ; a file not in UTF-8 says so where
 /// its lines are; hiding white space, a file that changes nothing else says so. The diff of
-/// commits without a file names the files they changed, by path.
+/// commits without a file names the files they changed, by path, and the signature of one commit.
 pub fn diffOf(world: *World, a: Allocator, repo: *Repo, request: t.DiffRequest) Error!t.LoadedDiff {
     const of = request.of();
     const path = of.path() orelse switch (of) {
-        .commits => |picked| return .{ .files = try world.filesBetween(a, picked.shas) },
+        .commits => |picked| return .{
+            .files = try world.filesBetween(a, picked.shas),
+            .signature = if (picked.shas.len == 1) signatureOf(world, picked.shas[0]) else null,
+        },
         else => unreachable,
     };
     const old: ?[]const u8, const new: ?[]const u8 = switch (of) {

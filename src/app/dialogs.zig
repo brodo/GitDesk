@@ -287,6 +287,10 @@ pub fn formDialog(
             const form = comptime M.formOf(view).?;
             const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
             model.identityEditable = values.gitConfig == .local;
+            // The key the repository's own config names, else the global one's.
+            const read = app.repository_settings.get() orelse t.RepositorySettings{};
+            const named = if (read.signing) |own| own.key else app.shared.globalSigning().key;
+            model.signingKeys = keyItems(a, app, values.signingKey, named);
             break :settings model;
         },
         // The year's field applies where the license picked names one (ADR 0193).
@@ -351,6 +355,7 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
         .terminals = programItems(a, app, .terminal),
         .diffTools = programItems(a, app, .diffTool),
         .mergeTools = programItems(a, app, .mergeTool),
+        .signingKeys = keyItems(a, app, settingsValues(app).signingKey, app.shared.globalSigning().key),
         .templates = names,
         .selectedTemplate = if (app.shared.template) |place| (if (place < templates.len) place else null) else null,
         .groups = group_names,
@@ -591,6 +596,38 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
             .chosen = chosen(held, kept.id),
         }));
     }
+    return items.items;
+}
+
+/// The values of the settings' form.
+fn settingsValues(app: *const Window) t.AppSettingsFields {
+    return app.forms.get(.AppSettingsDialog) orelse uim.FormStore(M).initial(.AppSettingsDialog);
+}
+
+/// The choices of the key that signs: "None", the keys found, each marked with its kind and what
+/// tells it from the others, and the key the config names, `named`, where none found is it, by
+/// its id, marked "Not found" where the keys were read; the one the form holds, `held`, is chosen
+/// (docs/decisions.md).
+fn keyItems(a: Allocator, app: *const Window, held: ?t.ProgramChoice, named: ?t.SigningKeyId) []const t.ProgramItem {
+    const read = app.shared.signing_keys.get();
+    const found = if (read) |keys| keys.keys else &.{};
+    var items: std.ArrayList(t.ProgramItem) = .empty;
+    const none_held = if (held) |choice| choice == .default else false;
+    must(items.append(a, .{ .choice = .default, .name = texts.no_tool, .chosen = none_held }));
+    for (found) |key| must(items.append(a, .{
+        .choice = .{ .program = key.key.id },
+        .name = key.name,
+        .mark = texts.keyMark(a, key),
+        .chosen = chosen(held, key.key.id),
+    }));
+    const kept = named orelse return items.items;
+    for (found) |key| if (core.eql(key.key.id, kept.id)) return items.items;
+    must(items.append(a, .{
+        .choice = .{ .program = kept.id },
+        .name = texts.keyName(a, kept),
+        .mark = if (read != null) texts.program_not_found else null,
+        .chosen = chosen(held, kept.id),
+    }));
     return items.items;
 }
 

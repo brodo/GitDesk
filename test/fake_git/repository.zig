@@ -62,6 +62,9 @@ pub const Commit = struct {
     /// What it changed against its first parent, by path: what undoing it sets back, and what
     /// picking it brings.
     files: []const t.ChangedFile = &.{},
+    /// The key it is signed with, as the config of its repository signed its commits when it was
+    /// made; null for one not signed.
+    signed: ?t.SigningKeyId = null,
 
     pub fn merge(c: *const Commit) bool {
         return c.parents.len > 1;
@@ -256,6 +259,9 @@ pub const Repo = struct {
     hidden: std.ArrayList(t.ChangedFile) = .empty,
     /// The name and email of its own git config, which its commits have; null for git's global one.
     local_identity: ?t.Identity = null,
+    /// How its own git config signs, where it says anything of it; null where the global one's
+    /// signing holds.
+    local_signing: ?t.Signing = null,
     /// Its own git config has a pull rebase, as `pull.rebase` set to true does, and not stash the
     /// changes: a pull rebases the current branch onto what it fetched, and git refuses it over a
     /// change of a file it tracks.
@@ -1171,6 +1177,19 @@ pub fn madeBy(world: *const World, repo: *Repo) t.Author {
         .time = world.seconds(),
         .offset = author.offset,
     };
+}
+
+/// The key a commit of `repo` is signed with now: that of its config or git's, where it signs
+/// commits; null where it doesn't, or names no key, which git's fake signs nothing with.
+pub fn signsCommits(world: *const World, repo: *Repo) ?t.SigningKeyId {
+    const signing = mainOf(repo).local_signing orelse world.signing;
+    return if (signing.commits) signing.key else null;
+}
+
+/// The key a tag of `repo` is signed with now, as `signsCommits` says of a commit.
+pub fn signsTags(world: *const World, repo: *Repo) ?t.SigningKeyId {
+    const signing = mainOf(repo).local_signing orelse world.signing;
+    return if (signing.tags) signing.key else null;
 }
 
 /// `who`, writing now.

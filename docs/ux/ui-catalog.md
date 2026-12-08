@@ -757,6 +757,11 @@ history and opens no view
   - Actions: `commit.copySha`
 - `CommitTagLabel`
   - Kind: tag icon + names
+- `CommitSignatureLabel`
+  - Kind: seal icon, coloured by `SignatureLine.standing`, + text
+  - Notes: Shown where the commit is signed: `text` ("Good signature", "Bad signature", "Signed,
+    and can't be checked: git has no allowed signers file", …) and `detail`, the signer and the
+    key, in secondary text (docs/decisions.md)
 - `LinesChangedSummary`
   - Kind: `+3 −0`
 - `CommitFileListHeader`
@@ -780,8 +785,9 @@ texts of the machine and the platform's words word it
 
 `HistoryModel` has what the pane shows: `commit`, the `CommitDetails` of the one commit selected
 (its sha and its first characters, summary, description and the `toggle` of it, the author's `authorName`,
-`authorEmail` and `initials`, the date in the author's time zone and the
-tags), the `files` of the selected commits with `filesLabel`
+`authorEmail` and `initials`, the date in the author's time zone, the
+tags and the `signature`, which the diff of the one commit without a file reads, as git checks
+it, and is null where it is not signed), the `files` of the selected commits with `filesLabel`
 ("3 changed files"), and the `diff` of the file picked, a `DiffArea` whose case
 `noCommitSelected` says "No commit selected", and whose case `loading` says "Loading the
 changes…" while the files of the selected commits, or the diff of the file picked, are read
@@ -1076,14 +1082,20 @@ the model section 8.4 names.
   - Title: Repository Settings
   - Fields / widgets: Side tabs: *Remote* (Primary Remote Repository (origin) URL), *Ignored Files*
     (`.gitignore` editor), *Git Config* (◉ Use my global Git config / ○ Use a local Git config,
-    Name, Email; `GitConfigScope.text`; Name and Email are read-only while the global config is
-    picked, as `FormDialogModel.identityEditable` says:
-    [ADR 0143](../adr/index.md#0143)).
+    Name, Email, Sign commits, Sign tags and Signing key, a choice of
+    `FormDialogModel.signingKeys` as the settings' pane Git words it; `GitConfigScope.text`;
+    they are read-only while the global config is picked, and show its values, as
+    `FormDialogModel.identityEditable` says:
+    [ADR 0143](../adr/index.md#0143); docs/decisions.md).
     A repository without a remote gets one here: the remote
     button and Push open this dialog
   - Primary: Save; "Save and Publish Branch" where it was opened to give the repository a remote
-  - Opens with what the repository has, which `Op.LoadRepositorySettings` reads first: the URL of
-    `origin`, `.gitignore`, and the repository's own name and email. A save writes what changed;
+  - Opens with what the repository has, which `Op.LoadRepositorySettings` reads first, after the
+    keys that sign (`Git.SigningKeys`): the URL of `origin`, `.gitignore`, and the repository's own
+    name and email and signing; a local config is picked where it has either. A save writes what
+    changed: the signing (`Git.SetLocalSigning`) only where it differs from what the dialog opened
+    with, the global config's where the repository has none, and the name and email not where the
+    local config was picked for the signing alone;
     an emptied URL removes `origin`, which the field's hint says ("Saving removes the remote
     origin"). Opened by the remote's button or Push without a remote (param `publishBranch`, which
     the case of their route for a repository without a remote sets), it
@@ -1416,8 +1428,16 @@ with `Program.Missing`, which says to choose another in the settings
 ([ADR 0207](../adr/index.md#0207)). It goes on with "Diff tool" and "Merge tool", each a choice of
 `FormDialogModel.diffTools` or `.mergeTools` worded the same, "None" first; `Op.OpenInDiffTool`
 and `Op.OpenInMergeTool` open a file in the tool chosen (docs/decisions.md).
-"Git" with the name, the email, the default branch and "Edit Your Global Git Config File…"
-(`git.config.edit`), and "Prompts" with the boxes, under the label
+"Git" with the name, the email, the default branch, "Sign commits" and "Sign tags"
+(`signCommits`, `signTags`), "Signing key" (`signingKey`), a choice of
+`FormDialogModel.signingKeys`: "None" first, then the keys found, each by its name, marked with
+its kind and what tells it from the others ("GPG · 4AEE18F83AFDEB23", "SSH · ~/.ssh/id_ed25519.pub",
+"SSH · Agent"), and a key git's config names that none found is, by its id, marked "Not found";
+then "Edit Your Global Git Config File…" (`git.config.edit`). The signing is git's global config's,
+`commit.gpgSign`, `tag.gpgSign`, `user.signingKey` and `gpg.format`, which `Git.Identity` reads and
+`Git.SetGlobalConfig` writes, None unsetting the key and its kind; `Op.ListPrograms` reads the
+keys first (`Git.SigningKeys`: GPG's secret keys that sign, the SSH keys of `~/.ssh/*.pub` and
+those the agent alone holds; none where the read fails) (docs/decisions.md). "Prompts" with the boxes, under the label
 `GD_TEXT_show_confirmation_before`, and the branch switch. The settings have no pane of
 notifications: GitDesk shows no notification, so it asks for no permission to
 ([ADR 0257](../adr/0257-gitdesk-asks-for-no-permission-to-notify.md)). GitHub Desktop's

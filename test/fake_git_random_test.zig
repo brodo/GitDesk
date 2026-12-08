@@ -129,6 +129,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.SyncIssues", 1 },
     // Taken by a case alone: drawn, the seeds part at differences of other effects first.
     .{ .@"Git.Reword", 0 },
+    .{ .@"Git.SetLocalSigning", 0 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -430,6 +431,9 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.SetLocalConfig" => .{
             .identity = if (s.a % 3 == 0) null else .{ .name = "Ada at work", .email = "ada@work.example.com" },
         },
+        // The repository's own signing, which signs nothing, or none: a key to sign with is one
+        // neither side has.
+        .@"Git.SetLocalSigning" => .{ .signing = if (s.a % 3 == 0) null else .{} },
         .@"Git.Init", .@"Git.TopLevel" => .{ .path = try view.folder(a, s.b) },
         .@"Git.Clone" => .{ .source = view.url, .path = try view.folder(a, s.b) },
         .@"Git.SetGlobalConfig" => switch (s.a % 3) {
@@ -662,6 +666,11 @@ fn describeResult(a: Allocator, comptime effect: M.Effect, result: M.ResultOf(ef
             const url = if (result.remoteUrl) |url| try underRoot(a, root, url) else null;
             try w.print("origin {?s}, ignored \"{s}\", ", .{ url, result.ignored });
             if (result.identity) |who| try w.print("{s} <{s}>", .{ who.name, who.email }) else try w.writeAll("no one");
+            if (result.signing) |signing| try w.print(", signs commits {}, tags {}, with {?s}", .{
+                signing.commits,
+                signing.tags,
+                if (signing.key) |key| key.id else null,
+            });
         },
         .@"Git.Identity" => {
             if (result.identity) |who| try w.print("{s} <{s}>", .{ who.name, who.email }) else try w.writeAll("no one");
@@ -1720,6 +1729,16 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.SetLocalConfig", .a = 0, .b = 0, .c = 1 },
         .{ .effect = .@"Git.CreateIssue", .a = 0, .b = 2, .c = 1 },
         .{ .effect = .@"Git.CreateIssue", .a = 0, .b = 0, .c = 1 },
+    },
+    // The repository's own signing, which signs nothing, read, a commit made under it, and unset.
+    &.{
+        .{ .effect = .@"Git.SetLocalSigning", .a = 1, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.RepositorySettings", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"File.Write", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.SetLocalSigning", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.RepositorySettings", .a = 0, .b = 0, .c = 1 },
     },
 };
 

@@ -222,8 +222,7 @@ test "Edit Groups… ends the list of repositories and opens the settings at the
     j.send(.@"repositoryList.open", {});
     try expect(try j.can(.@"repositoryList.editGroups"));
     j.send(.@"repositoryList.editGroups", {});
-    try j.answer(.@"Op.ListPrograms", .{ .@"Git.CompareTools" = .{} });
-    try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = .{} });
+    try j.listPrograms(.{}, .{}, .{});
     try expect(j.window.? != repository);
     try j.expectStack(&.{.AppSettingsDialog});
     try expectEqual(.repositories, (try pane(j)).pane.?);

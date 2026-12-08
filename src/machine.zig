@@ -1352,6 +1352,9 @@ pub const machine: uim.Machine = .{
         // ---- git's global config ----
         .{ .name = .@"Git.Identity", .result = t.MaybeIdentity },
         .{ .name = .@"Git.SetGlobalConfig", .request = t.ConfigValue },
+        // The keys that can sign: GPG's secret keys, and the SSH keys of `~/.ssh` and of the agent
+        // (docs/decisions.md).
+        .{ .name = .@"Git.SigningKeys", .result = t.SigningKeys },
         // ---- reads; the status names its repository, the others read the subject's ----
         .{ .name = .@"Git.Status", .request = t.StatusRead, .result = t.Status },
         .{ .name = .@"Git.TopLevel", .request = t.Path, .result = t.Path },
@@ -1470,6 +1473,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.RemoveRemote", .request = t.Remote },
         .{ .name = .@"Git.RenameRemote", .request = t.RenameRemoteRequest },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
+        .{ .name = .@"Git.SetLocalSigning", .request = t.LocalSigning },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },

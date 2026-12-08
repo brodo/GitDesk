@@ -137,6 +137,7 @@ pub const progress = issues.progress;
 pub const forgeIds = issues.forgeIds;
 pub const description_changed = issues.description_changed;
 pub const commitCount = history.commitCount;
+pub const signatureLine = history.signatureLine;
 pub const commitsFound = history.commitsFound;
 pub const reflogCount = history.reflogCount;
 pub const reflogByline = history.reflogByline;
@@ -205,6 +206,8 @@ pub const about_version = app_windows.about_version;
 pub const default_program = app_windows.default_program;
 pub const no_tool = app_windows.no_tool;
 pub const program_not_found = app_windows.program_not_found;
+pub const keyMark = app_windows.keyMark;
+pub const keyName = app_windows.keyName;
 
 test {
     _ = words;

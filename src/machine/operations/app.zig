@@ -60,11 +60,12 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Read the diff and merge tools installed, then the editors and the terminals the shell finds
-    // installed, which the settings list (docs/adr/index.md#0207, docs/decisions.md).
+    // Read the keys that can sign and the diff and merge tools installed, then the editors and the
+    // terminals the shell finds installed, which the settings list (docs/adr/index.md#0207,
+    // docs/decisions.md).
     .{
         .name = .@"Op.ListPrograms",
-        .effects = &.{ .@"Git.CompareTools", .@"External.Programs" },
+        .effects = &.{ .@"Git.SigningKeys", .@"Git.CompareTools", .@"External.Programs" },
         .then = .to(.AppSettingsDialog),
         .keeps_of = kept.Of,
     },

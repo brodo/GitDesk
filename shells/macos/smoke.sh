@@ -130,7 +130,11 @@
 #                        disk image of its own
 #   repository-settings  publishing without a remote, the remote's URL, the ignored files and a
 #                        local identity
-#   tags                 one of a commit's two tags deleted from its menu, the cherry-pick dialog's
+#   signing              the settings' pane Git signing commits with an SSH key of ~/.ssh picked,
+#                        light and dark, git's global config written; a commit signed, its signature
+#                        good in the history's details, light and dark; the repository settings
+#                        turning signing off in a local config
+#   tags                one of a commit's two tags deleted from its menu, the cherry-pick dialog's
 #                        new branch, and amend mode entered after the warning of a force push,
 #                        its box ticked, and left
 #   exports              a commit's, a tag's and a branch's files exported as a ZIP and a commit
@@ -258,7 +262,7 @@ under-popovers text-selection find diff-colors words images history history-sear
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned
 review-branches worktrees issues hidden-issues
-sidebar-size compare merge-preview settings new-repository repository-settings
+sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files
 diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
@@ -3485,6 +3489,72 @@ rm .gitignore
 git config --local --unset user.name
 git config --local --unset user.email
 git remote remove origin
+}
+
+# ---- signing (docs/decisions.md) ----
+part_signing() {
+begin signing
+numbers_repo
+# A key of SSH in the part's home, with no passphrase, and a file of the allowed signers that names
+# it, so git checks its signatures; no agent of the person's is asked for keys, nor any gpg of theirs.
+unset SSH_AUTH_SOCK
+mkdir -p "$tmp/home/.ssh"
+ssh-keygen -q -t ed25519 -N "" -C ada@example.com -f "$tmp/home/.ssh/id_ed25519"
+echo "ada@example.com $(cut -d' ' -f1,2 "$tmp/home/.ssh/id_ed25519.pub")" > "$tmp/home/.ssh/allowed_signers"
+git config --global gpg.ssh.allowedSignersFile "$tmp/home/.ssh/allowed_signers"
+open_repo
+# The pane Git signs commits with the key picked: the box and the pop-up write git's global config
+# at once. A commit made then is signed, and the history's details say its signature is good.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+key cmd+,
+toolbar settings.pane.git
+keytitle Git
+state field:signCommits off
+state field:signTags off
+expect field:signingKey None
+option field:signingKey ada@example.com
+click field:signCommits
+state field:signCommits on
+holds test "\$(git config --global commit.gpgSign)" = true
+choose field:signingKey ada@example.com
+holds test "\$(git config --global gpg.format)" = ssh
+holds test "\$(git config --global user.signingKey)" = $tmp/home/.ssh/id_ed25519.pub
+$(light_and_dark $out/30a-signing-settings $out/30b-signing-settings-dark)
+key cmd+w
+gone field:signCommits
+quit
+SCRIPT
+session
+# A commit made with the config the settings wrote is signed.
+git commit -q --allow-empty -m Signed
+git cat-file commit HEAD | grep -q "BEGIN SSH SIGNATURE"
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+expect commit:$(git rev-parse HEAD) Signed
+click commit:$(git rev-parse HEAD)
+expect history.signature Good signature
+expect history.signer ada@example.com · SSH key SHA256:
+$(light_and_dark $out/30c-signed-commit $out/30d-signed-commit-dark)
+# The repository's own config signs nothing: a local config picked, the box cleared.
+menubar menubar.repository.settings.open
+expect dialog.title Repository Settings
+state field:gitConfig:0 on
+state field:signCommits on
+disabled field:signCommits
+click field:gitConfig:1
+state field:gitConfig:1 on
+click field:signCommits
+state field:signCommits off
+snapshot $out/30e-signing-repository-settings
+click dialog.submit
+gone dialog.title
+quit
+SCRIPT
+session
+test "$(git config --local commit.gpgSign)" = false
+test "$(git config --local --get user.signingKey)" = "$tmp/home/.ssh/id_ed25519.pub"
 }
 
 # ---- a commit with two tags ----

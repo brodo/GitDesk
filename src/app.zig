@@ -389,6 +389,7 @@ pub const Window = struct {
         app.selection.asked.clear();
         app.selection.commits.clear();
         app.selection.commit_files.clear();
+        app.selection.signature.clear();
         app.selection.description = .{};
         app.filter.text.clear();
         app.repository_filter.clear();
@@ -628,6 +629,7 @@ pub const Window = struct {
     pub const listedCommitFiles = selections.listedCommitFiles;
     pub const listsCommitFile = selections.listsCommitFile;
     pub const entryCommitFiles = selections.entryCommitFiles;
+    pub const signatureOf = selections.signatureOf;
     const diffIsOfPath = selections.diffIsOfPath;
     const diffIsOfCommit = selections.diffIsOfCommit;
     const diffHasRow = selections.diffHasRow;

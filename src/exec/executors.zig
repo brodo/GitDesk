@@ -57,6 +57,7 @@ const askpass = @import("askpass.zig");
 const issues = @import("issues.zig");
 const tools = @import("tools.zig");
 const files = @import("files.zig");
+const signing = @import("signing.zig");
 
 pub const M = shared.M;
 pub const t = shared.t;
@@ -84,6 +85,8 @@ pub const routed = [_]M.Effect{
     .@"Git.Version",
     .@"Git.Identity",
     .@"Git.SetGlobalConfig",
+    // The keys that can sign.
+    .@"Git.SigningKeys",
     // Reads.
     .@"Git.Status",
     .@"Git.TopLevel",
@@ -162,6 +165,7 @@ pub const routed = [_]M.Effect{
     .@"Git.RemoveRemote",
     .@"Git.RepositorySettings",
     .@"Git.SetLocalConfig",
+    .@"Git.SetLocalSigning",
     // The issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .@"Git.Issues",
     .@"Git.IssueCommits",
@@ -364,6 +368,7 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"State.Read",
         .@"Git.Version",
         .@"Git.Identity",
+        .@"Git.SigningKeys",
         .@"Git.Status",
         .@"Git.TopLevel",
         .@"Git.Locate",
@@ -417,6 +422,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Version" => repositories.readVersion(work),
         .@"Git.Identity" => repositories.readIdentity(work),
         .@"Git.SetGlobalConfig" => repositories.setGlobalConfig(work, request),
+        .@"Git.SigningKeys" => signing.keys(work),
         .@"Git.Status" => repositories.readStatus(work, request),
         .@"Git.TopLevel" => repositories.topLevel(work, request.path),
         .@"Git.Locate" => repositories.locate(work, request),
@@ -487,6 +493,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.EditIssue" => issues.edit(work, request),
         .@"Git.SyncIssues" => ended(issues.sync(work, request)),
         .@"Git.SetLocalConfig" => remote.setLocalConfig(work, request),
+        .@"Git.SetLocalSigning" => signing.setLocal(work, request),
         .@"Git.Fetch" => ended(remote.fetch(work, request)),
         .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => ended(remote.push(work, request)),
@@ -530,4 +537,5 @@ test {
     _ = issues;
     _ = tools;
     _ = files;
+    _ = signing;
 }

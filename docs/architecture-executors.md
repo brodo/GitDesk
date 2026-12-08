@@ -150,8 +150,12 @@ How an executor works:
     others that need no other, and those that build on them, such as `changes.zig` and
     `remote.zig`; `tools.zig` finds the diff and merge tools GitDesk knows, and has git start
     one, `git difftool` beside GitDesk and `git mergetool` waited for, GitDesk's definition of
-    the tool on their command line; `issues.zig` alone imports git-native-issuez, and the module `gitdesk_issues`
-    (`src/issues.zig`), which turns the library's issues into the machine's types;
+    the tool on their command line; `signing.zig` lists the keys that can sign, GPG's by `gpg
+    --list-secret-keys --with-colons` and SSH's from `~/.ssh/*.pub` and `ssh-add -L`, reads and
+    writes what a config says of signing, and reads a commit's signature, its kind from the
+    header of the raw commit and git's verdict from `%G?`, `%GS` and `%GK`, which `changes.zig`
+    adds to the diff of one commit without a file; `issues.zig` alone imports git-native-issuez,
+    and the module `gitdesk_issues` (`src/issues.zig`), which turns the library's issues into the machine's types;
   - `executors.zig`: `Executors`, which names the function of each effect (`perform`).
 
   Within a file the map names cycles that are accepted: a command that may ask points at the
