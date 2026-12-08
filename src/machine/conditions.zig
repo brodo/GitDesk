@@ -496,6 +496,11 @@ pub fn Of(comptime M: type) type {
             return oneCommit and of == .commit and showsDiffOf(view, .commit);
         }
 
+        /// The view shows the diff of an image with both its versions, which are compared.
+        pub fn imagesCompared(view: View, of: ?t.FileOf, compared: bool) bool {
+            return compared and showsDiffOf(view, of orelse return false);
+        }
+
         /// The lines of the diff of a change can be picked, and the changes view shows it
         /// (docs/adr/index.md#0112).
         pub fn diffSelectable(view: View, selectable: bool) bool {

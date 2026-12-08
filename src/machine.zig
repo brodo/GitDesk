@@ -384,6 +384,11 @@ pub const machine: uim.Machine = .{
             .window(.@"selection.diffOfOneCommit"),
         } },
         .{ .name = .diffSelectable, .reads = &.{ .view, .window(.@"selection.diffSelectable") } },
+        .{ .name = .imagesCompared, .reads = &.{
+            .view,
+            .window(.@"selection.diffOf"),
+            .window(.@"selection.imagesCompared"),
+        } },
         .{ .name = .canCommit, .reads = &.{
             .window(.@"repo.amending"),
             .window(.@"repo.hasIncludedChanges"),

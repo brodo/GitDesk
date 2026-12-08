@@ -86,6 +86,10 @@ in dark mode. What was done once says so.
 ## To do with a real mouse
 
 - [ ] A drag of the window's edge and of a divider
+- [ ] The slider over the diff of an image that changed, dragged in Swipe and in Onion Skin, and
+  a drag across the images of Swipe: the split and the opacity follow the pointer live; images
+  of each format, a JPEG, a WebP and an AVIF among them, and one with transparent pixels, light
+  and dark
 - [ ] A row of the list of repositories with Option held, which opens the repository in a window
   of its own; one open in another window brings that window forward
 - [ ] A double click on a worktree's row, which the outline never selects

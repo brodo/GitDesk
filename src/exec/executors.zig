@@ -39,6 +39,7 @@ pub const history = @import("history.zig");
 const store = @import("store.zig");
 const repositories = @import("repositories.zig");
 const patch = @import("patch.zig");
+const images = @import("images.zig");
 const remote = @import("remote.zig");
 const conflicts = @import("conflicts.zig");
 const integrate = @import("integrate.zig");
@@ -444,6 +445,7 @@ test {
     _ = repositories;
     _ = changes;
     _ = patch;
+    _ = images;
     _ = remote;
     _ = conflicts;
     _ = integrate;

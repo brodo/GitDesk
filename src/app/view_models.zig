@@ -8,6 +8,7 @@ const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const diffs = @import("diffs.zig");
+const image_diffs = @import("image_diffs.zig");
 const texts = @import("texts.zig");
 const dialogs = @import("dialogs.zig");
 /// The model of the window a view is shown in (`core.Window`).
@@ -408,6 +409,7 @@ fn diffArea(
     const loaded = app.shownDiffOf(kind) orelse return if (loadsSelected(app, kind, running)) .loading else none;
     const hunks = loaded.hunks;
     const file: t.Path = .{ .path = app.selection.file.get().? };
+    if (loaded.content == .image) return .{ .image = image_diffs.view(a, file, loaded, app.shared.image_compare) };
     const marks = app.marks(a, kind);
     const shown: t.DiffView = .{
         .path = file.path,

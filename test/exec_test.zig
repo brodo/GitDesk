@@ -5110,6 +5110,68 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try expectEqual(1, try stashCount(s, "work"));
 }
 
+test "the diff of an image holds its versions, in the changes, a commit and the stash" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // The header of a PNG of 2 by 1 pixels, and of one of 3 by 4, which git takes as binary.
+    const before = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x02\x00\x00\x00\x01\x08\x06\x00\x00\x00";
+    const after = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x03\x00\x00\x00\x04\x08\x06\x00\x00\x00\x00";
+    try s.commitFile("work", "art/logo.PNG", before, "Add the logo");
+    try s.write("work/art/logo.PNG", after);
+    try s.write("work/new.gif", "GIF89a\x05\x00\x06\x00\x00");
+    try s.write("work/data.bin", "\x00\x01\x02\x00binary");
+
+    // A change of the working tree: the last commit's blob, and the working tree's file.
+    const changed = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "art/logo.PNG" } }));
+    try expectEqual(.image, changed.content);
+    try expectEqual(0, changed.hunks.len);
+    const old = changed.oldImage.?;
+    try expectEqual(.{ t.ImageFormat.png, before.len, t.Pixels{ .width = 2, .height = 1 } }, .{
+        old.format, old.bytes, old.pixels.?,
+    });
+    var decoded: [64]u8 = undefined;
+    const decoder = std.base64.standard.Decoder;
+    const length = try decoder.calcSizeForSlice(old.base64);
+    try decoder.decode(decoded[0..length], old.base64);
+    try expectEqualStrings(before, decoded[0..length]);
+    try expectEqual(t.Pixels{ .width = 3, .height = 4 }, changed.newImage.?.pixels.?);
+    try expectEqual(after.len, changed.newImage.?.bytes);
+
+    // A new image has no old version; a binary of no image's extension is a binary.
+    const added = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "new.gif" } }));
+    try expectEqual(.{ .image, null }, .{ added.content, added.oldImage });
+    try expectEqual(t.Pixels{ .width = 5, .height = 6 }, added.newImage.?.pixels.?);
+    const binary = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "data.bin" } }));
+    try expectEqual(.{ .binary, null, null }, .{ binary.content, binary.oldImage, binary.newImage });
+
+    // A deleted image has no new version.
+    try s.remove("work/new.gif");
+    try s.remove("work/data.bin");
+    try s.remove("work/art/logo.PNG");
+    const deleted = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "art/logo.PNG" } }));
+    try expectEqual(.{ .image, null }, .{ deleted.content, deleted.newImage });
+    try expectEqual(old.key, deleted.oldImage.?.key);
+
+    // A commit: the blobs before and after it.
+    try s.write("work/art/logo.PNG", after);
+    _ = try s.git("work", &.{ "commit", "--quiet", "-am", "Change the logo" });
+    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const of_commit: t.DiffOf = .{ .commit = .{ .shas = &.{head}, .path = "art/logo.PNG" } };
+    const committed = try s.call(.@"Git.Diff", repo, plainDiff(of_commit));
+    try expectEqual(.image, committed.content);
+    try expectEqual(old.key, committed.oldImage.?.key);
+    try expectEqual(changed.newImage.?.key, committed.newImage.?.key);
+
+    // The stash: the commit's blob, and the stashed one.
+    try s.write("work/art/logo.PNG", before);
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    const stashed = try s.call(.@"Git.Diff", repo, plainDiff(.{ .stash = .{ .path = "art/logo.PNG" } }));
+    try expectEqual(.image, stashed.content);
+    try expectEqual(changed.newImage.?.key, stashed.oldImage.?.key);
+    try expectEqual(old.key, stashed.newImage.?.key);
+}
+
 test "the diff of a file of the stash shows it changed, added to the index, or untracked" {
     const s = try Sandbox.create();
     defer s.destroy();

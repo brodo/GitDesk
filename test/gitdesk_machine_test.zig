@@ -48,6 +48,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .historyHasMore, "loaded by scrolling, with no control" },
     .{ .descriptionShown, "a measure the shell reports, with no control" },
     .{ .descriptionToggles, "the button shows only while it is offered" },
+    .{ .imagesCompared, "the tabs over the images show only while two are compared" },
     .{ .linesOfWorkingTree, "the gutter's menu leaves the item out" },
     .{ .moving, "keys of the history while commits are moved, with no control" },
     .{ .notMoving, "a gesture on a commit's row, which has no control" },

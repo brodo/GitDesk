@@ -21,13 +21,14 @@ pub const range = 200;
 pub const expand_step = 20;
 
 /// What the diff area shows of the diff `shown`, as `loaded` has it: its rows, or why there are
-/// none.
+/// none. The diff of an image is no diff of rows: its view is `image_diffs.view`.
 pub fn area(shown: t.DiffView, loaded: t.LoadedDiff) t.DiffArea {
     if (shown.lines.total != 0) return .{ .lines = shown };
     return switch (loaded.content) {
         // As GitHub Desktop says it (docs/decisions.md, "Hide Whitespace").
         .text => if (loaded.onlyWhitespace) .onlyWhitespace else .noLinesChanged,
         .binary => .binary,
+        .image => unreachable,
         .tooLong => .tooLong,
     };
 }

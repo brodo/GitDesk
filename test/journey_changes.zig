@@ -189,6 +189,60 @@ test "the view model says what the diff area shows" {
     try expectEqualStrings("No local changes", t.DiffArea.text(try area(j)));
 }
 
+test "the diff of an image shows its versions, compared as the tabs over them choose" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const image = struct {
+        fn of(bytes: u64) t.Image {
+            return .{ .format = .png, .base64 = "iVBORw0KGgo=", .bytes = bytes, .key = bytes };
+        }
+    }.of;
+    const diffOfImage = struct {
+        fn of(at: *const Journey) !t.ImageDiffView {
+            return (try at.shown()).top().view_model.ChangesView.diff.image;
+        }
+    }.of;
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try showDiff(j, .{ .path = "notes.txt", .content = .image, .oldImage = image(2048), .newImage = image(1024) });
+    // Side by side at first, each with its size, and the change of the size under both.
+    var shown = try diffOfImage(j);
+    try expectEqualStrings("notes.txt", shown.name);
+    try expectEqualStrings("iVBORw0KGgo=", shown.previous.?.image.base64);
+    try expectEqualStrings("Deleted", shown.previous.?.title);
+    try expectEqualStrings("Added", shown.current.?.title);
+    try expectEqualStrings("Size: 1 KiB", shown.current.?.caption.?);
+    try expectEqual(.twoUp, shown.compare);
+    try expectEqualStrings("Diff: -1 KiB (50%)", shown.sizeChange.?);
+    try expectEqual(.shrank, shown.sizeChanged);
+
+    // A swipe shows no sizes.
+    try expect(try j.can(.@"diff.image.compare"));
+    j.send(.@"diff.image.compare", .{ .compare = .swipe });
+    shown = try diffOfImage(j);
+    try expectEqual(.swipe, shown.compare);
+    try expectEqual(null, shown.previous.?.caption);
+    try expectEqual(null, shown.sizeChange);
+
+    // An image added is compared with nothing: the tabs are gone, and its size shows.
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try showDiff(j, .{ .path = "notes.txt", .content = .image, .newImage = image(10) });
+    shown = try diffOfImage(j);
+    try expectEqual(null, shown.previous);
+    try expectEqual(null, shown.compare);
+    try expectEqualStrings("Size: 10 B", shown.current.?.caption.?);
+    try expect(!try j.can(.@"diff.image.compare"));
+
+    // The next image that changed is compared as the last was, as GitHub Desktop keeps the tab.
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try showDiff(j, .{ .path = "notes.txt", .content = .image, .oldImage = image(1), .newImage = image(1) });
+    try expectEqual(.swipe, (try diffOfImage(j)).compare);
+
+    // A text file has no images to compare.
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    try expect(!try j.can(.@"diff.image.compare"));
+}
+
 test "a long diff shows its first rows, and the list has the rest" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -23,6 +23,15 @@ const diff_lists = [_]uim.def.Typed{
     .{ .name = .diffWords, .type = t.DiffRow },
 };
 
+/// How the two versions of the image whose diff a view shows are compared, as GitHub Desktop's
+/// tabs over them choose (docs/decisions.md).
+const compare_images: uim.def.Action = .{
+    .name = .@"diff.image.compare",
+    .do = .to(.@"Op.CompareImages"),
+    .when = .imagesCompared,
+    .payload = t.ImageCompareChoice,
+};
+
 pub const views: []const uim.def.View = &.{
     // The Changes of the sidebar: the files changed, the commit form, and the diff of the file
     // selected, or the suggestions while nothing changed (docs/ux/ui-catalog.md, sections 5.1
@@ -136,6 +145,7 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.DiffTextSelection,
             },
             .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
+            compare_images,
             .{ .name = .@"commitOptions.open", .do = .to(.CommitOptionsMenu) },
             .{ .name = .@"commit.submit", .do = .to(.@"Commit.Route"), .when = .canCommit, .valid_form = true },
             .{ .name = .@"commit.undo", .do = .to(.@"Prompt.UndoCommit"), .when = .canUndoCommit },
@@ -273,6 +283,7 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.DiffTextSelection,
             },
             .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
+            compare_images,
             // A drag reorders, squashes or cherry-picks: not while something waits.
             .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .when = .dragsCommits, .payload = t.CommitDrag },
             // The description of the commit shown: its button shows it whole or collapses it, and
@@ -330,6 +341,7 @@ pub const views: []const uim.def.View = &.{
                 .when = .diffShown,
                 .payload = t.DiffTextSelection,
             },
+            compare_images,
             .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
             .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
         },

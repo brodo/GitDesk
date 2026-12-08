@@ -14,6 +14,7 @@ const what_waits = @import("waiting.zig");
 const patch_of = @import("patch.zig");
 const stash_of = @import("stash.zig");
 const diff_syntax = @import("diff_syntax.zig");
+const images = @import("images.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -149,7 +150,15 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         .notUtf8 = read.not_utf8,
     };
     // The hunks of several files are no diff of one.
-    if (file == null or read.files > 1 or read.binary) return loaded;
+    if (file == null or read.files > 1) return loaded;
+    // A binary that is an image shows its versions, as GitHub Desktop shows them (docs/decisions.md).
+    if (read.binary) return if (images.formatOf(file.?)) |format|
+        imageDiff(work, of, format, read) catch |e| switch (e) {
+            error.OutputTooLong => .{ .path = file, .content = .tooLong },
+            else => |other| return other,
+        }
+    else
+        loaded;
     // git leaves a file out of the patch where white space alone changed, and where nothing did: a
     // new file, even an empty one, and a change of its mode alone are named. The same patch
     // showing white space tells which.
@@ -187,6 +196,23 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         .context_of_new = request.hideWhitespace,
     }, loaded.hunks);
     return loaded;
+}
+
+/// The diff of the image of `format` that `read`, its patch, says is binary: its old version, the
+/// blob the patch names, and its new one, of a change the working tree's file, else the blob the
+/// patch names; a side the patch names no blob of is none, as in a diff that adds or deletes the
+/// image. A version longer than `diff_cap` fails as `OutputTooLong`, and a diff without either
+/// side, such as of a file the working tree no longer has, is that of a binary.
+fn imageDiff(work: *Work, of: t.DiffOf, format: t.ImageFormat, read: patch_of.Patch) !t.LoadedDiff {
+    const r = &work.run;
+    const path = of.path().?;
+    const old = if (read.old_blob) |id| try images.read(r, format, .{ .blob = id }, diff_cap) else null;
+    const new = if (read.new_blob) |id| try images.read(r, format, switch (of) {
+        .working => .{ .tree = try std.fs.path.join(work.arena, &.{ work.repository.?, path }) },
+        else => .{ .blob = id },
+    }, diff_cap) else null;
+    if (old == null and new == null) return .{ .path = path, .content = .binary };
+    return .{ .path = path, .content = .image, .oldImage = old, .newImage = new };
 }
 
 /// The diff of `path`, which git doesn't track, where it is no file `git diff --no-index` reads:

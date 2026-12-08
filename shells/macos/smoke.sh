@@ -43,7 +43,10 @@
 #                        in a changed line and a removed line break, unstruck, light and dark, text
 #                        selected and copied as drawn, the gutter's menu and a click that leave out
 #                        a whole change, committed, and Unified chosen again
-#   history            the history's pages, a merge marked, a selected commit and the way back;
+#   images               the diff of an image that changed, side by side with its sizes, light and
+#                        dark, by a swipe, one over the other and by their difference; of an image
+#                        added; and of one of a commit in the history
+#   history           the history's pages, a merge marked, a selected commit and the way back;
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
 #                        Branch and Repository menus, the last with its keys
@@ -174,9 +177,9 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template split hunk-controls diff-settings under-popovers
-text-selection find diff-colors words history history-search branches worktrees issues sidebar-size compare settings
-new-repository repository-settings tags reorder squash patches dialogs conflict-marks remote remote-branches remotes
-copying open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
+text-selection find diff-colors words images history history-search branches worktrees issues sidebar-size compare
+settings new-repository repository-settings tags reorder squash patches dialogs conflict-marks remote remote-branches
+remotes copying open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -1261,6 +1264,74 @@ session
 test "$(git show HEAD:words.txt)" = "$(printf 'the slow brown fox\njumps\nalpha beta\ngamma delta\none')"
 test "$(git status --porcelain)" = " M words.txt"
 grep -q '"unified"' "$tmp/state/state.json"
+}
+
+# ---- the diff of an image ----
+part_images() {
+begin images
+identity
+git init -q -b main .
+# Icons of the system as PNGs of 128 pixels a side, and as a GIF of 48 by 64.
+icons=/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources
+icon() { sips -s format "$1" -z "$2" "$3" "$icons/$4.icns" --out "$5" > /dev/null; }
+icon png 128 128 GenericFolderIcon logo.png
+git add logo.png
+git commit -qm "Add the logo"
+icon png 128 128 ApplicationsFolderIcon logo.png
+git commit -qam "Change the logo"
+changed="$(git rev-parse HEAD)"
+icon png 128 128 DocumentsFolderIcon logo.png
+icon gif 64 48 GenericDocumentIcon new.gif
+open_repo
+# The logo changed: side by side at first, each version under its title with its size, and the
+# change of the size under both; then by a swipe, one over the other, and by their difference,
+# without the sizes. An image added shows alone, with its size, and no way to compare.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click file:logo.png
+wait diff.image.compare
+segment diff.image.compare 2-up
+is diff.image.previous.title Deleted
+is diff.image.current.title Added
+expect diff.image.previous.caption W: 128px | H: 128px | Size:
+expect diff.image.current.caption W: 128px | H: 128px | Size:
+expect diff.image.sizeChange Diff:
+label diff.image.current Added
+gone diff.image.slider
+$(light_and_dark $out/43a-images-2-up-light $out/43b-images-2-up-dark)
+choose diff.image.compare Swipe
+segment diff.image.compare Swipe
+wait diff.image.slider
+wait diff.image.overlaid
+gone diff.image.previous.caption
+gone diff.image.sizeChange
+snapshot $out/43c-images-swipe
+choose diff.image.compare Onion Skin
+segment diff.image.compare Onion Skin
+wait diff.image.slider
+snapshot $out/43d-images-onion-skin
+choose diff.image.compare Difference
+segment diff.image.compare Difference
+gone diff.image.slider
+snapshot $out/43e-images-difference
+choose diff.image.compare 2-up
+wait diff.image.sizeChange
+click file:new.gif
+is diff.image.current.title Added
+expect diff.image.current.caption W: 48px | H: 64px | Size:
+gone diff.image.compare
+gone diff.image.previous
+snapshot $out/43f-images-added
+wait sidebar.history
+select sidebar.history
+click commit:$changed
+click commitFile:logo.png
+wait diff.image.compare
+expect diff.image.previous.caption W: 128px | H: 128px
+snapshot $out/43g-images-history
+quit
+SCRIPT
+session
 }
 
 # ---- the history ----

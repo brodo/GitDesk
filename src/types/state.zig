@@ -297,6 +297,8 @@ pub const Selection = struct {
     /// gutter names that commit
     /// (docs/adr/index.md#0190).
     diffOfOneCommit: bool = false,
+    /// The diff shown is of an image, with its old and its new version (`ImageDiffView.compare`).
+    imagesCompared: bool = false,
     /// The history shows the details of one commit, with a description.
     descriptionShown: bool = false,
     /// That description has its button: it is expanded, or longer than its box collapsed.

@@ -132,6 +132,8 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"commitDescription.toggle" => app.selection.description.expanded = !app.selection.description.expanded,
             .@"commitDescription.measured" => |measured| app.selection.description.overflows = measured.overflows,
         },
+        // How the images are compared is the app's, as the layout of a diff is.
+        .@"Op.CompareImages" => app.shared.image_compare = call.action.@"diff.image.compare".compare,
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
         // `prepare` refused a selection the diff shown can't hold (requests.zig), and all of a diff
         // without rows. The text of the layout Words names its rows.

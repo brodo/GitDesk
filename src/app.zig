@@ -722,6 +722,10 @@ pub const Window = struct {
                 .diffSelectable = app.selectableDiff() != null,
                 .diffOfOneCommit = app.diffShownOf() == .commit and
                     if (app.selection.commits.get()) |shas| shas.len == 1 else false,
+                .imagesCompared = app.diffShownOf() != null and if (app.selection.diff.get()) |diff|
+                    diff.oldImage != null and diff.newImage != null
+                else
+                    false,
                 .descriptionShown = app.describedCommit() != null,
                 .descriptionToggles = app.describedCommit() != null and app.selection.description.toggles(),
             },
@@ -1343,6 +1347,7 @@ test {
     _ = check;
     _ = forms;
     _ = diffs;
+    _ = @import("app/image_diffs.zig");
     _ = @import("app/held.zig");
     _ = @import("app/fuzzy.zig");
     _ = @import("app/path_index.zig");

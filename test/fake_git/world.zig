@@ -2003,6 +2003,7 @@ fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, rt: *Rt, p
     const expected: std.meta.Tag(t.DiffArea) = if (rows != 0) .lines else switch (loaded.content) {
         .text => if (loaded.onlyWhitespace) .onlyWhitespace else .noLinesChanged,
         .binary => .binary,
+        .image => .image,
         .tooLong => .tooLong,
     };
     if (area != expected) return problems.add("the diff of {s} has {d} rows, and the view shows {t}", .{

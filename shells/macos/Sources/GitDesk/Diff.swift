@@ -10,6 +10,7 @@ import CGitDesk
 final class DiffPane {
     let view = NSView()
     private let lines = DiffLines()
+    private let images = DiffImages()
     private let header: NSView
     private let path = FileName(size: NSFont.smallSystemFontSize, weight: .medium)
     private let empty: NSStackView
@@ -24,6 +25,7 @@ final class DiffPane {
     init(core: Core, notice: String? = nil) {
         noticeBar = notice.map { NoticeBar(identifier: $0) }
         lines.core = core
+        images.core = core
         header = paneHeader([symbol("doc.text"), path], spacing: 6)
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
@@ -31,7 +33,7 @@ final class DiffPane {
         let image = symbol("doc.text.magnifyingglass", size: 32, weight: .light, color: .tertiaryLabelColor)
         empty = column([image, placeholder], spacing: 12)
         empty.alignment = .centerX
-        for part in [header, lines, empty] as [NSView] {
+        for part in [header, lines, images, empty] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(part)
         }
@@ -39,6 +41,10 @@ final class DiffPane {
             header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            images.topAnchor.constraint(equalTo: header.bottomAnchor),
+            images.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            images.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            images.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             lines.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             lines.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             lines.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -73,6 +79,7 @@ final class DiffPane {
     /// diff is of the file of `commit` where the history names one.
     func render(_ area: gd_DiffArea, of shown: Shown, commit: String? = nil) {
         let diff = area.lines?.pointee
+        let image = area.image?.pointee
         let file = diff.map { text($0.path) }
         lines.render(diff, of: shown, path: file, commit: commit)
         lines.isHidden = diff == nil
@@ -80,9 +87,15 @@ final class DiffPane {
             path.show(folder: optional(diff.has_folder, diff.folder), name: text(diff.name), path: file,
                       prefix: "diff.name")
         }
-        header.isHidden = diff == nil
+        images.isHidden = image == nil
+        if let image {
+            images.render(image, of: shown)
+            path.show(folder: optional(image.has_folder, image.folder), name: text(image.name),
+                      path: text(image.path), prefix: "diff.name")
+        }
+        header.isHidden = diff == nil && image == nil
         placeholder.stringValue = text(gd_DiffArea_text(area.tag))
-        empty.isHidden = diff != nil
+        empty.isHidden = diff != nil || image != nil
     }
 }
 

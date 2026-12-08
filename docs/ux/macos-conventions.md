@@ -675,6 +675,41 @@ or leaves out all of them, the rows of the change are highlighted together under
 and a right click opens the menu of the change's lines. Selection, Copy, Select All and Find are
 over the text as it is drawn, the removed words included.
 
+## An image compared
+
+[Image views](https://developer.apple.com/design/human-interface-guidelines/image-views),
+[Sliders](https://developer.apple.com/design/human-interface-guidelines/sliders),
+[Segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **An image view is for showing an image,** scaled to fit or pinned in place, and is not
+  interactive; text laid over an image is hard to read, and stands apart from it where it must.
+- **A slider runs from its minimum on the leading side to its maximum on the trailing side,**
+  as a percentage from 0 to 100, and gives live feedback while it moves, as the Dock's Size
+  slider scales the icons. A horizontal slider suits a value between a fixed start and end, such
+  as an opacity.
+- **A segmented control either selects or acts,** its labels short nouns of about the same width,
+  five to seven segments at most; in a toolbar it may switch views, in the main area a tab view
+  switches them.
+- **An image that means something has a label,** what VoiceOver says of it, and a change of what
+  is shown is told.
+- The pages have no component for a comparison of two images. GitHub Desktop sets tabs 2-up,
+  Swipe, Onion Skin and Difference over them, as a switch (`app/src/ui/diff/image-diffs/`).
+
+GitDesk: the diff of an image draws, under the diff's header with the file's path, a segmented
+control of the four ways to compare, in the core's words, which selects how the same two images
+are arranged and switches no view, so it is a segmented control and not a tab view
+(`DiffImages.swift`). 2-up sets two image views side by side, each scaled down to fit and never
+up, the core's title over each and its caption, the width, the height and the size, under it in
+secondary text, none over the image, and the change of the size under both, green where it grew
+and red where it shrank, its sign the mark beside the color. Swipe, Onion Skin and Difference
+draw the two in the same room, each fitted, from its top left: a slider over them, from 0 at the
+leading end to 1 at the trailing end, moves live the split of Swipe, where the old image shows
+left of it and a line marks it, and a click or a drag on the images moves it too; and the
+opacity of the new image of Onion Skin. Difference has no slider. Each image is labelled by its
+title, "Deleted" or "Added", and the images drawn together by the way they are compared, which
+labels the slider too. An image added or deleted shows alone, with no control.
+
 ## The colours of a diff's text
 
 [Color](https://developer.apple.com/design/human-interface-guidelines/color),

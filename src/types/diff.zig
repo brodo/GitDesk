@@ -138,9 +138,41 @@ pub const DiffHunk = struct {
     growsDown: bool = false,
 };
 
-/// What a diff holds: the lines of a text file, or none, because the file
-/// is binary or its patch is longer than the executor reads.
-pub const DiffContent = enum { text, binary, tooLong };
+/// What a diff holds: the lines of a text file, the versions of an image, or none, because the
+/// file is binary or its patch, or a version of its image, is longer than the executor reads.
+pub const DiffContent = enum { text, binary, image, tooLong };
+
+/// A format of image whose diff shows the image, by the extension of its file, as GitHub Desktop
+/// has them (`imageFileExtensions` of `app/src/lib/git/diff.ts`, docs/decisions.md).
+pub const ImageFormat = enum { png, jpeg, gif, ico, webp, bmp, avif };
+
+/// The width and the height of an image, in pixels.
+pub const Pixels = struct {
+    width: u32,
+    height: u32,
+};
+
+/// A version of an image a diff shows: the old file's or the new file's.
+pub const Image = struct {
+    format: ImageFormat,
+    /// The bytes of the file in base64, as a text of the C ABI holds them, and as GitHub Desktop
+    /// hands an image to its view, in a data URL. A log holds none of it (`logged`).
+    base64: []const u8,
+    /// How many bytes the file has.
+    bytes: u64,
+    /// Its width and its height, as its header says them; null where the executor can't read them.
+    pixels: ?Pixels = null,
+    /// What its bytes are, as a number: the same for the same bytes, so a shell decodes an image
+    /// it holds once.
+    key: u64,
+
+    /// The image as a log holds it: without its bytes, which nothing the app core decides reads.
+    pub fn logged(image: Image) Image {
+        var kept = image;
+        kept.base64 = "";
+        return kept;
+    }
+};
 
 /// What a row of a diff is: the header of a hunk, a line of context, an added or a removed line,
 /// or in the layout Words a changed line drawn once, with the words removed and added marked in
@@ -380,6 +412,68 @@ pub const DiffView = struct {
     rowsKey: u64,
 };
 
+/// How the diff of an image that changed sets the old image against the new one, as GitHub
+/// Desktop's tabs of `ImageDiffType` do (docs/decisions.md).
+pub const ImageCompare = enum {
+    /// Side by side, each with its size.
+    twoUp,
+    /// One over the other, the new image from a slider's place to the right, the old one left of it.
+    swipe,
+    /// The new image over the old one, as opaque as a slider says.
+    onionSkin,
+    /// The difference of the two, which is black where they are the same.
+    difference,
+
+    /// Its name, as a tab over the images has it.
+    pub fn text(compare: ImageCompare) []const u8 {
+        return switch (compare) {
+            .twoUp => "2-up",
+            .swipe => "Swipe",
+            .onionSkin => "Onion Skin",
+            .difference => "Difference",
+        };
+    }
+};
+
+/// The payload of `diff.image.compare`: how the images are compared.
+pub const ImageCompareChoice = struct {
+    compare: ImageCompare,
+};
+
+/// How the size of an image changed, as the words under its two versions say it.
+pub const SizeChange = enum { grew, shrank, same };
+
+/// A version of an image, as the diff area shows it.
+pub const ImageSide = struct {
+    image: Image,
+    /// Over it: "Deleted" for the old file's, "Added" for the new file's, as GitHub Desktop heads
+    /// them.
+    title: []const u8,
+    /// Under it, its width, its height and its size: "W: 120px | H: 80px | Size: 4.2 KiB". Null
+    /// where the images are compared otherwise than side by side, which shows none.
+    caption: ?[]const u8 = null,
+};
+
+/// The diff of an image, as a view shows it: the old version, the new one, or both, compared as
+/// `compare` says.
+pub const ImageDiffView = struct {
+    /// The file the diff is of, its folder and its name, as a file row has them.
+    path: []const u8,
+    folder: ?[]const u8 = null,
+    name: []const u8,
+    /// The old image; none where the diff adds it.
+    previous: ?ImageSide = null,
+    /// The new image; none where the diff deletes it.
+    current: ?ImageSide = null,
+    /// How the two are compared; null where there is one.
+    compare: ?ImageCompare = null,
+    /// What changed of the size, under the two side by side: "Diff: +1.5 KiB (150%)", or
+    /// "Diff: No size difference". Null where they are not side by side.
+    sizeChange: ?[]const u8 = null,
+    /// Whether the size grew or shrank, which colours the words of `sizeChange`.
+    sizeChanged: SizeChange = .same,
+};
+
 /// What the diff area of the changes view, the history or the stash shows:
 /// the rows of a diff, or why there are none.
 pub const DiffArea = union(enum) {
@@ -390,6 +484,8 @@ pub const DiffArea = union(enum) {
     nothingSelected,
     /// The diff of the selected file, with its rows.
     lines: DiffView,
+    /// The diff of the selected file, an image, with its versions.
+    image: ImageDiffView,
     /// The selected file is binary.
     binary,
     /// The patch of the selected file is longer than the executor reads.
@@ -412,7 +508,7 @@ pub const DiffArea = union(enum) {
             .noCommitSelected => "No commit selected",
             .loading => "Loading the changes\u{2026}",
             .nothingSelected => "Select a file to see its changes",
-            .lines => "",
+            .lines, .image => "",
             .binary => "This is a binary file",
             .tooLong => "This diff is too long to show",
             .noLinesChanged => "No lines changed",
@@ -519,6 +615,10 @@ pub const LoadedDiff = struct {
     /// It was read hiding white space, and the file changes nothing but white space: it has no
     /// hunks (docs/decisions.md, "Hide Whitespace").
     onlyWhitespace: bool = false,
+    /// The versions of the image of a diff of the content `image`: the old file's, none where the
+    /// diff adds it, and the new file's, none where it deletes it. One of them at least.
+    oldImage: ?Image = null,
+    newImage: ?Image = null,
 
     /// A line of the file is not shown: a hunk can still grow up or down.
     pub fn canExpand(diff: LoadedDiff) bool {

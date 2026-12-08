@@ -56,6 +56,9 @@ pub const Shared = struct {
     /// How diffs are shown, as the saved state keeps it.
     layout: t.Layout = .unified,
     hide_whitespace: bool = false,
+    /// How the diff of an image that changed compares its two versions: side by side at the start,
+    /// as GitHub Desktop's default (`imageDiffTypeDefault`). The saved state doesn't keep it.
+    image_compare: t.ImageCompare = .twoUp,
     /// The time, in milliseconds since 1970-01-01 00:00 UTC, the newest the core was told: when
     /// the shell started it, and from the first `minute` the time it carried. The times of the
     /// view models are worded against it (docs/adr/index.md#0158,

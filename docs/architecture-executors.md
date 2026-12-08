@@ -112,6 +112,8 @@ How an executor works:
     and puts those together;
   - `diff_syntax.zig`: the colours of a diff's lines, its two files read and tokenised, on the
     tokeniser (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
+  - `images.zig`: the versions of an image a diff shows, its format by its extension, its bytes
+    read and its width and height from its header;
   - `shared.zig`: the machine's names and `Shared`, what the executors share, the grammars and
     the time a side of a diff is coloured for among it;
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
@@ -342,6 +344,15 @@ How an executor works:
   space names it; an empty new file is named in either. The files of commits are listed as they
   are
   ([decisions](decisions.md), "Hide Whitespace").
+  A file the patch says is binary whose extension is that of an image GitHub Desktop shows
+  (`images.formatOf`) has the content `image`: its old version is read by the blob its `index`
+  line names, its new one from the working tree in a diff of a change, else by its blob, each
+  whole, a side without a blob none. Each is handed over as its bytes in base64, which a text of
+  the C ABI holds, with how many bytes it has, a key hashed of them, and its width and height
+  where its header gives them (`LoadedDiff.oldImage`, `newImage`); a log keeps none of the base64
+  (`Image.logged`). A version longer than `diff_cap` makes the diff `tooLong`, and one with
+  neither version, such as of a file the working tree lost meanwhile, is a binary's
+  ([decisions](decisions.md)).
   The lines of a diff of one file carry their colours, `DiffLine.syntax`, spans of a
   `SyntaxScope` each (`diff_syntax.zig`,
   [ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)): every patch is read with

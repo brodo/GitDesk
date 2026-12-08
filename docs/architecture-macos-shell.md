@@ -323,7 +323,10 @@ Why: [ADR 0045](adr/index.md#0045).
   diff area shows
   is the view model's `diff`, a tagged union
   ([ADR 0061](adr/index.md#0061)):
-  its case `lines` points to the diff with its rows, and the other cases say why there are none
+  its case `lines` points to the diff with its rows, its case `image` to the versions of an
+  image, which `DiffImages.swift` decodes from their base64 once per key and draws as the view
+  model's `compare` says ([conventions](ux/macos-conventions.md#an-image-compared)), and the
+  other cases say why there are none
   (no changes, no file selected, a binary file, a diff too long, no lines changed, the changes
   of the selection loading). The shell
   shows the rows where `lines` is not `NULL`, and `gd_DiffArea_text` of the tag, which is empty

@@ -168,7 +168,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   word a run of letters, digits and `_`, a run of white space or any other character alone; a
   row's gutter picks its run of changed lines whole, and its text is selected, found and copied
   as drawn
-  ([ADR 0289](docs/adr/0289-the-diff-compares-by-words.md)). The commit form, its message, options and amend mode,
+  ([ADR 0289](docs/adr/0289-the-diff-compares-by-words.md)). The diff of an image, a PNG, JPEG,
+  GIF, ICO, WebP, BMP or AVIF git takes as binary, shows the image, in the changes, the history
+  and the stash: one added or deleted alone, one that changed 2-up, side by side with the width,
+  the height and the size of each and the change of the size, by a swipe, one over the other or
+  by their difference, as GitHub Desktop compares them. The commit form, its message, options and amend mode,
   is of the working tree it was written in: each repository and each worktree keeps its own
   while the app runs, which a switch back and a window that opens it show again, and two windows
   on one working tree show one. Amend mode ends once a status names another HEAD than the commit
