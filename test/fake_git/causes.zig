@@ -145,7 +145,7 @@ pub fn lasting(
     if (writes_index) if (repo) |r| if (r.locked) return try locked(a, r);
     const writes = switch (effect) {
         .@"State.Read", .@"Git.Version", .@"Git.Identity", .@"Git.RepositorySettings" => false,
-        .@"Git.Issues" => false,
+        .@"Git.Issues", .@"Git.IssueCommits" => false,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => false,
         .@"External.SaveAs" => false,
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,

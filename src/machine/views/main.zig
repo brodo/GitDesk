@@ -458,6 +458,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.comment", .do = .to(.@"Op.CommentOnIssue"), .valid_form = true },
             .{ .name = .@"issue.close", .do = .to(.@"Op.CloseIssue"), .when = .canCloseIssue },
             .{ .name = .@"issue.reopen", .do = .to(.@"Op.ReopenIssue"), .when = .canReopenIssue },
+            // A commit the detail lists as related to the issue: the history shows it selected.
+            .{ .name = .@"issue.commit.select", .do = .to(.@"Op.ShowIssueCommit"), .payload = t.Commit },
         },
     },
 };

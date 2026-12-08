@@ -9,7 +9,8 @@ import CGitDesk
 /// or Closed, its workflow state, its author and its date; its fields in a grid, Labels, Milestone,
 /// Parent, Blocked by and Blocks, an issue named there a link that sends `issue.select`, Labels and
 /// Milestone with the menu that picks their values, Parent and Blocked by with the picker that finds
-/// an issue by typing (`IssuePicker`); its description, under its heading with Edit, and
+/// an issue by typing (`IssuePicker`), and Commits, the commits related to it, each summary a link
+/// that sends `issue.commit.select`; its description, under its heading with Edit, and
 /// its comments, as they were written, each text selectable; and the comment field, with Close Issue
 /// or Reopen Issue and Comment. The title and the description are edited in place, in the form
 /// `IssueForm`, with Cancel and Save. The page is drawn again only where what it shows changed, so a
@@ -30,6 +31,8 @@ final class IssueDetailView {
     private var drawn: Details?
     /// The links drawn, which each event enables.
     private var links: [LinkButton] = []
+    /// The commits drawn, each a link, which each event enables.
+    private var commitLinks: [LinkButton] = []
     /// The menus of the fields drawn, each with the action it sends.
     private var pickers: [(PickButton, gd_action_id)] = []
     /// Parent's and Blocked by's buttons and the pickers of issues they open, made once: a pick
@@ -299,6 +302,7 @@ final class IssueDetailView {
             }
         }
         for link in links { link.enable(GD_ACTION_issue_select, in: shown) }
+        for link in commitLinks { link.enable(GD_ACTION_issue_commit_select, in: shown) }
         for (picker, action) in pickers { picker.enable(action, in: shown) }
         parentButton.enable(GD_ACTION_issue_parent, in: shown)
         blockerButton.enable(GD_ACTION_issue_blockedBy, in: shown)
@@ -394,6 +398,7 @@ final class IssueDetailView {
     private func clear() {
         page.arrangedSubviews.forEach { $0.removeFromSuperview() }
         links = []
+        commitLinks = []
         pickers = []
     }
 
@@ -469,6 +474,10 @@ final class IssueDetailView {
         if !issue.blocks.isEmpty {
             fields.append(("blocks", GD_TEXT_blocks, [column(issue.blocks.map { linkRow($0, field: "blocks") },
                                                              spacing: 4)]))
+        }
+        // The commits related to it, left out where there are none.
+        if !issue.commits.isEmpty {
+            fields.append(("commits", GD_TEXT_issue_commits, [column(issue.commits.map(commitRow), spacing: 4)]))
         }
         let grid = NSGridView(views: fields.map { field in
             let label = NSTextField(labelWithString: field.1)
@@ -582,6 +591,30 @@ final class IssueDetailView {
         return line
     }
 
+    /// A commit related to the issue: its short sha, "Fixed by" before the one the issue was closed
+    /// with, its summary as a link that selects it in the history, and its author and date.
+    private func commitRow(_ commit: RelatedCommit) -> NSView {
+        let target = commit.sha
+        let id = "issue.commit:\(target)"
+        var parts: [NSView] = [small(commit.shortSha, mono: true, id: "\(id).sha")]
+        if commit.fixes {
+            parts.append(small(GD_TEXT_fixed_by, weight: .semibold, id: "\(id).fixes"))
+        }
+        let button = LinkButton(commit.summary, identifier: id) { [core] in
+            core.send(target, gd_send_issue_commit_select)
+        }
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        commitLinks.append(button)
+        parts.append(button)
+        if !commit.author.isEmpty {
+            parts.append(small(commit.author, id: "\(id).author"))
+            parts.append(small(commit.date, id: "\(id).date"))
+        }
+        let line = row(parts, spacing: 6)
+        line.alignment = .firstBaseline
+        return line
+    }
+
     /// Open or Closed on a capsule tinted green or purple, the word beside the color.
     private func stateBadge(_ state: gd_IssueState) -> NSView {
         let tint: NSColor = state == GD_IssueState_open ? .systemGreen : .systemPurple
@@ -661,6 +694,25 @@ private struct Link: Equatable {
     }
 }
 
+/// A commit related to the issue, read out of the event.
+private struct RelatedCommit: Equatable {
+    let sha: String
+    let shortSha: String
+    let summary: String
+    let author: String
+    let date: String
+    let fixes: Bool
+
+    init(_ commit: gd_IssueCommitItem) {
+        sha = text(commit.sha)
+        shortSha = text(commit.shortSha)
+        summary = text(commit.summary)
+        author = text(commit.author)
+        date = text(commit.date)
+        fixes = commit.fixes != 0
+    }
+}
+
 /// A comment, read out of the event.
 private struct Comment: Equatable {
     let author: String
@@ -687,6 +739,7 @@ private struct Details: Equatable {
     let blocks: [Link]
     let description: String
     let comments: [Comment]
+    let commits: [RelatedCommit]
     let editingTitle: Bool
     let editingDescription: Bool
     let descriptionChanged: String?
@@ -713,6 +766,7 @@ private struct Details: Equatable {
         comments = list(issue.comments, issue.comments_len).map {
             Comment(author: text($0.author), date: text($0.date), text: text($0.text))
         }
+        commits = list(issue.commits, issue.commits_len).map(RelatedCommit.init)
         editingTitle = issue.editingTitle != 0
         editingDescription = issue.editingDescription != 0
         descriptionChanged = optional(issue.has_descriptionChanged, issue.descriptionChanged)

@@ -44,12 +44,13 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{.@"Git.Issues"},
     },
     // Show the area Issues, of every milestone or of the one the sidebar selected; where no issues
-    // were read in the working tree open, read them, and say why where that fails. A milestone the
-    // issues read hold none of shows nothing, and says nothing
+    // were read in the working tree open, read them, and say why where that fails; then the
+    // commits related to the issue selected. A milestone the issues read hold none of shows
+    // nothing, and says nothing
     // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.ShowIssues",
-        .then = .to(.IssuesView),
+        .then = .to(.@"Op.ReadIssueCommits"),
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
         .keeps_of = kept.Of,
@@ -61,9 +62,38 @@ pub const operations: []const uim.def.Operation = &.{
     // selects nothing, and says nothing.
     .{
         .name = .@"Op.SelectIssue",
-        .then = .stay,
+        .then = .to(.@"Op.ReadIssueCommits"),
         .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
         .mode = .concurrent,
+    },
+    // Read the commits of HEAD's history related to the issue selected, as it is selected and as
+    // the area is shown: one search of the whole history, whose commits the detail lists. With no
+    // issue selected, or no commit to search from, it reads nothing, and says nothing
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    .{
+        .name = .@"Op.ReadIssueCommits",
+        .then = .to(.IssuesView),
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .to(.IssuesView), .quiet = true }},
+        .mode = .concurrent,
+        .request = t.IssueCommitsRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.IssueCommits"},
+    },
+    // A commit the detail of an issue lists, selected in the history of the branch checked out,
+    // with its diff: where the commits loaded don't hold it, the history is searched by its sha,
+    // which lists it. One the detail doesn't list selects nothing, and says nothing.
+    .{
+        .name = .@"Op.ShowIssueCommit",
+        .then = .to(.HistoryView),
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .mode = .concurrent,
+        .request = t.IssueCommitShown,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{ .@"Git.Log", .@"Git.Diff" },
     },
     // Set the search text of the issues, which of them the list shows, Open or Closed, or the
     // label they have; a label the issues read have none of filters nothing, and says nothing.

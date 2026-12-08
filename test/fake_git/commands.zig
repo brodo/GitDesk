@@ -968,6 +968,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         // sync fetches their refs alone, with `--no-tags --no-write-fetch-head`, as git-native-issuez
         // does: no tag, no branch of a remote and no time of a fetch changes.
         .@"Git.Issues", .@"Git.CreateIssue", .@"Git.EditIssue", .@"Git.SyncIssues" => true,
+        .@"Git.IssueCommits" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush", .@"State.PinnedBranches" => true,
@@ -1092,6 +1093,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Reflog",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
+        .@"Git.IssueCommits",
         .@"Git.Clone",
         .@"Git.Fetch",
         .@"Git.Push",
@@ -1325,7 +1327,7 @@ pub fn leaveWork(
         // The link is made, or not at all.
         .@"CommandLineTool.Install" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
-        .@"Git.Issues" => {},
+        .@"Git.Issues", .@"Git.IssueCommits" => {},
         // The library writes an issue in one transaction of its refs: none, or all of it.
         .@"Git.CreateIssue", .@"Git.EditIssue" => if (random.boolean()) {
             _ = world.run(a, effect, request, subject) catch |e| switch (e) {
@@ -1887,6 +1889,17 @@ fn perform(
             } else false;
             if (!known) try before.append(world.w(), uim.typed.clone(world.w(), read));
             return read;
+        },
+        // The commits of the history of a commit by its sha that may be related to an issue.
+        .@"Git.IssueCommits" => {
+            const git = (try world.subjectRepo(subject)).git;
+            const from = world.commitOf(request.from) orelse
+                return world.fail("fatal: bad revision '{s}'", .{request.from});
+            const found = try world.related(a, from, request);
+            const commits = try a.alloc(t.CommitInfo, found.commits.len);
+            for (commits, found.commits) |*info, c| info.* = try infoOf(a, git, c, false);
+            if (commits.len == 0) return .{};
+            return .{ .fixedBy = if (found.fixed) |c| c.sha else null, .commits = commits };
         },
         // A new issue of the repository, by whom git's identity names: where it names no one, git
         // says so, as for a commit, once the library asks for it, after what it checks first.

@@ -50,6 +50,8 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.LoadCompare" => "Couldn't compare the branches",
         .@"Op.ShowIssues" => "Couldn't read the issues",
         .@"Op.ShowReflog" => "Couldn't read the reflog",
+        .@"Op.ReadIssueCommits" => "Couldn't read the commits of the issue",
+        .@"Op.ShowIssueCommit" => "Couldn't show the commit",
         .@"Op.Fetch" => "Couldn't fetch",
         // A change of the settings, which applies at once (ADR 0260).
         .@"Op.SaveSettings" => "Couldn't save the settings",
@@ -138,6 +140,8 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.LoadHistory", .@"Op.ShowHistory" => "Couldn't Load the History",
         .@"Op.LoadRepositorySettings" => "Couldn't Load the Repository Settings",
         .@"Op.ReadIssues", .@"Op.ShowIssues", .@"Op.SelectIssue", .@"Op.FilterIssues" => "Couldn't Read the Issues",
+        .@"Op.ReadIssueCommits" => "Couldn't Read the Commits of the Issue",
+        .@"Op.ShowIssueCommit" => "Couldn't Show the Commit",
         .@"Op.Merge" => "Couldn't Merge",
         .@"Op.OpenConflictExternally", .@"Op.OpenExternal" => "Couldn't Open It",
         .@"Op.OpenLink" => "Couldn't Open the Link",
@@ -491,6 +495,11 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.RemoveRepository" => "Removing the repository\u{2026}",
         .@"Op.LoadRepositorySettings" => "Reading the repository settings\u{2026}",
         .@"Op.ReadIssues", .@"Op.ShowIssues" => "Reading the issues\u{2026}",
+        .@"Op.ReadIssueCommits" => "Reading the commits of the issue\u{2026}",
+        .@"Op.ShowIssueCommit" => if (waits_for == .@"Git.Log")
+            "Searching the history\u{2026}"
+        else
+            "Loading the diff\u{2026}",
         // Each write reads the issues again after it.
         .@"Op.CreateIssue" => if (waits_for == .@"Git.Issues")
             "Reading the issues\u{2026}"

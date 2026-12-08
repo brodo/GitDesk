@@ -246,6 +246,37 @@ fn localIssue(text: []const u8, at: usize, before: ?u8, issues: []const t.Issue)
     }.names);
 }
 
+// ---- the commits that name an issue ----
+
+/// What a search of the history finds the texts that name an issue by (`t.IssueCommitsRequest`).
+pub const Searched = struct { prefix: []const u8, numbers: []const u64 };
+
+/// What every text that names `issue` as a link holds, which a search of the history finds such a
+/// text by: the first characters of its id, as `localIssue` takes them, and the numbers of its
+/// forge ids, each after a `#` (`gh#40`, `#40`, `github:ada/engine#40`), each once. Allocated in
+/// `a`.
+pub fn searchedBy(a: Allocator, issue: t.Issue) Searched {
+    var numbers: std.ArrayList(u64) = .empty;
+    const add = struct {
+        fn add(arena: Allocator, list: *std.ArrayList(u64), number: u64) void {
+            if (std.mem.findScalar(u64, list.items, number) == null) must(list.append(arena, number));
+        }
+    }.add;
+    if (issue.number) |number| add(a, &numbers, number);
+    for (issue.forgeIds) |forge_id| add(a, &numbers, forge_id.number);
+    for (issue.providerIds) |provider_id| if (numbered(provider_id)) |own| add(a, &numbers, own.number);
+    return .{ .prefix = issue.id[0..@min(issue.id.len, shortest_issue_id)], .numbers = numbers.items };
+}
+
+/// Whether `text` names the issue `id` by a link, as `parts` finds them against `context`.
+pub fn namesIssue(a: Allocator, text: []const u8, context: Context, id: []const u8) bool {
+    for (parts(a, text, context)) |part| if (part.link) |link| switch (link) {
+        .issue => |issue| if (std.mem.eql(u8, issue.id, id)) return true,
+        .web => {},
+    };
+    return false;
+}
+
 // ---- the repository's page ----
 
 /// The page of the repository on github.com, "https://github.com/ada/engine", from the URL of its
@@ -489,6 +520,33 @@ test "an issue's id on a forge is a link where it names one issue, `#40` of the 
         "x[#40](https://github.com/ada/engine/issues/40) [#41](https://github.com/ada/engine/issues/41)",
         try render(a, "x#40 #41", both),
     );
+}
+
+test "a text names an issue where a link of it selects that issue, and holds what it is searched by" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const author: t.Author = .{ .name = "Ada", .email = "ada@example.com", .time = 0, .offset = 0 };
+    const issue: t.Issue = .{ .id = "", .shortId = "", .title = "", .state = .open, .author = author };
+    var issues = [_]t.Issue{ issue, issue };
+    issues[0].id = "a0000000-0000-4000-8000-000000000001";
+    issues[0].forgeIds = &.{.{ .mirror = "github", .label = "gh", .number = 40 }};
+    issues[0].number = 40;
+    issues[0].providerIds = &.{ "github:ada/engine#40", "forgejo:ada/engine#7" };
+    issues[1].id = "b0000000-0000-4000-8000-000000000002";
+    const first = issues[0].id;
+    const context: Context = .{ .page = ada_engine, .issues = &issues };
+    for ([_][]const u8{ "Fix it (#40)", "gh#40", "github:ada/engine#40", "A0000000 done", "#040" }) |text| {
+        try testing.expect(namesIssue(a, text, context, first));
+    }
+    // Another issue, a number that goes on, and a number of the page that names none of the area.
+    for ([_][]const u8{ "b0000000", "#400", "gh#40a", "#41" }) |text| {
+        try testing.expect(!namesIssue(a, text, context, first));
+    }
+    const searched = searchedBy(a, issues[0]);
+    try testing.expectEqualStrings("a000000", searched.prefix);
+    try testing.expectEqualSlices(u64, &.{ 40, 7 }, searched.numbers);
+    try testing.expectEqual(0, searchedBy(a, issues[1]).numbers.len);
 }
 
 test "the repository's page is of upstream, else of origin or the first remote, on github.com" {

@@ -64,6 +64,9 @@
 #                        remote on github.com, a person and an address, which the UI script
 #                        answers in place of a browser, as opened and as refused, and the id of
 #                        an issue of `git issue`, which selects it in the area Issues
+#   issue-commits        the commits related to an issue in its detail, light and dark: the one
+#                        its Fixed-By names, marked, and one whose message names it, each selected
+#                        in the history by a click, the second past the first page by a search
 #   reflog               the reflog: a commit undone listed and selected with its files and a
 #                        file's diff, its menu, a branch made at it, the branch reset to another
 #                        entry once that is confirmed, and the Reflog hidden by the settings and
@@ -214,7 +217,7 @@
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
 under-popovers text-selection find diff-colors words images history history-search file-history commit-links
-reflog branches pinned
+issue-commits reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files remote-branches remotes
 copying
@@ -1853,6 +1856,64 @@ menubar menubar.file.history
 expect history.fileHistory History of counted.txt
 rows history.commits 4
 $(light_and_dark $out/file-history-2-light $out/file-history-2-dark)
+quit
+SCRIPT
+session
+}
+
+# ---- the commits related to an issue ----
+part_issue_commits() {
+begin issue-commits
+numbers_repo
+created() { sed -n 's/^Created issue //p'; }
+issue="$(git issue create -l todo "Related commits" | created)"
+other="$(git issue create "Nothing names it" | created)"
+short="$(printf %.7s "$issue")"
+git commit -q --allow-empty -m "Start on $short"
+named="$(git rev-parse HEAD)"
+# More commits after it than a page of the history holds: the commits loaded first don't hold it.
+for n in $(seq 1 55); do git commit -q --allow-empty -m "Commit $n"; done
+git commit -q --allow-empty -m "Draw the commits of an issue"
+fix="$(git rev-parse HEAD)"
+git issue close "$issue" --fixed-by "$(printf %.7s "$fix")" > /dev/null
+open_repo
+# The detail of the closed issue lists the commit it was closed with, marked, and the one whose
+# message names it by its id; a click on each selects it in the history: the newest among the
+# commits loaded, the older one by a search of the history by its sha. An issue that nothing
+# names has no such section.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.issues
+select sidebar.issues
+choose issues.state Closed
+segment issues.state Closed
+select issue:$issue
+rowselected issue:$issue
+expect issue.commits.label Commits
+expect issue.commit:$fix Draw the commits of an issue
+expect issue.commit:$fix.fixes Fixed by
+expect issue.commit:$named Start on $short
+expect issue.commit:$named.author Ada Lovelace
+$(light_and_dark $out/issue-commits-1-light $out/issue-commits-1-dark)
+click issue.commit:$fix
+wait history.summary
+expect history.summary Draw the commits of an issue
+rowselected commit:$fix
+is history.search
+snapshot $out/issue-commits-2-loaded
+select sidebar.issues
+rowselected issue:$issue
+click issue.commit:$named
+expect history.summary Start on $short
+is history.search $named
+expect history.count 1 commit found
+rowselected commit:$named
+snapshot $out/issue-commits-3-searched
+select sidebar.issues
+choose issues.state Open
+segment issues.state Open
+select issue:$other
+expect issue.title Nothing names it
+gone issue.commits.label
 quit
 SCRIPT
 session

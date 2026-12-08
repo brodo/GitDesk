@@ -148,6 +148,7 @@ pub const routed = [_]M.Effect{
     .@"Git.SetLocalConfig",
     // The issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .@"Git.Issues",
+    .@"Git.IssueCommits",
     .@"Git.CreateIssue",
     .@"Git.EditIssue",
     .@"Git.SyncIssues",
@@ -358,6 +359,7 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Reflog",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
+        .@"Git.IssueCommits",
         .@"Git.Clone",
         .@"Git.Fetch",
         .@"Git.Push",
@@ -445,6 +447,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.RemoveRemote" => remote.removeRemote(work, request),
         .@"Git.RepositorySettings" => remote.readSettings(work),
         .@"Git.Issues" => issues.read(work),
+        .@"Git.IssueCommits" => changes.issueCommits(work, request),
         .@"Git.CreateIssue" => issues.create(work, request),
         .@"Git.EditIssue" => issues.edit(work, request),
         .@"Git.SyncIssues" => ended(issues.sync(work, request)),

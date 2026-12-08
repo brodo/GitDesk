@@ -1319,6 +1319,14 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings, .ends_call = true },
         // ---- the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md) ----
         .{ .name = .@"Git.Issues", .result = t.Issues, .ends_call = true },
+        // The commits of HEAD's history that may be related to an issue: the one its `Fixed-By`
+        // names, and those whose message holds what names it.
+        .{
+            .name = .@"Git.IssueCommits",
+            .request = t.IssueCommitsRequest,
+            .result = t.IssueCommits,
+            .ends_call = true,
+        },
         // Each write is by whom git's identity names, and the issues are read again after it.
         .{ .name = .@"Git.CreateIssue", .request = t.NewIssue, .result = t.CreatedIssue },
         .{ .name = .@"Git.EditIssue", .request = t.IssueEdit },

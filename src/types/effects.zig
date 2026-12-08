@@ -469,6 +469,14 @@ pub const HistoryPage = struct {
     file: ?[]const u8 = null,
 };
 
+/// A commit related to the issue selected, which the history shows selected
+/// (docs/adr/0286-issues-are-an-area-of-the-window.md): the first page of a search of HEAD's
+/// history by its sha, where the commits loaded of HEAD's history don't hold it, then its diff.
+pub const IssueCommitShown = struct {
+    page: ?HistoryPage = null,
+    diff: diff.DiffRequest,
+};
+
 pub const HistoryResult = struct {
     commits: []const CommitInfo,
     total: u32,

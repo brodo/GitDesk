@@ -247,6 +247,8 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         },
         // The milestone shown is the one asked for, before the issues arrive.
         .@"Op.ShowIssues" => Window.showIssues(call.keep, app, call.action),
+        // The history shows the commit selected before its page and its diff arrive.
+        .@"Op.ShowIssueCommit" => app.showIssueCommit(call.action.@"issue.commit.select".sha, call.request),
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;
@@ -1204,9 +1206,12 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 }
 
 /// Whether the step of the name `name` is a read that follows a call's commands: the status, the
-/// diff shown, the comparison, the history, the reflog and the issues.
+/// diff shown, the comparison, the history, the reflog, the issues and the commits related to one.
 fn readsOnly(comptime name: []const u8) bool {
-    for ([_][]const u8{ "Git.Status", "Git.Diff", "Git.Log", "Git.Compare", "Git.Reflog", "Git.Issues" }) |read| {
+    const reads = [_][]const u8{
+        "Git.Status", "Git.Diff", "Git.Log", "Git.Compare", "Git.Reflog", "Git.Issues", "Git.IssueCommits",
+    };
+    for (reads) |read| {
         if (std.mem.eql(u8, name, read)) return true;
     }
     return false;

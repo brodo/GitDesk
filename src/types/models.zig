@@ -676,6 +676,20 @@ pub const IssueCommentItem = struct {
     text: []const u8,
 };
 
+/// A commit related to the issue selected, as the detail lists it.
+pub const IssueCommitItem = struct {
+    sha: []const u8,
+    /// The first characters of the sha.
+    shortSha: []const u8,
+    summary: []const u8,
+    /// Who wrote it, and when, as the history words a commit's time; empty where the history
+    /// doesn't know the author.
+    author: []const u8,
+    date: []const u8,
+    /// The issue was closed with it, as its `Fixed-By` says: the row says so (`fixed_by`).
+    fixes: bool = false,
+};
+
 /// The issue selected, as the detail shows it. The titles of its fields are the machine's texts:
 /// `labels`, `milestone`, `parent_issue`, `blocked_by` and `blocks`.
 pub const IssueDetails = struct {
@@ -705,6 +719,12 @@ pub const IssueDetails = struct {
     /// The text under its title, as it was written; empty for none.
     description: []const u8 = "",
     comments: []const IssueCommentItem = &.{},
+    /// The commits of the history of the branch checked out related to it: first the one its
+    /// `Fixed-By` names, then, newest first, those whose message names it as a link of a commit's
+    /// message does, by its id or its id on a forge. A shell draws them as the last of its fields,
+    /// titled `issue_commits`, which it leaves out where there are none; a click on one sends
+    /// `issue.commit.select` with its sha, which selects it in the history.
+    commits: []const IssueCommitItem = &.{},
     /// The title and the description are edited in place: the form `IssueForm` holds the text
     /// typed, `issue.text.save` writes it and `issue.text.cancel` ends the edit.
     editingTitle: bool = false,

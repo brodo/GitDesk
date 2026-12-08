@@ -483,6 +483,10 @@ pub const Window = struct {
     pub const openIssues = area_issues.openIssues;
     pub const milestoneItems = area_issues.milestoneItems;
     pub const issuesModel = area_issues.model;
+    pub const issueCommitsRequest = area_issues.commitsRequest;
+    pub const takeIssueCommits = area_issues.takeIssueCommits;
+    pub const issueCommitShown = area_issues.commitShown;
+    pub const showIssueCommit = area_issues.showIssueCommit;
 
     // ---- the links of a commit's message (app/links.zig) ----
 

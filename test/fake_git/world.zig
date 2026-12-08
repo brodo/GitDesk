@@ -413,6 +413,7 @@ pub const World = struct {
     pub const holds = repo_file.holds;
     pub const walk = repo_file.walk;
     pub const searched = repo_file.searched;
+    pub const related = repo_file.related;
     pub const firstParents = repo_file.firstParents;
     pub const isAncestor = repo_file.isAncestor;
     pub const mergeBase = repo_file.mergeBase;
@@ -1208,6 +1209,12 @@ pub const World = struct {
             const newest = try world.walk(a, tips, 0, 8);
             var shas: std.ArrayList([]const u8) = .empty;
             for (newest) |c| try shas.append(a, c.sha);
+            // A commit of an issue's detail is one git found related to it, which may be past
+            // the newest, or one it lists not (ADR 0286).
+            if (place == .payload and place.payload == .@"issue.commit.select") if (selected) |of_window| {
+                const held = of_window.issues_area.commits.get() orelse return .{ .bytes = shas.items };
+                for (held.read.commits) |c| if (!has(shas.items, c.sha)) try shas.append(a, c.sha);
+            };
             // The menu of a commit is of a row of the history, which a comparison or a branch not
             // checked out fills with commits HEAD may not reach.
             if (place == .payload and place.payload == .@"commit.contextMenu") if (selected) |of_window| {

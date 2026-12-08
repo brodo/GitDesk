@@ -967,6 +967,55 @@ test "a file's history lists the commits that changed it, its renames followed, 
     try expectEqual(0, none.total);
 }
 
+test "the commits related to an issue: its Fixed-By first, then those whose message may name it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "Start on A0C1E2F");
+    const by_id = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Elsewhere a0c1e2f" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "-" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the list", "-m", "Closes #040" });
+    const by_number = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Not #400, not #41", "-m", "#4" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "gh#40: the list draws" });
+    const forge = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Draw it", "-m", "a.c1e2f" });
+    const fix = try revParse(s, "work", "HEAD");
+    const head = fix;
+
+    // The prefix of the id, whatever the case of its letters and matched as it is, and a number
+    // after `#` and zeros, at the end of a line too; newest first, of HEAD's history alone, the
+    // commit the Fixed-By names first.
+    const found = try s.call(.@"Git.IssueCommits", repo, .{
+        .issue = "a0c1e2f0-0000-4000-8000-000000000001",
+        .from = head,
+        .fixedBy = fix[0..7],
+        .prefix = "a0c1e2f",
+        .numbers = &.{40},
+    });
+    try expectEqualStrings(fix, found.fixedBy.?);
+    try expectEqual(4, found.commits.len);
+    try expectEqualStrings(fix, found.commits[0].sha);
+    try expectEqualStrings("Draw it", found.commits[0].summary);
+    try expectEqualStrings(forge, found.commits[1].sha);
+    try expectEqualStrings(by_number, found.commits[2].sha);
+    try expectEqualStrings("Closes #040", found.commits[2].description.?);
+    try expectEqualStrings(by_id, found.commits[3].sha);
+
+    // A Fixed-By of no commit of HEAD's history, and nothing that names it, list none.
+    const none = try s.call(.@"Git.IssueCommits", repo, .{
+        .issue = "b0000000-0000-4000-8000-000000000002",
+        .from = head,
+        .fixedBy = "0123456789",
+        .prefix = "b000000",
+        .numbers = &.{7},
+    });
+    try expectEqual(null, none.fixedBy);
+    try expectEqual(0, none.commits.len);
+}
+
 test "a commit of the history has its author, with the time zone, and its description" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -361,6 +361,12 @@ pub fn reflog(work: *Work) !t.Reflog {
     return history_of.Reflog.read(&work.run, t.reflog_limit);
 }
 
+/// The commits of HEAD's history that may be related to an issue (`t.IssueCommitsRequest`).
+pub fn issueCommits(work: *Work, request: t.IssueCommitsRequest) !t.IssueCommits {
+    try work.inSubject();
+    return history_of.related(&work.run, request);
+}
+
 // ---- the index and commits ----
 
 /// Sets the index of `path`, or of every file, back to what the last

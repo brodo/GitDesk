@@ -107,6 +107,7 @@ pub fn fold(
             if (kept.failure) |failure| if (failure.name == .@"Issue.Changed") app.descriptionReread();
         },
         .@"Git.Reflog" => app.takeReflog(result),
+        .@"Git.IssueCommits" => app.takeIssueCommits(call.step.?.@"Git.IssueCommits".issue, result),
         // The issue made is selected, before it is read (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Git.CreateIssue" => app.selectIssue(result.id),
         .@"External.Programs" => app.shared.programs.set(app.gpa, result),
@@ -117,6 +118,8 @@ pub fn fold(
         },
         .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
             diffLoaded(app, kept.diff_read, call.request, result);
+        } else if (op == .@"Op.ShowIssueCommit") {
+            diffLoaded(app, kept.diff_read, call.request.diff, result);
         } else {
             diffRefreshed(app, kept.diff_read, call.step.?.@"Git.Diff", result);
         },

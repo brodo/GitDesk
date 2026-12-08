@@ -443,7 +443,11 @@ Parent, Blocked by and Blocks, an issue each to a line, its short id and its tit
 link: a borderless button drawn in the system's link color, which sends `issue.select`, with a
 mark of Open or Closed before it whose label and help are `IssueState.text`. A field that is
 changed there shows while it is empty too, with its picker ([below](#picking-the-values-of-a-field));
-Blocks, which is not, is left out where it names none. Under a separator the description, then
+Blocks, which is not, is left out where it names none. Commits, last, lists the commits related to
+the issue, a commit to a line: its short sha in monospaced secondary text, "Fixed by" in semibold
+before the one its Fixed-By names, its summary as such a link, which sends `issue.commit.select`
+and shows it in the History, then its author and its date in secondary text; it is left out where
+there are none. Under a separator the description, then
 each comment under its author and date, after a separator, all in labels that wrap and can be
 selected, the text as it was written. The title and the description are edited in place
 ([below](#a-text-edited-in-place)), and the comment field closes the page

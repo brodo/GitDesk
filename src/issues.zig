@@ -150,6 +150,7 @@ fn issuesOf(
             .description = issue.description,
             .descriptionEdits = editsOf(issue.description_history),
             .comments = try commentsOf(arena, issue),
+            .fixedBy = fixedByOf(issue),
         };
     }
 
@@ -223,6 +224,13 @@ fn forgeIdsOf(arena: Allocator, mirrors: []const Mirror, provider_ids: []const [
     const out = try arena.alloc(t.ForgeId, found.len);
     for (out, found) |*id, f| id.* = .{ .mirror = f.mirror, .label = f.label, .number = f.number };
     return out;
+}
+
+/// The commit `issue` was closed with, as its field `Fixed-By` names it, without the white space
+/// around it; null for none, and for one that is empty.
+fn fixedByOf(issue: LibraryIssue) ?[]const u8 {
+    const named = std.mem.trim(u8, issue.field("Fixed-By") orelse return null, " \t\r\n");
+    return if (named.len == 0) null else named;
 }
 
 /// How many of `revisions` are edits, as the library counts them for `expect_edits`.

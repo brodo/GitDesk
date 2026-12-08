@@ -432,8 +432,10 @@ test "another repository forgets the issues read, the filter and the issue selec
     const j = try shownWith(example);
     defer j.destroy();
     j.send(.@"issue.select", .{ .issue = parent_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     j.send(.@"issues.state", .{ .state = .closed });
     j.send(.@"milestone.select", .{ .milestone = next_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.select", .{ .repository = "/r/other" });
     try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
@@ -708,11 +710,12 @@ test "a read while the sheet is open keeps its labels by their names" {
     );
 }
 
-/// A session with the area Issues shown and `id` selected.
+/// A session with the area Issues shown and `id` selected, which no commit names.
 fn selected(id: []const u8) !*Journey {
     const j = try shownWith(example);
     errdefer j.destroy();
     j.send(.@"issue.select", .{ .issue = id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     return j;
 }
 
@@ -771,6 +774,7 @@ test "the title and the description are edited in place, and the title is needed
     try expectEqual(null, (try j.form(.IssueForm)).fields.description);
     j.send(.@"issue.text.edit", .{ .issueText = .description });
     j.send(.@"issue.select", .{ .issue = sub_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     try expect(!(try issues(j)).issue.?.editingDescription);
     try expectEqual(null, (try j.form(.IssueForm)).fields.description);
     // A save of a text not edited does nothing, and says nothing.
@@ -831,6 +835,7 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     j.send(.@"issue.parent", .{ .parent = sub_id });
     j.send(.@"issue.blockedBy", .{ .blockedBy = &.{blocker_id} });
     j.send(.@"issue.select", .{ .issue = blocker_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     j.send(.@"issue.blockedBy", .{ .blockedBy = &.{sub_id} });
     try expectEqual(0, j.unresolved());
 }

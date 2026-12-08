@@ -119,6 +119,10 @@ pub const milestone = "Milestone";
 pub const parent_issue = "Parent";
 pub const blocked_by = "Blocked by";
 pub const blocks = "Blocks";
+// The detail's section of the commits related to the issue, and the mark of the one it was closed
+// with (`IssueCommitItem.fixes`).
+pub const issue_commits = "Commits";
+pub const fixed_by = "Fixed by";
 pub const no_issues_yet = "No issues yet";
 pub const no_issue_selected = "No issue selected";
 // The toolbar's button that opens the sheet New Issue (`issue.new.open`), the sheet's title and

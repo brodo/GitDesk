@@ -333,6 +333,9 @@ pub const DescriptionEdit = issues.DescriptionEdit;
 pub const IssueText = issues.IssueText;
 pub const MilestoneStatus = issues.MilestoneStatus;
 pub const Milestone = issues.Milestone;
+pub const IssueCommitsRequest = issues.IssueCommitsRequest;
+pub const IssueCommits = issues.IssueCommits;
+pub const IssueCommitShown = effects.IssueCommitShown;
 
 pub const ContinueWithheld = state.ContinueWithheld;
 pub const FetchWithheld = state.FetchWithheld;
@@ -414,6 +417,7 @@ pub const IssueLink = models.IssueLink;
 pub const IssuePicker = models.IssuePicker;
 pub const IssueMatch = models.IssueMatch;
 pub const IssueCommentItem = models.IssueCommentItem;
+pub const IssueCommitItem = models.IssueCommitItem;
 pub const IssueDetails = models.IssueDetails;
 pub const MilestoneOption = models.MilestoneOption;
 pub const NewIssueModel = models.NewIssueModel;

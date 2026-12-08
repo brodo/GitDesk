@@ -5,6 +5,7 @@
 const status = @import("status.zig");
 const texts = @import("../texts.zig");
 const Author = status.Author;
+const CommitInfo = status.CommitInfo;
 
 /// The issues and milestones of the repository of the call's subject, and the labels and workflow
 /// states they name. An issue names another, and a milestone, by its id; a label and a workflow
@@ -95,6 +96,39 @@ pub const Issue = struct {
     /// What was written on it, oldest first: no change of a field or of its state alone, and no
     /// comment deleted.
     comments: []const IssueComment = &.{},
+    /// The commit it was closed with, as its `Fixed-By` names it, as it was written (`git issue
+    /// close --fixed-by`): a sha or a part of one; null for none.
+    fixedBy: ?[]const u8 = null,
+};
+
+/// The commits of the history of a commit that may be related to an issue, which
+/// `Git.IssueCommits` finds: the commit its `Fixed-By` names, and those whose message holds one of
+/// the texts that name it (docs/adr/0286-issues-are-an-area-of-the-window.md). The app core keeps
+/// those whose message names it as the links of a message resolve them.
+pub const IssueCommitsRequest = struct {
+    /// The id of the issue, one of `Issues.issues`.
+    issue: []const u8,
+    /// The sha of the newest commit of the history searched, the whole of it: HEAD's.
+    from: []const u8,
+    /// The issue's `Fixed-By`; null for none.
+    fixedBy: ?[]const u8 = null,
+    /// The first characters of the issue's id, which every text that names it by its id holds,
+    /// whatever the case of its letters.
+    prefix: []const u8,
+    /// The numbers of the issue on the forges, each once: a message that holds `#` and one of them
+    /// with no digit after it may name it (`gh#40`, `#40`, `github:owner/repo#40`).
+    numbers: []const u64 = &.{},
+};
+
+/// The commits `Git.IssueCommits` found, newest first, each once.
+pub const IssueCommits = struct {
+    /// The commit of the history searched whose sha the `Fixed-By` starts with, as git finds a
+    /// commit by a part of its sha; null where it names none of it.
+    fixedBy: ?[]const u8 = null,
+    /// That commit first, then those whose message, the summary or the description, holds the
+    /// issue's prefix whatever the case of its letters, or `#` and one of its numbers with no digit
+    /// after it.
+    commits: []const CommitInfo = &.{},
 };
 
 /// An issue's id on a forge a mirror of `.gitissuez` names: `gh#40`.

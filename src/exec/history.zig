@@ -268,6 +268,41 @@ pub const Search = struct {
     }
 };
 
+/// The commits of the history of a commit that may be related to an issue
+/// (`t.IssueCommitsRequest`): the one its `Fixed-By` names, as a search finds a commit by a part
+/// of its sha, then those whose message holds what names the issue, newest first, each once. git
+/// walks the whole history once, and writes the commits it found.
+pub fn related(r: *Run, request: t.IssueCommitsRequest) git.Error!t.IssueCommits {
+    const fixed = if (request.fixedBy) |named| try Search.namedBy(r, request.from, named) else null;
+    // A request that names nothing to find lists no commit of the history.
+    const searches = request.prefix.len != 0 or request.numbers.len != 0;
+    const grep = if (searches) try r.out(try relatedArgs(r.arena, request)) else "";
+    const found = try listed(r.arena, fixed, grep);
+    if (found.len == 0) return .{};
+    return .{ .fixedBy = fixed, .commits = try parseLog(r.arena, try r.out(try pageArgs(r.arena, found))) };
+}
+
+/// The arguments that list the shas of the commits of the history of `request.from` whose message
+/// holds the issue's prefix, whatever the case of its letters, or `#`, zeros or none, and one of
+/// its numbers with no digit after it: what each text that names it as a link holds.
+pub fn relatedArgs(a: Allocator, request: t.IssueCommitsRequest) Allocator.Error![]const []const u8 {
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &.{ "rev-list", "--regexp-ignore-case", "--extended-regexp" });
+    if (request.prefix.len != 0) {
+        var prefix: std.ArrayList(u8) = .empty;
+        try prefix.appendSlice(a, "--grep=");
+        // A character of the id is matched as it is: any but a letter or a digit is escaped.
+        for (request.prefix) |c| {
+            if (!std.ascii.isAlphanumeric(c)) try prefix.append(a, '\\');
+            try prefix.append(a, c);
+        }
+        try args.append(a, prefix.items);
+    }
+    for (request.numbers) |number| try args.append(a, try a.print("--grep=#0*{d}([^0-9]|$)", .{number}));
+    try args.appendSlice(a, &.{ "--end-of-options", request.from, "--" });
+    return args.items;
+}
+
 /// `text` in small letters where it can be a prefix of a sha, four hex digits or more and no more
 /// than a sha has; null otherwise.
 pub fn shaPrefix(a: Allocator, text: []const u8) ?[]const u8 {

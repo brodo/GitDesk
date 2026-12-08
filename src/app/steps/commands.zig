@@ -121,6 +121,13 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
         .@"Op.ReadIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
         .@"Op.ShowReflog" => &.{.@"Git.Reflog"},
+        // The commits related to the issue selected; one of them, the page of the search that
+        // lists it where the history loaded doesn't, then its diff.
+        .@"Op.ReadIssueCommits" => &.{.{ .@"Git.IssueCommits" = r }},
+        .@"Op.ShowIssueCommit" => &.{
+            if (r.page) |page| .{ .@"Git.Log" = page } else null,
+            .{ .@"Git.Diff" = r.diff },
+        },
         // The write, then the issues read again (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .@"Op.CreateIssue" => &.{ .{ .@"Git.CreateIssue" = r }, .@"Git.Issues" },
         .@"Op.EditIssue",

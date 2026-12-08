@@ -6,6 +6,7 @@ const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
+const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
@@ -25,7 +26,14 @@ const issues: t.Issues = .{ .issues = &.{
         .state = .open,
         .author = ada,
     },
-    .{ .id = linked_id, .shortId = "2c41cac", .title = "Links in a message", .state = .closed, .author = ada },
+    .{
+        .id = linked_id,
+        .shortId = "2c41cac",
+        .title = "Links in a message",
+        .state = .closed,
+        .author = ada,
+        .fixedBy = "c3d4e5f",
+    },
     .{
         .id = mirrored_id,
         .shortId = "f040000",
@@ -209,4 +217,117 @@ test "of a remote not on github.com, an address and an issue of the area are lin
     try expectLink(words[1], "2c41cac", .issue, "Links in a message");
     try expectText(words[2], ". Thanks @grace!\nSee ");
     try expectLink(words[3], "https://example.com/notes", .web, "https://example.com/notes");
+}
+
+// ---- the commits related to an issue ----
+
+/// A commit past those the history loaded, whose summary names the linked issue by its id.
+const older: t.CommitInfo = .{
+    .sha = "d4e5f6a7b8",
+    .summary = "Start on 2c41cac",
+    .pushed = true,
+    .tags = &.{},
+    .author = ada,
+};
+
+test "an issue lists the commit its Fixed-By names and those whose message names it" {
+    const j = try shownWith("https://github.com/ada/engine.git");
+    defer j.destroy();
+    // The area shown with no issue selected reads nothing of the commits.
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.expectStack(&.{.IssuesView});
+    try std.testing.expectError(error.TestExpectedCall, j.request(.@"Op.ReadIssueCommits"));
+
+    // An issue selected searches HEAD's history by what names it, and its Fixed-By.
+    j.send(.@"issue.select", .{ .issue = linked_id });
+    const asked = (try j.request(.@"Op.ReadIssueCommits")).request.@"Op.ReadIssueCommits";
+    try expectEqualStrings(linked_id, asked.issue);
+    try expectEqualStrings("b2c3d4e5f6", asked.from);
+    try expectEqualStrings("c3d4e5f", asked.fixedBy.?);
+    try expectEqualStrings("2c41cac", asked.prefix);
+    try expectEqual(0, asked.numbers.len);
+    try expectEqual(0, (try j.modelOf(.IssuesView)).issue.?.commits.len);
+
+    // git's search finds more than names it: a word that goes on, `x2c41cac`, names no issue.
+    const decoy: t.CommitInfo = .{
+        .sha = "e5f6a7b8c9",
+        .summary = "Not x2c41cac",
+        .pushed = true,
+        .tags = &.{},
+        .author = ada,
+    };
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{
+        .fixedBy = "c3d4e5f6a7",
+        .commits = &.{ linked[1], linked[0], decoy, older },
+    } });
+    const commits = (try j.modelOf(.IssuesView)).issue.?.commits;
+    try expectEqual(3, commits.len);
+    try expectEqualStrings("c3d4e5f6a7", commits[0].sha);
+    try expect(commits[0].fixes);
+    try expectEqualStrings("Fix gh#40 and #41, not #12", commits[0].summary);
+    try expectEqualStrings("b2c3d4e5f6", commits[1].sha);
+    try expect(!commits[1].fixes);
+    try expectEqualStrings("b2c3d4e", commits[1].shortSha);
+    try expectEqualStrings("Ada Lovelace", commits[1].author);
+    try expect(commits[1].date.len != 0);
+    try expectEqualStrings("d4e5f6a7b8", commits[2].sha);
+
+    // Another issue shows none of them; its own are read by its number on the forge.
+    j.send(.@"issue.select", .{ .issue = mirrored_id });
+    try expectEqual(0, (try j.modelOf(.IssuesView)).issue.?.commits.len);
+    const numbers = (try j.request(.@"Op.ReadIssueCommits")).request.@"Op.ReadIssueCommits".numbers;
+    try std.testing.expectEqualSlices(u64, &.{40}, numbers);
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{ .commits = &.{linked[1]} } });
+    try expectEqual(1, (try j.modelOf(.IssuesView)).issue.?.commits.len);
+}
+
+test "a commit an issue lists is selected in the history, by a search of its sha where it is not loaded" {
+    const j = try shownWith("https://github.com/ada/engine.git");
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .issues });
+    j.send(.@"issue.select", .{ .issue = linked_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{ .commits = &.{ linked[0], older } } });
+
+    // A commit it doesn't list selects nothing, and says nothing.
+    const calls = j.unresolved();
+    j.send(.@"issue.commit.select", .{ .sha = "a1" });
+    try j.expectStack(&.{.IssuesView});
+    try expectEqual(calls, j.unresolved());
+
+    // A file's history shown ends, as another branch shown ends it.
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"file.history", {});
+    try j.answer(.@"Op.ShowFileHistory", .{ .@"Git.Log" = .{ .commits = &.{linked[0]}, .total = 1 } });
+    try expectEqualStrings("History of app.js", (try j.modelOf(.HistoryView)).fileHistory.?);
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{ .commits = &.{ linked[0], older } } });
+
+    // One the history loaded is selected there, and its diff read.
+    j.send(.@"issue.commit.select", .{ .sha = "b2c3d4e5f6" });
+    try j.expectStack(&.{.HistoryView});
+    const loaded = (try j.request(.@"Op.ShowIssueCommit")).request.@"Op.ShowIssueCommit";
+    try expectEqual(null, loaded.page);
+    try j.answer(.@"Op.ShowIssueCommit", .{ .@"Git.Diff" = .{} });
+    var history = try j.modelOf(.HistoryView);
+    try expectEqualStrings("b2c3d4e5f6", history.commit.?.sha);
+    try expectEqualStrings("", history.search);
+    try expectEqual(null, history.fileHistory);
+    try expectEqual(3, history.commits.?.items.len);
+
+    // One it didn't load: the history is searched by its sha, which lists it, selected.
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{ .commits = &.{ linked[0], older } } });
+    j.send(.@"issue.commit.select", .{ .sha = "d4e5f6a7b8" });
+    try j.expectStack(&.{.HistoryView});
+    const page = try j.step(.@"Op.ShowIssueCommit", .@"Git.Log");
+    try expectEqualStrings("d4e5f6a7b8", page.search.?);
+    try expectEqualStrings("b2c3d4e5f6", page.from);
+    try expectEqualStrings("d4e5f6a7b8", (try j.modelOf(.HistoryView)).search);
+    try j.answer(.@"Op.ShowIssueCommit", .{ .@"Git.Log" = .{ .commits = &.{older}, .total = 1 } });
+    try j.answer(.@"Op.ShowIssueCommit", .{ .@"Git.Diff" = .{} });
+    history = try j.modelOf(.HistoryView);
+    try expectEqualStrings("d4e5f6a7b8", history.commit.?.sha);
+    try expectEqualStrings("Start on 2c41cac", history.commit.?.summary);
+    try expectEqual(1, history.commits.?.items.len);
 }

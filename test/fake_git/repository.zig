@@ -1359,6 +1359,56 @@ pub fn searched(
     return out.items;
 }
 
+/// The commits of the history of `from` that may be related to an issue, as `Git.IssueCommits`
+/// finds them (`t.IssueCommitsRequest`): the one whose sha the `Fixed-By` starts with, as a search
+/// names one, first; then, in the order of the log, those whose summary or description holds the
+/// prefix, whatever the case of its letters, or `#`, zeros or none, and a number with no digit
+/// after it. Returns that commit apart too.
+pub fn related(
+    world: *const World,
+    a: Allocator,
+    from: *const Commit,
+    request: t.IssueCommitsRequest,
+) !struct { fixed: ?*Commit, commits: []const *Commit } {
+    const history = try world.walk(a, &.{from.sha}, 0, std.math.maxInt(usize));
+    const reached = try world.reach(a, &.{from.sha});
+    var fixed: ?*Commit = null;
+    if (request.fixedBy) |text| if (shaPrefix(text)) {
+        var count: usize = 0;
+        for (world.made.items) |c| if (std.ascii.startsWithIgnoreCase(c.sha, text)) {
+            count += 1;
+            fixed = c;
+        };
+        if (count != 1 or !reached.has(fixed.?)) fixed = null;
+    };
+    var out: std.ArrayList(*Commit) = .empty;
+    if (fixed) |c| try out.append(a, c);
+    for (history) |c| {
+        if (c == fixed) continue;
+        if (holdsIssue(c.summary, request) or holdsIssue(c.description, request)) try out.append(a, c);
+    }
+    return .{ .fixed = fixed, .commits = out.items };
+}
+
+/// Whether `text` holds what names an issue as `request` says: its prefix, whatever the case of
+/// its letters, or `#`, zeros or none, and one of its numbers with no digit after it.
+fn holdsIssue(text: []const u8, request: t.IssueCommitsRequest) bool {
+    if (request.prefix.len != 0 and std.ascii.findIgnoreCase(text, request.prefix) != null) return true;
+    for (text, 0..) |c, hash| {
+        if (c != '#') continue;
+        var end = hash + 1;
+        while (end < text.len and text[end] == '0') end += 1;
+        const start = end;
+        while (end < text.len and std.ascii.isDigit(text[end])) end += 1;
+        // Zeros alone are the number 0, the last of them its digit.
+        const digits = if (start == end and start > hash + 1) text[start - 1 .. end] else text[start..end];
+        if (digits.len == 0) continue;
+        const number = std.fmt.parseInt(u64, digits, 10) catch continue;
+        if (std.mem.findScalar(u64, request.numbers, number) != null) return true;
+    }
+    return false;
+}
+
 /// Whether `text` can be a prefix of a sha: four hex digits or more.
 fn shaPrefix(text: []const u8) bool {
     if (text.len < 4) return false;

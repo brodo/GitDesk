@@ -45,8 +45,10 @@ Why: [ADR 0042](adr/index.md#0042).
       ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
     - the rest of the repository settings: `Git.RepositorySettings`, which reads what they start
       with, and `Git.SetLocalConfig`
-    - the issues the repository keeps: `Git.Issues`, which reads them and its milestones, and
-      `Git.CreateIssue` and `Git.EditIssue`, which write one
+    - the issues the repository keeps: `Git.Issues`, which reads them and its milestones,
+      `Git.IssueCommits`, which lists the commits of HEAD's history its `Fixed-By` names and
+      whose message holds its id or its number (`git rev-list --grep`), and `Git.CreateIssue`
+      and `Git.EditIssue`, which write one
       ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md))
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
   - Sources with a runner (`sourceRoutes` of `src/core.zig`): `Folder.Watch`, the executors'

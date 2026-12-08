@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 120 operations,
-  84 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 122 operations,
+  85 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -220,18 +220,20 @@ core, a library with a C ABI that a shell links, is further along than the shell
   an open one blocks, and says under it how many issues are not pushed to the remote; and its
   detail shows
   the issue selected, its fields, description and comments, each issue it names a link that
-  selects it. New Issue opens a sheet of a title, a description, labels, a milestone, a parent and
-  the issues that block it, which the core checks; the issue it writes, as git's identity names,
-  is selected once the issues are read again; the detail's title and description are edited in
-  place, its labels, milestone, parent and blockers changed as they are picked, a parent and a
-  blocker found by typing some characters of a title or an id, the closest first, a comment written
-  and the issue closed or reopened, where git-native-issuez would, each written and read again;
-  a description another edited since the edit began is not written over, and the detail shows it
-  as it is now while the field keeps the text typed; a fetch, the background's too, a pull and a
-  push sync the issues with their remote after them, and where that fails the fetch, the pull or
-  the push is done and a notice says why the issues were not synced, until a sync goes through;
-  Sync Issues merges the issues of the remote and pushes them, as `git issue sync` does, with the
-  progress, the questions, the cancel and the errors of a fetch, and the list says how many issues
+  selects it, and the commits related to it: the one its Fixed-By names and those whose message
+  names it, each a link that selects it in the History. New Issue opens a sheet of a title, a
+  description, labels, a milestone, a parent and the issues that block it, which the core
+  checks; the issue it writes, as git's identity names, is selected once the issues are read
+  again; the detail's title and description are edited in place, its labels, milestone, parent
+  and blockers changed as they are picked, a parent and a blocker found by typing some
+  characters of a title or an id, the closest first, a comment written and the issue closed or
+  reopened, where git-native-issuez would, each written and read again; a description another
+  edited since the edit began is not written over, and the detail shows it as it is now while
+  the field keeps the text typed; a fetch, the background's too, a pull and a push sync the
+  issues with their remote after them, and where that fails the fetch, the pull or the push is
+  done and a notice says why the issues were not synced, until a sync goes through; Sync Issues
+  merges the issues of the remote and pushes them, as `git issue sync` does, with the progress,
+  the questions, the cancel and the errors of a fetch, and the list says how many issues
   git-native-issuez could not merge by itself, which `git issue` resolves
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   The area Reflog reads the newest 500 entries of HEAD's reflog as it shows, and again after a
@@ -731,7 +733,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 54 parts, each in sessions of its own on a repository and a state of its
+without a person in 55 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

@@ -285,6 +285,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.SelectIssue" => return app.issueSelectable(call),
         // What names an entry of the reflog is one of the reflog read.
         .@"Op.ResetToEntry" => return Window.resetToEntryRequest(a, app, call),
+        .@"Op.ReadIssueCommits" => return Window.issueCommitsRequest(a, app, call),
+        .@"Op.ShowIssueCommit" => return Window.issueCommitShown(a, app, call),
         .@"Op.FilterIssues" => return app.issuesFilterable(call),
         .@"Op.CreateIssue" => Window.newIssue(a, app),
         .@"Op.EditIssueText" => return app.issueTextEditable(call),

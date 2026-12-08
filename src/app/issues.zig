@@ -11,6 +11,7 @@ const core = @import("../app.zig");
 const texts = @import("texts.zig");
 const forms = @import("forms.zig");
 const fuzzy = @import("fuzzy.zig");
+const links = @import("links.zig");
 const Held = @import("held.zig").Held;
 const M = core.M;
 const t = core.t;
@@ -42,6 +43,9 @@ pub const IssuesArea = struct {
     /// which the detail shows it as it is now and this counts its edits then.
     description_edits: u32 = 0,
     description_changed: bool = false,
+    /// The commits read as related to the issue selected, as it was selected or the area was
+    /// shown last; those of another issue are shown of none.
+    commits: Held(Related) = .{},
 
     pub fn clear(area: *IssuesArea) void {
         area.search.clear();
@@ -51,7 +55,14 @@ pub const IssuesArea = struct {
         area.selected.clear();
         area.editing = .empty;
         area.description_changed = false;
+        area.commits.clear();
     }
+};
+
+/// The commits `Git.IssueCommits` read for an issue, by its id.
+pub const Related = struct {
+    issue: []const u8,
+    read: t.IssueCommits,
 };
 
 // ---- what changes them ----
@@ -99,6 +110,111 @@ pub fn showable(
             return invalid(.@"Op.ShowIssues", "the message has no such link"),
     }
     return .{ .request = {} };
+}
+
+// ---- the commits related to the issue selected ----
+
+/// The request of `Op.ReadIssueCommits`, which follows a selection of an issue and a showing of the
+/// area: what finds the commits of HEAD's whole history that may be related to the issue selected,
+/// or to the one the link of a commit selects; none where no issue is, or HEAD has no commit.
+pub fn commitsRequest(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.ReadIssueCommits"),
+) Rt.Prepared(.@"Op.ReadIssueCommits") {
+    const op = .@"Op.ReadIssueCommits";
+    const issue = switch (call.action) {
+        .@"issue.select" => |choice| issueOf(app, choice.issue),
+        .@"commit.link.issue" => |choice| linkedIssue(a, app, choice),
+        else => selectedIssue(app),
+    } orelse return invalid(op, "no issue is selected");
+    const commits = app.st().commits;
+    if (commits.len == 0) return invalid(op, "the branch has no commit");
+    const searched = links.searchedBy(a, issue);
+    return .{ .request = uim.typed.clone(a, t.IssueCommitsRequest{
+        .issue = issue.id,
+        .from = commits[0].sha,
+        .fixedBy = issue.fixedBy,
+        .prefix = searched.prefix,
+        .numbers = searched.numbers,
+    }) };
+}
+
+/// The commits related to `issue` were read: the detail shows them while it is the issue
+/// selected.
+pub fn takeIssueCommits(app: *Window, issue: []const u8, read: t.IssueCommits) void {
+    if (!core.optionalEql(app.issues_area.selected.get(), issue)) return;
+    app.issues_area.commits.set(app.gpa, .{ .issue = issue, .read = read });
+}
+
+/// The commits related to `issue`, of those read for it, newest first: the one its `Fixed-By`
+/// names, and those whose summary or description names it by a link, as the history's details
+/// find the links of a message.
+fn relatedCommits(a: Allocator, app: *const Window, issue: t.Issue) []const t.IssueCommitItem {
+    const held = app.issues_area.commits.get() orelse return &.{};
+    if (!eql(held.issue, issue.id)) return &.{};
+    const context = links.linkContext(a, app);
+    var items: std.ArrayList(t.IssueCommitItem) = .empty;
+    for (held.read.commits) |commit| {
+        const fixes = issue.fixedBy != null and core.optionalEql(held.read.fixedBy, commit.sha);
+        const named = links.namesIssue(a, commit.summary, context, issue.id) or
+            links.namesIssue(a, commit.description orelse "", context, issue.id);
+        if (!fixes and !named) continue;
+        must(items.append(a, .{
+            .sha = commit.sha,
+            .shortSha = texts.shortSha(commit.sha),
+            .summary = commit.summary,
+            .author = if (commit.author) |author| author.name else "",
+            .date = if (commit.author) |author| texts.when(a, author, app.shared.now) else "",
+            .fixes = fixes,
+        }));
+    }
+    return items.items;
+}
+
+/// `prepare` of `Op.ShowIssueCommit`: the commit is one the detail lists; the history is searched
+/// by its sha where the commits loaded of HEAD's history don't hold it, from the newest of them.
+pub fn commitShown(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.ShowIssueCommit"),
+) Rt.Prepared(.@"Op.ShowIssueCommit") {
+    const op = .@"Op.ShowIssueCommit";
+    const sha = call.action.@"issue.commit.select".sha;
+    const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
+    const listed = for (relatedCommits(a, app, issue)) |item| {
+        if (eql(item.sha, sha)) break true;
+    } else false;
+    if (!listed) return invalid(op, "the issue lists no such commit");
+    const loaded = app.history.commits.get() orelse &.{};
+    const page: ?t.HistoryPage = if (app.history.commits.of(sha) != null or loaded.len == 0) null else .{
+        .from = loaded[0].sha,
+        .offset = 0,
+        .limit = t.page_size,
+        .search = sha,
+    };
+    return .{ .request = uim.typed.clone(a, t.IssueCommitShown{
+        .page = page,
+        .diff = app.diffRequest(.{ .plain = .{ .commits = .{ .shas = &.{sha} } } }),
+    }) };
+}
+
+/// The history of the branch checked out shows the commit `sha` selected, as a click on its row
+/// selects it, with no comparison, no branch of the sidebar and no move of commits; searched by
+/// `shown.page` where the commits loaded don't hold it, which lists it once its page arrives.
+pub fn showIssueCommit(app: *Window, sha: []const u8, shown: t.IssueCommitShown) void {
+    app.endMove();
+    app.clearComparison();
+    // History is shown of every file: a file's history ends, as another branch shown ends it.
+    app.showHistory();
+    if (shown.page) |page| app.startSearch(page.search, null, page.from);
+    app.clearFileSelection();
+    const selection = &app.selection;
+    const same = if (selection.commits.get()) |before| before.len == 1 and eql(before[0], sha) else false;
+    if (!same) selection.description = .{};
+    selection.commits.set(app.gpa, &.{sha});
+    selection.commit_files.clear();
+    selection.asked.set(app.gpa, shown.diff);
 }
 
 /// `prepare` of `Op.SelectIssue`: the issue is one the issues read hold.
@@ -779,6 +895,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .blocks = blocks.items,
         .description = issue.description,
         .comments = comments,
+        .commits = relatedCommits(a, app, issue),
         .editingTitle = app.issues_area.editing.contains(.title),
         .editingDescription = app.issues_area.editing.contains(.description),
         .descriptionChanged = if (app.issues_area.description_changed) texts.description_changed else null,
