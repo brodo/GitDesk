@@ -16,7 +16,7 @@ the templates, and typing `t:` or `/` in the summary opens the same list, which 
 picked from; a template fills "your commit subject and body". The help says nothing of how one
 is deleted, of where the templates are kept, or of whether a pick replaces a message typed.
 
-**What is recommended.**
+## Decision
 
 - The settings get a fourth pane, **Templates**, after Prompts: a list of the templates by their
   names, with + and − under it, as macOS lists show adding and removing, and beside it the
@@ -31,21 +31,12 @@ is deleted, of where the templates are kept, or of whether a pick replaces a mes
   menu lists git's template too, first, as **Git's Template**, while `commit.template` names one.
 - The templates are kept with the settings, in GitDesk's saved state (`state.json`), and are the
   same in every repository, as Tower's tab in the Settings keeps them.
-- Tower's `t:` and `/` in the summary, its import from a file, its default per repository and
-  its button that sets git's global `commit.template` are left out: the menu reaches the
-  templates, a file is git's template already, and git's own config sets one per repository and
-  for all.
 
-**Why.** It is Tower's feature, where GitHub Desktop has none, in the place macOS users look for
+It is Tower's feature, where GitHub Desktop has none, in the place macOS users look for
 it: what is kept for the app is edited in the settings, and what is used while writing is a
 button by the field. Keeping them in the saved state, not in git's config, keeps git's config as
 the person wrote it, as GitDesk writes git's config only where the person asks for a value of git
 itself.
-
-**What it costs to undo.** The saved state gets a new key, `settings.commitTemplates`, a list of
-a name and a text each. A GitDesk without it ignores the key and the templates are lost to it;
-taking the feature out later leaves the key in the files of those who used it. The settings the
-shell passes don't change: the templates come with the saved state, as the other settings do.
 
 ## The machine and the types
 
@@ -61,3 +52,21 @@ shell passes don't change: the templates come with the saved state, as the other
   the settings at the pane Templates.
 - The simulation's worlds implement nothing new: the templates are of the saved state, which the
   fake store holds as it holds the other settings.
+
+## Consequences
+
+- To undo: hard. The saved state gets a new key, `settings.commitTemplates`, a list of a name
+  and a text each. A GitDesk without it ignores the key and the templates are lost to it; taking
+  the feature out later leaves the key in the files of those who used it.
+- The settings the shell passes don't change: the templates come with the saved state, as the
+  other settings do.
+
+## Considered options
+
+- **Tower's `t:` and `/` in the summary, which open the list of templates.** Refused: the menu
+  of the button reaches the templates.
+- **An import of a template from a file.** Refused: a file is git's template already, which the
+  menu lists.
+- **A default template per repository, and a button that sets git's global `commit.template`.**
+  Refused: git's own config sets one per repository and for all.
+- **The templates kept in git's config.** Refused: it keeps git's config as the person wrote it.
