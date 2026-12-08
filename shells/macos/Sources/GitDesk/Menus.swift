@@ -218,7 +218,16 @@ enum Menus {
         // The menu is the top view: it reads its own entry.
         let top = shown.top
         if let model = gd_model_ChangedFileContextMenu(top)?.pointee {
-            open.add(SharedItems.changedFile, in: shown, core: core)
+            for item in SharedItems.changedFile {
+                open.add([item], in: shown, core: core)
+                // The files checked, beside the file alone.
+                if item.action == GD_ACTION_changes_file_stash {
+                    open.add(GD_TEXT_stash_checked_files, id: "menu.stashChecked",
+                             action: GD_ACTION_changes_stashChecked, in: shown) {
+                        core.send(gd_send_changes_stashChecked)
+                    }
+                }
+            }
             if let ignoreExtension = optional(model.has_ignoreExtension, model.ignoreExtension) {
                 open.add(ignoreExtension, id: "menu.ignoreExtension", action: GD_ACTION_changes_file_ignoreExtension,
                          in: shown) { core.send(gd_send_changes_file_ignoreExtension) }
@@ -898,6 +907,8 @@ enum MainMenu {
                             gd_send_changes_discardAll, key: "\u{8}", modifiers: shifted))
         branch.addItem(item(GD_TEXT_stash_all_changes, GD_ACTION_changes_stashAll, gd_send_changes_stashAll,
                             key: "s", modifiers: shifted))
+        branch.addItem(item(GD_TEXT_stash_checked_files, GD_ACTION_changes_stashChecked,
+                            gd_send_changes_stashChecked))
         // The item of the menu of a file of the stash, for the one selected (ADR 0259).
         addShared(SharedItems.stashFile, to: branch)
         // The changes included written to a patch, and a patch applied to the working tree.

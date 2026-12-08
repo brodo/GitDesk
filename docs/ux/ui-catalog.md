@@ -482,7 +482,8 @@ what the form held, and closes the menu; a separator, and *Edit Templates…*
 model is `CommitTemplatesModel` ([ADR 0292](../adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
 
 `ChangedFileContextMenu`: *Discard Changes…* (`changes.file.discard`), *Stash File*
-(`changes.file.stash`, which stashes the file alone, as the branch's stash), *Ignore File (Add to
+(`changes.file.stash`, which stashes the file alone, as the branch's stash), *Stash Checked Files*
+(`changes.stashChecked`, while some boxes are checked and not all), *Ignore File (Add to
 .gitignore)* (`changes.file.ignore`), *Ignore All \*.{ext} Files (Add to .gitignore)*
 (`changes.file.ignoreExtension`, only for a file with an extension, which the view model's
 `ignoreExtension` names), *Copy File Path* (`file.copyPath`), *Copy Relative File Path*
@@ -1552,11 +1553,11 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Copy Branch Name
   (`branch.copyName`, the current branch's; GitDesk's own, as a branch's menu has it), Delete…
   (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes
-  (`changes.stashAll`), Create Patch… (`changes.createPatch`) and Apply Patch…
-  (`changes.applyPatch`), as Tower saves and applies a patch, Update from {upstream/default}
-  (`branch.updateFromDefault`), Compare to
-  Branch (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge
-  into Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`);
+  (`changes.stashAll`), Stash Checked Files (`changes.stashChecked`, Tower's), Create Patch…
+  (`changes.createPatch`) and Apply Patch… (`changes.applyPatch`), as Tower saves and applies a
+  patch, Update from {upstream/default} (`branch.updateFromDefault`), Compare to Branch
+  (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge into
+  Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`);
   and, GitDesk's own, for the changed file selected, Discard Changes… (`changes.file.discard`),
   Ignore File (Add to .gitignore) (`changes.file.ignore`) and Ignore All *.txt Files (Add to
   .gitignore) (`changes.file.ignoreExtension`, worded by `ChangesModel.ignoreExtension`,

@@ -359,6 +359,8 @@ pub const restore_explanation = "Restore will move your stashed files to the Cha
 // (`stashFile.restore`).
 pub const stash_file = "Stash File";
 pub const restore_file = "Restore File";
+// The menu of a changed file and Branch › … (`changes.stashChecked`).
+pub const stash_checked_files = "Stash Checked Files";
 
 // The banner's button of an operation that waits, or of conflicted files a command left, and View
 // › View Conflicts…: each opens the conflicts dialog.

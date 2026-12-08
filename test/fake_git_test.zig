@@ -802,32 +802,43 @@ test "a branch's stash gives its place to a new one, lists its tracked files fir
     try f.fails(.@"Git.Diff", of_stash);
 }
 
-test "a stash of one file leaves the others, and its file is brought back with the stash kept" {
+test "a stash of some files leaves the others, and its file is brought back with the stash kept" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
 
     try s.write("work/b.txt", "changed\n");
+    try s.write("work/c.txt", "changed\n");
     try s.write("work/a.txt", "a\n");
-    try f.change(&.{ .{ .path = "a.txt", .kind = .new }, .{ .path = "b.txt", .kind = .modified } });
-    try expect((try s.call(.@"Git.StashFile", repo, .{ .path = "a.txt" })).stashed);
-    try expect((try f.call(.@"Git.StashFile", .{ .path = "a.txt" })).stashed);
+    try f.change(&.{
+        .{ .path = "a.txt", .kind = .new },
+        .{ .path = "b.txt", .kind = .modified },
+        .{ .path = "c.txt", .kind = .modified },
+    });
+    const some: []const []const u8 = &.{ "c.txt", "a.txt" };
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = some })).stashed);
+    try expect((try f.call(.@"Git.StashFiles", .{ .paths = some })).stashed);
     for ([_]t.Status{ try s.status(repo), try f.status() }) |stashed| {
-        try expectFiles(&.{.{ .path = "a.txt", .kind = .new }}, stashed.stashFiles);
+        try expectFiles(&.{
+            .{ .path = "c.txt", .kind = .modified },
+            .{ .path = "a.txt", .kind = .new },
+        }, stashed.stashFiles);
         try expectEqual(1, stashed.changes.len);
         try std.testing.expectEqualStrings("b.txt", stashed.changes[0].path);
     }
     // A file of no change makes none, and so does one git doesn't know.
     try s.call(.@"Git.ResetHard", repo, {});
     try f.call(.@"Git.ResetHard", {});
-    try expect(!(try s.call(.@"Git.StashFile", repo, .{ .path = "b.txt" })).stashed);
-    try expect(!(try f.call(.@"Git.StashFile", .{ .path = "b.txt" })).stashed);
-    try expect(!(try s.call(.@"Git.StashFile", repo, .{ .path = "missing.txt" })).stashed);
-    try expect(!(try f.call(.@"Git.StashFile", .{ .path = "missing.txt" })).stashed);
+    try expect(!(try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"b.txt"} })).stashed);
+    try expect(!(try f.call(.@"Git.StashFiles", .{ .paths = &.{"b.txt"} })).stashed);
+    try expect(!(try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"missing.txt"} })).stashed);
+    try expect(!(try f.call(.@"Git.StashFiles", .{ .paths = &.{"missing.txt"} })).stashed);
 
     // Brought back, the stash stays; a second time, the file is in the way, and a file the stash
     // doesn't hold is refused.

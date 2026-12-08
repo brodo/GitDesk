@@ -1678,8 +1678,8 @@ test "a changed file is stashed alone, and a file of the stash restored with the
     j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
     try expect(try j.can(.@"changes.file.stash"));
     j.send(.@"changes.file.stash", {});
-    try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.StashFile")).path);
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashFile" = made_stash });
+    try expectPaths(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashFiles" = made_stash });
     const stashed = journey.app_js_modified;
     try j.finishWith(.@"Op.StashAll", j.status(.{ .stash = true, .stashFiles = stashed }));
     try j.expectStack(&.{.ChangesView});
@@ -1690,8 +1690,8 @@ test "a changed file is stashed alone, and a file of the stash restored with the
     j.send(.@"changes.file.stash", {});
     try j.expectView(.ConfirmOverwriteStashDialog);
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.StashFile")).path);
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashFile" = made_stash });
+    try expectPaths(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashFiles" = made_stash });
     try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }));
     try j.expectStack(&.{.ChangesView});
     // Stash All Changes stashes every change, as it did.
@@ -1719,6 +1719,49 @@ test "a changed file is stashed alone, and a file of the stash restored with the
     }));
     j.send(.@"stashFile.restore", {});
     try expectEqualStrings("app.js", (try j.step(.@"Op.RestoreStashFile", .@"Git.StashRestoreFile")).path);
+}
+
+test "the files whose boxes are checked are stashed, the others left" {
+    // docs/decisions.md: Stash Checked Files, as Tower stashes the files selected.
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // Every box is checked: Stash All Changes stashes them all.
+    try expectEqualStrings(
+        "Every file is checked: Stash All Changes stashes them",
+        (try j.withheld(.@"changes.stashChecked")).?.why,
+    );
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    try expect(try j.can(.@"changes.stashChecked"));
+    j.send(.@"changes.stashChecked", {});
+    try expectPaths(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashFiles" = made_stash });
+    const notes: []const t.Change = &.{.{ .path = "notes.txt", .kind = .modified }};
+    const stashed = journey.app_js_modified;
+    try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = notes, .stash = true, .stashFiles = stashed }));
+    try j.expectStack(&.{.ChangesView});
+    // The file left is not checked, as it was not.
+    try expectEqualStrings(
+        "No file is checked: check the files to stash",
+        (try j.withheld(.@"changes.stashChecked")).?.why,
+    );
+
+    // The menu of a changed file stashes the files checked too, and asks first where the branch
+    // has a stash.
+    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = stashed }) });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    try expect(try j.can(.@"changes.stashChecked"));
+    j.send(.@"changes.stashChecked", {});
+    try j.expectView(.ConfirmOverwriteStashDialog);
+    j.send(.@"dialog.submit", {});
+    try expectPaths(&.{"notes.txt"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+}
+
+/// That `paths` are `expected`, in order.
+fn expectPaths(expected: []const []const u8, paths: []const []const u8) !void {
+    try expectEqual(expected.len, paths.len);
+    for (expected, paths) |want, path| try expectEqualStrings(want, path);
 }
 
 /// Whether `sidebar` has a row of `area`.

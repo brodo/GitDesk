@@ -282,9 +282,10 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             off,
             if (r.first) |sha| .{ .@"Git.UndoFirstCommit" = .{ .sha = sha } } else .@"Git.ResetSoft",
         },
-        // Every change, or the one file of a changed file's menu (docs/decisions.md).
+        // Every change, or the one file of a changed file's menu, or the files checked
+        // (docs/decisions.md).
         .@"Op.StashAll" => &.{
-            if (r.stashPath) |path| .{ .@"Git.StashFile" = .{ .path = path } } else .@"Git.StashPush",
+            if (r.paths) |paths| .{ .@"Git.StashFiles" = .{ .paths = paths } } else .@"Git.StashPush",
         },
         .@"Op.RestoreStash" => &.{.@"Git.StashPop"},
         .@"Op.RestoreStashFile" => &.{.{ .@"Git.StashRestoreFile" = r }},

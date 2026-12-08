@@ -349,8 +349,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   drops, and whose view gives way to the changes as soon as it goes, under a sheet too, where a
   Discard drops nothing, as GitHub Desktop's does
   ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
-  a changed file stashed alone, the others left, and a file of the stash restored alone, the stash
-  kept, from their menus and the Branch menu, as Tower does ([decisions](docs/decisions.md)),
+  a changed file stashed alone, or the files whose boxes are checked, the others left, and a file
+  of the stash restored alone, the stash kept, from their menus and the Branch menu, as Tower does
+  ([decisions](docs/decisions.md)),
   making and deleting a tag, a tag made in GitDesk waiting for the next push, which counts it on
   the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub
   Desktop does

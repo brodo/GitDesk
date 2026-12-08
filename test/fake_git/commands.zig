@@ -1448,10 +1448,11 @@ pub fn leaveWork(
             const made = random.boolean() and r.changes.items.len != 0 and tipOf(r) != null;
             if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, r.changes.items, r.branch);
         },
-        // The same, of the one file.
-        .@"Git.StashFile" => if (repo) |r| if (changeOf(r, request.path)) |change| {
-            const made = random.boolean() and tipOf(r) != null;
-            if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, &.{change}, r.branch);
+        // The same, of the files named.
+        .@"Git.StashFiles" => if (repo) |r| {
+            const some = try changesOf(world, r, request.paths);
+            const made = random.boolean() and some.len != 0 and tipOf(r) != null;
+            if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, some, r.branch);
         },
         // git applies a patch whole or not at all.
         .@"Git.StashRestoreFile" => {},
@@ -3036,18 +3037,19 @@ fn perform(
             };
             return .{ .stashed = made };
         },
-        // As `Git.StashPush` does, of the one file: the others stay as they are, in the index and
-        // the working tree. A file of no change makes no stash, one git doesn't know neither.
-        .@"Git.StashFile" => {
+        // As `Git.StashPush` does, of the files named: the others stay as they are, in the index
+        // and the working tree. Files of no change make no stash, files git doesn't know neither.
+        .@"Git.StashFiles" => {
             const repo = try world.subjectRepo(subject);
             if (eql(repo.branch, repo_file.detached))
                 return world.refuse("HEAD is detached: only a branch has a stash", .{});
             try world.noneConflicted(repo);
-            const change = changeOf(repo, request.path) orelse return .{ .stashed = false };
+            const some = try changesOf(world, repo, request.paths);
+            if (some.len == 0) return .{ .stashed = false };
             if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
             const older = stashOfBranch(repo, repo.branch);
-            try world.putAway(repo, &.{change}, repo.branch);
-            unchange(repo, request.path);
+            try world.putAway(repo, some, repo.branch);
+            for (some) |change| unchange(repo, change.path);
             if (older) |i| _ = repo.git.stashes.orderedRemove(i);
             return .{ .stashed = true };
         },
@@ -3774,4 +3776,11 @@ fn fullRefIn(git: *const repo_file.GitDir, name: []const u8) ?[]const u8 {
         if (refIn(link.tracking.items, rest[link.name.len + 1 ..])) |tip| return tip;
     }
     return null;
+}
+
+/// The changes of `repo` of the files at `paths`, in their order; a path of no change is none.
+fn changesOf(world: *World, repo: *const Repo, paths: []const []const u8) ![]const t.ChangedFile {
+    var some: std.ArrayList(t.ChangedFile) = .empty;
+    for (paths) |path| if (changeOf(repo, path)) |change| try some.append(world.w(), change);
+    return some.items;
 }

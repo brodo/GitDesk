@@ -153,7 +153,8 @@
 #                        restored, and a file in a folder
 #   stash-files          a changed file stashed alone from its menu and from Branch › Stash File,
 #                        over the branch's stash, and a file of the stash restored from its menu
-#                        and from Branch › Restore File, the stash kept, and refused once changed
+#                        and from Branch › Restore File, the stash kept, and refused once changed;
+#                        the files checked stashed from a changed file's menu, the others left
 #   diff-tools           a diff and a merge tool chosen in the settings among those installed, a
 #                        changed file opened in the diff tool from its menu and from File, and a
 #                        conflicted file merged in the merge tool, which the window waits for
@@ -4639,6 +4640,31 @@ SCRIPT
 session
 test "$(git stash list | wc -l | tr -d ' ')" = 1
 test "$(git stash show --include-untracked --name-only)" = numbers.txt
+test "$(git status --porcelain)" = " M numbers.txt"
+# Branch › Stash Checked Files is dimmed while every box is checked. With numbers.txt unchecked, a
+# changed file's menu has it beside Stash File, and it stashes a.txt and b.txt, which git doesn't
+# track, in place of the branch's stash once asked, numbers.txt left.
+echo a > a.txt
+echo b > b.txt
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 3
+menubardisabled menubar.changes.stashChecked
+click include:numbers.txt
+state include:numbers.txt off
+rightclick file:a.txt
+item menu.stashChecked Stash Checked Files
+snapshot $out/25h-stash-checked-menu
+pick menu.stashChecked
+expect dialog.title Overwrite Stash?
+click dialog.submit
+gone dialog.title
+rows changes.files 1
+holds test "\$(git -C $tmp/repo stash show --include-untracked --name-only | tr '\n' ' ')" = "a.txt b.txt "
+snapshot $out/25i-checked-stashed
+quit
+SCRIPT
+session
+test "$(git stash list | wc -l | tr -d ' ')" = 1
 test "$(git status --porcelain)" = " M numbers.txt"
 }
 

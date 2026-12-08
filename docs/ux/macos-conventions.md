@@ -1243,8 +1243,10 @@ with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login",
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
 Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
-Name, after Rename…, copies the current branch's name, as a branch's menu copies its own.
-Create Patch… and Apply Patch…, after Stash All Changes and Restore File, write the changes
+Name, after Rename…, copies the current branch's name, as a branch's menu copies its own. Stash
+Checked Files, after Stash All Changes, stashes the files whose boxes are checked, and is disabled
+while none is or every one is; a changed file's menu has it after Stash File while it is offered.
+Create Patch… and Apply Patch…, after Stash Checked Files and Restore File, write the changes
 included to a patch and apply one to the working tree, with no key (see [Save panels](#save-panels)
 and [Open panels](#open-panels)).
 File's items after Close, Branch's Restore File, Discard Changes…, Stash File, Ignore File (Add

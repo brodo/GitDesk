@@ -5450,9 +5450,9 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
 
     // One tracked file, then one git doesn't track, named as it is: the others stay, b.txt in the
     // index too, and the second stash takes the place of the first, as the branch has one.
-    try expect((try s.call(.@"Git.StashFile", repo, .{ .path = "a.txt" })).stashed);
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).stashed);
     try expectEqualStrings("a\n", try s.read("work/a.txt"));
-    try expect((try s.call(.@"Git.StashFile", repo, .{ .path = "new [1].txt" })).stashed);
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"new [1].txt"} })).stashed);
     try expectEqual(1, try stashCount(s, "work"));
     const stashed = try s.status(repo);
     try expect(stashed.stash);
@@ -5476,7 +5476,7 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     // where the working tree changed the line the stash changes, which stays as it was.
     _ = try s.git("work", &.{ "clean", "--quiet", "--force", "--", "new [1].txt" });
     try s.write("work/a.txt", "a, changed\n");
-    try expect((try s.call(.@"Git.StashFile", repo, .{ .path = "a.txt" })).stashed);
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).stashed);
     try s.write("work/a.txt", "a, mine\n");
     const changed = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "a.txt" });
     try expect(std.mem.indexOf(u8, changed, "patch does not apply") != null);
@@ -5490,8 +5490,64 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
 
     // A file git knows with no change makes no stash.
     _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
-    try expect(!(try s.call(.@"Git.StashFile", repo, .{ .path = "a.txt" })).stashed);
+    try expect(!(try s.call(.@"Git.StashFiles", repo, .{ .paths = &.{"a.txt"} })).stashed);
     try expectEqual(1, try stashCount(s, "work"));
+}
+
+test "a stash of some files leaves the others" {
+    // docs/decisions.md: Stash Checked Files, as Tower stashes the files selected.
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "c*.txt", "c\n", "Add c");
+    try s.commitFile("work", "gone.txt", "gone\n", "Add gone");
+    // A file changed, one changed and added, one whose name is a pattern, one deleted, and two git
+    // doesn't track, one of them in a folder; and two left, one added, one git doesn't track.
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/b.txt", "b, added\n");
+    _ = try s.git("work", &.{ "add", "b.txt" });
+    try s.write("work/c*.txt", "c, changed\n");
+    try s.write("work/ca.txt", "ca\n");
+    _ = try s.git("work", &.{ "rm", "--quiet", "gone.txt" });
+    try s.write("work/new [1].txt", "new\n");
+    try s.write("work/dir/deep.txt", "deep\n");
+    try s.write("work/left.txt", "left\n");
+    _ = try s.git("work", &.{ "add", "left.txt" });
+    try s.write("work/other.txt", "other\n");
+
+    const some: []const []const u8 = &.{ "a.txt", "b.txt", "c*.txt", "gone.txt", "new [1].txt", "dir/deep.txt" };
+    try expect((try s.call(.@"Git.StashFiles", repo, .{ .paths = some })).stashed);
+    try expectEqual(1, try stashCount(s, "work"));
+    try expectEqualStrings("a\n", try s.read("work/a.txt"));
+    try expectEqualStrings("b\n", try s.read("work/b.txt"));
+    try expectEqualStrings("c\n", try s.read("work/c*.txt"));
+    try expectEqualStrings("gone\n", try s.read("work/gone.txt"));
+    try expect(!try s.exists("work/new [1].txt"));
+    try expect(!try s.exists("work/dir/deep.txt"));
+    // The pattern's name took no other file along.
+    try expectEqualStrings("ca\n", try s.read("work/ca.txt"));
+    const stashed = try s.status(repo);
+    try expect(stashed.stash);
+    try expectChanges(&.{
+        .{ .path = "left.txt", .kind = .added },
+        .{ .path = "ca.txt", .kind = .untracked },
+        .{ .path = "other.txt", .kind = .untracked },
+    }, stashed.changes);
+    // The index holds what it held of the files left, and nothing of those stashed.
+    try expectEqualStrings("left.txt\n", try s.git("work", &.{ "diff", "--cached", "--name-only" }));
+
+    // The stash's index holds b.txt as the index did; gone.txt, which the index had deleted, is
+    // deleted in the working tree alone. Popped, every file stashed comes back.
+    try expectEqualStrings("b.txt\n", try s.git("work", &.{ "diff", "--name-only", "stash@{0}^1", "stash@{0}^2" }));
+    _ = try s.git("work", &.{ "stash", "pop", "--quiet" });
+    try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
+    try expectEqualStrings("c, changed\n", try s.read("work/c*.txt"));
+    try expect(!try s.exists("work/gone.txt"));
+    try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
+    try expectEqualStrings("deep\n", try s.read("work/dir/deep.txt"));
+    try expectEqualStrings("b, added\n", try s.read("work/b.txt"));
 }
 
 /// Waits, some ten seconds at most, until the tool of the test noted `line`: a diff tool starts

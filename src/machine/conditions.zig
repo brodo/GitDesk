@@ -849,6 +849,30 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// Stash Checked Files: the changes can be stashed, as `changesOnBranch` holds, and some
+        /// changed files are included in the next commit, whole or in part, and not all of them,
+        /// which Stash All Changes stashes (docs/decisions.md).
+        pub fn checkedStashable(
+            view: ?View,
+            changes: bool,
+            conflicted: bool,
+            operation: ?t.Operation,
+            tip: t.Tip,
+            open: bool,
+            included: bool,
+            excluded: bool,
+        ) uim.Holds(t.StashCheckedWithheld) {
+            switch (changesOnBranch(view, changes, conflicted, operation, tip, open)) {
+                .yes => {},
+                .no => |why| return .{ .no = switch (why) {
+                    inline else => |reason| @field(t.StashCheckedWithheld, @tagName(reason)),
+                } },
+            }
+            if (!included) return .{ .no = .noneChecked };
+            if (!excluded) return .{ .no = .allChecked };
+            return .yes;
+        }
+
         /// HEAD is detached, or on a branch without a commit: no stash is made (ADR 0247).
         pub fn notOnBranch(tip: t.Tip) bool {
             return tip != .branch;

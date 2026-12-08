@@ -81,6 +81,19 @@ pub const ChangesPatchWithheld = enum { noRepository, nothingIncluded, conflicte
 /// operation waits.
 pub const ApplyPatchWithheld = enum { noRepository, conflicted, waiting };
 
+/// Why stashing the files whose boxes are checked is not offered: the condition
+/// `checkedStashable`. As `StashWithheld`, or no box is checked, or every one is, which Stash All
+/// Changes stashes (docs/decisions.md).
+pub const StashCheckedWithheld = enum {
+    noRepository,
+    noChanges,
+    conflicted,
+    waiting,
+    notOnBranch,
+    noneChecked,
+    allChecked,
+};
+
 /// Why creating a branch is not offered: the condition `canCreateBranch`.
 pub const CreateBranchWithheld = enum { noRepository, rebasing, unborn };
 
@@ -299,6 +312,8 @@ pub const Repo = struct {
     /// (docs/adr/index.md#0185).
     hasTrackedChanges: bool,
     hasIncludedChanges: bool,
+    /// A changed file is left out of the next commit: its box is not checked.
+    hasExcludedChanges: bool,
     allowEmptyCommit: bool,
     amending: bool,
     canUndoCommit: bool,

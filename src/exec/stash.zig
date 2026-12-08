@@ -1,6 +1,6 @@
 //! The executors of the stash: putting the changes of the working tree away, all of them or
-//! one file's, bringing one file's back, and dropping what was put away. Each runs in the working tree of the call's
-//! subject and fails with what git said. Restoring the stash can stop at a
+//! some files', bringing one file's back, and dropping what was put away. Each runs in the working
+//! tree of the call's subject and fails with what git said. Restoring the stash can stop at a
 //! conflict, and is one of the executors of conflicts.zig.
 //!
 //! A stash is of the branch it was made on, as GitHub Desktop marks it, and git's stack of stashes
@@ -63,22 +63,23 @@ pub fn push(work: *Work) !t.Stashed {
     return pushOf(work, null);
 }
 
-/// Puts the change of the file at `path` on the stash of the current branch, as `push` puts every
-/// change, and leaves the others as they are, in the index and the working tree: a file git
+/// Puts the changes of the files at `paths` on the stash of the current branch, as `push` puts
+/// every change, and leaves the others as they are, in the index and the working tree: files git
 /// doesn't track too, as Stash All Changes takes those, as Tower's "Stash <file>" takes the files
 /// selected alone (docs/decisions.md, `test/exec_test.zig`, "a stash of one file leaves the
-/// others, and one file of a stash is brought back with the stash kept").
-pub fn pushFile(work: *Work, path: []const u8) !t.Stashed {
-    return pushOf(work, path);
+/// others, and one file of a stash is brought back with the stash kept", "a stash of some files
+/// leaves the others").
+pub fn pushFiles(work: *Work, paths: []const []const u8) !t.Stashed {
+    return pushOf(work, paths);
 }
 
-/// `push`, of every change or of the one at `path`.
-fn pushOf(work: *Work, path: ?[]const u8) !t.Stashed {
+/// `push`, of every change or of those at `paths`.
+fn pushOf(work: *Work, paths: ?[]const []const u8) !t.Stashed {
     try work.inSubject();
     const r = &work.run;
     const branch = try stashingBranch(r);
     const older = ofBranch(try entries(r), branch);
-    const made = if (path) |one| try pushAlone(r, branch, one) else try pushMarkedOf(r, branch, null);
+    const made = if (paths) |some| try pushAlone(work, branch, some) else try pushMarkedOf(r, branch, null);
     _ = made orelse return .{ .stashed = false };
     if (older) |entry| if (bySha(try entries(r), entry.sha)) |moved| {
         _ = try r.out(&.{ "stash", "drop", "--quiet", moved.place });
@@ -92,30 +93,39 @@ pub fn pushMarked(r: *git.Run, branch: []const u8) !?[]const u8 {
     return pushMarkedOf(r, branch, null);
 }
 
-/// `pushMarked`, of every change or of the one at `path`.
-fn pushMarkedOf(r: *git.Run, branch: []const u8, path: ?[]const u8) !?[]const u8 {
+/// `pushMarked`, of every change or of the files the pathspec file `from` names, as
+/// `--pathspec-from-file=<file>` says.
+fn pushMarkedOf(r: *git.Run, branch: []const u8, from: ?[]const u8) !?[]const u8 {
     const before = try newest(r);
     const message = try messageOf(r.arena, branch);
-    // The arguments before `--` stash every change; with the path after it, the one file alone,
-    // named as it is by its magic: under `--literal-pathspecs` a stash of every change leaves a
-    // change in the working tree.
-    const literal = if (path) |one| try r.arena.print(":(literal){s}", .{one}) else "";
-    const args = [_][]const u8{ "stash", "push", "--quiet", "--include-untracked", "-m", message, "--", literal };
-    _ = try r.out(if (path != null) &args else args[0 .. args.len - 2]);
+    const args = [_][]const u8{
+        "stash", "push", "--quiet", "--include-untracked", "-m", message, from orelse "", "--pathspec-file-nul",
+    };
+    _ = try r.out(if (from != null) &args else args[0 .. args.len - 2]);
     const after = try newest(r) orelse return null;
     if (before) |was| if (std.mem.eql(u8, was, after)) return null;
     return after;
 }
 
-/// Puts the change of the file at `path` on a new stash marked for `branch`, and drops none. git
-/// records the whole index in a stash of some paths, so the changes the index holds of the other
-/// files would be in the stash too, and come back with it: the index is set to the last commit
-/// but for `path` while the stash is made, and put back after it, with `path` as the last commit
-/// has it where a stash was made (`test/exec_test.zig`, "a stash of one file leaves the others,
-/// and one file of a stash is brought back with the stash kept").
-fn pushAlone(r: *git.Run, branch: []const u8, path: []const u8) !?[]const u8 {
+/// Puts the changes of the files at `paths` on a new stash marked for `branch`, and drops none.
+/// git records the whole index in a stash of some paths, so the changes the index holds of the
+/// other files would be in the stash too, and come back with it: the index is set to the last
+/// commit but for `paths` while the stash is made, and put back after it, with `paths` as the last
+/// commit has them where a stash was made. The paths go to git in a file, as many as there are,
+/// each named as it is by its magic: under `--literal-pathspecs` a stash of every change leaves a
+/// change in the working tree (`test/exec_test.zig`, "a stash of one file leaves the others, and
+/// one file of a stash is brought back with the stash kept", "a stash of some files leaves the
+/// others").
+fn pushAlone(work: *Work, branch: []const u8, paths: []const []const u8) !?[]const u8 {
+    const r = &work.run;
+    var text: std.Io.Writer.Allocating = .init(work.arena);
+    for (paths) |path| try text.writer.print(":(literal){s}\x00", .{path});
+    const where = try work.writeInGitFolder(git.paths_file, "the paths", text.written());
+    defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
+    const from = try work.arena.print("--pathspec-from-file={s}", .{where});
+
     const index = try r.line(&.{"write-tree"});
-    const made = pushOfIndex(r, branch, path, index) catch |e| {
+    const made = pushOfIndex(r, branch, paths, from, index) catch |e| {
         // The index as it was, and the words of what failed.
         const cause = r.cause;
         _ = r.exec(&.{ "read-tree", index }) catch {};
@@ -123,22 +133,35 @@ fn pushAlone(r: *git.Run, branch: []const u8, path: []const u8) !?[]const u8 {
         return e;
     };
     _ = try r.out(&.{ "read-tree", index });
-    if (made != null) _ = try r.out(&.{ git.literal, "reset", "--quiet", "--", path });
+    if (made != null) _ = try r.out(&.{ "reset", "--quiet", from, "--pathspec-file-nul" });
     return made;
 }
 
-/// `pushAlone` with the index of the last commit but for `path`, which `index`, the tree of the
-/// index, holds as it was, or doesn't hold.
-fn pushOfIndex(r: *git.Run, branch: []const u8, path: []const u8, index: []const u8) !?[]const u8 {
+/// `pushAlone` with the index of the last commit but for `paths`, which the pathspec file `from`
+/// names, as `index`, the tree of the index, holds them, or not at all where it holds one git
+/// tracks nothing of. A file the index deleted keeps the last commit's in it, and is put away as a
+/// file deleted in the working tree: git's stash of paths refuses a path the index and the working
+/// tree both lack (`test/exec_test.zig`, "a stash of some files leaves the others").
+fn pushOfIndex(
+    r: *git.Run,
+    branch: []const u8,
+    paths: []const []const u8,
+    from: []const u8,
+    index: []const u8,
+) !?[]const u8 {
     _ = try r.out(&.{ "read-tree", "HEAD" });
-    const staged = try r.succeeds(&.{ "cat-file", "-e", try r.arena.print("{s}:{s}", .{ index, path }) });
-    if (staged) {
-        const source = try r.arena.print("--source={s}", .{index});
-        _ = try r.out(&.{ git.literal, "restore", "--staged", source, "--", path });
-    } else {
-        _ = try r.out(&.{ git.literal, "rm", "--cached", "--quiet", "--ignore-unmatch", "--", path });
-    }
-    return pushMarkedOf(r, branch, path);
+    _ = try r.out(&.{ "reset", "--quiet", index, from, "--pathspec-file-nul" });
+    const deleted = try r.out(&.{
+        "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=D", "HEAD", index,
+    });
+    var back: std.ArrayList([]const u8) = .empty;
+    try back.appendSlice(r.arena, &.{ "reset", "--quiet", "HEAD", "--" });
+    var names = std.mem.splitScalar(u8, deleted, 0);
+    while (names.next()) |name| for (paths) |path| if (std.mem.eql(u8, name, path)) {
+        try back.append(r.arena, try r.arena.print(":(literal){s}", .{path}));
+    };
+    if (back.items.len > 4) _ = try r.out(back.items);
+    return pushMarkedOf(r, branch, from);
 }
 
 /// Brings the change the stash of the current branch holds of the file at `path` back into the

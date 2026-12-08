@@ -139,6 +139,14 @@ pub const views: []const uim.def.View = &.{
                 .when = .fileStashable,
                 .given = t.StashPath,
             },
+            // The files whose boxes are checked, as Tower's stash of the files selected
+            // (docs/decisions.md).
+            .{
+                .name = .@"changes.stashChecked",
+                .do = .to(.@"StashAll.Route"),
+                .when = .checkedStashable,
+                .params = .of(.{ .stashChecked = true }),
+            },
             .{ .name = .dismiss, .do = .back },
         },
     },

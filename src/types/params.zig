@@ -361,6 +361,8 @@ pub const OverwriteStashParams = struct {
     sha: ?[]const u8 = null,
     /// The file a stash of `stash` takes alone.
     stashPath: ?[]const u8 = null,
+    /// A stash of `stash` takes the files whose boxes are checked alone, where it is true.
+    stashChecked: ?bool = null,
 };
 
 /// The params of `StashBeforeRebaseDialog`: what it was opened for, the commits a drag dropped
@@ -571,9 +573,17 @@ pub const MaybePath = struct {
 };
 
 /// The file a stash takes alone, the changed file whose menu stashes it, as Tower's "Stash
-/// <file>" does; null where a stash takes every change (docs/decisions.md).
+/// <file>" does, or the files whose boxes are checked; neither where a stash takes every change
+/// (docs/decisions.md).
 pub const StashPath = struct {
     stashPath: ?[]const u8 = null,
+    stashChecked: ?bool = null,
+};
+
+/// The files a stash takes alone, the others left; null where it takes every change
+/// (docs/decisions.md).
+pub const StashFiles = struct {
+    paths: ?[]const []const u8 = null,
 };
 
 /// Where the dialog that creates a repository starts, its folder and its name, from the path the

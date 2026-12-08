@@ -130,7 +130,7 @@ pub fn lasting(
         .@"Git.RestoreFile" => true,
         // Only on a branch, and a pop only of the branch's stash: the executor refuses the others
         // before git is asked (ADR 0247).
-        .@"Git.StashPush", .@"Git.StashFile" => if (repo) |r|
+        .@"Git.StashPush", .@"Git.StashFiles" => if (repo) |r|
             !std.mem.eql(u8, r.branch, repo_file.detached)
         else
             true,

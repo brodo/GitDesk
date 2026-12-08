@@ -762,6 +762,7 @@ pub const Window = struct {
                     if (change.kind != .untracked) break true;
                 } else false,
                 .hasIncludedChanges = app.includedCount() != 0,
+                .hasExcludedChanges = app.includedCount() != s.changes.len,
                 .allowEmptyCommit = app.commit_options.contains(.allowEmpty),
                 .amending = app.amending(),
                 .canUndoCommit = app.canUndoCommit(),
@@ -1199,6 +1200,7 @@ pub const Window = struct {
                 app.st().operation,
                 conflicted,
             ),
+            .checkedStashable => texts.stashCheckedWithheld(a, reason, app.st().operation, conflicted),
             .canCreateBranch => texts.createBranchWithheld(reason),
             .canCloseIssue => texts.closeIssueWithheld(reason),
             .canReopenIssue => texts.reopenIssueWithheld(reason),

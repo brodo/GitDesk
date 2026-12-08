@@ -102,6 +102,21 @@ pub fn patchFilesWithheld(
     };
 }
 
+/// Why Stash Checked Files is not offered, as `stashWithheld` says it, or no box is checked, or
+/// every one is (docs/decisions.md).
+pub fn stashCheckedWithheld(
+    a: Allocator,
+    reason: t.StashCheckedWithheld,
+    operation: ?t.Operation,
+    conflicted: u32,
+) []const u8 {
+    return switch (reason) {
+        .noneChecked => "No file is checked: check the files to stash",
+        .allChecked => "Every file is checked: Stash All Changes stashes them",
+        inline else => |same| stashWithheld(a, @field(t.StashWithheld, @tagName(same)), operation, conflicted),
+    };
+}
+
 /// That `operation`, which waits, is to be continued or aborted first: "Continue or abort the
 /// merge first". The conflicts a command left that is over, which nothing continues, are resolved.
 fn continueOrAbortFirst(a: Allocator, operation: ?t.Operation) []const u8 {

@@ -706,7 +706,7 @@ const of_the_repository_open = [_]journey.M.Action{
     .@"worktree.new.open",        .@"conflicts.view",            .@"repository.openInEditor",
     .@"repository.showInFinder",  .@"repository.openInTerminal", .@"repository.openWith",
     .@"repository.copyName",      .@"repository.copyPath",       .@"branch.copyName",
-    .@"diff.copy",                .@"repository.remove.open",
+    .@"diff.copy",                .@"repository.remove.open",    .@"changes.stashChecked",
 };
 
 /// The global actions offered whether a repository is open or not: the app's own, the list and the

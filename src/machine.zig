@@ -570,6 +570,18 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.conflicted"),
             .window(.@"repo.operation"),
         }, .why = t.ApplyPatchWithheld },
+        // Stash Checked Files: as `changesOnBranch`, and some boxes of the changed files are
+        // checked, not all (docs/decisions.md).
+        .{ .name = .checkedStashable, .reads = &.{
+            .view,
+            .window(.@"repo.hasChanges"),
+            .window(.@"repo.conflicted"),
+            .window(.@"repo.operation"),
+            .window(.@"repo.tip"),
+            .window(.repositoryOpen),
+            .window(.@"repo.hasIncludedChanges"),
+            .window(.@"repo.hasExcludedChanges"),
+        }, .why = t.StashCheckedWithheld },
         .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.tip")} },
         // The top view is the question that stashes the changes before a rewrite (ADR 0247).
         .{ .name = .askedToStash, .reads = &.{.view} },
@@ -913,6 +925,13 @@ pub const machine: uim.Machine = .{
         // (docs/decisions.md).
         .{ .name = .@"changes.createPatch", .do = .to(.@"Op.CreatePatch"), .when = .changesPatchable },
         .{ .name = .@"changes.applyPatch", .do = .to(.@"Op.ApplyPatch"), .when = .patchApplicable },
+        // The files whose boxes are checked, the others left (docs/decisions.md).
+        .{
+            .name = .@"changes.stashChecked",
+            .do = .to(.@"StashAll.Route"),
+            .when = .checkedStashable,
+            .params = .of(.{ .stashChecked = true }),
+        },
         .{ .name = .@"worktree.new.open", .do = .to(.AddWorktreeDialog), .when = .repositoryOpen },
         .{ .name = .@"conflicts.view", .do = .to(.ConflictsDialog), .when = .operationInProgress },
         .{ .name = .@"repository.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .repositoryOpen },
@@ -1365,9 +1384,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.ResetKeep", .request = t.Commit },
         // ---- the stash, and tags ----
         .{ .name = .@"Git.StashPush", .result = t.Stashed },
-        // A stash of one file, the others left; the change of one file of the stash brought back,
+        // A stash of some files, the others left; the change of one file of the stash brought back,
         // the stash kept (docs/decisions.md).
-        .{ .name = .@"Git.StashFile", .request = t.Path, .result = t.Stashed },
+        .{ .name = .@"Git.StashFiles", .request = t.Paths, .result = t.Stashed },
         .{ .name = .@"Git.StashRestoreFile", .request = t.Path },
         .{ .name = .@"Git.StashDrop" },
         .{ .name = .@"Git.Tag", .request = t.TagRequest },

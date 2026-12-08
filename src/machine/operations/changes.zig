@@ -98,15 +98,16 @@ pub const operations: []const uim.def.Operation = &.{
         },
     },
     // git stash for the current branch, in place of the stash it had (ADR 0247): every change, or
-    // the one file of the menu of a changed file, the others left (docs/decisions.md).
+    // the one file of the menu of a changed file, or the files whose boxes are checked, the others
+    // left (docs/decisions.md).
     .{
         .name = .@"Op.StashAll",
         .then = .to(.ChangesView),
         .params = t.StashPath,
-        .request = t.StashPath,
+        .request = t.StashFiles,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.StashPush", .@"Git.StashFile", .@"Git.Status", .@"Git.Diff" },
+        .effects = &.{ .@"Git.StashPush", .@"Git.StashFiles", .@"Git.Status", .@"Git.Diff" },
     },
     // git stash pop. One that conflicts drops the stash and shows the changes, whose banner
     // opens the conflicts, as GitHub Desktop shows the changes with no dialog

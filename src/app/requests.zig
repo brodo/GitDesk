@@ -337,7 +337,12 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             if (found.len == 0) return invalid(op, "the branch has no fixup or squash commit to fold in");
             break :autosquash .{ .folds = found };
         },
-        .@"Op.StashAll" => .{ .stashPath = if (p.stashPath) |path| dupe(a, path) else null },
+        .@"Op.StashAll" => .{ .paths = if (p.stashPath) |path|
+            must(a.dupe([]const u8, &.{dupe(a, path)}))
+        else if (p.stashChecked == true)
+            checkedPaths(a, app) orelse return invalid(op, "no changed file is checked")
+        else
+            null },
         .@"Op.RestoreStashFile" => .{
             .path = dupe(a, p.path orelse return invalid(op, "no file of the stash is named")),
         },
@@ -1043,6 +1048,16 @@ fn shownDiff(a: Allocator, app: *const Window) t.DiffOf {
     const path = selection.file.get() orelse
         return .{ .commits = .{ .shas = uim.typed.clone(a, selection.commits.get() orelse &.{}) } };
     return diffOf(a, app, selection.file_of, path);
+}
+
+/// The changed files whose boxes are checked, those included in part too, which a stash takes
+/// whole, as git stashes files and Tower the files selected (docs/decisions.md); null where none is.
+fn checkedPaths(a: Allocator, app: *const Window) ?[]const []const u8 {
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (app.st().changes) |change| {
+        if (!app.isExcluded(change.path)) must(paths.append(a, dupe(a, change.path)));
+    }
+    return if (paths.items.len == 0) null else paths.items;
 }
 
 /// A commit, or the amended last commit, from the commit form and the files that are included:
