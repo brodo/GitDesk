@@ -237,6 +237,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.PickCommitTemplate" => app.pickTemplate(call.params),
         .@"Op.SaveSettings" => app.shared.settingsSaved(call.request),
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
+        .@"Op.ToggleReviewPick" => app.toggleReviewPick(call.action.@"branchesReview.toggle".branch),
         // Commits moved by the keyboard (ADR 0184).
         // The commit of the menu, else the first of those selected, with which the others move
         // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).

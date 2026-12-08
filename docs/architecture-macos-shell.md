@@ -126,7 +126,11 @@ Why: [ADR 0045](adr/index.md#0045).
   and Remote Branches draw the rows of `Sidebar.pinnedBranches`, `Sidebar.branches` and
   `Sidebar.remoteBranches`, an item made once per row's id, which no two groups share; a row
   of a remote's branch, which carries its `remote`, sends `remoteBranch.show`, `.checkout` and
-  `.contextMenu` where a local branch's sends `branch.*`. The sidebar reads the rows of its
+  `.contextMenu` where a local branch's sends `branch.*`; a local branch's marks "Fully merged"
+  and "Stale" are the row's `merged` and `stale`, in the core's words (`GD_TEXT_fully_merged`,
+  `GD_TEXT_stale`). The review of the branches (`BranchesReviewSheet` of `Sheets.swift`) draws
+  `BranchesReviewModel`: a box per row, which sends `branchesReview.toggle` with its branch and
+  shows what the core says is picked. The sidebar reads the rows of its
   groups, and draws its rows again, only where the model's `Sidebar.rowsKey` differs from that of
   the rows drawn; it reads the areas, which are few, in every event, as which one is selected is
   not in the key. The history reads its commits past the first page with `gd_slice`, a range of

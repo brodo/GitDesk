@@ -1,6 +1,7 @@
-//! The refs of a repository as the status reads them: its branches with their tips and upstreams,
-//! the branches of its remotes, the tags asked about, all from one `git for-each-ref`, and the
-//! counts of each branch against HEAD (docs/architecture-executors.md).
+//! The refs of a repository as the status reads them: its branches with their tips, the times of
+//! those and their upstreams, the branches of its remotes, the tags asked about, all from one
+//! `git for-each-ref`, the counts of each branch against HEAD, and the branches merged into the
+//! default one (docs/architecture-executors.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -11,7 +12,7 @@ const Run = git.Run;
 
 const refs_args = [_][]const u8{
     "for-each-ref",
-    "--format=%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)%00%(objectname)",
+    "--format=%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)%00%(objectname)%00%(committerdate:unix)",
     "refs/heads",
     "refs/remotes",
 };
@@ -51,6 +52,9 @@ pub const Refs = struct {
     branches: []const []const u8 = &.{},
     /// The sha of the tip of each of `branches`, in its order: empty where git printed none.
     tips: []const []const u8 = &.{},
+    /// When the tip of each of `branches` was committed, in its order, in seconds since
+    /// 1970-01-01 00:00 UTC: 0 where git printed none.
+    committed: []const i64 = &.{},
     /// The branches whose upstream exists.
     published: []const []const u8 = &.{},
     /// The branch the HEAD of a remote names, of `origin` if it has one.
@@ -147,6 +151,49 @@ pub fn readAheadBehind(text: []const u8, counts: []t.BranchCount, asked: []const
     }
 }
 
+// ---- the marks of the branches against the default one ----
+
+/// The local branches the local branch `default` has every commit of, itself among them, as
+/// `git branch --merged` lists them, by their full refs, a line each.
+pub fn mergedInto(r: *Run, default: []const u8) git.Error![]const u8 {
+    const into = try std.mem.concat(r.arena, u8, &.{ "--merged=refs/heads/", default });
+    return r.out(&.{ "for-each-ref", "--format=%(refname)", into, "refs/heads" });
+}
+
+/// Each local branch of `refs` with a commit, in git's order, with when its tip was committed and
+/// whether it is fully merged into the local branch `default`: `merged`, the output of
+/// `mergedInto`, lists it, and it is neither `default` nor at its tip, as Tower marks no branch
+/// at the commit of the branch it is compared with (docs/decisions.md).
+pub fn branchTipsOf(
+    a: Allocator,
+    refs: Refs,
+    default: []const u8,
+    merged: []const u8,
+) Allocator.Error![]const t.BranchTip {
+    var default_tip: []const u8 = "";
+    for (refs.branches, 0..) |branch, i| if (std.mem.eql(u8, branch, default) and i < refs.tips.len) {
+        default_tip = refs.tips[i];
+    };
+    var out: std.ArrayList(t.BranchTip) = .empty;
+    for (refs.branches, 0..) |branch, i| {
+        const tip = if (i < refs.tips.len) refs.tips[i] else "";
+        if (tip.len == 0) continue;
+        const listed = listed: {
+            var lines = std.mem.tokenizeAny(u8, merged, "\r\n");
+            while (lines.next()) |line| {
+                if (std.mem.eql(u8, cut(line, "refs/heads/") orelse continue, branch)) break :listed true;
+            }
+            break :listed false;
+        };
+        try out.append(a, .{
+            .branch = branch,
+            .committed = if (i < refs.committed.len) refs.committed[i] else 0,
+            .merged = listed and !std.mem.eql(u8, branch, default) and !std.mem.eql(u8, tip, default_tip),
+        });
+    }
+    return out.items;
+}
+
 /// A ref under `refs/remotes/`, without that, and the full ref it names where it is a symref.
 pub const RemoteRef = struct { ref: []const u8, symref: []const u8 = "" };
 
@@ -154,11 +201,12 @@ pub const RemoteRef = struct { ref: []const u8, symref: []const u8 = "" };
 pub const Tracking = struct { branch: []const u8, upstream: []const u8 };
 
 /// Reads the output of `git for-each-ref` with the format
-/// `%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)%00%(objectname)`.
+/// `%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)%00%(objectname)%00%(committerdate:unix)`.
 pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     var refs: Refs = .{};
     var branches: std.ArrayList([]const u8) = .empty;
     var tips: std.ArrayList([]const u8) = .empty;
+    var committed: std.ArrayList(i64) = .empty;
     var published: std.ArrayList([]const u8) = .empty;
     var remote_refs: std.ArrayList(RemoteRef) = .empty;
     var upstreams: std.ArrayList(Tracking) = .empty;
@@ -171,9 +219,11 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
         const upstream = fields.next() orelse "";
         const track = fields.next() orelse "";
         const tip = fields.next() orelse "";
+        const date = std.mem.trimEnd(u8, fields.next() orelse "", "\r");
         if (cut(name, "refs/heads/")) |branch| {
             try branches.append(a, branch);
             try tips.append(a, tip);
+            try committed.append(a, std.fmt.parseInt(i64, date, 10) catch 0);
             if (upstream.len != 0) try upstreams.append(a, .{ .branch = branch, .upstream = upstream });
             if (upstream.len != 0 and !std.mem.eql(u8, track, "[gone]")) try published.append(a, branch);
         } else if (cut(name, "refs/remotes/")) |remote_ref| {
@@ -191,6 +241,7 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     refs.tags = tags.items;
     refs.branches = branches.items;
     refs.tips = tips.items;
+    refs.committed = committed.items;
     refs.published = published.items;
     refs.remote_refs = remote_refs.items;
     refs.upstreams = upstreams.items;
@@ -317,8 +368,36 @@ test "the counts of ahead-behind are of the branches asked, theirs second, with 
     try expectEqual(null, counts[3].counts);
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const refs = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\x00f00d\n");
+    const refs = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\x00f00d\x001794920580\n");
     try expectEqualStrings("f00d", refs.tips[0]);
+    try expectEqual(1794920580, refs.committed[0]);
+}
+
+test "a branch is fully merged where the default branch has its commits and another tip" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = "refs/heads/done\x00\x00\x00\x00d1\x00100\n" ++
+        "refs/heads/main\x00\x00\x00\x00m1\x00300\n" ++
+        "refs/heads/new\x00\x00\x00\x00m1\x00300\n" ++
+        "refs/heads/wip\x00\x00\x00\x00w1\x00200\n";
+    const refs = try parseRefs(a, text);
+    // `new` is at main's tip, as a branch just made: not merged, as main is not.
+    const merged = "refs/heads/done\nrefs/heads/main\nrefs/heads/new\n";
+    const tips = try branchTipsOf(a, refs, "main", merged);
+    try expectEqual(4, tips.len);
+    const Want = struct { []const u8, i64, bool };
+    const wanted = [_]Want{
+        .{ "done", 100, true },
+        .{ "main", 300, false },
+        .{ "new", 300, false },
+        .{ "wip", 200, false },
+    };
+    for (wanted, tips) |want, got| {
+        try expectEqualStrings(want[0], got.branch);
+        try expectEqual(want[1], got.committed);
+        try expectEqual(want[2], got.merged);
+    }
 }
 
 test "the remotes' branches are cut by the longest remote, marked by its HEAD, and say who tracks them" {

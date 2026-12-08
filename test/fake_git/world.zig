@@ -2247,6 +2247,18 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
             try problems.add("the branch {s} is marked default: {}", .{ name, row.isDefault });
         if (row.published != has(fresh.published, name))
             try problems.add("the branch {s} is marked published: {}", .{ name, row.published });
+        // Fully merged where the default branch has its commits at another tip; stale where its tip
+        // was committed six months or more before the core's time (docs/decisions.md).
+        const tip: ?t.BranchTip = for (fresh.branchTips) |known| {
+            if (eql(known.branch, name)) break known;
+        } else null;
+        const merged = if (tip) |known| known.merged else false;
+        const stale = if (tip) |known|
+            known.committed != 0 and app.shared.now - known.committed * std.time.ms_per_s >= 183 * std.time.ms_per_day
+        else
+            false;
+        if (row.merged != merged) try problems.add("the branch {s} is marked fully merged: {}", .{ name, row.merged });
+        if (row.stale != stale) try problems.add("the branch {s} is marked stale: {}", .{ name, row.stale });
     };
 
     // The rows of the remotes' branches are those the last fetch saw, each once.

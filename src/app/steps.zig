@@ -244,6 +244,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         },
         .@"Op.SaveRepositorySettings" => if (call.request.publish != null) tagsOfCall(app, op, call),
         .@"Op.PinBranch", .@"Op.UnpinBranch", .@"Op.RenameBranch", .@"Op.DeleteBranch" => pinsOfCall(app, op, call),
+        .@"Op.DeleteBranches" => pinsOfDeletions(app, op, call),
         else => {},
     }
 }
@@ -270,6 +271,22 @@ fn pinsOfCall(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op
         },
         else => {},
     }
+    kept.pins_of = repository;
+    kept.pins_after = after.items;
+}
+
+/// The branches pinned once the review's deletions `call` are done, as it starts: those it deletes
+/// leave them; a call that deletes none of them leaves `pins_after` null.
+fn pinsOfDeletions(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
+    const kept = call.kept;
+    const tree = (call.subject orelse return).repository orelse return;
+    const repository = keep(op, call, listedOf(app, tree).repository);
+    const pinned = app.shared.pinnedOf(repository);
+    var after: std.ArrayList([]const u8) = .empty;
+    for (pinned) |name| if (!forms.contains(call.request.branches, name)) {
+        must(after.append(call.keep, keep(op, call, name)));
+    };
+    if (after.items.len == pinned.len) return;
     kept.pins_of = repository;
     kept.pins_after = after.items;
 }

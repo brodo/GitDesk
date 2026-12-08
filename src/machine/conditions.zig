@@ -665,6 +665,11 @@ pub fn Of(comptime M: type) type {
             return value;
         }
 
+        /// The review of the branches has a branch picked: its Delete is offered.
+        pub fn reviewHasPicks(picked: bool) bool {
+            return picked;
+        }
+
         /// The issue selected is open, and no issue under it is.
         pub fn canCloseIssue(selected: ?t.IssueState, openSubIssues: bool) uim.Holds(t.CloseIssueWithheld) {
             const state = selected orelse return .{ .no = .noIssue };

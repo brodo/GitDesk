@@ -63,7 +63,10 @@
 #   pinned               a branch pinned from its row's menu to the group Pinned over Branches,
 #                        light and dark, its history, its pin kept across a launch and through a
 #                        rename, and Unpin
-#   worktrees           a linked worktree in the sidebar, its group closed and opened, switching
+#   review-branches      the marks Fully merged and Stale, light and dark; Branch › Review
+#                        Branches… with the merged branch picked, the warning of a branch not
+#                        fully merged, nothing picked, both deleted, and a review that lists none
+#   worktrees          a linked worktree in the sidebar, its group closed and opened, switching
 #                        to it and back, and one added by the group's button and removed
 #   issues               the issues `git issue` wrote: the sidebar's count and milestones, the
 #                        list with a parent closed and opened, a blocked sub-issue and the links of
@@ -192,10 +195,10 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
-under-popovers text-selection find diff-colors words images history history-search branches pinned worktrees issues
-sidebar-size compare merge-preview settings new-repository repository-settings tags exports reorder squash
-edit-message patches dialogs conflict-marks remote remote-branches remotes copying open-with help shortcuts about
-notices clone-cancel accessibility repositories git-asks quit-at-start"
+under-popovers text-selection find diff-colors words images history history-search branches pinned
+review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
+tags exports reorder squash edit-message patches dialogs conflict-marks remote remote-branches remotes copying
+open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -1815,6 +1818,80 @@ SCRIPT
 session
 test "$(git branch --list 'release/*')" = "  release/2027-01"
 ! grep -q '"release/' "$tmp/state/state.json"
+}
+
+# ---- the branches marked fully merged or stale, and their review ----
+part_review_branches() {
+begin review-branches
+history_repo
+open_repo
+# done is fully merged into main at another tip; old has a commit main lacks, made in 2020, and
+# is stale; fresh has one made now. The sidebar marks the first two. Branch › Review Branches…
+# lists them, done picked; picking old warns of the commits it loses and makes the button no
+# default one; nothing picked dims it. Both are deleted, and a second review lists none.
+git branch -q done HEAD~3
+git checkout -q -b old HEAD~5
+GIT_COMMITTER_DATE="2020-01-01T12:00:00" GIT_AUTHOR_DATE="2020-01-01T12:00:00" \
+    git commit -q --allow-empty -m "Old"
+git checkout -q -b fresh main
+git commit -q --allow-empty -m "Fresh"
+git checkout -q main
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/main.current
+sidebarwidth 320
+expect sidebar.refs/heads/done.merged Fully merged
+gone sidebar.refs/heads/done.stale
+expect sidebar.refs/heads/old.stale Stale
+gone sidebar.refs/heads/old.merged
+wait sidebar.refs/heads/fresh
+gone sidebar.refs/heads/fresh.merged
+gone sidebar.refs/heads/fresh.stale
+gone sidebar.refs/heads/main.merged
+$(light_and_dark $out/32a-marks-light $out/32a-marks-dark)
+menubartitle menubar.branch.review.open Review Branches…
+menubar menubar.branch.review.open
+expect dialog.title Review Branches
+wait review.branch:done
+wait review.branch:old
+gone review.branch:fresh
+gone review.branch:main
+state review.branch:done on
+state review.branch:old off
+expect review.merged:done Fully merged
+expect review.stale:old Stale
+expect review.lastCommit:old Last commit
+gone dialog.warning
+is dialog.submit Delete 1 Branch
+snapshot $out/32b-review
+click review.branch:old
+state review.branch:old on
+expect dialog.warning old is not fully merged into main
+is dialog.submit Delete 2 Branches
+$(light_and_dark $out/32c-review-unmerged-light $out/32c-review-unmerged-dark)
+click review.branch:done
+click review.branch:old
+state review.branch:done off
+state review.branch:old off
+disabled dialog.submit
+click review.branch:done
+click review.branch:old
+is dialog.submit Delete 2 Branches
+click dialog.submit
+gone dialog.title
+gone sidebar.refs/heads/done
+gone sidebar.refs/heads/old
+wait sidebar.refs/heads/fresh
+menubar menubar.branch.review.open
+expect dialog.title Review Branches
+expect review.empty No branch is fully merged into main, and none is stale.
+disabled dialog.submit
+snapshot $out/32d-review-empty
+click dialog.cancel
+gone dialog.title
+quit
+SCRIPT
+session
+test "$(git branch --format='%(refname:short)' | tr '\n' ' ')" = "fresh main "
 }
 
 # ---- worktrees ----

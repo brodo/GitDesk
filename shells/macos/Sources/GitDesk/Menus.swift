@@ -706,6 +706,7 @@ enum MainMenu {
         branch.addItem(item(GD_TEXT_copy_branch_name, GD_ACTION_branch_copyName, gd_send_branch_copyName))
         branch.addItem(item(GD_TEXT_delete_ellipsis, GD_ACTION_branch_delete_open, gd_send_branch_delete_open,
                             key: "d", modifiers: shifted))
+        branch.addItem(item(GD_TEXT_review_branches_ellipsis, GD_ACTION_branch_review_open, gd_send_branch_review_open))
         branch.addItem(.separator())
         branch.addItem(item(GD_TEXT_discard_all_changes_ellipsis, GD_ACTION_changes_discardAll,
                             gd_send_changes_discardAll, key: "\u{8}", modifiers: shifted))

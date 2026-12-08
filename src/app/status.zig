@@ -132,6 +132,73 @@ pub fn pinnedBranches(app: *const Window) []const []const u8 {
     return app.shared.pinnedOf(app.current.get() orelse return &.{});
 }
 
+/// How long a branch goes without a commit before it is stale: six months, Tower's default
+/// (docs/decisions.md).
+pub const stale_after: i64 = 183 * std.time.ms_per_day;
+
+/// What the status says of the tip of the local branch `branch`: when it was committed and whether
+/// it is fully merged into the default branch; null for a branch without a commit.
+pub fn branchTip(app: *const Window, branch: []const u8) ?t.BranchTip {
+    for (app.st().branchTips) |tip| if (eql(tip.branch, branch)) return tip;
+    return null;
+}
+
+/// The tip `tip` was committed `stale_after` or more before the model's time.
+pub fn isStale(app: *const Window, tip: t.BranchTip) bool {
+    return tip.committed != 0 and app.shared.now -| tip.committed *| std.time.ms_per_s >= stale_after;
+}
+
+/// The branches the review of the branches lists, in git's order: those fully merged into the
+/// default one and those stale, but the default one and those a working tree has checked out,
+/// the one open or another, which git deletes not (docs/decisions.md).
+pub fn reviewedBranches(app: *const Window, a: Allocator) []const t.BranchTip {
+    var out: std.ArrayList(t.BranchTip) = .empty;
+    for (app.st().branchTips) |tip| if (reviews(app, tip)) must(out.append(a, tip));
+    return out.items;
+}
+
+/// The branches the review of the branches has picked that it lists, in its order.
+pub fn reviewPicks(app: *const Window, a: Allocator) []const t.BranchTip {
+    const picks = app.review_picks.get() orelse &.{};
+    var out: std.ArrayList(t.BranchTip) = .empty;
+    for (app.reviewedBranches(a)) |tip| if (forms.contains(picks, tip.branch)) must(out.append(a, tip));
+    return out.items;
+}
+
+/// The review of the branches opens with the branches it lists that are fully merged picked, as
+/// Tower deletes those with one click.
+pub fn pickMergedForReview(app: *Window) void {
+    var merged: std.ArrayList([]const u8) = .empty;
+    defer merged.deinit(app.gpa);
+    for (app.st().branchTips) |tip| if (tip.merged and reviews(app, tip)) must(merged.append(app.gpa, tip.branch));
+    app.review_picks.set(app.gpa, merged.items);
+}
+
+/// The review of the branches has a branch picked that it lists.
+pub fn reviewPicked(app: *const Window) bool {
+    const picks = app.review_picks.get() orelse return false;
+    for (app.st().branchTips) |tip| if (forms.contains(picks, tip.branch) and reviews(app, tip)) return true;
+    return false;
+}
+
+/// The review of the branches lists the branch of `tip`: fully merged or stale, and neither the
+/// default branch nor one a working tree has checked out.
+fn reviews(app: *const Window, tip: t.BranchTip) bool {
+    const s = app.st();
+    if (!tip.merged and !app.isStale(tip)) return false;
+    if (eql(tip.branch, s.defaultBranch) or eql(tip.branch, s.branch)) return false;
+    return app.otherWorktreeOf(tip.branch) == null;
+}
+
+/// The box of `branch` in the review of the branches ticked, or cleared where it is ticked. A
+/// branch the review doesn't list is left as it is.
+pub fn toggleReviewPick(app: *Window, branch: []const u8) void {
+    const tip = app.branchTip(branch) orelse return;
+    if (!reviews(app, tip)) return;
+    const picked = forms.contains(app.review_picks.get() orelse &.{}, branch);
+    app.review_picks.setAllBut(app.gpa, &.{}, branch, if (picked) null else branch);
+}
+
 /// Folds a status snapshot into the model. A snapshot of another working tree than the one open is
 /// not the window's: a status from outside goes to every window, and the window that shows its
 /// working tree takes it (`App.onExternal`). One older than the snapshot held is not taken either:

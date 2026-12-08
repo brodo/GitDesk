@@ -20,6 +20,7 @@ enum Dialogs {
         case GD_VIEW_AppSettingsDialog: return SettingsPanel(core: core)
         case GD_VIEW_ReleaseNotesDialog, GD_VIEW_ThirdPartyNoticesDialog: return ShippedTextSheet(core: core)
         case GD_VIEW_ConflictsDialog: return ConflictsSheet(core: core)
+        case GD_VIEW_BranchesReviewDialog: return BranchesReviewSheet(core: core)
         default: break
         }
         if gd_model_as_ConfirmModel(top) != nil || gd_model_as_SwitchBranchModel(top) != nil
@@ -741,6 +742,135 @@ final class ConflictsSheet: DialogFrame {
         }
         undo.controlSize = .small
         return column([title, resolution, row([undo], spacing: 6)], spacing: 8, insets: 12)
+    }
+}
+
+/// `BranchesReviewDialog`: the branches fully merged and stale, a row each in a rounded box, which
+/// scrolls past a few, with a box that picks the branch, its marks at the trailing end of its line
+/// as a sidebar's row has them, and when it was last committed to under it; the warning of the core
+/// under the box while a branch not fully merged is picked, which leaves no button the default.
+final class BranchesReviewSheet: DialogFrame {
+    private let rows: NSStackView
+    /// The rounded box that holds the rows, hidden while there are none.
+    private let listed: NSView
+    private let height: NSLayoutConstraint
+    private let empty: NSTextField
+    private let warning: NSStackView
+    private let warningText: NSTextField
+    /// The rows drawn: each branch and its words.
+    private var drawn: [[String]] = []
+    /// The box of each row drawn, in its order.
+    private var boxes: [CheckBox] = []
+    /// The tallest the list grows before it scrolls.
+    private static let tallest: CGFloat = 300
+
+    /// The view the rows are in, from the top down, as a scroll view's document.
+    private final class Flipped: NSView {
+        override var isFlipped: Bool { true }
+    }
+
+    init(core: Core) {
+        let rows = column([], spacing: 0)
+        rows.setAccessibilityIdentifier("review.rows")
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let document = Flipped()
+        rows.pin(to: document)
+        document.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = document
+        NSLayoutConstraint.activate([
+            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+        ])
+        let box = NSView()
+        Fill(.quaternarySystemFill, radius: Metrics.radius).pin(to: box)
+        scroll.pin(to: box)
+        height = box.heightAnchor.constraint(equalToConstant: 0)
+        height.isActive = true
+        let empty = label(size: NSFont.smallSystemFontSize)
+        empty.textColor = .secondaryLabelColor
+        empty.setAccessibilityIdentifier("review.empty")
+        let warningText = label(size: NSFont.smallSystemFontSize)
+        warningText.textColor = .secondaryLabelColor
+        warningText.preferredMaxLayoutWidth = DialogFrame.width - 64
+        warningText.setAccessibilityIdentifier("dialog.warning")
+        let warning = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), warningText], spacing: 4)
+        warning.alignment = .firstBaseline
+        self.rows = rows
+        listed = box
+        self.empty = empty
+        self.warning = warning
+        self.warningText = warningText
+        super.init(core: core, body: [box, empty, warning])
+        primary.stands = GD_ACTION_branchesReview_delete
+    }
+
+    override func submit() {
+        core.send(gd_send_branchesReview_delete)
+    }
+
+    override func render(_ shown: Shown) {
+        guard let model = gd_model_BranchesReviewDialog(shown.top)?.pointee else { return }
+        let branches = list(model.rows, model.rows_len)
+        let words = branches.map { branch -> [String] in
+            [text(branch.branch), branch.merged != 0 ? GD_TEXT_fully_merged : "",
+             branch.stale != 0 ? GD_TEXT_stale : "", text(branch.lastCommit)]
+        }
+        if words != drawn {
+            drawn = words
+            rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            boxes = []
+            for branch in branches {
+                let (drawn, box) = branchRow(branch)
+                rows.addArrangedSubview(drawn)
+                drawn.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+                boxes.append(box)
+            }
+        }
+        for (box, branch) in zip(boxes, branches) {
+            box.state = branch.picked != 0 ? .on : .off
+            box.isEnabled = shown.can(GD_ACTION_branchesReview_toggle)
+        }
+        rows.layoutSubtreeIfNeeded()
+        height.constant = min(rows.fittingSize.height, BranchesReviewSheet.tallest)
+        listed.isHidden = branches.isEmpty
+        let none = optional(model.has_empty, model.empty)
+        empty.stringValue = none ?? ""
+        empty.isHidden = none == nil
+        let said = optional(model.has_warning, model.warning)
+        warningText.stringValue = said ?? ""
+        warning.isHidden = said == nil
+        show(shown, title: text(model.title), message: text(model.message),
+             notice: optional(model.has_notice, model.notice), primary: text(model.primary),
+             destructive: model.destructive != 0, canSubmit: shown.can(GD_ACTION_branchesReview_delete))
+    }
+
+    /// A branch: its box, titled by its name, its marks at the trailing end of that line, and when
+    /// it was last committed to under it, in secondary text.
+    private func branchRow(_ branch: gd_ReviewedBranch) -> (NSView, CheckBox) {
+        let name = text(branch.branch)
+        let core = self.core
+        let box = CheckBox(title: name, identifier: "review.branch:\(name)")
+        box.toggled = { _ in core.send(name, gd_send_branchesReview_toggle) }
+        let line = row([box], spacing: 6)
+        for (shows, words, mark) in [(branch.merged != 0, GD_TEXT_fully_merged, "merged"),
+                                     (branch.stale != 0, GD_TEXT_stale, "stale")] where shows {
+            let marked = label(words, size: NSFont.smallSystemFontSize)
+            marked.textColor = .secondaryLabelColor
+            marked.setAccessibilityIdentifier("review.\(mark):\(name)")
+            line.addView(marked, in: .trailing)
+        }
+        let committed = label(text(branch.lastCommit), size: NSFont.smallSystemFontSize)
+        committed.textColor = .secondaryLabelColor
+        committed.setAccessibilityIdentifier("review.lastCommit:\(name)")
+        let inset = NSView()
+        inset.width(20)
+        let drawn = column([line, row([inset, committed], spacing: 0)], spacing: 2, insets: 10)
+        line.widthAnchor.constraint(equalTo: drawn.widthAnchor, constant: -20).isActive = true
+        return (drawn, box)
     }
 }
 

@@ -125,6 +125,8 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
     };
     // A confirmation opens with its box "Do not show this message again" clear.
     if (comptime M.ViewModelOf(view) == t.ConfirmModel) app.dont_show_again = false;
+    // The review of the branches opens with those fully merged picked.
+    if (comptime view == .BranchesReviewDialog) app.pickMergedForReview();
     const shared = app.shared;
     switch (view) {
         // What the model knows: the identity from git's config, loaded at start.

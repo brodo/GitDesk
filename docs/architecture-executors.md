@@ -273,6 +273,12 @@ How an executor works:
   Of the branches pinned to the top of the sidebar it is handed (`StatusRead.pinned`), it names
   those the local branches it read lack (`gonePinned`)
   ([ADR 0293](adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md)).
+  `branchTips` has each local branch with a commit, with when its tip was committed, the
+  `%(committerdate:unix)` of the same `git for-each-ref`, and whether it is fully merged into the
+  default branch: `git for-each-ref --merged=refs/heads/<default>`, run beside the counts where
+  the repository has the default branch and another, lists it, and it is at another commit than
+  the default branch ([decisions](decisions.md)). That is the one command a read adds for the
+  marks; it lists names alone, and runs beside the others.
   `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
   `git rev-parse --git-path FETCH_HEAD` names: a fetch or a pull writes it, in GitDesk or
   outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps

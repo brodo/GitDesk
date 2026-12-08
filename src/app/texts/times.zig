@@ -116,6 +116,14 @@ pub fn lastFetched(a: Allocator, fetched: ?i64, now: i64, utc_offset: i32) []con
     return must(a.print("Last fetched {s}", .{clock(a, at +| utc_offset)}));
 }
 
+/// When the tip of a branch was committed, as a row of the review of the branches says it as of
+/// `now`, as `lastFetched` words its time: "Last commit 3 days ago", "Last commit 2026-03-10 15:03".
+/// `committed` is in seconds since 1970-01-01 00:00 UTC.
+pub fn tipCommitted(a: Allocator, committed: i64, now: i64, utc_offset: i32) []const u8 {
+    if (ago(a, committed, now)) |words| return must(a.print("Last commit {s}", .{words}));
+    return must(a.print("Last commit {s}", .{clock(a, committed +| utc_offset)}));
+}
+
 /// The initials of a name, for an avatar: the first letter of its first word and of its last,
 /// in capitals: "AL" of "Ada Lovelace", "G" of "grace". A letter outside ASCII is kept as it is.
 /// Null for a name without a word.
@@ -205,6 +213,8 @@ test "a time is worded by how long ago it was, counted down, and from seven days
     // From seven days on, the date in the person's zone, whatever the zone of the fetch.
     try expectEqualStrings("Last fetched 2026-11-17 13:03", lastFetched(a, at, now(7 * 24 * 3600), 0));
     try expectEqualStrings("Last fetched 2026-11-17 14:03", lastFetched(a, at, now(7 * 24 * 3600), 3600));
+    try expectEqualStrings("Last commit 3 days ago", tipCommitted(a, at, now(3 * 24 * 3600), 3600));
+    try expectEqualStrings("Last commit 2026-11-17 14:03", tipCommitted(a, at, now(200 * 24 * 3600), 3600));
     try expectEqualStrings("Last fetched 2026-11-17 07:33", lastFetched(a, at, now(7 * 24 * 3600), -330 * 60));
     // An hour ahead of midnight UTC, it is the next day.
     try expectEqualStrings("Last fetched 2026-11-18 00:30", lastFetched(a, at + 37620, now(8 * 24 * 3600), 3600));

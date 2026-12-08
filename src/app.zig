@@ -219,6 +219,9 @@ pub const Window = struct {
     history: HistoryModel = .{},
     /// Set by Op.CreateBranch for the checkout that follows it.
     created_branch: Held([]const u8) = .{},
+    /// The branches the review of the branches has picked, by name: those fully merged as it
+    /// opens, and then those its boxes tick. Only those it lists count (`reviewPicks`).
+    review_picks: Held([]const []const u8) = .{},
     /// SwitchBranchDialog is open: the question to overwrite the branch's stash over it goes back
     /// to it, and the branch created stays held (ADR 0247).
     switch_asked: bool = false,
@@ -375,6 +378,7 @@ pub const Window = struct {
         app.history.search.from.clear();
         app.history.search.found.deinit(app.gpa);
         app.created_branch.clear();
+        app.review_picks.clear();
         app.pull_in_the_way.clear();
         app.merge_preview.clear();
         app.menu_branch.clear();
@@ -696,6 +700,7 @@ pub const Window = struct {
                 .amending = app.amending(),
                 .canUndoCommit = app.canUndoCommit(),
                 .hasStash = s.stash,
+                .reviewPicked = app.reviewPicked(),
                 .tip = s.tip,
                 .pullRebases = s.pullRebases,
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
@@ -981,6 +986,13 @@ pub const Window = struct {
     pub const recountTagsWaiting = taken_status.recountTagsWaiting;
     pub const tagsWaiting = taken_status.tagsWaiting;
     pub const pinnedBranches = taken_status.pinnedBranches;
+    pub const branchTip = taken_status.branchTip;
+    pub const isStale = taken_status.isStale;
+    pub const reviewedBranches = taken_status.reviewedBranches;
+    pub const reviewPicks = taken_status.reviewPicks;
+    pub const toggleReviewPick = taken_status.toggleReviewPick;
+    pub const reviewPicked = taken_status.reviewPicked;
+    pub const pickMergedForReview = taken_status.pickMergedForReview;
     pub const takeStatus = taken_status.takeStatus;
 
     /// Makes `path` the current repository, with the worktree `worktree` open in it, or its own

@@ -1367,6 +1367,40 @@ test "the status counts each other branch against HEAD, but those the read says 
     try expectEqual(0, (try s.status(repo)).branchCounts.len);
 }
 
+test "the status marks a branch fully merged into the default one at another tip, with when its tip was committed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    // `done` is merged into main, `fresh` is at main's tip, `wip` has a commit main hasn't.
+    for ([_][]const u8{ "done", "wip" }) |branch| _ = try s.git("work", &.{ "branch", branch });
+    _ = try s.git("work", &.{ "switch", "--quiet", "wip" });
+    try s.commitFile("work", "w.txt", "w\n", "Add w");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "main\n", "Change a");
+    _ = try s.git("work", &.{ "branch", "fresh" });
+    // Checked out on `wip`, the marks are against main all the same.
+    _ = try s.git("work", &.{ "switch", "--quiet", "wip" });
+
+    const read = try s.status(repo);
+    try expectEqualStrings("main", read.defaultBranch);
+    const Want = struct { []const u8, bool };
+    const wanted = [_]Want{ .{ "done", true }, .{ "fresh", false }, .{ "main", false }, .{ "wip", false } };
+    try expectEqual(wanted.len, read.branchTips.len);
+    for (wanted, read.branchTips) |want, got| {
+        try expectEqualStrings(want[0], got.branch);
+        try expectEqual(want[1], got.merged);
+        const committed = try s.git("work", &.{ "log", "-1", "--format=%ct", want[0] });
+        try expectEqual(try std.fmt.parseInt(i64, std.mem.trimEnd(u8, committed, "\n"), 10), got.committed);
+    }
+    // A repository of one branch has none merged.
+    const one = try s.init("one");
+    try s.commitFile("one", "a.txt", "a\n", "Add a");
+    const alone = try s.status(one);
+    try expectEqual(1, alone.branchTips.len);
+    try expect(!alone.branchTips[0].merged);
+}
+
 /// Makes the git of `s` a script that writes each command's arguments to a file a line, then runs
 /// git with them: the path of that file.
 fn countingGit(s: *Sandbox) ![]const u8 {

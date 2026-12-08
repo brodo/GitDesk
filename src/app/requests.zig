@@ -165,6 +165,13 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The branch of the row's menu (ADR 0293).
         .@"Op.PinBranch", .@"Op.UnpinBranch" => .{ .branch = dupe(a, p.branch) },
+        // The branches the review picked that it lists, in its order (docs/decisions.md).
+        .@"Op.DeleteBranches" => picked: {
+            const picks = app.reviewPicks(a);
+            const branches = must(a.alloc([]const u8, picks.len));
+            for (branches, picks) |*name, tip| name.* = dupe(a, tip.branch);
+            break :picked .{ .branches = branches };
+        },
         .@"Op.Merge" => return merge(a, app, call),
         // The base of the rebase dialog, still open under the warning about the force push, or the
         // compared branch, whose rebase that warning confirmed.

@@ -247,7 +247,9 @@ target and the pointer showing a copy; a remote's branch, a remote and a folder 
 A branch's row has a symbol, or a checkmark in its place where the branch is checked out, as
 GitHub Desktop marks the current branch ([decisions](../decisions.md)); its title, the last part
 of its name, with the whole name as its help; and the marks of the core, "Default", "Not
-published" and the worktree that has it, or on a remote's branch "Default" and "Tracked by" the
+published", "Fully merged", "Stale" and the worktree that has it, as Tower marks a branch at the
+end of its sidebar row ([decisions](../decisions.md)), or on a remote's branch "Default" and
+"Tracked by" the
 local branch, in secondary text at its trailing end, as Mail has a mailbox's count. The title
 comes first: a mark shows only
 while the row has room for the whole title and it, and as the sidebar narrows the marks give way
@@ -1306,7 +1308,18 @@ merge and the rebase dialog, under the list of branches, and that of a compariso
 merge button, have before them the symbol of what the core foresees of the merge, as GitHub
 Desktop's: a small spinner while it reads, a green checkmark where it is clean, an orange warning
 symbol where files would conflict and a red cross where it can't merge; the symbol is not told
-to VoiceOver, which reads the line. The diff settings and the options of
+to VoiceOver, which reads the line. The review of the branches, Branch › Review Branches…, is
+such a sheet, 480 points wide: its message, then the branches in a rounded box as the conflicts
+dialog's files are, which scrolls past 300 points, a row each with a checkbox titled by the
+branch, its marks "Fully merged" and "Stale" in secondary text at the trailing end of that line,
+as a sidebar's row has them, and under it, in secondary text, when it was last committed to; a
+checkbox is a choice of many, the platform's control for an option that is on or off
+([Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles)).
+Its button names how many it deletes, "Delete 2 Branches", dimmed while none is picked; while a
+branch not fully merged is picked, the core's warning stands under the box after a yellow
+warning symbol, as the Switch Branch dialog's does, and the button is no default one, as a
+deletion that can't be undone has it. A review that lists none says so in secondary text in the
+box's place. The diff settings and the options of
 the filter of the files are transient popovers under their control (`Shell.swift`); a click
 outside closes them and does what was clicked, in one click, as the platform lets the click
 through, and a click on their own control closes them; each change in them is sent as it is

@@ -157,6 +157,39 @@ pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const Window) t.D
     };
 }
 
+/// The review of the branches: those fully merged into the default branch and those stale, each
+/// with its box, and the warning while one not fully merged is picked, which makes its button no
+/// default one, as a confirmation of a deletion that can't be undone has it (docs/decisions.md).
+pub fn branchesReview(a: Allocator, app: *const Window) t.BranchesReviewModel {
+    const s = app.st();
+    const listed = app.reviewedBranches(a);
+    const picks = app.review_picks.get() orelse &.{};
+    const rows = must(a.alloc(t.ReviewedBranch, listed.len));
+    var picked: usize = 0;
+    var unmerged: std.ArrayList([]const u8) = .empty;
+    for (rows, listed) |*row, tip| {
+        const ticked = forms.contains(picks, tip.branch);
+        row.* = .{
+            .branch = tip.branch,
+            .merged = tip.merged,
+            .stale = app.isStale(tip),
+            .lastCommit = texts.tipCommitted(a, tip.committed, app.shared.now, app.shared.utc_offset),
+            .picked = ticked,
+        };
+        picked += @intFromBool(ticked);
+        if (ticked and !tip.merged) must(unmerged.append(a, tip.branch));
+    }
+    return .{
+        .title = texts.review_branches,
+        .message = texts.reviewMessage(a, s.defaultBranch),
+        .rows = rows,
+        .empty = if (rows.len == 0) texts.reviewEmpty(a, s.defaultBranch) else null,
+        .warning = if (unmerged.items.len != 0) texts.reviewUnmerged(a, unmerged.items, s.defaultBranch) else null,
+        .primary = texts.deleteBranches(a, picked),
+        .destructive = unmerged.items.len != 0,
+    };
+}
+
 /// The dialog that asks where the changes go when the current branch is switched to the one of
 /// `params`, the one just created, or the one the history shows, which Branch › Check Out names:
 /// of a remote's branch, the local branch that is checked out or made (ADR 0215).

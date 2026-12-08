@@ -82,6 +82,9 @@ in dark mode. What was done once says so.
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md))
 - [ ] Password AutoFill in the sign-in dialog: the system's Passwords… under the field, filling
   Username and Password from a saved password, and nothing offering to save what was typed
+- [ ] Review Branches… over a repository with more branches than its list shows: the list
+  scrolled by a trackpad to its end, and VoiceOver reading each box with its branch, then its
+  marks and when it was last committed to
 
 ## To do with a real mouse
 

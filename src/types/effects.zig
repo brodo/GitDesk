@@ -633,6 +633,11 @@ pub const DeleteBranchRequest = struct {
     mayAsk: bool = false,
 };
 
+/// The branches the review picked, deleted one by one by `Git.BranchDelete`, on no remote.
+pub const DeleteBranchesRequest = struct {
+    branches: []const []const u8,
+};
+
 pub const CherryPickRequest = struct {
     shas: []const []const u8,
     /// The branch the commits are picked onto.

@@ -9,6 +9,7 @@ const M = core.M;
 const t = core.t;
 const must = uim.must;
 const plural = @import("words.zig").plural;
+const listed = @import("words.zig").listed;
 const compareMerge = @import("history.zig").compareMerge;
 
 /// The title and the primary button of a dialog with a form, where they
@@ -160,4 +161,46 @@ pub fn upToDate(a: Allocator, current: []const u8, other: []const u8) []const u8
 /// What picking `commit`, by its name, onto `branch` does.
 pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []const u8 {
     return must(a.print("This will apply {s} to {s}", .{ commit, branch }));
+}
+
+// ---- the review of the branches ----
+
+/// The title of the dialog that reviews the branches, as Tower names its Branches Review, in the
+/// words of the menu's item (docs/decisions.md).
+pub const review_branches = "Review Branches";
+
+/// What the review lists, and what deleting does: the branches fully merged into `default`, and
+/// those without a commit for six months; a branch is deleted here, and its branch on a remote
+/// stays.
+pub fn reviewMessage(a: Allocator, default: []const u8) []const u8 {
+    return must(a.print(
+        "These branches are fully merged into {s}, or have had no commit for six months. " ++
+            "The branches picked are deleted here; a branch of a remote stays.",
+        .{default},
+    ));
+}
+
+/// What the review says where it lists no branch.
+pub fn reviewEmpty(a: Allocator, default: []const u8) []const u8 {
+    return must(a.print("No branch is fully merged into {s}, and none is stale.", .{default}));
+}
+
+/// The primary button of the review, with `count` branches picked: "Delete 2 Branches".
+pub fn deleteBranches(a: Allocator, count: usize) []const u8 {
+    if (count == 0) return "Delete Branches";
+    return must(a.print("Delete {d} {s}", .{ count, plural(count, "Branch", "Branches") }));
+}
+
+/// The warning under the review's list while branches not fully merged into `default`,
+/// `unmerged`, are picked: deleting them loses what `default` lacks of them, as GitDesk's
+/// confirmation of a branch's deletion says it can't be undone.
+pub fn reviewUnmerged(a: Allocator, unmerged: []const []const u8, default: []const u8) []const u8 {
+    return must(a.print("{s} {s} not fully merged into {s}: deleting {s} loses the commits {s} " ++
+        "doesn't have. This action cannot be undone.", .{
+        listed(a, unmerged),
+        plural(unmerged.len, "is", "are"),
+        default,
+        plural(unmerged.len, "it", "them"),
+        default,
+    }));
 }

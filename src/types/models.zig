@@ -226,6 +226,12 @@ pub const BranchRow = struct {
     isDefault: bool = false,
     /// Marked "Not published" (`texts.not_published`) where false; true for every other row.
     published: bool = true,
+    /// Marked "Fully merged" (`texts.fully_merged`): the local branch is fully merged into the
+    /// default one (`BranchTip.merged`) (docs/decisions.md).
+    merged: bool = false,
+    /// Marked "Stale" (`texts.stale`): the local branch's tip was committed six months or more
+    /// before the model's time, as Tower marks a branch stale (docs/decisions.md).
+    stale: bool = false,
     /// Another worktree of the repository has the local branch checked out, in words: "In wt-1",
     /// the last part of its folder, as the worktree list names it.
     worktree: ?[]const u8 = null,
@@ -980,6 +986,45 @@ pub const DeleteBranchModel = struct {
     remoteBranchExists: bool,
     /// The text of that box.
     deleteRemote: []const u8,
+};
+
+/// The view model of the review of the branches, as Tower's Branches Review: the local branches
+/// fully merged into the default one or stale, each with a box, and a button that deletes those
+/// picked (docs/decisions.md).
+pub const BranchesReviewModel = struct {
+    notice: ?Notice = null,
+    /// "Review Branches".
+    title: []const u8,
+    /// What the review lists, and what deleting does.
+    message: []const u8,
+    /// The branches, in git's order: neither the default one, nor one checked out in a working
+    /// tree, which git deletes not.
+    rows: []const ReviewedBranch,
+    /// What the review says where `rows` is empty; null while it lists a branch.
+    empty: ?[]const u8 = null,
+    /// Under the list, after a warning symbol, while a branch not fully merged is picked: deleting
+    /// it loses commits, and can't be undone. Null while none is.
+    warning: ?[]const u8 = null,
+    /// "Delete 2 Branches", which `branchesReview.delete` sends while a branch is picked.
+    primary: []const u8,
+    /// A branch not fully merged is picked: the primary button is not the default one, so Return
+    /// deletes nothing, as a confirmation of a deletion that can't be undone has it.
+    destructive: bool,
+};
+
+/// A row of the review of the branches: a box that `branchesReview.toggle` ticks and clears, the
+/// branch's name, its marks, and when its tip was committed.
+pub const ReviewedBranch = struct {
+    branch: []const u8,
+    /// Marked "Fully merged" (`texts.fully_merged`), as `BranchRow.merged`.
+    merged: bool,
+    /// Marked "Stale" (`texts.stale`), as `BranchRow.stale`.
+    stale: bool,
+    /// "Last commit 7 months ago", "Last commit 2026-03-10 15:03".
+    lastCommit: []const u8,
+    /// The box is ticked: the branch is deleted by the primary button. The review opens with the
+    /// branches fully merged picked.
+    picked: bool,
 };
 
 /// A choice of the dialog that switches branches with changes, in words

@@ -173,6 +173,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let current: Bool
         let isDefault: Bool
         let published: Bool
+        let merged: Bool
+        let stale: Bool
         let worktree: String?
         let trackedBy: String?
         let selected: Bool
@@ -187,6 +189,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             current = row.current != 0
             isDefault = row.isDefault != 0
             published = row.published != 0
+            merged = row.merged != 0
+            stale = row.stale != 0
             worktree = optional(row.has_worktree, row.worktree)
             trackedBy = optional(row.has_trackedBy, row.trackedBy)
             selected = row.selected != 0
@@ -570,6 +574,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                       currentWords: GD_TEXT_current_branch,
                       marks: [entry.isDefault ? ("default", GD_TEXT_default_branch) : nil,
                               entry.published ? nil : ("notPublished", GD_TEXT_not_published),
+                              entry.merged ? ("merged", GD_TEXT_fully_merged) : nil,
+                              entry.stale ? ("stale", GD_TEXT_stale) : nil,
                               entry.worktree.map { ("worktree", $0) },
                               entry.trackedBy.map { ("trackedBy", $0) }].compactMap { $0 },
                       identifier: "sidebar.\(entry.id)")

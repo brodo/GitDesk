@@ -835,7 +835,26 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .remoteBranches = try remoteBranchesOf(a, repo),
         .remotes = try remotesOf(a, repo.git),
         .branchCounts = if (tip) |head| try branchCountsOf(world, a, repo, head, mine) else &.{},
+        .branchTips = try branchTipsOf(world, a, repo),
     };
+}
+
+/// Every branch of `repo` with a commit, in the order the status names them, with when its tip was
+/// committed and whether the local default branch has every commit of it at another tip.
+fn branchTipsOf(world: *World, a: Allocator, repo: *const Repo) ![]const t.BranchTip {
+    const default = try world.defaultOf(a, repo);
+    const target = refIn(repo.git.branches.items, default);
+    const theirs = if (target) |sha| try world.reach(a, &.{sha}) else null;
+    var out: std.ArrayList(t.BranchTip) = .empty;
+    for (repo.git.branches.items) |ref| {
+        const commit = world.commitOf(ref.sha) orelse continue;
+        const merged = if (theirs) |reached|
+            !eql(ref.name, default) and !eql(ref.sha, target.?) and reached.has(commit)
+        else
+            false;
+        try out.append(a, .{ .branch = ref.name, .committed = commit.time, .merged = merged });
+    }
+    return out.items;
 }
 
 /// Every branch of `repo` but the current one, with the commits it and HEAD, at `head`, which

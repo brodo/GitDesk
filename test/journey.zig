@@ -108,6 +108,7 @@ pub const Over = struct {
     unpushedTags: u32 = 0,
     goneTags: []const []const u8 = &.{},
     gonePinned: []const []const u8 = &.{},
+    branchTips: []const t.BranchTip = &.{},
     lastFetched: ?i64 = null,
     pullRebases: bool = false,
     changes: []const t.Change = &.{

@@ -247,6 +247,10 @@ pub const Status = struct {
     /// whose tip `StatusRead.counted` doesn't name with HEAD, and answers the counts it names of
     /// the others.
     branchCounts: []const BranchCount = &.{},
+    /// Every local branch with a commit, in git's order, with when its tip was committed and
+    /// whether it is fully merged into the default branch: what marks its row "Fully Merged" or
+    /// "Stale" (docs/decisions.md).
+    branchTips: []const BranchTip = &.{},
     /// What the file git's `commit.template` names holds, which an empty commit form starts from,
     /// as `git commit` fills its editor with it. Null where none is named, and where it can't be
     /// read.
@@ -351,6 +355,18 @@ pub const BranchCount = struct {
     tip: []const u8,
     /// Null where git couldn't count them.
     counts: ?AheadBehind = null,
+};
+
+/// A local branch with a commit, as the marks of its row read it.
+pub const BranchTip = struct {
+    branch: []const u8,
+    /// When the commit it points to was committed, in seconds since 1970-01-01 00:00 UTC; 0 where
+    /// git said none.
+    committed: i64,
+    /// The default branch, a local one, has every commit of it, and points to another commit: it
+    /// is fully merged into it, as `git branch --merged` says. The default branch is not, nor is a
+    /// branch at its tip, as one just made is.
+    merged: bool = false,
 };
 
 /// The counts against the commit `head` the app core holds, by the tips of the branches, which a

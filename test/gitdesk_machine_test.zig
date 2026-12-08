@@ -62,6 +62,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .placeCanGoUp, "a key of the history while commits are moved, with no control" },
     .{ .remoteDiverged, "the remote's menu leaves Force Push out" },
     .{ .repositoryOpen, "fails only in the list of repositories over the blank slate, a menu" },
+    .{ .reviewHasPicks, "the review's Delete is dimmed while no branch is picked" },
     .{ .selectedNotCheckedOut, "Check Out names the branch, which is checked out already" },
     .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },
     .{ .statusUnread, "the error dialog hides Read Again" },
@@ -286,7 +287,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(84, with_subject);
+    try std.testing.expectEqual(85, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

@@ -238,6 +238,14 @@ pub const current_repository = "Current Repository";
 // (docs/adr/index.md#0192).
 pub const default_branch = "Default";
 pub const not_published = "Not published";
+// The marks of a local branch's row against the default branch, as Tower marks a branch: fully
+// merged into it (`BranchRow.merged`), and without a commit for six months (`BranchRow.stale`)
+// (docs/decisions.md).
+pub const fully_merged = "Fully merged";
+pub const stale = "Stale";
+// Branch › Review Branches… (`branch.review.open`): the dialog that lists the branches fully merged
+// and stale, and deletes those picked, as Tower's Branches Review (docs/decisions.md).
+pub const review_branches_ellipsis = "Review Branches\u{2026}";
 // What VoiceOver says of the checkmark in the place of the symbol of a row of the sidebar: the
 // branch checked out (`BranchRow.current`), and the worktree open (`WorktreeItem.current`).
 pub const current_branch = "Current branch";

@@ -88,6 +88,26 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // git branch -D of each branch the review of the branches picked, one after the other, on no
+    // remote, as `Op.DeleteBranch` deletes one; a branch pinned loses its pin. A deletion that
+    // fails ends the call, those before it done. git asks nothing where no remote is talked to;
+    // a question it asked all the same is given up (docs/decisions.md).
+    .{
+        .name = .@"Op.DeleteBranches",
+        .effects = &.{
+            .@"Git.BranchDelete",
+            .@"Git.GiveUp",
+            .@"State.PinnedBranches",
+            .@"Git.Status",
+            .@"Git.Log",
+        },
+        .then = .back,
+        .request = t.DeleteBranchesRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Tick or clear the box of a branch of the review of the branches.
+    .{ .name = .@"Op.ToggleReviewPick", .then = .stay, .mode = .concurrent },
     // The branch of a row's menu pinned to the top of the sidebar, or not, in the saved state: no
     // command of git (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
     .{

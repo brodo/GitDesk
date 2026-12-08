@@ -465,6 +465,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },
         .{ .name = .descriptionToggles, .reads = &.{.window(.@"selection.descriptionToggles")} },
         .{ .name = .hasStash, .reads = &.{.window(.@"repo.hasStash")} },
+        // The review of the branches has a branch picked (docs/decisions.md).
+        .{ .name = .reviewHasPicks, .reads = &.{.window(.@"repo.reviewPicked")} },
         // Close Issue and Reopen Issue, of the issue selected: git-native-issuez closes none with
         // an open sub-issue, and opens none under a closed one
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
@@ -790,6 +792,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog), .when = .canRenameBranch },
         // The default branch can't be deleted.
         .{ .name = .@"branch.delete.open", .do = .to(.DeleteBranchDialog), .when = .canDeleteBranch },
+        // Branch › Review Branches…: the branches fully merged and stale, as Tower's Branches Review
+        // lists them (docs/decisions.md).
+        .{ .name = .@"branch.review.open", .do = .to(.BranchesReviewDialog), .when = .repositoryOpen },
         .{
             .name = .@"branch.merge.open",
             .do = .to(.MergeDialog),

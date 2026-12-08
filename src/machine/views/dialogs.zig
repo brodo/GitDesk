@@ -157,6 +157,20 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // The review of the branches, as Tower's Branches Review: the local branches fully merged into
+    // the default one and those stale, each with a box that picks it, and a button that deletes
+    // those picked; it warns where one not fully merged is (docs/decisions.md).
+    .{
+        .name = .BranchesReviewDialog,
+        .kind = .dialog,
+        .view_model = t.BranchesReviewModel,
+        .actions = &.{
+            .{ .name = .@"branchesReview.toggle", .do = .to(.@"Op.ToggleReviewPick"), .payload = t.Branch },
+            .{ .name = .@"branchesReview.delete", .do = .to(.@"Op.DeleteBranches"), .when = .reviewHasPicks },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Pick a branch to merge into the current branch; split button picks the strategy (params:
     // mergeOrSquash). The branch picked says beforehand whether files would conflict.
     .{

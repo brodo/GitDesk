@@ -205,7 +205,8 @@ The library's rule, applied to GitDesk:
   - Why: They survive a quit, in every window of the repository. `Op.PinBranch` and
     `Op.UnpinBranch`, Pin and Unpin of a branch's menu, each write them with
     `State.PinnedBranches`; `Op.RenameBranch` writes them after its command where the branch was
-    pinned, its pin on the new name, and `Op.DeleteBranch` without it; a removal of the repository
+    pinned, its pin on the new name, and `Op.DeleteBranch` and `Op.DeleteBranches` without the
+    branches deleted; a removal of the repository
     forgets them with it. The call reads them as it starts (`Kept.pins_after`). Each status read is
     handed those of its repository and names those the repository lacks (`Status.gonePinned`):
     deleted or renamed outside GitDesk, they leave the model at once and the file at its next
@@ -320,6 +321,12 @@ The library's rule, applied to GitDesk:
     off and closes `CommitOptionsMenu`, whose model has an item for each, in the order of
     `CommitOption`, with its words and whether it is on; `ChangesModel.commitOptions` names those
     on in that order, and counts them while one is: "1 option"
+- The branches the review of the branches picked
+  - Owner: core (`Window.review_picks`), by name, not saved
+  - Why: `Op.DeleteBranches` deletes those of them the review lists (`Window.reviewPicks`), and
+    `reviewHasPicks` offers its Delete while one is. The review opens with the branches it lists
+    that are fully merged picked, and `branchesReview.toggle` picks or leaves a branch it lists
+    ([decisions](decisions.md))
 - The commit form of each working tree: its message, which of its fields were edited, the options
   of its next commit and amend mode
   - Owner: core, as a `Draft` per working tree in `Shared.drafts` (`src/app/shared.zig`), kept

@@ -478,7 +478,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
   their marks, the default one and those not published among them
-  ([ADR 0192](docs/adr/index.md#0192)),
+  ([ADR 0192](docs/adr/index.md#0192)), and "Fully merged" and "Stale" against the default
+  branch, which Branch › Review Branches… lists to delete those picked, as Tower's Branches
+  Review ([decisions](docs/decisions.md)),
   where a click shows a branch's history, titled by it, a double click checks it out, a right
   click opens its menu, commits dragged from the history onto a row are cherry-picked onto its
   branch, but for the row of the branch the history lists, where they stay
@@ -697,7 +699,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 48 parts, each in sessions of its own on a repository and a state of its
+without a person in 49 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

@@ -88,6 +88,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
         t.ConflictsModel => texts.conflictsDialog(a, app.st()),
+        t.BranchesReviewModel => dialogs.branchesReview(a, app),
         t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
         t.KeyboardShortcutsModel => .{ .title = M.texts.keyboard_shortcuts },
         t.StashModel => stash(a, app, running),
@@ -236,8 +237,8 @@ fn pinnedRows(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
 const local_prefix = "refs/heads/";
 
 /// The row of the local branch `name`, titled `title`, under the row `parent`, with its marks: the
-/// branch checked out, the default one, one not published, one another worktree has checked out,
-/// and the one the history shows, `selected`.
+/// branch checked out, the default one, one not published, one fully merged, one stale, one another
+/// worktree has checked out, and the one the history shows, `selected`.
 fn localRow(
     a: Allocator,
     app: *const Window,
@@ -248,6 +249,7 @@ fn localRow(
 ) t.BranchRow {
     const s = app.st();
     const worktree: ?t.Path = if (app.otherWorktreeOf(name)) |path| .{ .path = path } else null;
+    const tip = app.branchTip(name);
     return .{
         .kind = .branch,
         .id = must(a.print("{s}{s}", .{ local_prefix, name })),
@@ -257,6 +259,8 @@ fn localRow(
         .current = core.eql(name, s.branch),
         .isDefault = core.eql(name, s.defaultBranch),
         .published = app.isPublished(name),
+        .merged = if (tip) |known| known.merged else false,
+        .stale = if (tip) |known| app.isStale(known) else false,
         .worktree = if (worktree) |folder| texts.inWorktree(a, folder.name()) else null,
         .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
     };

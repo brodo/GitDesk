@@ -194,6 +194,14 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             pinsSaved(op, kept),
         },
         .@"Op.PinBranch", .@"Op.UnpinBranch" => &.{pinsSaved(op, kept)},
+        // A deletion of each branch the review picked, then the pins (docs/decisions.md).
+        .@"Op.DeleteBranches" => {
+            if (i < r.branches.len) {
+                return .{ .@"Git.BranchDelete" = .{ .branch = r.branches[i], .deleteRemote = false } };
+            }
+            if (i == r.branches.len) if (pinsSaved(op, kept)) |saved| return saved;
+            return null;
+        },
         .@"Op.Merge" => &.{.{ .@"Git.Merge" = r }},
         .@"Op.PreviewMerge" => &.{.{ .@"Git.MergeTree" = r }},
         .@"Op.Rebase" => &.{.{ .@"Git.Rebase" = r }},
@@ -296,6 +304,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.FilterIssues",
         .@"Op.EditIssueText",
         .@"Op.ToggleDontShowAgain",
+        .@"Op.ToggleReviewPick",
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
         .@"Op.SelectTemplate",

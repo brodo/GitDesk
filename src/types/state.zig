@@ -243,6 +243,8 @@ pub const Repo = struct {
     canUndoCommit: bool,
     /// The current branch has a stash (`Status.stash`).
     hasStash: bool,
+    /// The review of the branches has a branch picked that it lists (docs/decisions.md).
+    reviewPicked: bool = false,
     /// What HEAD is on. Only a branch that has a commit has a stash
     /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
     tip: Tip = .unborn,

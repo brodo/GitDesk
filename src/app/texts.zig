@@ -102,6 +102,11 @@ pub const mergeStatus = form_dialogs.mergeStatus;
 pub const rebaseStatus = form_dialogs.rebaseStatus;
 pub const upToDate = form_dialogs.upToDate;
 pub const cherryPickStatus = form_dialogs.cherryPickStatus;
+pub const review_branches = form_dialogs.review_branches;
+pub const reviewMessage = form_dialogs.reviewMessage;
+pub const reviewEmpty = form_dialogs.reviewEmpty;
+pub const deleteBranches = form_dialogs.deleteBranches;
+pub const reviewUnmerged = form_dialogs.reviewUnmerged;
 
 pub const missingTitle = repositories.missingTitle;
 pub const lastSeenAt = repositories.lastSeenAt;
@@ -144,6 +149,7 @@ pub const date = times.date;
 pub const byline = times.byline;
 pub const when = times.when;
 pub const lastFetched = times.lastFetched;
+pub const tipCommitted = times.tipCommitted;
 pub const yearOf = times.yearOf;
 pub const initials = times.initials;
 
