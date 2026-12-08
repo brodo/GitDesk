@@ -75,8 +75,9 @@ A file change tracker, which GitDesk uses to see the changes made to a working t
 
 GitDesk includes a copy of nightwatch as of its commit
 `421667358e907be504918f339f3d09a42fc1c90a`, which GitDesk has changed: its FSEvents backend
-waits for the reports under way before a watcher ends, and its build asks git whether the tree
-differs without reading the diff.
+waits for the reports under way before a watcher ends, its build asks git whether the tree
+differs without reading the diff, and it takes the frameworks of macOS from a copy of
+xcode-frameworks on Codeberg.
 
 ```
 MIT License

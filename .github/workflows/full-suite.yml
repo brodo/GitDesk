@@ -42,8 +42,13 @@ jobs:
       - name: Say the git the tests run
         run: git --version
 
+      # `--fetch` leaves a lazy dependency to the build that asks for it; listing the steps
+      # configures the build, which fetches the lazy ones the build takes on this Mac.
+      # `--fetch=all` would fetch every lazy dependency of dvui's backends too.
       - name: Fetch what build.zig.zon names
-        run: zig build --fetch
+        run: |
+          zig build --fetch
+          zig build -l > /dev/null
 
       - name: Run the full suite
         id: suite

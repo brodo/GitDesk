@@ -560,9 +560,10 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 - `askpass/`: The askpass helper, the program git and ssh start to ask the person through the
   executors ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))
 - `shells/macos/`: The macOS shell, a Swift package
-- `third_party/`: nightwatch, with two patches
+- `third_party/`: nightwatch, with three patches
   ([ADR 0155](docs/adr/index.md#0155),
-  [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md)).
+  [ADR 0245](docs/adr/0245-the-copy-of-nightwatch-asks-git-whether-the-tree-differs.md),
+  [ADR 0291](docs/adr/0291-the-copy-of-nightwatch-takes-xcode-frameworks-from-codeberg.md)).
   git-native-issuez, Oniguruma, the grammars of languages (the package tm-grammars, Visual
   Studio Code's grammar of YAML and taplo's of TOML) and GitHub's linguist are packages
   `build.zig.zon` names by their URL and hash, and no copy. `THIRD_PARTY_NOTICES.md` names them

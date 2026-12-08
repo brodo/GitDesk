@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .@"xcode-frameworks" = .{
-            .url = "git+https://code.hexops.org/hexops/xcode-frameworks?ref=main#8a1cfb373587ea4c9bb1468b7c986462d8d4e10e",
-            .hash = "N-V-__8AALShqgXkvqYU6f__FrA22SMWmi2TXCJjNTO1m8XJ",
+            .url = "git+https://codeberg.org/brodo/xcode-frameworks#9b7602d63699660a962ceecc8b8b7c560e5ff700",
+            .hash = "xcode_frameworks-0.0.0-VCh8gmdl9BRLVmGBqLlc2BCAdzPCUjud3h6vzn-L7QMJ",
             .lazy = true,
         },
     },

@@ -89,8 +89,13 @@ jobs:
           # A part that hangs is ended by `gtimeout`, which the runner may lack.
           command -v gtimeout || brew install coreutils
 
+      # `--fetch` leaves a lazy dependency to the build that asks for it; listing the steps
+      # configures the build, which fetches the lazy ones the build takes on this Mac.
+      # `--fetch=all` would fetch every lazy dependency of dvui's backends too.
       - name: Fetch what build.zig.zon names
-        run: zig build --fetch
+        run: |
+          zig build --fetch
+          zig build -l > /dev/null
 
       # The part `issues` reads and writes issues with `git issue`, which the Mac has from its tap.
       - name: Install git issue
