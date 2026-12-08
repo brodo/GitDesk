@@ -8698,9 +8698,8 @@ test "a clone that stores files with Git LFS gets its hooks, and its files where
     try expectEqualStrings("one\x00two\n", try s.read("pulled/big.bin"));
 }
 
-// What git does that the proposals of stacked branches and of workflows rely on
-// (docs/adr/proposed/a-branch-is-stacked-on-its-parent.md,
-// docs/adr/proposed/branches-follow-a-workflow.md).
+// What git does that stacked branches rely on
+// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
 
 /// The value of `key` in the config of the repository in the folder `sub`; null where it is not set,
 /// which `git config --get` says with exit code 1.

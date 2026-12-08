@@ -107,7 +107,7 @@ with `--no-ff` and an annotated tag where it lacks them.
 - **The shell:** the submenu Git-Flow in Branch and Finish in a branch's menu (`Menus.swift`),
   the three sheets (`Sheets.swift`); a part `git-flow` of the smoke test.
 - **With stacked branches**
-  ([proposal](a-branch-is-stacked-on-its-parent.md)), where it is decided: a branch started by
+  ([ADR 0299](../0299-a-branch-is-stacked-on-its-parent.md)): a branch started by
   Git-Flow gets its base as its parent too, and shows "Behind parent" where its base is
   `develop`, which is not the default branch.
 
