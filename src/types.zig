@@ -359,6 +359,7 @@ pub const Tags = effects.Tags;
 pub const DiffSettings = effects.DiffSettings;
 pub const HistoryOptions = effects.HistoryOptions;
 pub const IgnoreRequest = effects.IgnoreRequest;
+pub const LfsTrackRequest = effects.LfsTrackRequest;
 pub const Outside = effects.Outside;
 pub const Shows = effects.Shows;
 pub const ArriveRequest = effects.ArriveRequest;

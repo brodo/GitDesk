@@ -1257,7 +1257,12 @@ an item is there while the event offers its action, and absent otherwise, but fo
 menu of a diff's text, which is dimmed while nothing is selected. The menu shows no keys. A
 commit's menu has three groups: what writes a branch with the commit, Cherry-pick Commit… among
 them; making a branch or a tag of it; and what takes it out of GitDesk, Export as ZIP…, Save as
-Patch…, absent on a merge, an Export … as ZIP… per tag, and copying. The menus of a changed file
+Patch…, absent on a merge, an Export … as ZIP… per tag, and copying. A changed file's menu has
+three groups: what changes the changes, from Discard Changes… to Ignore All *.txt Files, then
+Track with Git LFS and Track All *.psd Files with Git LFS, each "Untrack …" where
+`.gitattributes` tracks it so, beside the items that ignore it, as both write a file of git's
+rules for paths, where Tower's menu of a file of the working copy has them in a submenu LFS, one
+step deeper; copying its path; and what opens the file. The menus of a changed file
 and of a file of a commit end with the group that opens the file, Reveal in Finder, Open in
 Editor, Open with Default Program and Show File History, which shows its history in the history,
 as Tower's menu of a file of the working copy does. Export as ZIP… and Save as
@@ -1370,13 +1375,16 @@ Create Patch… and Apply Patch…, after Stash Checked Files and Restore File, 
 included to a patch and apply one to the working tree, with no key (see [Save panels](#save-panels)
 and [Open panels](#open-panels)).
 File's items after Close, Branch's Restore File, Discard Changes…, Stash File, Ignore File (Add
-to .gitignore) and Ignore All *.txt Files (Add to .gitignore), and Commit's act on what the key
+to .gitignore), Ignore All *.txt Files (Add to .gitignore), Track with Git LFS and Track All *.psd
+Files with Git LFS, and Commit's act on what the key
 window has selected: a file of the stash, a changed file in the changes, a file of a commit or a
 commit in the history, as the item of its
 context menu acts on its own. Each is disabled, not hidden, while nothing it acts on is
 selected, Commit's but Reorder while several commits are, and every one of Commit's while commits
 are moved by the keyboard; the one that ignores the extension says "Ignore All Files of Its
-Extension (Add to .gitignore)" while no file with one is selected, and Reorder counts the commits
+Extension (Add to .gitignore)" while no file with one is selected, and the one that tracks it with
+Git LFS "Track All Files of Its Extension with Git LFS"; the two of Git LFS say "Untrack …" where
+`.gitattributes` tracks the file selected so, as its context menu words them; Reorder counts the commits
 it moves. File's name the file, apart from Repository › Open in Editor and Show in Finder, which
 open the repository's folder; Commit has one Delete Tag, which names the tags of the commit
 selected and deletes them all, where the context menu has an item per tag. None of them has a

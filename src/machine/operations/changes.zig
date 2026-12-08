@@ -37,6 +37,16 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // Track a file or an extension with Git LFS in `.gitattributes`, or untrack the one tracked.
+    .{
+        .name = .@"Op.TrackWithLfs",
+        .effects = &.{ .@"Git.LfsTrack", .@"Git.Status", .@"Git.Diff" },
+        .then = .back,
+        .params = t.Path,
+        .request = t.LfsTrackRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // git commit with summary, description, co-author trailers and commit options: the files
     // included whole, then the lines of those included in part. A command that fails sets
     // the index back before the status is read (ADR 0113).

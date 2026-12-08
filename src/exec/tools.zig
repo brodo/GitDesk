@@ -20,7 +20,7 @@ const git = @import("git.zig");
 const changes = @import("changes.zig");
 const conflicts = @import("conflicts.zig");
 const Work = @import("work.zig").Work;
-const runs = @import("work.zig").runs;
+const runs = git.runs;
 const t = shared.t;
 
 const literal = git.literal;

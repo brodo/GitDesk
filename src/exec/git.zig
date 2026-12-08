@@ -127,11 +127,22 @@ pub const Git = struct {
 
     /// Whether the program is there, and is a file that runs, by what the file system says of it.
     pub fn startable(git: *const Git, io: Io) bool {
-        const cwd = Io.Dir.cwd();
-        const stat = cwd.statFile(io, git.program, .{}) catch return false;
-        if (stat.kind != .file) return false;
-        cwd.access(io, git.program, .{ .execute = builtin.os.tag != .windows }) catch return false;
-        return true;
+        return runs(io, git.program);
+    }
+
+    /// The absolute path of the program `name` in the first absolute folder of the search path the
+    /// commands run with, where it is a file that runs, as git finds a program it starts by its
+    /// name, `git-lfs` among them; null where no folder holds one.
+    pub fn searched(git: *const Git, io: Io, a: Allocator, name: []const u8) Allocator.Error!?[]const u8 {
+        const search = git.env.get("PATH") orelse return null;
+        var folders = std.mem.splitScalar(u8, search, std.fs.path.delimiter);
+        while (folders.next()) |folder| {
+            if (!std.fs.path.isAbsolute(folder)) continue;
+            const path = try std.fs.path.join(a, &.{ folder, name });
+            if (runs(io, path)) return path;
+            a.free(path);
+        }
+        return null;
     }
 
     pub fn deinit(git: *Git) void {
@@ -153,6 +164,15 @@ pub const Git = struct {
         return map;
     }
 };
+
+/// Whether `path` is a file that runs.
+pub fn runs(io: Io, path: []const u8) bool {
+    const cwd = Io.Dir.cwd();
+    const stat = cwd.statFile(io, path, .{}) catch return false;
+    if (stat.kind != .file) return false;
+    cwd.access(io, path, .{ .execute = builtin.os.tag != .windows }) catch return false;
+    return true;
+}
 
 /// The folder `GIT_CEILING_DIRECTORIES` names for the working tree `cwd`: the one around it, or,
 /// where its path holds the list's separator, which the list splits it at, the nearest folder above
@@ -253,6 +273,9 @@ pub const Error = error{
     /// A command that talks to a remote failed; `Run.cause` says why
     /// (docs/adr/index.md#0165).
     RemoteFailed,
+    /// A command of Git LFS can't run: the search path the commands run with holds no `git-lfs`
+    /// (`Git.searched`); `Run.cause` says what needed it.
+    LfsNotFound,
     /// The command was told to stop.
     Canceled,
     /// It printed more than the limit allows.

@@ -192,6 +192,20 @@ test "a fetch of a branch that is no longer the current one names no remote the 
     try expect(std.mem.startsWith(u8, (try j.shown()).@"error".?.cause, "Fetching from the remote failed"));
 }
 
+test "a Git LFS that is missing says so in GitDesk's words, and where GitDesk looks for it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.stashAll", {});
+    const said = "git-lfs filter-process: git-lfs: command not found";
+    for (0..3) |_| try j.fail(.@"Op.StashAll", .{ .name = .@"Lfs.Missing", .cause = said });
+    const shown = (try j.shown()).@"error".?;
+    try expectEqual(.@"Lfs.Missing", shown.name);
+    try expect(std.mem.startsWith(u8, shown.cause, "Git LFS can't be started: the repository at "));
+    try expect(std.mem.find(u8, shown.cause, "no git-lfs on the search path it runs git with (PATH)") != null);
+    try expect(std.mem.endsWith(u8, shown.cause, "Until Git LFS is there, everything that needs it fails this way. " ++
+        said));
+}
+
 test "git that goes missing in a session says so where a command fails" {
     const j = try Journey.start(.{});
     defer j.destroy();

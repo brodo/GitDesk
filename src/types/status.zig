@@ -305,6 +305,10 @@ pub const Status = struct {
     /// as `git commit` fills its editor with it. Null where none is named, and where it can't be
     /// read.
     commitTemplate: ?[]const u8 = null,
+    /// The patterns of the files the working tree stores with Git LFS, as its top `.gitattributes`
+    /// writes them on the lines that set `filter=lfs`, in their order, each once: what a changed
+    /// file's menu tracks or untracks.
+    lfsPatterns: []const []const u8 = &.{},
 
     /// Whether the file at `path` is conflicted.
     pub fn conflicted(s: Status, path: []const u8) bool {

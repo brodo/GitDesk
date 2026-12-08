@@ -71,6 +71,9 @@ pub fn clone(work: *Work, request: t.CloneRequest) !void {
             cwd.deleteTree(work.io, path) catch {};
             if (before == .empty) cwd.createDirPath(work.io, path) catch {};
         }
+        // A clone whose files are stored with Git LFS stops at their checkout where git-lfs is
+        // not there to fetch them.
+        if (e == error.RemoteFailed and work.lfsMissing(path)) return error.LfsNotFound;
         return e;
     };
 }

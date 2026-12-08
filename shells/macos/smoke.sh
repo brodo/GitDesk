@@ -181,6 +181,9 @@
 #                        over the branch's stash, and a file of the stash restored from its menu
 #                        and from Branch › Restore File, the stash kept, and refused once changed;
 #                        the files checked stashed from a changed file's menu, the others left
+#   lfs                  a changed file's extension tracked with Git LFS from its menu and
+#                        untracked again, Branch's items named for the file selected, and a
+#                        Git LFS the search path lacks said in GitDesk's words
 #   diff-tools           a diff and a merge tool chosen in the settings among those installed, a
 #                        changed file opened in the diff tool from its menu and from File, and a
 #                        conflicted file merged in the merge tool, which the window waits for
@@ -268,7 +271,7 @@ commit-links
 issue-commits reflog files blame files-at-commit branches pinned
 review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
-tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files
+tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
 quit-at-start"
@@ -5126,6 +5129,56 @@ SCRIPT
 session
 test "$(git stash list | wc -l | tr -d ' ')" = 1
 test "$(git status --porcelain)" = " M numbers.txt"
+}
+
+# ---- Git LFS ----
+part_lfs() {
+begin lfs
+command -v git-lfs > /dev/null || { echo "smoke: lfs needs git-lfs on the search path" >&2; exit 1; }
+numbers_repo
+printf 'one\0two\n' > cover.psd
+open_repo
+# A changed file's menu tracks every *.psd with Git LFS, in a home whose git's config has none of
+# its filters; Branch names the item for the file selected as its menu does, Untrack once
+# .gitattributes tracks it, and the menu untracks it again (docs/decisions.md).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+rightclick file:cover.psd
+item menu.lfs Track with Git LFS
+item menu.lfsExtension Track All *.psd Files with Git LFS
+snapshot $out/44a-lfs-menu
+pick menu.lfsExtension
+rows changes.files 3
+holds test "\$(cat $tmp/repo/.gitattributes)" = "*.psd filter=lfs diff=lfs merge=lfs -text"
+click file:cover.psd
+menubartitle menubar.changes.file.lfsExtension Untrack All *.psd Files from Git LFS
+menubarmenu Branch
+item menubar.changes.file.lfs Track with Git LFS
+snapshot $out/44b-lfs-menubar
+closemenu
+rightclick file:cover.psd
+item menu.lfsExtension Untrack All *.psd Files from Git LFS
+pick menu.lfsExtension
+holds test -z "\$(cat $tmp/repo/.gitattributes)"
+quit
+SCRIPT
+session
+test -f .git/hooks/pre-push
+test "$(git config --get filter.lfs.process)" = "git-lfs filter-process"
+# Opened with the system's search path alone, as from the Finder, GitDesk finds no git-lfs, and
+# says so in its words.
+cat > "$tmp/script" <<SCRIPT
+rightclick file:cover.psd
+pick menu.lfs
+expect dialog.title Couldn't Change What Git LFS Tracks
+expect error.cause Git LFS can't be started
+snapshot $out/44d-lfs-missing
+click dialog.submit
+gone dialog.title
+quit
+SCRIPT
+(export PATH=/usr/bin:/bin:/usr/sbin:/sbin; session)
+test -z "$(cat .gitattributes)"
 }
 
 # ---- the diff and merge tools ----

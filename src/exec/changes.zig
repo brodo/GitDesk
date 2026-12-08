@@ -149,6 +149,15 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
     // read it with exit code 1 too, and words on stderr.
     const differs = differs_from_nothing and output.code == 1 and output.stderr.len == 0;
     if (output.code != 0 and !differs) return r.failed(args.items, output);
+    // Where Git LFS is missing, git can't run the filter of a file it stores to compare it: it says
+    // so, and exits with 0 and no patch.
+    if (output.stdout.len == 0 and output.stderr.len != 0) if (work.repository) |tree| if (work.lfsMissing(tree)) {
+        // git's words are the cause.
+        return switch (r.failed(args.items, output)) {
+            error.OutOfMemory => error.OutOfMemory,
+            else => error.LfsNotFound,
+        };
+    };
     const read = try patch_of.parse(a, output.stdout);
     var loaded: t.LoadedDiff = .{
         .path = file,

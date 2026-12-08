@@ -13,6 +13,7 @@ const texts = @import("texts.zig");
 const dialogs = @import("dialogs.zig");
 const links = @import("links.zig");
 const fuzzy = @import("fuzzy.zig");
+const lfs = @import("lfs.zig");
 /// The model of the window a view is shown in (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -58,8 +59,13 @@ pub fn of(
                 .details = texts.lastSeenAt(a, path),
             };
         },
-        .ChangedFileContextMenu => .{
-            .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
+        .ChangedFileContextMenu => menu: {
+            const items = lfsItems(a, app, params.path);
+            break :menu .{
+                .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
+                .lfs = items.file,
+                .lfsExtension = items.extension,
+            };
         },
         .CommitContextMenu => .{
             .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
@@ -654,12 +660,15 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     const included = app.includedCount();
     const hides_all = s.changes.len != 0 and shown.len == 0;
     const on_branch: ?[]const u8 = if (s.tip == .detached) null else s.branch;
+    const selected_lfs = if (app.selectedChangedFile()) |path| lfsItems(a, app, path) else null;
     return .{
         .chrome = chrome(a, app, .changes, running),
         .ignoreExtension = if (app.selectedChangedFile()) |path|
             if ((t.Path{ .path = path }).extension()) |extension| texts.ignoreExtension(a, extension) else null
         else
             null,
+        .lfs = if (selected_lfs) |items| items.file else null,
+        .lfsExtension = if (selected_lfs) |items| items.extension else null,
         // A rebase that waits names the branch it rebases, which git keeps (`Status.rebasedBranch`).
         .branchLabel = texts.branchLabel(
             a,
@@ -899,6 +908,20 @@ fn movedAt(a: Allocator, app: *const Window, entry: t.ReflogEntry) []const u8 {
 
 /// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is
 /// deleted with all of them (docs/adr/index.md#0123).
+/// The items that track the changed file at `path` with Git LFS, and every file of its extension,
+/// each "Untrack …" where `.gitattributes` tracks it so, as the request of `Op.TrackWithLfs` asks.
+fn lfsItems(a: Allocator, app: *const Window, path: []const u8) struct { file: []const u8, extension: ?[]const u8 } {
+    const patterns = app.st().lfsPatterns;
+    const extension = (t.Path{ .path = path }).extension();
+    return .{
+        .file = texts.lfsFile(lfs.tracked(patterns, lfs.pattern(a, path))),
+        .extension = if (extension) |dot|
+            texts.lfsExtension(a, dot, lfs.tracked(patterns, lfs.extensionPattern(a, dot)))
+        else
+            null,
+    };
+}
+
 fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
     if (tags.len < 2) return &.{};
     const out = must(a.alloc(t.TagItem, tags.len));

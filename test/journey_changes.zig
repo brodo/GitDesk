@@ -33,6 +33,16 @@ fn refreshWith(j: *Journey, status: t.Status, diff: ?t.LoadedDiff) !void {
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
 }
 
+/// The newest Op.TrackWithLfs writes `.gitattributes`, reads `status`, then `diff` if it asks for
+/// the diff that is shown.
+fn trackedWith(j: *Journey, status: t.Status, diff: t.LoadedDiff) !void {
+    const id = try j.idOf(.@"Op.TrackWithLfs");
+    try j.answer(.@"Op.TrackWithLfs", .{ .@"Git.LfsTrack" = {} });
+    try j.answer(.@"Op.TrackWithLfs", .{ .@"Git.Status" = status });
+    const asks = if (j.rt.request(id)) |r| r.waitsFor() == .@"Git.Diff" else false;
+    if (asks) try j.answer(.@"Op.TrackWithLfs", .{ .@"Git.Diff" = diff });
+}
+
 test "selecting a file highlights it at once and asks for its diff" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -2776,6 +2786,63 @@ test "ignoring a file or its extension sends the line for .gitignore" {
     j.send(.@"changes.file.contextMenu", .{ .path = "Makefile" });
     j.send(.@"changes.file.ignoreExtension", {});
     try j.expectRejected(.not_available); // it has none
+    try expectEqual(0, j.unresolved());
+}
+
+test "a changed file's menu tracks it or its extension with Git LFS, and untracks the pattern tracked" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const cover: t.Change = .{ .path = "art/big cover[1].psd", .kind = .untracked };
+    const makefile: t.Change = .{ .path = "Makefile", .kind = .untracked };
+    j.notify(.{ .status = j.status(.{ .changes = &.{ cover, makefile } }) });
+    j.send(.@"changes.file.contextMenu", .{ .path = cover.path });
+    const menu = (try j.shown()).top().view_model.ChangedFileContextMenu;
+    try expectEqualStrings("Track with Git LFS", menu.lfs);
+    try expectEqualStrings("Track All *.psd Files with Git LFS", menu.lfsExtension.?);
+    // The file by its name, which Git LFS writes as a pattern of it alone.
+    j.send(.@"changes.file.lfs", {});
+    const file = try j.step(.@"Op.TrackWithLfs", .@"Git.LfsTrack");
+    try expectEqualStrings("art/big[[:space:]]cover\\[1\\].psd", file.pattern);
+    try expectEqualStrings(cover.path, file.file.?);
+    try expect(!file.untrack);
+    const attributes: t.Change = .{ .path = ".gitattributes", .kind = .untracked };
+    const tracked: journey.Over = .{
+        .changes = &.{ attributes, cover, makefile },
+        .lfsPatterns = &.{"art/big[[:space:]]cover\\[1\\].psd"},
+    };
+    try j.finishWith(.@"Op.TrackWithLfs", j.status(tracked));
+    // Tracked by its name, the file's item untracks it; its extension is tracked by none yet.
+    j.send(.@"changes.file.contextMenu", .{ .path = cover.path });
+    try expectEqualStrings("Untrack from Git LFS", (try j.shown()).top().view_model.ChangedFileContextMenu.lfs);
+    j.send(.@"changes.file.lfsExtension", {});
+    const extension = try j.step(.@"Op.TrackWithLfs", .@"Git.LfsTrack");
+    try expectEqualStrings("*.psd", extension.pattern);
+    try expectEqual(null, extension.file);
+    try expect(!extension.untrack);
+    const both: journey.Over = .{
+        .changes = &.{ attributes, cover, makefile },
+        .lfsPatterns = &.{ "art/big[[:space:]]cover\\[1\\].psd", "*.psd" },
+    };
+    try j.finishWith(.@"Op.TrackWithLfs", j.status(both));
+    // The menu bar's items word the file selected as its menu does.
+    j.send(.@"changes.file.select", .{ .path = cover.path });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = cover.path, .content = .binary } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(both) });
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqualStrings("Untrack from Git LFS", changes.lfs.?);
+    try expectEqualStrings("Untrack All *.psd Files from Git LFS", changes.lfsExtension.?);
+    j.send(.@"changes.file.contextMenu", .{ .path = cover.path });
+    j.send(.@"changes.file.lfsExtension", {});
+    const untracked = try j.step(.@"Op.TrackWithLfs", .@"Git.LfsTrack");
+    try expectEqualStrings("*.psd", untracked.pattern);
+    try expect(untracked.untrack);
+    // The file selected, its diff is read again.
+    try trackedWith(j, j.status(tracked), .{ .path = cover.path, .content = .binary });
+    // A file without an extension has the file's item alone.
+    j.send(.@"changes.file.contextMenu", .{ .path = "Makefile" });
+    try expectEqual(null, (try j.shown()).top().view_model.ChangedFileContextMenu.lfsExtension);
+    try expect(try j.can(.@"changes.file.lfs"));
+    try expect(!try j.can(.@"changes.file.lfsExtension"));
     try expectEqual(0, j.unresolved());
 }
 

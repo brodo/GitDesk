@@ -19,6 +19,7 @@ const templates = @import("templates.zig");
 const texts = @import("texts.zig");
 const arrival = @import("arrival.zig");
 const outside = @import("outside.zig");
+const lfs = @import("lfs.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -326,6 +327,20 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 })),
                 .@"changes.file.ignore" => dupe(a, file.path),
             } };
+        },
+        // The file's pattern, or its extension's, untracked where `.gitattributes` tracks it so.
+        .@"Op.TrackWithLfs" => track: {
+            const file: t.Path = .{ .path = p.path };
+            const pattern = switch (call.action) {
+                .@"changes.file.lfsExtension" => lfs.extensionPattern(a, file.extension() orelse
+                    return invalid(op, "path has no extension")),
+                .@"changes.file.lfs" => lfs.pattern(a, file.path),
+            };
+            break :track .{
+                .pattern = pattern,
+                .file = if (call.action == .@"changes.file.lfs") dupe(a, file.path) else null,
+                .untrack = lfs.tracked(app.st().lfsPatterns, pattern),
+            };
         },
         .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
         // The changes included, as a commit of them takes them, folded into the commit named: a

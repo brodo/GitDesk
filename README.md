@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 86 views, 141 operations,
-  102 effects, 27 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 86 views, 142 operations,
+  103 effects, 27 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -357,6 +357,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
   a changed file stashed alone, or the files whose boxes are checked, the others left, and a file
   of the stash restored alone, the stash kept, from their menus and the Branch menu, as Tower does
+  ([decisions](docs/decisions.md)), a changed file, or every file of its extension, tracked with
+  Git LFS from its menu and the Branch menu, and untracked again, as Tower does, and a Git LFS
+  that the search path lacks said in GitDesk's words
   ([decisions](docs/decisions.md)),
   making and deleting a tag, a tag made in GitDesk waiting for the next push, which counts it on
   the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub
@@ -784,7 +787,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 67 parts, each in sessions of its own on a repository and a state of its
+without a person in 70 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder, squash and fixup commits, the words the commit form completes, the branches,

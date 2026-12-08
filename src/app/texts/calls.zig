@@ -139,6 +139,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.Complete" => "Couldn't Complete the Word",
         .@"Op.ForcePush" => "Couldn't Force Push",
         .@"Op.IgnorePath" => "Couldn't Ignore the File",
+        .@"Op.TrackWithLfs" => "Couldn't Change What Git LFS Tracks",
         .@"Op.ListPrograms" => "Couldn't List the Editors and Terminals",
         .@"Op.OpenInDiffTool" => "Couldn't Open the Diff Tool",
         .@"Op.OpenInMergeTool" => "Couldn't Open the Merge Tool",
@@ -291,7 +292,7 @@ fn programMissing(a: Allocator, request: M.Request, program: ?[]const u8) []cons
 /// (docs/adr/index.md#0165).
 pub fn lasts(err: M.Error) bool {
     return switch (err) {
-        .@"Git.Missing", .@"Repository.Locked", .@"Repository.Missing", .@"Remote.Failed" => true,
+        .@"Git.Missing", .@"Repository.Locked", .@"Repository.Missing", .@"Remote.Failed", .@"Lfs.Missing" => true,
         else => false,
     };
 }
@@ -327,6 +328,16 @@ pub fn lastingFailure(a: Allocator, err: M.Error, about: Lasting, said: []const 
             "Another git program is changing the repository{s}: its git folder holds the file " ++
                 "index.lock. Wait until it is done, then try again; if no git is running, delete " ++
                 "index.lock. Until then, this fails each time.",
+            .{at},
+        )),
+        // A Git LFS installed with Homebrew is on no search path an app opened from the Finder
+        // has: the words name where GitDesk looks.
+        .@"Lfs.Missing" => must(a.print(
+            "Git LFS can't be started: the repository{s} needs it for the files it stores with " ++
+                "Git LFS, and GitDesk finds no git-lfs on the search path it runs git with (PATH). " ++
+                "Install Git LFS from git-lfs.com, or open GitDesk from a terminal whose PATH holds " ++
+                "it, then try again. " ++
+                "Until Git LFS is there, everything that needs it fails this way.",
             .{at},
         )),
         .@"Repository.Missing" => must(a.print(
@@ -585,6 +596,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.EditRemoteUrl" => "Saving the URL\u{2026}",
         .@"Op.RemoveRemote" => "Removing the remote\u{2026}",
         .@"Op.IgnorePath" => "Adding to .gitignore\u{2026}",
+        .@"Op.TrackWithLfs" => "Changing .gitattributes\u{2026}",
         .@"Op.RestoreStash" => "Restoring the stashed changes\u{2026}",
         .@"Op.RestoreStashFile" => "Restoring the file\u{2026}",
         .@"Op.DiscardStash" => "Discarding the stashed changes\u{2026}",

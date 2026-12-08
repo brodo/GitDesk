@@ -25,6 +25,7 @@ const branch_config = @import("branch_config.zig");
 const what_waits = @import("waiting.zig");
 const history_of = @import("history.zig");
 const submodules_of = @import("submodules.zig");
+const lfs_patterns = @import("lfs_patterns.zig");
 const t = gitdesk.types;
 const Run = git.Run;
 const cut = refs_of.cut;
@@ -299,6 +300,7 @@ pub fn snapshot(
         .branchCounts = branch_counts,
         .branchTips = try refs_of.branchTipsOf(a, refs, default, merged_into),
         .commitTemplate = commit_template,
+        .lfsPatterns = try lfs_patterns.read(io, a, r.cwd),
     };
 }
 

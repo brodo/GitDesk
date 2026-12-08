@@ -11,6 +11,7 @@ const store = @import("store.zig");
 const disk = @import("disk.zig");
 const askpass = @import("askpass.zig");
 const watcher = @import("watcher.zig");
+const lfs_patterns = @import("lfs_patterns.zig");
 const M = shared.M;
 const t = shared.t;
 const Job = shared.Job;
@@ -89,6 +90,7 @@ pub const Work = struct {
     ) ?struct { name: M.Error, cause: []const u8 } {
         return switch (e) {
             error.GitNotFound => .{ .name = .@"Git.Missing", .cause = work.run.cause },
+            error.LfsNotFound => .{ .name = .@"Lfs.Missing", .cause = work.run.cause },
             error.GitFailed => .{ .name = work.failureOf(effect, false), .cause = work.run.cause },
             error.RemoteFailed => .{ .name = work.failureOf(effect, true), .cause = work.run.cause },
             error.StateUnreadable => .{ .name = .@"Git.Failed", .cause = "the file of GitDesk's state can't be read" },
@@ -118,17 +120,26 @@ pub const Work = struct {
     /// where the working tree it runs in is not there or holds no repository; `Remote.Failed` where
     /// it failed in a command that talks to a remote (`talked`); `Repository.Locked` where a
     /// command git ran failed and the git folder holds `index.lock`; else `Git.Failed`. `Git.Init`
-    /// makes the repository it runs in.
+    /// makes the repository it runs in. Before a remote's and the lock, `Lfs.Missing` where the
+    /// working tree stores files with Git LFS and the search path holds no `git-lfs`: git runs it
+    /// as their filter and its hooks run it, in a clone's checkout and a push too.
     fn failureOf(work: *Work, comptime effect: M.Effect, talked: bool) M.Error {
         const tree = if (effect == .@"Git.Init") null else work.repository;
         const folder = if (tree) |path| gitFolder(work.io, work.arena, path) else null;
         if (tree != null and folder == null) return .@"Repository.Missing";
+        if (tree) |path| if (work.run.git_failed and work.lfsMissing(path)) return .@"Lfs.Missing";
         if (talked) return .@"Remote.Failed";
         if (folder) |git_folder| if (work.run.git_failed) {
             const lock = std.fs.path.join(work.arena, &.{ git_folder, "index.lock" }) catch return .@"Git.Failed";
             if (Io.Dir.cwd().access(work.io, lock, .{})) |_| return .@"Repository.Locked" else |_| {}
         };
         return .@"Git.Failed";
+    }
+
+    /// Git LFS is missing where the working tree `tree` needs it (`lfs_patterns.missingIn`); a
+    /// working tree that can't be told of is taken not to.
+    pub fn lfsMissing(work: *Work, tree: []const u8) bool {
+        return lfs_patterns.missingIn(work.io, work.arena, work.run.git, tree) catch false;
     }
 
     /// The git commands of the work run in the working tree of the call's subject.
@@ -161,14 +172,7 @@ pub const Work = struct {
     /// The program `name` in the first folder of git's search path that has one that runs; null
     /// where none has.
     pub fn onSearchPath(work: *Work, name: []const u8) !?[]const u8 {
-        const search = work.run.git.env.get("PATH") orelse return null;
-        var folders = std.mem.splitScalar(u8, search, std.fs.path.delimiter);
-        while (folders.next()) |folder| {
-            if (!std.fs.path.isAbsolute(folder)) continue;
-            const path = try std.fs.path.join(work.arena, &.{ folder, name });
-            if (runs(work.io, path)) return path;
-        }
-        return null;
+        return work.run.git.searched(work.io, work.arena, name);
     }
 
     /// Stops the commands of the work when its call is cancelled, and
@@ -203,12 +207,3 @@ pub const Work = struct {
         }
     }
 };
-
-/// Whether `path` is a file that runs.
-pub fn runs(io: Io, path: []const u8) bool {
-    const cwd = Io.Dir.cwd();
-    const stat = cwd.statFile(io, path, .{}) catch return false;
-    if (stat.kind != .file) return false;
-    cwd.access(io, path, .{ .execute = true }) catch return false;
-    return true;
-}

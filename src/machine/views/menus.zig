@@ -148,6 +148,11 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.IgnorePath"),
                 .when = .pathHasExtension,
             },
+            // The file, or every file of its extension, tracked with Git LFS, or untracked where
+            // `.gitattributes` tracks it so, as Tower's menu of a file of the working copy has
+            // them (docs/decisions.md).
+            .{ .name = .@"changes.file.lfs", .do = .to(.@"Op.TrackWithLfs") },
+            .{ .name = .@"changes.file.lfsExtension", .do = .to(.@"Op.TrackWithLfs"), .when = .pathHasExtension },
             // The file stashed alone, the others left, as Tower's "Stash <file>": given as the
             // file the stash takes, it asks first where the branch has a stash, as Stash All
             // Changes does (docs/decisions.md).

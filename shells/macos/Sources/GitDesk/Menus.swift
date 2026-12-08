@@ -234,6 +234,15 @@ enum Menus {
                 open.add(ignoreExtension, id: "menu.ignoreExtension", action: GD_ACTION_changes_file_ignoreExtension,
                          in: shown) { core.send(gd_send_changes_file_ignoreExtension) }
             }
+            // Track with Git LFS, or Untrack, of the file and of its extension, as the model words
+            // them: beside the items that ignore it, as both write a file of git's rules for paths.
+            open.add(text(model.lfs), id: "menu.lfs", action: GD_ACTION_changes_file_lfs, in: shown) {
+                core.send(gd_send_changes_file_lfs)
+            }
+            if let lfsExtension = optional(model.has_lfsExtension, model.lfsExtension) {
+                open.add(lfsExtension, id: "menu.lfsExtension", action: GD_ACTION_changes_file_lfsExtension,
+                         in: shown) { core.send(gd_send_changes_file_lfsExtension) }
+            }
             open.separate()
             fileItems(open, shown: shown, core: core)
         } else if let model = gd_model_DiffGutterContextMenu(top)?.pointee {
@@ -670,6 +679,9 @@ enum MainMenu {
         let changes = main.flatMap { gd_model_ChangesView($0) }?.pointee
         ignoreExtension?.title = changes.flatMap { optional($0.has_ignoreExtension, $0.ignoreExtension) }
             ?? GD_TEXT_ignore_extension_of_selected
+        lfs?.title = changes.flatMap { optional($0.has_lfs, $0.lfs) } ?? GD_TEXT_track_with_git_lfs
+        lfsExtension?.title = changes.flatMap { optional($0.has_lfsExtension, $0.lfsExtension) }
+            ?? GD_TEXT_lfs_extension_of_selected
         let history = main.flatMap { gd_model_HistoryView($0) }?.pointee
         reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
@@ -678,6 +690,9 @@ enum MainMenu {
     /// Branch › Ignore All *.txt Files, Commit › Reorder Commit and Delete Tag, whose titles the
     /// models of the main views give.
     private static var ignoreExtension: NSMenuItem?
+    /// Branch › Track with Git LFS and Track All *.psd Files with Git LFS, or their Untrack.
+    private static var lfs: NSMenuItem?
+    private static var lfsExtension: NSMenuItem?
     private static var reorder: NSMenuItem?
     private static var deleteTag: NSMenuItem?
 
@@ -983,6 +998,13 @@ enum MainMenu {
                                        gd_send_changes_file_ignoreExtension)
         ignoreExtension = ignoreExtensionItem
         branch.addItem(ignoreExtensionItem)
+        let lfsItem = item(GD_TEXT_track_with_git_lfs, GD_ACTION_changes_file_lfs, gd_send_changes_file_lfs)
+        lfs = lfsItem
+        branch.addItem(lfsItem)
+        let lfsExtensionItem = item(GD_TEXT_lfs_extension_of_selected, GD_ACTION_changes_file_lfsExtension,
+                                    gd_send_changes_file_lfsExtension)
+        lfsExtension = lfsExtensionItem
+        branch.addItem(lfsExtensionItem)
         branch.addItem(.separator())
         // Worded by the model of a main view, and by the core's words while none is.
         let update = item(GD_TEXT_update_from_default_branch, GD_ACTION_branch_updateFromDefault,

@@ -59,6 +59,7 @@ const issues = @import("issues.zig");
 const tools = @import("tools.zig");
 const files = @import("files.zig");
 const signing = @import("signing.zig");
+const lfs = @import("lfs.zig");
 
 pub const M = shared.M;
 pub const t = shared.t;
@@ -107,6 +108,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Clone",
     .@"File.Write",
     .@"File.AppendLine",
+    .@"Git.LfsTrack",
     .@"Git.ResetIndex",
     .@"Git.Add",
     .@"Git.Apply",
@@ -448,6 +450,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Blame" => files.blame(work, request),
         .@"File.Write" => changes.writeFile(work, request),
         .@"File.AppendLine" => changes.appendLine(work, request),
+        .@"Git.LfsTrack" => lfs.track(work, request),
         .@"Git.ResetIndex" => changes.resetIndex(work, request.path),
         .@"Git.Add" => changes.add(work, request.paths),
         .@"Git.Apply" => changes.apply(work, request),
@@ -550,4 +553,6 @@ test {
     _ = tools;
     _ = files;
     _ = signing;
+    _ = @import("lfs_patterns.zig");
+    _ = lfs;
 }

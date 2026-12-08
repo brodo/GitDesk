@@ -46,6 +46,19 @@ pub fn ignoreExtension(a: Allocator, extension: []const u8) []const u8 {
     return must(a.print("Ignore All *{s} Files (Add to .gitignore)", .{extension}));
 }
 
+/// The item of a changed file's menu that tracks the file with Git LFS, or untracks it where
+/// `.gitattributes` tracks it by its name.
+pub fn lfsFile(untrack: bool) []const u8 {
+    return if (untrack) "Untrack from Git LFS" else "Track with Git LFS";
+}
+
+/// The item of a changed file's menu that tracks every file of its `extension`, which holds its
+/// dot, with Git LFS, or untracks them where `.gitattributes` tracks them.
+pub fn lfsExtension(a: Allocator, extension: []const u8, untrack: bool) []const u8 {
+    if (untrack) return must(a.print("Untrack All *{s} Files from Git LFS", .{extension}));
+    return must(a.print("Track All *{s} Files with Git LFS", .{extension}));
+}
+
 /// The item of the gutter's menu that discards `count` changed lines; null for none.
 pub fn discardLines(a: Allocator, count: usize) ?[]const u8 {
     if (count == 0) return null;

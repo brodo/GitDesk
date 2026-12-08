@@ -96,6 +96,13 @@ pub const views: []const uim.def.View = &.{
                 .when = .pathHasExtension,
                 .given = file,
             },
+            .{ .name = .@"changes.file.lfs", .do = .to(.@"Op.TrackWithLfs"), .when = .hasPath, .given = file },
+            .{
+                .name = .@"changes.file.lfsExtension",
+                .do = .to(.@"Op.TrackWithLfs"),
+                .when = .pathHasExtension,
+                .given = file,
+            },
             .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
             .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
             .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },

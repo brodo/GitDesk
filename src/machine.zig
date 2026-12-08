@@ -124,7 +124,9 @@ pub const machine: uim.Machine = .{
     // (docs/adr/index.md#0165): `Git.Missing`, the
     // program the settings name can't be started; `Repository.Locked`, a command failed and the
     // git folder holds `index.lock`; `Repository.Missing`, the folder of the working tree is not
-    // there or holds no repository; `Remote.Failed`, a command that talks to a remote failed. What
+    // there or holds no repository; `Remote.Failed`, a command that talks to a remote failed;
+    // `Lfs.Missing`, the working tree stores files with Git LFS, or a command of Git LFS was asked
+    // for, and the search path git runs with holds no `git-lfs`. What
     // a shell fails an effect of the platform with (ADR 0065), which the app core words:
     // `Shell.Unsupported`, the shell doesn't run the effect; `Path.Missing`, what it is to open or
     // show is not there; `Shell.Refused`, the platform was asked and didn't do it;
@@ -137,6 +139,7 @@ pub const machine: uim.Machine = .{
         .@"Repository.Locked",
         .@"Repository.Missing",
         .@"Remote.Failed",
+        .@"Lfs.Missing",
         .@"Shell.Unsupported",
         .@"Path.Missing",
         .@"Shell.Refused",
@@ -1403,6 +1406,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Init", .request = t.Path, .result = t.Path },
         .{ .name = .@"File.Write", .request = t.FileText },
         .{ .name = .@"File.AppendLine", .request = t.FileLine },
+        // A pattern of `.gitattributes` tracked with Git LFS, or untracked.
+        .{ .name = .@"Git.LfsTrack", .request = t.LfsTrackRequest },
         .{ .name = .@"Git.ResetIndex", .request = t.MaybePath },
         .{ .name = .@"Git.Add", .request = t.Paths },
         .{ .name = .@"Git.Apply", .request = t.Patch },

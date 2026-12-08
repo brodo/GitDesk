@@ -451,6 +451,11 @@ pub const discard_changes = "Discard Changes\u{2026}";
 // is: the changes' model names the extension otherwise (`ChangesModel.ignoreExtension`)
 // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
 pub const ignore_extension_of_selected = "Ignore All Files of Its Extension (Add to .gitignore)";
+// Branch › the items that track the changed file selected with Git LFS, and every file of its
+// extension, while none is, or none with an extension: the changes' model words them otherwise
+// (`ChangesModel.lfs`, `ChangesModel.lfsExtension`).
+pub const track_with_git_lfs = "Track with Git LFS";
+pub const lfs_extension_of_selected = "Track All Files of Its Extension with Git LFS";
 // File › the item that opens the file selected in the editor, named apart from Repository › Open
 // in Editor, which opens the repository's folder. Its neighbours that reveal the file and open it
 // with the default program name the platform's file manager, and are the shell's words.

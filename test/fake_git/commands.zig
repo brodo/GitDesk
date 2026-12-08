@@ -2226,6 +2226,35 @@ fn perform(
             const text = try a.print("{s}{s}{s}\n", .{ now, if (ends) "" else "\n", request.line });
             try world.writeText(repo, request.path, text);
         },
+        // Git LFS's line of the pattern goes after what `.gitattributes` holds, where it holds none
+        // yet; or its lines are taken out, which fails where there are none. The fake's git has
+        // git-lfs, and keeps no filter or hook of it.
+        .@"Git.LfsTrack" => {
+            const repo = try world.subjectRepo(subject);
+            const now = try world.workingText(a, repo, ".gitattributes") orelse "";
+            const there = for (try repo_file.lfsPatternsOf(a, now)) |p| {
+                if (eql(p, request.pattern)) break true;
+            } else false;
+            if (request.untrack) {
+                if (!there) return world.refuse("{s} is not tracked with Git LFS", .{request.pattern});
+                var kept: std.ArrayList(u8) = .empty;
+                var lines = std.mem.splitScalar(u8, now, '\n');
+                var first = true;
+                while (lines.next()) |line| {
+                    if (eql(repo_file.lfsPatternOf(line) orelse "", request.pattern)) continue;
+                    if (!first) try kept.append(a, '\n');
+                    first = false;
+                    try kept.appendSlice(a, line);
+                }
+                try world.writeText(repo, ".gitattributes", kept.items);
+            } else if (!there) {
+                const ends = now.len == 0 or now[now.len - 1] == '\n';
+                const text = try a.print("{s}{s}{s} filter=lfs diff=lfs merge=lfs -text\n", .{
+                    now, if (ends) "" else "\n", request.pattern,
+                });
+                try world.writeText(repo, ".gitattributes", text);
+            }
+        },
         // A conflicted file is resolved as the working tree has it, its entry the last commit's.
         .@"Git.ResetIndex" => {
             const repo = try world.subjectRepo(subject);

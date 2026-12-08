@@ -39,6 +39,10 @@ Why: [ADR 0042](adr/index.md#0042).
       found of `fixup!` and `squash!` commits as steps GitDesk writes, with git's messages
       (`Git.Commit` makes such a commit with `--fixup` or `--squash`)
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
+    - Git LFS (`lfs.zig`): `Git.LfsTrack`, a pattern of the top `.gitattributes` tracked with
+      `git lfs track`, a file by its name (`--filename`), after `git lfs install --local` where
+      git's config sets no filter of Git LFS; or untracked, its lines taken out of the file by the
+      executor, as `git lfs untrack` takes them, which needs no git-lfs
     - commits written to a file the person picked (`exports.zig`): `Git.Archive`, the files of a
       commit or a ref as `git archive --format=zip` writes them, and `Git.FormatPatch`, commits
       as `git format-patch --stdout -1` writes each, one after the other, the oldest first
@@ -128,9 +132,10 @@ How an executor works:
   [ADR 0051](adr/index.md#0051)).
 - **The files of `src/exec/` depend on each other one way,** which the map of `zam` shows
   (CLAUDE.md, "Commands"), in this order:
-  - `git.zig`, `disk.zig`, `store.zig`, `patch.zig`, `stash_entries.zig`, `refs.zig`,
-    `branch_config.zig`, `waiting.zig`, `history.zig` and `status.zig`: running git, the words
-    of a disk's error, the saved state, a patch read into the machine's types, git's stack of
+  - `git.zig`, `disk.zig`, `lfs_patterns.zig`, `store.zig`, `patch.zig`, `stash_entries.zig`,
+    `refs.zig`, `branch_config.zig`, `waiting.zig`, `history.zig` and `status.zig`: running git,
+    the words of a disk's error, the patterns `.gitattributes` stores with Git LFS, the saved
+    state, a patch read into the machine's types, git's stack of
     stashes read into the entries that name a branch, what the status reads, each by what it
     reads, into the machine's types (the refs and the counts of the branches against HEAD, what
     git's config says of the branches, what waits and where it stands, the history and its
@@ -316,7 +321,9 @@ How an executor works:
   `commitTemplate` is what the file `commit.template` names holds, its path as
   `git config --path` expands it from the home, and relative to the top of the working tree, as
   `git commit` reads it there; it is null where none is named, and where the value or the file
-  can't be read, which fails no status.
+  can't be read, which fails no status. `lfsPatterns` are the patterns of the lines of the top
+  `.gitattributes` that set `filter=lfs`, as written, read from the file with no git-lfs
+  (`lfs_patterns.zig`).
 - **The history** is read a page at a time, by `Git.Status` for the first and `Git.Log` for the
   next ones, with `git log -z` and fields that NUL ends, which no message holds: of each commit
   its sha, its tags, its summary, its author's name and email, the time with the author's time
@@ -474,6 +481,12 @@ How an executor works:
     before git is asked, with `Git.Failed`.
   - `Repository.Locked`: a command git ran failed, and the git folder of the working tree, a linked
     worktree's own, holds `index.lock`.
+  - `Lfs.Missing`: a command git ran failed, a clone's too, or a diff git ended with 0, no patch
+    and words on stderr, in a working tree whose top `.gitattributes` stores files with Git LFS
+    (`filter=lfs`), and no folder of the search path git runs with holds `git-lfs`, which git
+    starts as their filter and Git LFS's hooks start (`lfs_patterns.missingIn`); and `git lfs
+    track` asked for where none does. It comes before `Remote.Failed` and `Repository.Locked`:
+    a clone stops at the checkout of such files, and a push at Git LFS's hook.
 
   `step` words each, from the error, the request of the effect and the model (`lastingFailure` in
   `src/app/texts/calls.zig`): what is wrong, what ends it, and that the same happens until then, and what

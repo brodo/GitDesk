@@ -904,7 +904,31 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .remotes = try remotesOf(a, repo.git),
         .branchCounts = if (tip) |head| try branchCountsOf(world, a, repo, head, mine) else &.{},
         .branchTips = try branchTipsOf(world, a, repo),
+        .lfsPatterns = try lfsPatternsOf(a, try world.workingText(a, repo, ".gitattributes") orelse ""),
     };
+}
+
+/// The patterns of the lines of `text`, a `.gitattributes`, that set `filter=lfs`, each once, as the
+/// executor reads them.
+pub fn lfsPatternsOf(a: Allocator, text: []const u8) ![]const []const u8 {
+    var patterns: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        const pattern = lfsPatternOf(line) orelse continue;
+        for (patterns.items) |seen| {
+            if (eql(seen, pattern)) break;
+        } else try patterns.append(a, pattern);
+    }
+    return patterns.items;
+}
+
+/// The pattern of `line` of `.gitattributes` where it sets `filter=lfs`; null otherwise.
+pub fn lfsPatternOf(line: []const u8) ?[]const u8 {
+    var words = std.mem.tokenizeAny(u8, line, " \t\r");
+    const pattern = words.next() orelse return null;
+    if (pattern[0] == '#') return null;
+    while (words.next()) |word| if (eql(word, "filter=lfs")) return pattern;
+    return null;
 }
 
 /// Every branch of `repo` with a commit, in the order the status names them, with when its tip was

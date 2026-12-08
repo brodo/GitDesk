@@ -426,7 +426,8 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
   - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`;
     and, from the menu bar, the items of its menu for the changed file selected: `file.copyPath`,
     `file.copyRelativePath`, `file.reveal`, `file.openInEditor`, `file.openDefault`,
-    `file.openInDiffTool`, `changes.file.discard`, `changes.file.ignore` and `changes.file.ignoreExtension`, offered
+    `file.openInDiffTool`, `changes.file.discard`, `changes.file.ignore`, `changes.file.ignoreExtension`,
+    `changes.file.lfs` and `changes.file.lfsExtension`, offered
     while one is selected and acting on it, as its menu acts on its file
     ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - `StashedChangesButton`
@@ -504,7 +505,12 @@ model is `CommitTemplatesModel` ([ADR 0292](../adr/0292-gitdesk-keeps-commit-tem
 (`changes.stashChecked`, while some boxes are checked and not all), *Ignore File (Add to
 .gitignore)* (`changes.file.ignore`), *Ignore All \*.{ext} Files (Add to .gitignore)*
 (`changes.file.ignoreExtension`, only for a file with an extension, which the view model's
-`ignoreExtension` names), *Copy File Path* (`file.copyPath`), *Copy Relative File Path*
+`ignoreExtension` names), *Track with Git LFS* (`changes.file.lfs`, the
+file by its name, or *Untrack from Git LFS* where `.gitattributes` tracks it so) and *Track All
+\*.{ext} Files with Git LFS* (`changes.file.lfsExtension`, only for a file with an extension, or
+*Untrack All \*.{ext} Files from Git LFS* where `.gitattributes` tracks them), which the view
+model's `lfs` and `lfsExtension` word, as Tower's menu of a file of the working copy tracks it
+with Git LFS, *Copy File Path* (`file.copyPath`), *Copy Relative File Path*
 (`file.copyRelativePath`), *Reveal in Finder* (`file.reveal`), *Open in {Editor}*
 (`file.openInEditor`), *Open with Default Program* (`file.openDefault`), *Open in Diff Tool*
 (`file.openInDiffTool`, only while the settings name a diff tool, as the menu of a file of a

@@ -875,6 +875,19 @@ pub const IgnoreRequest = struct {
     pattern: []const u8,
 };
 
+/// A pattern of `.gitattributes` tracked or untracked with Git LFS.
+pub const LfsTrackRequest = struct {
+    /// The pattern as `.gitattributes` holds it: a file's path as Git LFS writes it (`pattern` of
+    /// `src/app/lfs.zig`), or `*.ext`.
+    pattern: []const u8,
+    /// The file the pattern is of, which `git lfs track` is handed as a name; null for a pattern
+    /// of an extension.
+    file: ?[]const u8 = null,
+    /// The pattern's lines are taken out of `.gitattributes`, as `git lfs untrack` takes them,
+    /// where they are not added.
+    untrack: bool = false,
+};
+
 /// What a request from outside GitDesk asks, read from the URL the command line tool sends or the
 /// folder handed to the app: the request of `Op.OpenFromOutside`
 /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).

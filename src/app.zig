@@ -1538,5 +1538,6 @@ test {
     _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");
     _ = area_files;
+    _ = @import("app/lfs.zig");
     _ = @import("app_types_test.zig");
 }

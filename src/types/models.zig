@@ -109,6 +109,13 @@ pub const ChangedFileMenuModel = struct {
     /// "Ignore All *.txt Files (Add to .gitignore)". Null for a file without
     /// one, which the menu doesn't offer to ignore by its extension.
     ignoreExtension: ?[]const u8 = null,
+    /// The item that tracks the file with Git LFS, "Track with Git LFS", or "Untrack from Git LFS"
+    /// where `.gitattributes` tracks it by its name.
+    lfs: []const u8 = "",
+    /// The item that tracks every file of its extension with Git LFS: "Track All *.psd Files with
+    /// Git LFS", or "Untrack All *.psd Files from Git LFS" where `.gitattributes` tracks them. Null
+    /// for a file without one.
+    lfsExtension: ?[]const u8 = null,
 };
 
 /// An operation that waits to be continued, or conflicted files a command left.
@@ -289,6 +296,12 @@ pub const ChangesModel = struct {
     /// `ignore_extension_of_selected`
     /// (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
     ignoreExtension: ?[]const u8 = null,
+    /// Branch › the items that track the changed file selected with Git LFS, and every file of its
+    /// extension, as its menu words them (`ChangedFileMenuModel`); null while no changed file is
+    /// selected, or none with an extension, and the items say `track_with_git_lfs` and
+    /// `lfs_extension_of_selected`.
+    lfs: ?[]const u8 = null,
+    lfsExtension: ?[]const u8 = null,
     /// Which branch the changes are on, in words: "Branch: main", "Rebasing topic" while a rebase of
     /// it waits, "On 4e99f16" on no branch.
     branchLabel: ?[]const u8 = null,

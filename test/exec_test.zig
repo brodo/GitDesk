@@ -8566,3 +8566,97 @@ test "a submodule update clones one not initialized, and a submodule is removed 
     try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "a.txt" });
     try expectEqual(.current, (try s.status(repo)).submodules[0].state);
 }
+
+// ---- Git LFS ----
+
+/// The repository `name`, whose files `*.bin` are stored with Git LFS, set up by the harness with
+/// its git-lfs, with one of them committed; null, after a line that says so, where the search path
+/// the tests run with holds no git-lfs.
+fn lfsRepository(s: *Sandbox, name: []const u8) !?[]const u8 {
+    if (try s.executors.shared.git.searched(s.io, s.arena(), "git-lfs") == null) {
+        std.debug.print("git-lfs is not on the search path: the test of Git LFS is skipped\n", .{});
+        return null;
+    }
+    const repo = try s.init(name);
+    // Its filters in the global config, as a person sets Git LFS up, and its hooks in the repository.
+    _ = try s.git(name, &.{ "lfs", "install" });
+    const attributes = try std.fs.path.join(s.arena(), &.{ name, ".gitattributes" });
+    try s.write(attributes, "*.bin filter=lfs diff=lfs merge=lfs -text\n");
+    try s.write(try std.fs.path.join(s.arena(), &.{ name, "big.bin" }), "one\x00two\n");
+    _ = try s.git(name, &.{ "add", "--", ".gitattributes", "big.bin" });
+    _ = try s.git(name, &.{ "commit", "--quiet", "-m", "Add big.bin" });
+    return repo;
+}
+
+/// The executors run with a search path that holds no git-lfs: the folders of the system alone,
+/// as an app opened from the Finder has them. False, after a line that says so, where git-lfs is
+/// there too.
+fn withoutLfs(s: *Sandbox) !bool {
+    for ([_][]const u8{ "/usr/bin/git-lfs", "/bin/git-lfs" }) |path| if (sandbox.exec.git.runs(s.io, path)) {
+        std.debug.print("{s} is there: the test of a missing Git LFS is skipped\n", .{path});
+        return false;
+    };
+    s.git_environment.searchPath = "/usr/bin:/bin:/usr/sbin:/sbin";
+    try s.restart();
+    return true;
+}
+
+test "a repository that stores files with Git LFS says Git LFS is missing where the search path has none" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try lfsRepository(s, "work") orelse return error.SkipZigTest;
+    try s.write("work/big.bin", "three\x00four\n");
+    if (!try withoutLfs(s)) return error.SkipZigTest;
+    // Its filter can't clean the file: the diff, which git ends with 0 and no patch, and the add.
+    const changed: t.DiffOf = .{ .working = .{ .path = "big.bin" } };
+    _ = try s.expectError(.@"Git.Diff", .@"Lfs.Missing", repo, plainDiff(changed));
+    _ = try s.expectError(.@"Git.Add", .@"Lfs.Missing", repo, .{ .paths = &.{"big.bin"} });
+    // A command that needs no Git LFS reads as it does elsewhere.
+    _ = try s.status(repo);
+    // A clone of it stops at the checkout of its files.
+    const source = try s.path("work");
+    const copy = try s.path("copy");
+    _ = try s.expectError(.@"Git.Clone", .@"Lfs.Missing", null, .{ .source = source, .path = copy });
+    // Tracking a pattern needs git-lfs; untracking one doesn't.
+    const psd: t.LfsTrackRequest = .{ .pattern = "*.psd" };
+    _ = try s.expectError(.@"Git.LfsTrack", .@"Lfs.Missing", repo, psd);
+    try s.call(.@"Git.LfsTrack", repo, .{ .pattern = "*.bin", .untrack = true });
+    try expectEqual(0, (try s.status(repo)).lfsPatterns.len);
+}
+
+test "a file and an extension are tracked with Git LFS, and untracked" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    if (try s.executors.shared.git.searched(s.io, s.arena(), "git-lfs") == null) {
+        std.debug.print("git-lfs is not on the search path: the test of Git LFS is skipped\n", .{});
+        return error.SkipZigTest;
+    }
+    // A repository Git LFS was never set up in, nor git's global config.
+    const repo = try s.init("work");
+    try s.commitFile("work", ".gitattributes", "*.txt text\n", "Add .gitattributes");
+    const name = "art/big cover[1] #2.psd";
+    try s.write("work/art/big cover[1] #2.psd", "one\x00two\n");
+    // The file by its name: Git LFS escapes it as the app core does (`src/app/lfs.zig`).
+    const escaped = "art/big[[:space:]]cover\\[1\\][[:space:]]\\#2.psd";
+    try s.call(.@"Git.LfsTrack", repo, .{ .pattern = escaped, .file = name });
+    const one = (try s.status(repo)).lfsPatterns;
+    try expectEqual(1, one.len);
+    try expectEqualStrings(escaped, one[0]);
+    try s.call(.@"Git.LfsTrack", repo, .{ .pattern = "*.psd" });
+    const both = (try s.status(repo)).lfsPatterns;
+    try expectEqual(2, both.len);
+    try expectEqualStrings("*.psd", both[1]);
+    // The repository got Git LFS's filters and hooks: the file is committed as a pointer.
+    try expect(try s.exists("work/.git/hooks/pre-push"));
+    _ = try s.commit(repo, message("Add the cover"), &.{ ".gitattributes", name });
+    const stored = try s.git("work", &.{ "cat-file", "-p", "HEAD:art/big cover[1] #2.psd" });
+    try expect(std.mem.startsWith(u8, stored, "version https://git-lfs.github.com/spec/v1\n"));
+    // Untracked, each pattern's line goes, and the others stay.
+    try s.call(.@"Git.LfsTrack", repo, .{ .pattern = escaped, .file = name, .untrack = true });
+    try s.call(.@"Git.LfsTrack", repo, .{ .pattern = "*.psd", .untrack = true });
+    try expectEqual(0, (try s.status(repo)).lfsPatterns.len);
+    try expectEqualStrings("*.txt text\n", try s.read("work/.gitattributes"));
+    // A pattern not tracked is said so.
+    const cause = try s.expectFailure(.@"Git.LfsTrack", repo, .{ .pattern = "*.psd", .untrack = true });
+    try expectEqualStrings("*.psd is not tracked with Git LFS", cause);
+}
