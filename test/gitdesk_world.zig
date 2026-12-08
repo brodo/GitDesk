@@ -143,6 +143,9 @@ pub const Core = struct {
         .RebaseDialog,
         .CherryPickDialog,
         .AddWorktreeDialog,
+        // 1d4a815 too: the sheet Review Branches, a row of every local branch but the default and
+        // those checked out, with no range.
+        .BranchesReviewDialog,
         // 3c445a8 "The area Issues and the sheet New Issue build every issue with each event": a
         // row of every issue the filter shows, and every label, milestone and issue the sheet can
         // pick, with no range.
