@@ -177,6 +177,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             app.amends.clear();
             app.forms.open(.CommitMessageForm);
             app.untouch(.CommitMessageForm);
+            app.startFromTemplate();
         },
         .@"Op.Commit", .@"Op.AmendCommit" => {
             app.amends.clear();
@@ -184,6 +185,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             app.clearFileSelection();
             app.forms.open(.CommitMessageForm);
             app.untouch(.CommitMessageForm);
+            app.startFromTemplate();
         },
         // The checkout that follows reads the branch that was created.
         .@"Op.CreateBranch" => app.created_branch.set(app.gpa, call.request.name),

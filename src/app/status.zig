@@ -145,6 +145,7 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     // A commit, a checkout or a reset made outside GitDesk ends amend mode, one made while the
     // working tree's draft waited too, once it is open again.
     app.endAmendOffHead();
+    app.startFromTemplate();
     if (app.status_unread) {
         app.status_unread = false;
         if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();

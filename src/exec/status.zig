@@ -2,7 +2,8 @@
 //! commands of an operation (docs/architecture-message-cycle.md). It is read
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
-//! output run at the same time: six, then the count and the newest commits
+//! output run at the same time: seven, the commit template's among them, then the count and the
+//! newest commits
 //! of the history the read asks for with those of it no branch of a remote has, the stashes and
 //! the files of the current branch's if git has any, the files resolved
 //! while an operation waits or conflicts are left, the conflicts the markers of
@@ -47,6 +48,24 @@ const stash_files_args = [_][]const u8{
 };
 /// The worktrees of the repository, a record of NUL-ended lines each, which an empty line ends.
 pub const worktree_args = [_][]const u8{ "worktree", "list", "--porcelain", "-z" };
+/// The file of the commit template, as git expands its path: `~/` from the home.
+const commit_template_args = [_][]const u8{ "config", "--path", "--get", "commit.template" };
+
+/// What the file git's `commit.template` names holds, a path relative to the top of the working
+/// tree as `git commit` reads it there. Null where none is named, and where the value or the file
+/// can't be read: a template that is missing keeps no status from being read.
+fn commitTemplate(r: *Run) git.Error!?[]const u8 {
+    const output = try r.exec(&commit_template_args);
+    if (output.code != 0) return null;
+    const path = std.mem.trimEnd(u8, output.stdout, "\r\n");
+    if (path.len == 0) return null;
+    const limit: Io.Limit = .limited(1024 * 1024);
+    return Io.Dir.cwd().readFileAlloc(r.io, try r.absolute(path), r.arena, limit) catch |e| switch (e) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.Canceled => error.Canceled,
+        else => null,
+    };
+}
 
 /// The files of the stash of `branch`, the newest entry that names it
 /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md), as
@@ -98,18 +117,21 @@ pub fn snapshot(
     var paths_read = io.async(out_beside, .{ r.*, .{&what_waits.operation_args} });
     var worktrees_read = io.async(out_beside, .{ r.*, .{&worktree_args} });
     var branch_remotes_read = io.async(git.besideOf(Run.config), .{ r.*, .{&branch_config.branch_remotes_args} });
+    var template_read = io.async(git.besideOf(commitTemplate), .{ r.*, .{} });
     const tree_out = tree_read.await(io);
     const refs_out = refs_read.await(io);
     const remotes_out = remotes_read.await(io);
     const paths_out = paths_read.await(io);
     const worktrees_out = worktrees_read.await(io);
     const branch_remotes_out = branch_remotes_read.await(io);
+    const template_out = template_read.await(io);
 
     const tree = try parseStatus(a, try tree_out.take(r));
     const refs = try refs_of.parseRefs(a, try refs_out.take(r));
     const remotes = try remotes_out.take(r);
     // Nothing where no key matches.
     const branch_remotes = try branch_remotes_out.take(r) orelse "";
+    const commit_template = try template_out.take(r);
     const paths = try paths_out.take(r);
     const kept = try what_waits.waitingAt(r, paths);
     // The worktree the status is read in is named as the status names it, which may differ from
@@ -220,6 +242,7 @@ pub fn snapshot(
         .worktrees = worktrees,
         .remoteBranches = try refs_of.remoteBranchesOf(a, refs, remotes, current),
         .branchCounts = branch_counts,
+        .commitTemplate = commit_template,
     };
 }
 

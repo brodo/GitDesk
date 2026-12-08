@@ -172,7 +172,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   is of the working tree it was written in: each repository and each worktree keeps its own
   while the app runs, which a switch back and a window that opens it show again, and two windows
   on one working tree show one. Amend mode ends once a status names another HEAD than the commit
-  it amends, or a conflict waits, and the message stays. It
+  it amends, or a conflict waits, and the message stays. An empty commit form that no edit
+  touched starts from the template git's `commit.template` names, its comments taken out, as
+  `git commit` fills its editor with it, after a commit too; not in amend mode, nor while an
+  operation waits. It
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was: the time the shell started the core at, which `minute` posts anew
   each minute; and a new repository's license names this year, of that time in the shell's

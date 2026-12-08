@@ -991,6 +991,7 @@ pub const Window = struct {
     pub const keepDraft = commit_drafts.keepDraft;
     pub const takeDraft = commit_drafts.takeDraft;
     pub const showsItsDraft = commit_drafts.showsItsDraft;
+    pub const startFromTemplate = commit_drafts.startFromTemplate;
 
     /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
     /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch, the branch's upstream lacks

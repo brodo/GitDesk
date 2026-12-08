@@ -256,6 +256,10 @@ How an executor works:
   outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps
   it. It is null without the file
   ([ADR 0152](adr/index.md#0152)).
+  `commitTemplate` is what the file `commit.template` names holds, its path as
+  `git config --path` expands it from the home, and relative to the top of the working tree, as
+  `git commit` reads it there; it is null where none is named, and where the value or the file
+  can't be read, which fails no status.
 - **The history** is read a page at a time, by `Git.Status` for the first and `Git.Log` for the
   next ones, with `git log -z` and fields that NUL ends, which no message holds: of each commit
   its sha, its tags, its summary, its author's name and email, the time with the author's time

@@ -860,6 +860,25 @@ test "the status says when FETCH_HEAD was last written: by a fetch, in each work
     try expectEqual(1_794_920_580, (try s.status(repo)).lastFetched.?);
 }
 
+test "the status reads the commit template git's config names: from the home, from the working tree, or none" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try expectEqual(null, (try s.status(repo)).commitTemplate);
+    // A path from the home, as git expands it, in the global config.
+    try s.write("home/.gitmessage", "feat: \n# Why\n");
+    _ = try s.git("", &.{ "config", "--global", "commit.template", "~/.gitmessage" });
+    try expectEqualStrings("feat: \n# Why\n", (try s.status(repo)).commitTemplate.?);
+    // A path relative to the top of the working tree, as `git commit` reads it there, in the
+    // repository's config, which wins.
+    try s.write("work/.github/message.txt", "fix: \n");
+    _ = try s.git("work", &.{ "config", "commit.template", ".github/message.txt" });
+    try expectEqualStrings("fix: \n", (try s.status(repo)).commitTemplate.?);
+    // A file that is missing is no template, and fails no status.
+    _ = try s.git("work", &.{ "config", "commit.template", "gone.txt" });
+    try expectEqual(null, (try s.status(repo)).commitTemplate);
+}
+
 test "the status names the remote the branch's config names, else origin, else the first there is" {
     const s = try Sandbox.create();
     defer s.destroy();

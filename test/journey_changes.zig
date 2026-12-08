@@ -1509,6 +1509,59 @@ test "a commit refused for an empty summary shows that it is required, until a c
     try expectEqual(.quiet, form.state(.summary));
 }
 
+const template = "# The summary, in fifty characters\nfeat: \n\n# Why it changed\nWhy:\n";
+
+test "an empty commit form starts from git's commit template, and again after a commit" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commitTemplate = template }) });
+    // The core set it, as git's editor would hold it, comments taken out: nothing is touched.
+    var form = try j.form(.CommitMessageForm);
+    try expectEqualStrings("feat:", form.fields.summary.?);
+    try expectEqualStrings("Why:", form.fields.description.?);
+    try expectEqual(0, j.app.touched.get(.CommitMessageForm).count());
+    try expectEqual(0, (try j.shown()).form.?.edits);
+    // The template is the working tree's draft.
+    try expectEqualStrings("feat:", j.core.shared.draftOf(journey.demo).?.summary);
+
+    j.edit(.{ .CommitMessageForm = .{ .summary = "feat: notes" } });
+    j.send(.@"commit.submit", {});
+    try expectEqualStrings("feat: notes", (try j.request(.@"Op.Commit")).request.@"Op.Commit".summary);
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1, .commitTemplate = template }));
+    form = try j.form(.CommitMessageForm);
+    try expectEqualStrings("feat:", form.fields.summary.?);
+    try expectEqualStrings("Why:", form.fields.description.?);
+    try expectEqual(0, j.app.touched.get(.CommitMessageForm).count());
+}
+
+test "a commit template fills no form that holds a message or was edited, amends, or waits on a merge" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // A message typed stays.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Mine" } });
+    j.notify(.{ .status = j.status(.{ .commitTemplate = template }) });
+    try expectEqualStrings("Mine", (try j.form(.CommitMessageForm)).fields.summary.?);
+    // So does a message emptied by hand: the person cleared it.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "" } });
+    j.notify(.{ .status = j.status(.{ .commitTemplate = template }) });
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
+
+    // A merge that waits has git's message, not the template.
+    const k = try Journey.start(.{});
+    defer k.destroy();
+    k.notify(.{ .status = k.status(.{ .operation = .merge, .commitTemplate = template }) });
+    try expectEqualStrings("", (try k.form(.CommitMessageForm)).fields.summary.?);
+
+    // Amend mode starts from the commit it amends, and leaving it starts from the template.
+    const l = try amendingHead(amended);
+    defer l.destroy();
+    const head = l.status(.{ .ahead = 1, .commits = &.{amended}, .totalCommits = 1, .commitTemplate = template });
+    l.notify(.{ .status = head });
+    try expectEqualStrings("Add notes", (try l.form(.CommitMessageForm)).fields.summary.?);
+    l.send(.@"amend.stop", {});
+    try expectEqualStrings("feat:", (try l.form(.CommitMessageForm)).fields.summary.?);
+}
+
 test "a file row has its folder and its name, and the list counts the files" {
     const j = try Journey.start(.{});
     defer j.destroy();

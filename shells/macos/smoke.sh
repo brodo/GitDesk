@@ -12,6 +12,9 @@
 #                        and committed; a line discarded from the gutter's menu
 #   commit-options       an empty commit allowed in the menu of the commit options, and made; the
 #                        session is recorded
+#   commit-template      the commit form started from the template git's commit.template names,
+#                        its comments taken out, a commit made from it, and the form started from
+#                        it again
 #   split                a diff side by side, as the saved state says, a removed line beside the
 #                        added one and a run of more removed lines than added, light and dark, a
 #                        line of the new side left out from its gutter, and lines of the new side
@@ -165,10 +168,10 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session lines commit-options split hunk-controls diff-settings under-popovers text-selection find
-diff-colors words history branches worktrees issues sidebar-size compare settings new-repository repository-settings
-tags reorder squash patches dialogs conflict-marks remote remote-branches copying open-with help shortcuts about notices
-clone-cancel accessibility repositories git-asks quit-at-start"
+parts="first-session lines commit-options commit-template split hunk-controls diff-settings under-popovers
+text-selection find diff-colors words history branches worktrees issues sidebar-size compare settings new-repository
+repository-settings tags reorder squash patches dialogs conflict-marks remote remote-branches copying open-with help
+shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -661,6 +664,32 @@ GITDESK_RECORD="$out/commit-options.log" session
 test "$(git log -1 --format=%s)" = "Nothing changed"
 test -z "$(git show --name-only --format= HEAD)"
 test "$(git status --porcelain)" = "?? new.txt"
+}
+
+# ---- the commit template ----
+part_commit_template() {
+begin commit-template
+numbers_repo
+printf '# A summary of fifty characters\nAdd: \n\n# Why it changed\nWhy:\n' > "$tmp/home/.gitmessage"
+git config --global commit.template '~/.gitmessage'
+open_repo
+# The form starts from the template, its comments taken out; a commit made from it empties the
+# form, which starts from the template again.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+is commit.summary Add:
+is commit.description Why:
+snapshot $out/5e-commit-template
+type commit.summary Add: new.txt
+wait commit.submit
+click commit.submit
+expect commit.last Committed: Add: new.txt
+is commit.summary Add:
+is commit.description Why:
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%B)" = "$(printf 'Add: new.txt\n\nWhy:')"
 }
 
 # ---- a diff side by side ----

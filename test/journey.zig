@@ -133,6 +133,7 @@ pub const Over = struct {
         .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
     },
     branchCounts: []const t.BranchCount = &.{},
+    commitTemplate: ?[]const u8 = null,
 };
 
 /// An effect a call asked for.

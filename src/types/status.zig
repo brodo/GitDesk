@@ -240,6 +240,10 @@ pub const Status = struct {
     /// whose tip `StatusRead.counted` doesn't name with HEAD, and answers the counts it names of
     /// the others.
     branchCounts: []const BranchCount = &.{},
+    /// What the file git's `commit.template` names holds, which an empty commit form starts from,
+    /// as `git commit` fills its editor with it. Null where none is named, and where it can't be
+    /// read.
+    commitTemplate: ?[]const u8 = null,
 
     /// Whether the file at `path` is conflicted.
     pub fn conflicted(s: Status, path: []const u8) bool {

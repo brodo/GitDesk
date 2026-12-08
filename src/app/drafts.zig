@@ -3,6 +3,7 @@
 //! of which is saved (docs/adr/0235-what-gitdesk-saves-on-disk.md). The functions are the
 //! window's, which names each.
 
+const std = @import("std");
 const Always = @import("uim").Always;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
@@ -30,6 +31,23 @@ pub fn showDraft(app: *Window, d: Draft) void {
     app.commit_options = d.options;
     app.amends.setMaybe(app.gpa, d.amends);
     Always.at(.commit_form_shows_the_draft, Draft.same(app.draft(), d));
+}
+
+/// An empty commit form, which no edit touched, starts from the commit template of the working
+/// tree open, as `git commit` fills its editor with it: not in amend mode, which starts from the
+/// commit it amends, nor while an operation waits, whose message git takes in its place. The
+/// core sets it, and nothing of it is touched.
+pub fn startFromTemplate(app: *Window) void {
+    const s = app.status.get() orelse return;
+    const template = s.commitTemplate orelse return;
+    if (s.operation != null or app.amending()) return;
+    const d = app.draft();
+    if (d.summary.len != 0 or d.description.len != 0 or d.touched.count() != 0) return;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const message = forms.templateMessage(arena.allocator(), template);
+    if (message.summary.?.len == 0 and message.description.?.len == 0) return;
+    app.forms.edit(.CommitMessageForm, message);
 }
 
 /// The working tree whose draft the commit form is: the one open, of a repository the list

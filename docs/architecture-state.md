@@ -326,7 +326,11 @@ The library's rule, applied to GitDesk:
     GitHub Desktop keeps `commitToAmend` ([decisions](decisions.md)): a commit, a checkout or a
     reset made outside GitDesk ends it, one made while the draft waited once its working tree is
     open again, and the message stays as it was. Begun while a conflict waits, it fills the
-    message and doesn't start
+    message and doesn't start. An empty form that no edit touched starts from the commit template
+    the status read (`Status.commitTemplate`, `Window.startFromTemplate`), as each status taken,
+    a commit and amend mode left find it, not in amend mode nor while an operation waits, whose
+    message git takes in its place: the core sets it, nothing of it is touched, and it is the
+    draft from then on
 - The area of the repository shown: the changes, the history, the issues or the stash
   - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView`,
     `IssuesView` or `StashView`

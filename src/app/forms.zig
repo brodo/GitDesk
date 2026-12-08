@@ -410,6 +410,27 @@ pub fn squashMessage(a: Allocator, onto: t.CommitInfo, others: []const t.CommitI
     return .{ .summary = trimmed(onto.summary), .description = must(std.mem.join(a, "\n\n", parts.items)) };
 }
 
+/// What the commit form starts from with the commit template `text`, as git cleans up a message
+/// written in its editor: without the lines of comments, which start with `#`, each line without
+/// the white space it ends with, a blank line for each run of them, and none first or last. Its
+/// first line is the summary, the rest the description.
+pub fn templateMessage(a: Allocator, text: []const u8) t.CommitMessageFields {
+    var kept: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw| {
+        if (std.mem.startsWith(u8, raw, "#")) continue;
+        const line = std.mem.trimEnd(u8, raw, &std.ascii.whitespace);
+        const after_blank = kept.items.len == 0 or kept.items[kept.items.len - 1].len == 0;
+        if (line.len == 0 and after_blank) continue;
+        must(kept.append(a, line));
+    }
+    if (kept.items.len != 0 and kept.items[kept.items.len - 1].len == 0) _ = kept.pop();
+    if (kept.items.len == 0) return .initial;
+    const rest = kept.items[1..];
+    const body = if (rest.len != 0 and rest[0].len == 0) rest[1..] else rest;
+    return .{ .summary = kept.items[0], .description = must(std.mem.join(a, "\n", body)) };
+}
+
 /// `description` trimmed and without its `Co-authored-by` lines, each of which is added to
 /// `coauthors` unless it names a co-author there already.
 fn withoutCoauthors(a: Allocator, description: []const u8, coauthors: *std.ArrayList([]const u8)) []const u8 {
@@ -709,6 +730,22 @@ test "a squash's message is GitHub Desktop's: the summary of the commit squashed
         "Why\n\nOne\n\nTwo\n\n" ++ by_ada ++ "\nCo-Authored-By: Bo <bo@example.com>",
         squashMessage(a, paired, also).description.?,
     );
+}
+
+test "a commit template is cleaned up as git cleans up a message: its first line is the summary" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const message = templateMessage(a, "\n# Why:\nfeat: \t\n\n\n# What:\nWhy:  \n\n\n  - item\n\n# end\n\n");
+    try std.testing.expectEqualStrings("feat:", message.summary.?);
+    try std.testing.expectEqualStrings("Why:\n\n  - item", message.description.?);
+    const summary_alone = templateMessage(a, "Fix: \r\n# Say what broke\n");
+    try std.testing.expectEqualStrings("Fix:", summary_alone.summary.?);
+    try std.testing.expectEqualStrings("", summary_alone.description.?);
+    // A body right under the summary is the description.
+    try std.testing.expectEqualStrings("Body", templateMessage(a, "Subject\nBody\n").description.?);
+    // Comments alone are no message.
+    try std.testing.expectEqualStrings("", templateMessage(a, "# Write a summary\n\n#\n").summary.?);
 }
 
 test "a squash's summary is required, and one longer than 50 characters says so" {
