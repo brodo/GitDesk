@@ -18,6 +18,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var shown: Shown?
     /// The changed files of its view model, which it holds.
     private var changed: UnsafeBufferPointer<gd_FileChange> = list(nil, 0)
+    /// The paths of the rows the table holds, in their order.
+    private var rowsShown: [String] = []
 
     /// The text of the filter, which each keystroke sends, and the button of its options.
     private let filter = NSSearchField()
@@ -286,8 +288,21 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         conflicts.enable(shown)
         conflicts.isHidden = !shown.can(GD_ACTION_conflicts_view)
 
+        // Rows of the same files keep their views, which show what changed of them: a reload takes
+        // the rows' views out of the table until its next layout, and a click that comes meanwhile,
+        // such as on a file's checkbox, reaches the table alone, which selects the row instead.
+        let paths = changed.map { text($0.path) }
         applying = true
-        files.table.reloadData()
+        if paths == rowsShown {
+            for row in changed.indices {
+                if let cell = files.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileCell {
+                    show(row, in: cell)
+                }
+            }
+        } else {
+            rowsShown = paths
+            files.table.reloadData()
+        }
         applying = false
         selectFromModel()
         includeAll.enable(GD_ACTION_changes_includeAll_toggle, in: shown)
@@ -399,14 +414,20 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
-        guard let shown, row < changed.count else { return nil }
-        let file = changed[row]
+        guard row < changed.count else { return nil }
         let cell = files.table.makeView(withIdentifier: FileCell.id, owner: nil) as? FileCell ?? FileCell()
+        show(row, in: cell)
+        return cell
+    }
+
+    /// Shows the file of `row` in `cell`, as the last event has it.
+    private func show(_ row: Int, in cell: FileCell) {
+        guard let shown else { return }
+        let file = changed[row]
         let path = text(file.path)
         cell.show(file, canToggle: shown.can(GD_ACTION_changes_file_toggleInclude)) { [core] in
             core.send(path, gd_send_changes_file_toggleInclude)
         }
-        return cell
     }
 
     /// Selects the row of the file the model says is selected, or none.
