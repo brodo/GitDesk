@@ -128,6 +128,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Reorder",
     .@"Git.Squash",
     .@"Git.Reword",
+    .@"Git.Autosquash",
     // Branches, and a commit checked out without one.
     .@"Git.Branch",
     .@"Git.Switch",
@@ -446,6 +447,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Reorder" => rewrite.reorder(work, request),
         .@"Git.Squash" => rewrite.squash(work, request),
         .@"Git.Reword" => rewrite.reword(work, request),
+        .@"Git.Autosquash" => rewrite.autosquash(work, request),
         .@"Git.Branch" => branches.create(work, request),
         .@"Git.Switch" => branches.switchTo(work, request),
         .@"Git.BranchRename" => branches.rename(work, request),

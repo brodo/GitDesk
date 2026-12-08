@@ -310,6 +310,16 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                 .primary = "Begin Edit",
                 .destructive = false,
             },
+            .autosquash => .{
+                .title = "Autosquash Will Require Force Push",
+                .message = must(a.print(
+                    "{s} is on the remote. Folding its fixup and squash commits in rewrites its commits, so " ++
+                        "you will need to force push it afterwards.",
+                    .{rebase.branch},
+                )),
+                .primary = "Begin Autosquash",
+                .destructive = false,
+            },
             // The warning is of a rewrite of the branch alone.
             .pull, .pullMerge, .stash, .checkout => unreachable,
         },
@@ -400,6 +410,7 @@ fn stashBeforeRebase(
         .reorder => .{ "Stash Changes and Reorder", "reorder" },
         .squash => .{ "Stash Changes and Squash", "squash" },
         .editMessage => .{ "Stash Changes and Edit Message", "edit" },
+        .autosquash => .{ "Stash Changes and Autosquash", "autosquash" },
         .pull, .pullMerge => .{ "Stash Changes and Pull", "pull" },
         // The dialog asks before a rewrite or a pull alone; a stash of its own or before a switch asks nothing
         // there (ADR 0247).

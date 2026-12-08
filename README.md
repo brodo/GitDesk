@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 130 operations,
-  92 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 133 operations,
+  93 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -460,7 +460,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   File History, the commits that changed it, its renames followed, each with the file's diff,
   until Show All Commits, a squash with the message its dialog edits, which starts as GitHub Desktop's from
   the commits squashed, a commit's message edited from its menu, which writes it and the
-  commits after it again, and the keys move: the arrows
+  commits after it again, the changes checked committed as a commit's fixup or squash from its
+  menu, which Autosquash folds into it as Tower does, and the keys move: the arrows
   take the place of the commits a commit's menu moves, drawn as the table's drop line with their
   rows lifted under it, under a hint with its buttons, Return moves them there and Escape ends
   the move
@@ -755,7 +756,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 without a person in 59 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
-history, its reorder and squash, the branches, the remotes' branches, the worktrees, a
+history, its reorder, squash and fixup commits, the branches, the remotes' branches, the worktrees, a
 comparison, the tags, a commit exported as a ZIP and saved as a patch, a `git am` and rebases
 stopped at patches, a patch of the changes created and applied, the dialogs, the settings,
 what the menus copy, the Help menu, the windows of the keyboard shortcuts and About, what

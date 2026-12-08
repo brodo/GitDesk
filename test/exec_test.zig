@@ -7307,6 +7307,73 @@ test "commits are squashed into another, which keeps its place and takes the mes
     try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
 }
 
+/// The whole message of the commit `rev` of `work`, without the line breaks after it.
+fn bodyOf(s: *Sandbox, rev: []const u8) ![]const u8 {
+    return std.mem.trimEnd(u8, try s.git("work", &.{ "log", "-1", "--format=%B", rev }), "\n");
+}
+
+/// A commit of the index as the `how` of `sha`, with the message `summary` of its own.
+fn fixupMessage(how: t.FixupKind, sha: []const u8, summary: []const u8) t.CommitMessage {
+    var made = message(summary);
+    made.fixup = .{ .how = how, .sha = sha };
+    return made;
+}
+
+test "a fixup commit and a squash commit name an older commit, and an autosquash folds them into it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try fourCommits(s);
+    const b = try revParse(s, "work", "HEAD~2");
+    const c = try revParse(s, "work", "HEAD~1");
+
+    // A fixup takes git's message of the commit it names, and no message of its own.
+    try s.write("work/b.txt", "b fixed\n");
+    _ = try s.git("work", &.{ "add", "--", "b.txt" });
+    try s.call(.@"Git.Commit", repo, fixupMessage(.fixup, b, ""));
+    try expectEqualStrings("fixup! Add b", try bodyOf(s, "HEAD"));
+    // A squash without a message takes git's alone; with one, its message follows git's.
+    try s.write("work/c.txt", "c squashed\n");
+    _ = try s.git("work", &.{ "add", "--", "c.txt" });
+    try s.call(.@"Git.Commit", repo, fixupMessage(.squash, c, ""));
+    try expectEqualStrings("squash! Add c", try bodyOf(s, "HEAD"));
+    const plain_squash = try revParse(s, "work", "HEAD");
+    try s.write("work/c.txt", "c squashed again\n");
+    _ = try s.git("work", &.{ "add", "--", "c.txt" });
+    var said = fixupMessage(.squash, c, "Say more");
+    said.description = "Why";
+    try s.call(.@"Git.Commit", repo, said);
+    try expectEqualStrings("squash! Add c\n\nSay more\n\nWhy", try bodyOf(s, "HEAD"));
+    const said_squash = try revParse(s, "work", "HEAD");
+    const fixup = try revParse(s, "work", "HEAD~2");
+    _ = try s.expectFailure(.@"Git.Commit", repo, fixupMessage(.fixup, "0000000000", ""));
+
+    // Folded in: each commit after the one it names, the fixup's message dropped, the squashes'
+    // own words added, and `Add d` where it was.
+    try s.call(.@"Git.Autosquash", repo, .{ .folds = &.{
+        .{ .onto = b, .commits = &.{.{ .sha = fixup, .how = .fixup }} },
+        .{ .onto = c, .commits = &.{
+            .{ .sha = plain_squash, .how = .squash },
+            .{ .sha = said_squash, .how = .squash },
+        } },
+    } });
+    try expectEqualStrings("Add d\nAdd c\nAdd b\nAdd a\n", try summaries(s, "work"));
+    try expectEqualStrings("Add b", try bodyOf(s, "HEAD~2"));
+    try expectEqualStrings("b fixed\n", try s.git("work", &.{ "show", "HEAD~2:b.txt" }));
+    try expectEqualStrings("Add c\n\nSay more\n\nWhy", try bodyOf(s, "HEAD~1"));
+    try expectEqualStrings("c squashed again\n", try s.git("work", &.{ "show", "HEAD~1:c.txt" }));
+    const done = try s.status(repo);
+    try expectEqual(null, done.operation);
+    try expectEqual(0, done.changes.len);
+
+    // Nothing to fold, or a commit folded into itself.
+    const head = try revParse(s, "work", "HEAD");
+    _ = try s.expectFailure(.@"Git.Autosquash", repo, .{ .folds = &.{.{ .onto = b, .commits = &.{} }} });
+    _ = try s.expectFailure(.@"Git.Autosquash", repo, .{ .folds = &.{
+        .{ .onto = head, .commits = &.{.{ .sha = head, .how = .fixup }} },
+    } });
+    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+}
+
 test "a squash is refused over changes, and one that conflicts waits as a rebase" {
     const s = try Sandbox.create();
     defer s.destroy();

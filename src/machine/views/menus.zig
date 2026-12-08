@@ -229,6 +229,11 @@ pub const views: []const uim.def.View = &.{
             // of commits by the keyboard in the history (ADR 0184).
             .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .commitReorderable },
             .{ .name = .@"commit.editMessage", .do = .to(.EditCommitMessageDialog), .when = .canEditMessage },
+            // The changes included as a `fixup!` or a `squash!` of the commit, and the autosquash
+            // that folds such commits of the current branch in (docs/decisions.md).
+            .{ .name = .@"commit.createFixup", .do = .to(.@"Op.CommitFixup"), .when = .canCommitFixup },
+            .{ .name = .@"commit.createSquash", .do = .to(.@"Op.CommitFixup"), .when = .canCommitFixup },
+            .{ .name = .@"history.autosquash", .do = .to(.@"Autosquash.Route"), .when = .canAutosquash },
             // The conditions of the menu bar's items, which are given the commit selected, read
             // the menu's commit (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
             .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit"), .when = .oneCommitOfCurrentSelected },

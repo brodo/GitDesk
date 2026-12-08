@@ -405,6 +405,8 @@ pub const CommitRequest = struct {
     options: []const CommitFlag,
     /// The status names an operation: the index holds its result, and is not set back.
     keepIndex: bool = false,
+    /// The commit fixes up an older one, or is squashed into it (`CommitMessage.fixup`).
+    fixup: ?FixupOf = null,
 };
 
 /// What `Git.Commit` commits: the index, with this message.
@@ -415,6 +417,10 @@ pub const CommitMessage = struct {
     amend: bool,
     allowEmpty: bool,
     options: []const CommitFlag,
+    /// The commit is a `fixup!` or a `squash!` of an older one: its summary is git's, of that
+    /// commit's. A fixup has no message of its own, and the summary and the description are empty;
+    /// a squash has the message here, where its summary is not, after git's summary.
+    fixup: ?FixupOf = null,
 };
 
 pub const Paths = struct {
@@ -739,6 +745,37 @@ pub const SquashRequest = struct {
     /// a blank line where it has one.
     summary: []const u8,
     description: []const u8,
+};
+
+/// How a commit made of the changes is folded into an older one by an autosquash: its changes
+/// alone (`fixup!`, the older commit's message kept), or its changes and its message (`squash!`).
+pub const FixupKind = enum { fixup, squash };
+
+/// The older commit a commit made of the changes is folded into, and how: its summary is the older
+/// commit's after `fixup! ` or `squash! `, as `git commit --fixup` and `--squash` write it.
+pub const FixupOf = struct {
+    how: FixupKind,
+    sha: []const u8,
+};
+
+/// The commits an autosquash folds into the commits they fix up, each into the one its summary
+/// names: the commits named and those after them up to HEAD are written again, and every other
+/// commit keeps its place.
+pub const AutosquashRequest = struct {
+    folds: []const Fold,
+};
+
+/// The commits folded into the commit `onto`, oldest first. A fixup takes its changes into it,
+/// whose message stays; a squash its changes and its message, without the summary that names
+/// `onto`, after the message, as git's squash writes it.
+pub const Fold = struct {
+    onto: []const u8,
+    commits: []const Folded,
+};
+
+pub const Folded = struct {
+    sha: []const u8,
+    how: FixupKind,
 };
 
 /// The message a commit of the current branch is to have, as a commit's: the summary, then the

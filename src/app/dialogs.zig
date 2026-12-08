@@ -88,7 +88,7 @@ pub fn confirmation(
             .base = switch (params.stashFor) {
                 .rebase => if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
                 .rebaseOntoCompared => app.history.compare_branch.get(),
-                .reorder, .squash, .editMessage, .pull, .pullMerge, .stash, .checkout => null,
+                .reorder, .squash, .editMessage, .autosquash, .pull, .pullMerge, .stash, .checkout => null,
             },
             .rewrite = params.stashFor,
         } },

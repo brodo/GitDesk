@@ -1761,6 +1761,107 @@ test "an older commit's message edited over changes asks to stash them first; HE
     try j.expectStack(&.{.HistoryView});
 }
 
+test "a commit's menu commits the changes checked as its fixup or its squash, and Autosquash folds them in" {
+    const j = try Journey.start(no_force_push_prompt);
+    defer j.destroy();
+    // A fixup takes no message: the form keeps what was typed.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Half typed" } });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expect(try j.can(.@"commit.createFixup"));
+    try expectEqualStrings(
+        "The branch has no fixup or squash commit to fold in",
+        (try j.withheld(.@"history.autosquash")).?.why,
+    );
+    j.send(.@"commit.createFixup", {});
+    const fixup = (try j.request(.@"Op.CommitFixup")).request.@"Op.CommitFixup";
+    try expectEqual(t.FixupKind.fixup, fixup.fixup.?.how);
+    try expectEqualStrings("a1", fixup.fixup.?.sha);
+    try expectEqualStrings("", fixup.summary);
+    try expectEqualStrings("app.js", fixup.paths[0]);
+    try j.answer(.@"Op.CommitFixup", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.CommitFixup", .{ .@"Git.Add" = {} });
+    try expectEqualStrings("a1", (try j.step(.@"Op.CommitFixup", .@"Git.Commit")).fixup.?.sha);
+    const with_fixup: []const t.CommitInfo = &.{
+        .{ .sha = "c3", .summary = "fixup! Initial commit", .pushed = false, .tags = &.{} },
+        four[2],
+        four[3],
+    };
+    try j.finishWith(.@"Op.CommitFixup", j.status(.{ .ahead = 1, .totalCommits = 3, .commits = with_fixup }));
+
+    // A squash takes the form's message, kept by the fixup, and clears it.
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.createSquash", {});
+    const squash = (try j.request(.@"Op.CommitFixup")).request.@"Op.CommitFixup";
+    try expectEqual(t.FixupKind.squash, squash.fixup.?.how);
+    try expectEqualStrings("Half typed", squash.summary);
+    const with_both: []const t.CommitInfo = &.{
+        .{ .sha = "d4", .summary = "squash! Add app.js", .pushed = false, .tags = &.{} },
+        with_fixup[0],
+        four[2],
+        four[3],
+    };
+    try j.finishWith(.@"Op.CommitFixup", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = with_both }));
+    try expectEqualStrings("", j.app.forms.get(.CommitMessageForm).?.summary orelse "");
+
+    // Autosquash folds each into the commit it names, oldest first; the changes left are stashed
+    // first.
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = with_both, .changes = no_changes }) });
+    j.send(.@"commit.contextMenu", .{ .sha = "d4" });
+    try expect(try j.can(.@"history.autosquash"));
+    j.send(.@"history.autosquash", {});
+    const folds = (try j.request(.@"Op.Autosquash")).request.@"Op.Autosquash".folds;
+    try expectEqual(2, folds.len);
+    try expectEqualStrings("a1", folds[0].onto);
+    try expectEqualStrings("c3", folds[0].commits[0].sha);
+    try expectEqual(t.FixupKind.fixup, folds[0].commits[0].how);
+    try expectEqualStrings("b2", folds[1].onto);
+    try expectEqualStrings("d4", folds[1].commits[0].sha);
+    try expectEqual(t.FixupKind.squash, folds[1].commits[0].how);
+    try expectEqualStrings("Folding in the fixup commits\u{2026}", (try j.busy()).?);
+    try j.finishWith(.@"Op.Autosquash", j.status(.{ .totalCommits = 2, .changes = no_changes }));
+    try j.expectSteps(&.{
+        .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Commit", .@"Git.Status",
+        .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Commit", .@"Git.Status",
+        .@"Git.Autosquash", .@"Git.Status",
+    });
+    try expectEqual(0, j.unresolved());
+}
+
+test "a fixup is withheld without changes checked, and Autosquash over changes stashes them first" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expectEqualStrings(
+        "Include one or more changed files to commit",
+        (try j.withheld(.@"commit.createFixup")).?.why,
+    );
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = &.{
+        .{ .sha = "c3", .summary = "fixup! Add app.js", .pushed = false, .tags = &.{} },
+        four[2],
+        four[3],
+    } }) });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    // b2 is on the remote: the warning of the force push first, then the stash.
+    j.send(.@"history.autosquash", {});
+    try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
+    const warned = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
+    try expectEqualStrings("Autosquash Will Require Force Push", warned.title);
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectEqualStrings("Stash Changes and Autosquash", (try stashAsked(j)).title);
+    j.send(.@"dialog.submit", {});
+    const folds = (try j.request(.@"Op.StashAndAutosquash")).request.@"Op.StashAndAutosquash".folds;
+    try expectEqualStrings("b2", folds[0].onto);
+    try j.answer(.@"Op.StashAndAutosquash", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.finishWith(.@"Op.StashAndAutosquash", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Autosquash", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+}
+
 /// The commits moved by the keyboard and the commit their place is right before, the one of the
 /// row above it, as the history's model says them.
 fn expectMoving(j: *Journey, shas: []const []const u8, before: ?[]const u8) !void {

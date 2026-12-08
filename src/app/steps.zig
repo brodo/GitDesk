@@ -402,7 +402,7 @@ fn refusal(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) 
     const r = call.request;
     return switch (op) {
         // docs/adr/index.md#0107; a commit adds a file resolved by hand, as a continue does.
-        .@"Op.Commit" => if (app.st().unresolved() != 0) texts.commit_conflicted else null,
+        .@"Op.Commit", .@"Op.CommitFixup" => if (app.st().unresolved() != 0) texts.commit_conflicted else null,
         .@"Op.AmendCommit" => if (app.st().conflicts.len != 0) texts.commit_conflicted else null,
         // docs/adr/index.md#0108
         // Those that stash first are checked before the stash and before the rewrite; the pop after
@@ -820,7 +820,7 @@ fn names(saved: ?t.OpenRepository, open: t.OpenRepository) bool {
 /// calls (docs/adr/index.md#0113). Null
 /// for another operation, and for a commit that keeps the index of an operation that waits.
 fn indexSetBack(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
-    if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit") return null;
+    if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit" and op != .@"Op.CommitFixup") return null;
     if (call.request.keepIndex) return null;
     return .{ .@"Git.ResetIndex" = .{} };
 }

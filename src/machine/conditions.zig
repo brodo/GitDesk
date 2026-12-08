@@ -484,6 +484,52 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// The changes included can be committed as a `fixup!` or a `squash!` of the one commit
+        /// named, of the current branch, as `canCommit` holds of a commit: no amend runs, something
+        /// is included or an empty commit allowed, and nothing waits, as no rewrite starts beside
+        /// it (`rewriteRefused`). An autosquash writes it and those after it again, as a reorder
+        /// does: none is a merge.
+        pub fn canCommitFixup(
+            sha: ?[]const u8,
+            rewritable: ?bool,
+            showsOther: bool,
+            isMoving: bool,
+            operation: ?t.Operation,
+            isAmending: bool,
+            hasIncludedChanges: bool,
+            allowEmptyCommit: bool,
+        ) uim.Holds(t.FixupWithheld) {
+            if (isMoving) return .{ .no = .moving };
+            if (rewriteRefused(operation)) return .{ .no = .waiting };
+            if (showsOther) return .{ .no = .otherBranch };
+            if (sha == null) return .{ .no = .notOne };
+            if (isAmending) return .{ .no = .amending };
+            if (!(hasIncludedChanges or allowEmptyCommit)) return .{ .no = .nothingIncluded };
+            if (rewritable != true) return .{ .no = .pastMerge };
+            return .yes;
+        }
+
+        /// The loaded commits of the current branch hold a `fixup!` or a `squash!` commit to fold
+        /// in, and nothing waits, as no rewrite starts beside it (`rewriteRefused`).
+        pub fn canAutosquash(
+            hasFixups: bool,
+            showsOther: bool,
+            isMoving: bool,
+            operation: ?t.Operation,
+        ) uim.Holds(t.AutosquashWithheld) {
+            if (isMoving) return .{ .no = .moving };
+            if (rewriteRefused(operation)) return .{ .no = .waiting };
+            if (showsOther) return .{ .no = .otherBranch };
+            if (!hasFixups) return .{ .no = .noFixups };
+            return .yes;
+        }
+
+        /// The autosquash writes again a commit the upstream holds, and Settings › Prompts says to
+        /// confirm a force push: it warns of the one it will require.
+        pub fn autosquashWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {
+            return rewritesUpstream and promptIsOn;
+        }
+
         /// The edit of a commit's message writes again a commit a remote holds, and Settings ›
         /// Prompts says to confirm a force push: it warns of the one it will require.
         pub fn editWarnsOfForcePush(rewritesPushed: ?bool, promptIsOn: bool) bool {
@@ -1093,6 +1139,11 @@ pub fn Of(comptime M: type) type {
         /// The dialog that stashes the changes first was opened for an edit of a commit's message.
         pub fn stashesForEditMessage(stashFor: t.StashFor) bool {
             return stashFor == .editMessage;
+        }
+
+        /// The dialog that stashes the changes first was opened for an autosquash.
+        pub fn stashesForAutosquash(stashFor: t.StashFor) bool {
+            return stashFor == .autosquash;
         }
 
         /// The dialog that stashes the changes was opened for a rebase, onto a base or the compared branch.

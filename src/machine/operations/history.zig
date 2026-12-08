@@ -144,6 +144,55 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // The changes included committed as a `fixup!` or a `squash!` of the commit of the menu, else
+    // of the one commit selected, as `Op.Commit` commits them; a squash takes the commit form's
+    // message where it has a summary (docs/decisions.md).
+    .{
+        .name = .@"Op.CommitFixup",
+        .effects = &.{
+            .@"Git.ResetIndex",
+            .@"Git.Add",
+            .@"Git.Apply",
+            .@"Git.Commit",
+            .@"Git.Status",
+            .@"Git.Compare",
+        },
+        .then = .back,
+        .params = t.Commit,
+        .request = t.CommitRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // An interactive rebase that folds the `fixup!` and `squash!` commits of the current branch's
+    // loaded commits into the commits they name, whose steps GitDesk writes, as git's
+    // `--autosquash` orders them (docs/decisions.md).
+    .{
+        .name = .@"Op.Autosquash",
+        .effects = &.{ .@"Git.Autosquash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .then = .to(.HistoryView),
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .request = t.AutosquashRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Stash the changes, autosquash as `Op.Autosquash` does, and restore them; one that stops
+    // keeps the stash (ADR 0210).
+    .{
+        .name = .@"Op.StashAndAutosquash",
+        .effects = &.{
+            .@"Git.StashPush",
+            .@"Git.Autosquash",
+            .@"Git.StashPop",
+            .@"Git.Status",
+            .@"Git.Diff",
+            .@"Git.Compare",
+        },
+        .then = .to(.HistoryView),
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .request = t.AutosquashRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // git tag; the tag waits for the next push (ADR 0253).
     .{
         .name = .@"Op.CreateTag",

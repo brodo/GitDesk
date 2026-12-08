@@ -126,7 +126,10 @@
 #                        edited, and the squash with it over a stash
 #   edit-message         an older commit's message edited from its menu over a stash, and HEAD's
 #                        amended
-#   patches             a `git am` stopped at patches that are not applied, skipped, and given
+#   fixup                the changes committed as the fixup and the squash of older commits from a
+#                        commit's menu, Autosquash withheld until then, and the menu bar's
+#                        Autosquash folding them in
+#   patches            a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped and given up, at a white
@@ -233,7 +236,7 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search file-history commit-links
 issue-commits reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
-tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files diff-tools
+tags exports reorder squash edit-message fixup patches dialogs conflict-marks remote stash-files diff-tools
 custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
 quit-at-start"
@@ -3571,6 +3574,66 @@ SCRIPT
 session
 test "$(git log -2 --format=%s)" = "$(printf 'Count to twenty-five\nCount to ten')"
 test "$(git status --porcelain)" = "?? new.txt"
+}
+
+# ---- fixup and squash commits, and an autosquash ----
+part_fixup() {
+begin fixup
+numbers_repo
+git commit -q --allow-empty -m "Count to ten"
+open_repo
+# The menu of "Spell a number" commits the untracked new.txt as its fixup, the summary typed in the
+# form kept; the menu bar's Autosquash says why it waits until then, and the commit's menu leaves
+# it out. Then ten.txt, made between the
+# sessions, is committed as the squash of "Count to ten" with the summary typed, which the form
+# clears, and the menu bar's
+# Autosquash folds both in: git's log has the three commits, the fixup's message gone, the squash's
+# words after "Count to ten".
+older="$(git rev-parse HEAD~1)"
+newest="$(git rev-parse HEAD)"
+cat > "$tmp/script" <<SCRIPT
+type commit.summary Count to eleven
+select sidebar.history
+wait history.count
+click commit:$newest
+menubarhelp menubar.history.autosquash The branch has no fixup or squash commit to fold in
+rightclick commit:$older
+item menu.createFixup Create Fixup Commit
+item menu.createSquash Create Squash Commit
+pick menu.createFixup
+expect history.count 4
+select sidebar.changes
+is commit.summary Count to eleven
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%B)" = "fixup! Spell a number"
+test "$(git show --format= --name-only HEAD)" = "new.txt"
+test -z "$(git status --porcelain)"
+echo ten > ten.txt
+cat > "$tmp/script" <<SCRIPT
+type commit.summary Count to eleven
+select sidebar.history
+wait history.count
+rightclick commit:$newest
+item menu.autosquash Autosquash
+snapshot $out/14q-fixup-menu
+pick menu.createSquash
+expect history.count 5
+select sidebar.changes
+is commit.summary
+select sidebar.history
+click commit:$newest
+menubar menubar.history.autosquash
+expect history.count 3
+quit
+SCRIPT
+session
+test "$(git log --format=%s)" = "$(printf 'Count to ten\nSpell a number\nAdd numbers')"
+test "$(git log -1 --format=%B | sed '/^$/d')" = "$(printf 'Count to ten\nCount to eleven')"
+test "$(git show --format= --name-only HEAD)" = "ten.txt"
+test "$(git show --format= --name-only HEAD~1)" = "$(printf 'new.txt\nnumbers.txt')"
+test -z "$(git status --porcelain)"
 }
 
 # ---- a patch that is not applied, and an edit stop ----

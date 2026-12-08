@@ -30,8 +30,10 @@ Why: [ADR 0042](adr/index.md#0042).
     - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
       `Git.Rebase`, `Git.CherryPick`, `Git.ResetMixed`, and `Git.ResetKeep`, which keeps the
       changes and refuses where one is in the way
-    - commits of the current branch written again: `Git.Reorder`, `Git.Squash`, and `Git.Reword`
-      for a commit's message, which amends HEAD's alone
+    - commits of the current branch written again: `Git.Reorder`, `Git.Squash`, `Git.Reword`
+      for a commit's message, which amends HEAD's alone, and `Git.Autosquash`, the folds the core
+      found of `fixup!` and `squash!` commits as steps GitDesk writes, with git's messages
+      (`Git.Commit` makes such a commit with `--fixup` or `--squash`)
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
     - commits written to a file the person picked (`exports.zig`): `Git.Archive`, the files of a
       commit or a ref as `git archive --format=zip` writes them, and `Git.FormatPatch`, commits
@@ -706,7 +708,7 @@ How an executor works:
   conflicts a rewrite stopped at show in place of both (`StashConflict.Route`) (ADR 0247). Its
   submit leads by
   them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder`,
-  `Op.StashAndSquash`, `Op.StashAndEditMessage` or `Op.StashAndPull`, which
+  `Op.StashAndSquash`, `Op.StashAndEditMessage`, `Op.StashAndAutosquash` or `Op.StashAndPull`, which
   stash as a switch does (`Git.StashPush`), run
   the command of the operation they stand for with its request and its errors, and restore the
   changes (`Git.StashPop`). A rebase's base is the one of the rebase dialog under the question,

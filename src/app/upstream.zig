@@ -77,6 +77,12 @@ pub fn moveRewritesUpstream(app: *const Window) bool {
     return rewritesUpstreamFrom(app, @max(oldest, app.history.place -| 1));
 }
 
+/// Whether the autosquash of the current branch writes again a commit the upstream holds: from
+/// the oldest commit it folds a commit into; false where it folds none.
+pub fn autosquashRewritesUpstream(app: *const Window) bool {
+    return rewritesUpstreamFrom(app, app.oldestFoldedInto() orelse return false);
+}
+
 /// Whether a reorder or a squash that writes again the loaded commits from the one at `oldest` up
 /// to HEAD writes again one the upstream holds: false for a branch without an upstream, true where
 /// it can't be told, for a commit not loaded among them. The upstream has none of its own, and

@@ -42,7 +42,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         null;
     // What `prepare` hands (requests.zig): a commit that keeps the index of an operation that waits
     // picks no lines, and a discard of lines has lines to take back.
-    if (comptime op == .@"Op.Commit" or op == .@"Op.AmendCommit") {
+    if (comptime op == .@"Op.Commit" or op == .@"Op.AmendCommit" or op == .@"Op.CommitFixup") {
         Always.at(.no_lines_picked_while_an_operation_waits, !r.keepIndex or r.lines.len == 0);
     }
     if (comptime op == .@"Op.DiscardChanges") switch (r) {
@@ -244,8 +244,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         => &.{.{ .@"Git.Log" = r }},
         // The index is set back to the last commit, the files are added to it, and the lines of
         // those included in part; while the status names an operation, the index holds its result
-        // and is kept.
-        .@"Op.Commit", .@"Op.AmendCommit" => &.{
+        // and is kept. A `fixup!` or a `squash!` is committed so too.
+        .@"Op.Commit", .@"Op.AmendCommit", .@"Op.CommitFixup" => &.{
             off,
             if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
             if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,
@@ -256,6 +256,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
                 .amend = op == .@"Op.AmendCommit",
                 .allowEmpty = r.allowEmpty,
                 .options = r.options,
+                .fixup = r.fixup,
             } },
         },
         // All changes, or those of one file: it leaves the index as the last commit has it, and
@@ -297,6 +298,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ReorderCommits" => &.{.{ .@"Git.Reorder" = r }},
         .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
         .@"Op.EditCommitMessage" => &.{.{ .@"Git.Reword" = r }},
+        .@"Op.Autosquash" => &.{.{ .@"Git.Autosquash" = r }},
         // The changes are stashed, the branch written again, and the changes restored: a rewrite
         // that fails, or stops at a conflict, ends the commands, and the stash stays
         // (docs/adr/index.md#0210); restored only where `Git.StashPush` made a stash (ADR 0218).
@@ -304,6 +306,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, popped(op, kept) },
         .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, popped(op, kept) },
         .@"Op.StashAndEditMessage" => &.{ .@"Git.StashPush", .{ .@"Git.Reword" = r }, popped(op, kept) },
+        .@"Op.StashAndAutosquash" => &.{ .@"Git.StashPush", .{ .@"Git.Autosquash" = r }, popped(op, kept) },
         // The place the person picks first, then the file written there.
         .@"Op.ExportArchive" => &.{
             .{ .@"External.SaveAs" = r.save },

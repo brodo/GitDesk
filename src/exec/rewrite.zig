@@ -1,6 +1,7 @@
 //! The executors that write commits of the current branch again: moving
-//! commits to another place in its history, squashing commits into one, and
-//! giving a commit another message.
+//! commits to another place in its history, squashing commits into one,
+//! giving a commit another message, and folding `fixup!` and `squash!`
+//! commits into the commits they name.
 //! Each is an interactive rebase whose steps GitDesk writes
 //! (docs/adr/index.md#0090):
 //! git hands the list of steps to its sequence editor, which is a shell
@@ -62,7 +63,7 @@ pub fn reorder(work: *Work, request: t.CommitsBefore) !void {
         try w.print("pick {s}\n", .{sha});
     }
     if (request.before == null) try moved(w, history, moves, "pick");
-    try rebase(work, base, steps.written(), null);
+    try rebase(work, base, steps.written(), .none);
 }
 
 /// Squashes the commits `request.shas` into the commit `request.onto`: it
@@ -99,7 +100,50 @@ pub fn squash(work: *Work, request: t.SquashRequest) !void {
         try w.print("pick {s}\n", .{sha});
         if (i == target) try moved(w, history, squashed, "squash");
     }
-    try rebase(work, base, steps.written(), message);
+    try rebase(work, base, steps.written(), .{ .written = message });
+}
+
+/// Folds each commit of a fold of the request into the commit the fold is onto, as git's
+/// `--autosquash` orders them: they follow it, oldest first, as `fixup` and `squash` steps, and
+/// every other commit keeps its place. A fixup leaves the message as it is; a squash adds its own
+/// message to it, git's summary that names the commit left out, as git writes it with no editor.
+pub fn autosquash(work: *Work, request: t.AutosquashRequest) !void {
+    try work.inSubject();
+    const r = &work.run;
+    var named: std.ArrayList([]const u8) = .empty;
+    var squashes = false;
+    for (request.folds) |fold| {
+        try named.append(work.arena, fold.onto);
+        for (fold.commits) |folded| {
+            if (sameCommit(folded.sha, fold.onto)) return r.fail("{s} is not folded into itself", .{fold.onto});
+            try named.append(work.arena, folded.sha);
+            squashes = squashes or folded.how == .squash;
+        }
+    }
+    if (named.items.len == request.folds.len) return r.fail("no commit to fold in is named", .{});
+    const base = try parentOf(work, try oldestOf(work, named.items));
+    const history = try historyAfter(work, base);
+
+    const folded = try work.arena.alloc(bool, history.len);
+    @memset(folded, false);
+    for (request.folds) |fold| {
+        const onto = try indexOf(work, history, fold.onto);
+        for (fold.commits) |commit| {
+            const at = try indexOf(work, history, commit.sha);
+            if (at < onto) return r.fail("{s} is older than {s}, which it is folded into", .{ commit.sha, fold.onto });
+            folded[at] = true;
+        }
+    }
+    var steps: std.Io.Writer.Allocating = .init(work.arena);
+    const w = &steps.writer;
+    for (history, folded) |sha, gone| {
+        if (gone) continue;
+        try w.print("pick {s}\n", .{sha});
+        for (request.folds) |fold| if (sameCommit(sha, fold.onto)) for (fold.commits) |commit| {
+            try w.print("{t} {s}\n", .{ commit.how, commit.sha });
+        };
+    }
+    try rebase(work, base, steps.written(), if (squashes) .gits else .none);
 }
 
 /// Gives the commit `request.sha` of the current branch the message of the request, kept as a
@@ -134,7 +178,7 @@ pub fn reword(work: *Work, request: t.MessageEdit) !void {
     var steps: std.Io.Writer.Allocating = .init(work.arena);
     const w = &steps.writer;
     for (history, 0..) |sha, i| try w.print("{s} {s}\n", .{ if (i == target) "reword" else "pick", sha });
-    try rebase(work, base, steps.written(), message);
+    try rebase(work, base, steps.written(), .{ .written = message });
 }
 
 /// The message of a commit of `summary` and `description`, kept as they are written but for white
@@ -152,24 +196,42 @@ fn moved(w: *std.Io.Writer, history: []const []const u8, marked: []const bool, c
     for (history, marked) |sha, is| if (is) try w.print("{s} {s}\n", .{ command, sha });
 }
 
+/// The messages of the commits the squash and reword steps of a rebase make: none are made, the
+/// one message `written`, or git's own, which it writes with no editor.
+const Messages = union(enum) {
+    none,
+    written: []const u8,
+    gits,
+};
+
 /// Rebases the current branch from after `base`, or from its first commit,
-/// with `steps` as its list of steps, and `message` as the message of the
-/// commit its squash steps make, where it has any.
-fn rebase(work: *Work, base: ?[]const u8, steps: []const u8, message: ?[]const u8) !void {
+/// with `steps` as its list of steps, and `messages` as the messages of the
+/// commits its squash steps make.
+fn rebase(work: *Work, base: ?[]const u8, steps: []const u8, messages: Messages) !void {
     const r = &work.run;
     const confined = r.env orelse return r.fail("no repository is open", .{});
     var env = try confined.clone(work.arena);
     try env.put("GIT_SEQUENCE_EDITOR", sequence_editor);
     try env.put(steps_variable, steps);
-    if (message) |text| {
-        try env.put("GIT_EDITOR", message_editor);
-        try env.put(message_variable, text);
+    switch (messages) {
+        .none => {},
+        .written => |text| {
+            try env.put("GIT_EDITOR", message_editor);
+            try env.put(message_variable, text);
+        },
+        // git starts no editor named `:`, and takes the message it wrote.
+        .gits => try env.put("GIT_EDITOR", ":"),
     }
     r.env = &env;
     defer r.env = confined;
     // A message written in the editor loses its lines that start with `#` to git's clean-up of
-    // comments; the squash's is kept as a commit's from the changes is, given with `-m`.
-    const cleanup: []const []const u8 = if (message != null) &.{ "-c", "commit.cleanup=whitespace" } else &.{};
+    // comments; the squash's is kept as a commit's from the changes is, given with `-m`. git's own
+    // loses its comments, the summary of a `squash!` among them, whatever the user's config says.
+    const cleanup: []const []const u8 = switch (messages) {
+        .none => &.{},
+        .written => &.{ "-c", "commit.cleanup=whitespace" },
+        .gits => &.{ "-c", "commit.cleanup=strip" },
+    };
     // The user's `rebase.autoStash` would take changes of the working tree along; they make it refuse.
     const rebasing: []const []const u8 = &.{ "rebase", "--interactive", "--no-autostash", base orelse "--root" };
     _ = try r.out(try std.mem.concat(work.arena, []const u8, &.{ cleanup, rebasing }));

@@ -508,8 +508,14 @@ pub fn commit(work: *Work, request: t.CommitMessage) !void {
     try work.inSubject();
     const a = work.arena;
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(a, &.{ "commit", "--quiet", "--cleanup=whitespace", "-m", request.summary });
-    if (request.description.len != 0) try args.appendSlice(a, &.{ "-m", request.description });
+    try args.appendSlice(a, &.{ "commit", "--quiet", "--cleanup=whitespace" });
+    // A `fixup!` or a `squash!` has git's summary, of the commit it names; a squash's message of
+    // its own follows it, where it has one, else git writes it with no editor.
+    if (request.fixup) |of| try args.append(a, try a.print("--{t}={s}", .{ of.how, of.sha }));
+    if (request.fixup == null or request.summary.len != 0) {
+        try args.appendSlice(a, &.{ "-m", request.summary });
+        if (request.description.len != 0) try args.appendSlice(a, &.{ "-m", request.description });
+    } else if (request.fixup.?.how == .squash) try args.append(a, "--no-edit");
     if (request.amend) try args.append(a, "--amend");
     if (request.allowEmpty) try args.append(a, "--allow-empty");
     for (request.options) |option| try args.append(a, switch (option) {

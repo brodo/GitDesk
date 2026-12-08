@@ -387,6 +387,29 @@ pub const machine: uim.Machine = .{
             .window(.@"history.moving"),
             .window(.@"repo.operation"),
         }, .why = t.EditMessageWithheld },
+        // Create Fixup Commit and Create Squash Commit: a commit of the changes that an autosquash
+        // folds into the commit named, as Tower makes one; Autosquash folds in those of the
+        // current branch, as Tower offers it in the history (docs/decisions.md).
+        .{ .name = .canCommitFixup, .reads = &.{
+            .param(.sha),
+            .projection(.commitRewritable),
+            .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
+            .window(.@"repo.operation"),
+            .window(.@"repo.amending"),
+            .window(.@"repo.hasIncludedChanges"),
+            .window(.@"repo.allowEmptyCommit"),
+        }, .why = t.FixupWithheld },
+        .{ .name = .canAutosquash, .reads = &.{
+            .window(.@"history.autosquash"),
+            .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
+            .window(.@"repo.operation"),
+        }, .why = t.AutosquashWithheld },
+        .{ .name = .autosquashWarnsOfForcePush, .reads = &.{
+            .window(.@"history.autosquashRewritesUpstream"),
+            .state(.@"settings.prompts.forcePushing"),
+        } },
         .{ .name = .editWarnsOfForcePush, .reads = &.{
             .projection(.messageEditRewritesPushed),
             .state(.@"settings.prompts.forcePushing"),
@@ -643,6 +666,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForEditMessage, .reads = &.{.param(.stashFor)} },
+        .{ .name = .stashesForAutosquash, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForRebase, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForPull, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForCheckout, .reads = &.{.param(.stashFor)} },
@@ -1048,6 +1072,19 @@ pub const machine: uim.Machine = .{
                 .params = .of(.{ .stashFor = .editMessage }),
             },
         }, .otherwise = .to(.@"Op.EditCommitMessage") },
+        // Autosquash: as `Reorder.Route` does.
+        .{ .name = .@"Autosquash.Route", .cases = &.{
+            .{
+                .when = .autosquashWarnsOfForcePush,
+                .do = .to(.ConfirmRebaseForcePushDialog),
+                .params = .of(.{ .stashFor = .autosquash }),
+            },
+            .{
+                .when = .changesOnBranch,
+                .do = .to(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .autosquash }),
+            },
+        }, .otherwise = .to(.@"Op.Autosquash") },
         // The comparison's button: a rebase warns of the force push first, as `Rebase.Route`
         // does, and one over changes asks to stash them after it (ADR 0210).
         .{ .name = .@"CompareMerge.Route", .cases = &.{
@@ -1069,6 +1106,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
             .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
+            .{ .when = .stashesForAutosquash, .do = .to(.@"Op.StashAndAutosquash") },
             .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
         }, .otherwise = .to(.@"Op.StashAndRebase") },
         // Stash All Changes: where the branch has a stash, it asks first to overwrite it (ADR 0247).
@@ -1081,6 +1119,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
             .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
+            .{ .when = .stashesForAutosquash, .do = .to(.@"Op.StashAndAutosquash") },
             .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
             .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
             .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
@@ -1193,6 +1232,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForReorder, .do = .to(.@"Op.ReorderCommits") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.SquashCommits") },
             .{ .when = .stashesForEditMessage, .do = .to(.@"Op.EditCommitMessage") },
+            .{ .when = .stashesForAutosquash, .do = .to(.@"Op.Autosquash") },
         }, .otherwise = .to(.@"Op.Rebase") },
         // After a continue or a skip: the conflicts dialog shows the next stop where something is
         // left to resolve or skip; otherwise everything closes, as when the operation is over or
@@ -1388,6 +1428,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Reorder", .request = t.CommitsBefore },
         .{ .name = .@"Git.Squash", .request = t.SquashRequest },
         .{ .name = .@"Git.Reword", .request = t.MessageEdit },
+        .{ .name = .@"Git.Autosquash", .request = t.AutosquashRequest },
     },
     .tasks = &.{
         // Fetch the tracking remote in the background, started by `Fetch.Due`. Never navigates.

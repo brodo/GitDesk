@@ -16,6 +16,7 @@ test "the types of the app core hold no IO" {
         @import("app/diffs.zig"),
         @import("app/drafts.zig"),
         @import("app/filter.zig"),
+        @import("app/fixups.zig"),
         @import("app/form_hooks.zig"),
         @import("app/forms.zig"),
         @import("app/fuzzy.zig"),

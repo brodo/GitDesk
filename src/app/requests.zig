@@ -314,6 +314,29 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             } };
         },
         .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
+        // The changes included, as a commit of them takes them, folded into the commit named: a
+        // squash with the form's message where it has a summary, a fixup with none of its own.
+        .@"Op.CommitFixup" => fixup: {
+            if (!app.rewritable(p.sha)) return invalid(op, "the commit can't be written again");
+            const how: t.FixupKind = switch (call.action) {
+                .@"commit.createFixup" => .fixup,
+                .@"commit.createSquash" => .squash,
+            };
+            var request = commit(a, app);
+            if (how == .fixup or forms.trimmed(request.summary).len == 0) {
+                request.summary = "";
+                request.description = "";
+            }
+            request.fixup = .{ .how = how, .sha = dupe(a, p.sha) };
+            break :fixup request;
+        },
+        // The `fixup!` and `squash!` commits of the loaded commits of the current branch, each
+        // folded into the commit it names.
+        .@"Op.Autosquash", .@"Op.StashAndAutosquash" => autosquash: {
+            const found = Window.autosquashFolds(a, app);
+            if (found.len == 0) return invalid(op, "the branch has no fixup or squash commit to fold in");
+            break :autosquash .{ .folds = found };
+        },
         .@"Op.StashAll" => .{ .stashPath = if (p.stashPath) |path| dupe(a, path) else null },
         .@"Op.RestoreStashFile" => .{
             .path = dupe(a, p.path orelse return invalid(op, "no file of the stash is named")),
@@ -908,7 +931,7 @@ fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_
         .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)),
         .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
             return invalid(op, "no branch is compared")),
-        .reorder, .squash, .editMessage, .pull, .pullMerge, .stash, .checkout => return invalid(
+        .reorder, .squash, .editMessage, .autosquash, .pull, .pullMerge, .stash, .checkout => return invalid(
             op,
             "no rebase was asked for",
         ),

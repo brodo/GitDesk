@@ -328,6 +328,12 @@ pub const checkout_commit = "Check Out Commit";
 pub const reorder_commit = "Reorder Commit";
 // Tower's item, "Edit Commit Message", which asks for the message (`commit.editMessage`).
 pub const edit_commit_message_ellipsis = "Edit Commit Message\u{2026}";
+// The changes included committed as a `fixup!` or a `squash!` of the commit (`commit.createFixup`,
+// `commit.createSquash`), and those of the branch folded in, Tower's "Autosquash"
+// (`history.autosquash`).
+pub const create_fixup_commit = "Create Fixup Commit";
+pub const create_squash_commit = "Create Squash Commit";
+pub const autosquash = "Autosquash";
 pub const revert_changes_in_commit = "Revert Changes in Commit";
 pub const create_branch_from_commit_ellipsis = "Create Branch from Commit\u{2026}";
 pub const create_tag_ellipsis = "Create Tag\u{2026}";

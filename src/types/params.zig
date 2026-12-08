@@ -319,6 +319,8 @@ pub const StashFor = enum {
     squash,
     /// The message of an older commit edited, which writes it and those after it again.
     editMessage,
+    /// The autosquash of the current branch's `fixup!` and `squash!` commits.
+    autosquash,
     /// Stash All Changes: the stash and nothing after it.
     stash,
     /// A switch of branches that leaves the changes on the branch left.

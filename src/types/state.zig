@@ -134,6 +134,15 @@ pub const CheckoutCommitWithheld = enum { moving, notOne, head };
 /// The condition `commitNotPushed`.
 pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
 
+/// The condition `canCommitFixup`: the commit is amended (`amending`), nothing is included to
+/// commit (`nothingIncluded`), or a merge commit is the commit or after it up to HEAD, which an
+/// autosquash writes no merge again past (`pastMerge`).
+pub const FixupWithheld = enum { moving, waiting, otherBranch, notOne, amending, nothingIncluded, pastMerge };
+
+/// The condition `canAutosquash`: the loaded commits of the current branch hold no `fixup!` or
+/// `squash!` commit whose commit is among them (`noFixups`).
+pub const AutosquashWithheld = enum { moving, waiting, otherBranch, noFixups };
+
 /// The condition `selectedCommitsReorderable`: a merge commit is among those selected or after
 /// them up to HEAD.
 pub const ReorderWithheld = enum {
@@ -419,6 +428,11 @@ pub const History = struct {
     /// A drop of the commits moved, at their place, writes again a commit the upstream holds, or
     /// it can't be told; false while none are moved.
     moveRewritesUpstream: bool = false,
+    /// The loaded commits of the current branch hold a `fixup!` or a `squash!` commit whose commit
+    /// is among them, which an autosquash folds in (`fixups.zig`).
+    autosquash: bool = false,
+    /// The autosquash writes again a commit the upstream holds, or it can't be told.
+    autosquashRewritesUpstream: bool = false,
 };
 
 /// What the filter of the changed files hides, which the app core keeps

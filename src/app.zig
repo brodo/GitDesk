@@ -59,6 +59,7 @@ const view_models = @import("app/view_models.zig");
 const changes_filter = @import("app/filter.zig");
 const keyboard_move = @import("app/move.zig");
 const upstream = @import("app/upstream.zig");
+const fixups = @import("app/fixups.zig");
 const commit_drafts = @import("app/drafts.zig");
 const shared_state = @import("app/shared.zig");
 pub const Shared = shared_state.Shared;
@@ -568,6 +569,13 @@ pub const Window = struct {
     pub const dropRewritesUpstream = upstream.dropRewritesUpstream;
     pub const messageEditRewritesPushed = upstream.messageEditRewritesPushed;
     pub const moveRewritesUpstream = upstream.moveRewritesUpstream;
+    pub const autosquashRewritesUpstream = upstream.autosquashRewritesUpstream;
+
+    // ---- the `fixup!` and `squash!` commits of the current branch (app/fixups.zig) ----
+
+    pub const hasFixups = fixups.hasFixups;
+    pub const oldestFoldedInto = fixups.oldestFoldedInto;
+    pub const autosquashFolds = fixups.folds;
 
     // ---- the selection (app/selection.zig) ----
 
@@ -820,6 +828,8 @@ pub const Window = struct {
                 .placeByMoved = app.placeByMoved(),
                 .compareRebaseRewritesUpstream = app.compareRebaseRewritesUpstream(),
                 .moveRewritesUpstream = app.moveRewritesUpstream(),
+                .autosquash = app.hasFixups(),
+                .autosquashRewritesUpstream = app.autosquashRewritesUpstream(),
             },
             .issues = app.issuesLive(),
         };
@@ -1199,6 +1209,8 @@ pub const Window = struct {
             .commitNotMerge,
             .selectedCommitsReorderable,
             .canEditMessage,
+            .canCommitFixup,
+            .canAutosquash,
             => texts.selectedCommitsWithheld(a, M.ReasonOf(condition), reason, app.st().operation),
             // Asked only for a condition that names its reasons.
             else => comptime unreachable,
@@ -1461,6 +1473,7 @@ test {
     _ = @import("app/status_index.zig");
     _ = @import("app/commit_list.zig");
     _ = commit_history;
+    _ = fixups;
     _ = line_picks;
     _ = windows;
     _ = steps;

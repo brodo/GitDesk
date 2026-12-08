@@ -307,6 +307,26 @@ fn notApplied(world: *World, repo: *Repo, pick: Pick) Error!void {
     });
 }
 
+/// Whether a fold of `folds` is onto the commit `sha`.
+fn isOnto(folds: []const t.Fold, sha: []const u8) bool {
+    for (folds) |fold| if (eql(fold.onto, sha)) return true;
+    return false;
+}
+
+/// `message` with the message of the squash `added` after it, as git writes it with no editor: its
+/// summary left out where it is a `squash!`'s or a `fixup!`'s, which git comments out, and blank
+/// lines between. Kept past the call, as the steps left wait past it.
+fn withSquash(world: *World, a: Allocator, message: Rewrite.Message, added: *const Commit) !Rewrite.Message {
+    const fixupish = std.mem.startsWith(u8, added.summary, "squash! ") or
+        std.mem.startsWith(u8, added.summary, "fixup! ");
+    var parts: std.ArrayList([]const u8) = .empty;
+    for ([_][]const u8{ message.description, if (fixupish) "" else added.summary, added.description }) |part| {
+        const trimmed = std.mem.trim(u8, part, " \t\r\n");
+        if (trimmed.len != 0) try parts.append(a, trimmed);
+    }
+    return .{ .summary = message.summary, .description = try world.keep(try std.mem.join(a, "\n\n", parts.items)) };
+}
+
 /// The message git commits `pick` with: the commit's own, git's of a revert, or the one a squash
 /// or a reword was given.
 fn messageOf(a: Allocator, pick: Pick) !Rewrite.Message {
@@ -2116,6 +2136,22 @@ fn perform(
                 return world.fail("there is no commit to amend", .{});
             if (repo.conflicts.items.len != 0)
                 return world.fail("error: Committing is not possible because you have unmerged files.", .{});
+            // A `fixup!` or a `squash!` has git's summary, of the commit it names, and a squash's
+            // message of its own after it, as the executor asks git.
+            var summary = request.summary;
+            var description = request.description;
+            if (request.fixup) |of| {
+                const named = world.commitOf(of.sha) orelse
+                    return world.fail("fatal: could not lookup commit '{s}'", .{of.sha});
+                summary = try world.keep(try std.fmt.allocPrint(a, "{t}! {s}", .{ of.how, named.summary }));
+                description = if (request.summary.len == 0)
+                    ""
+                else if (request.description.len == 0)
+                    request.summary
+                else
+                    try std.fmt.allocPrint(a, "{s}\n\n{s}", .{ request.summary, request.description });
+                description = try world.keep(description);
+            }
             try world.identified(repo);
             // git commits the index: with nothing added it makes no commit, but where it is
             // allowed to be empty, amends one, or ends a merge.
@@ -2127,7 +2163,7 @@ fn perform(
             if (!staged_any and request.amend and !request.allowEmpty and head.?.files.len == 0)
                 return world.fail("You asked to amend the most recent commit, but it would be empty.", .{});
             // `prepare-commit-msg` runs with `--no-verify` too, and its refusal changes nothing.
-            if (hookRefuses(repo, request.summary, request.description)) return world.fail(hook_refused, .{});
+            if (hookRefuses(repo, summary, description)) return world.fail(hook_refused, .{});
             // The commit ends a merge, and a cherry-pick or a revert with no commit left; git's
             // sequencer keeps one with commits left waiting, and a rebase waits as it did. git
             // keeps the conflicts of the files resolved past the commit.
@@ -2189,7 +2225,7 @@ fn perform(
                 });
                 try world.setTip(repo, made.sha);
             } else {
-                _ = try world.record(a, repo, request.summary, request.description, committed.items, merging_from);
+                _ = try world.record(a, repo, summary, description, committed.items, merging_from);
             }
         },
         // Every file the index or the last commit has is as the last commit has it: a new file
@@ -2893,6 +2929,50 @@ fn perform(
                 if (has(request.shas, c.sha) and !eql(c.sha, request.onto)) continue;
                 try steps.append(a, .{ .commit = c });
                 if (eql(c.sha, request.onto)) try steps.appendSlice(a, squashed.items);
+            }
+            try rebaseSteps(world, a, repo, effect, chain, oldest, steps.items);
+        },
+        // As the executor does: the commits of each fold follow the commit it is onto, oldest
+        // first, each squashed into it; a fixup keeps its message, a squash adds its own, without
+        // its summary that names the commit, as git writes it with no editor. Every other commit
+        // keeps its place.
+        .@"Git.Autosquash" => {
+            const repo = try world.subjectRepo(subject);
+            var named: std.ArrayList([]const u8) = .empty;
+            for (request.folds) |fold| {
+                try named.append(a, fold.onto);
+                for (fold.commits) |folded| {
+                    if (eql(folded.sha, fold.onto)) return world.refuse("{s} is not folded into itself", .{fold.onto});
+                    try named.append(a, folded.sha);
+                }
+            }
+            if (named.items.len == request.folds.len) return world.refuse("no commit to fold in is named", .{});
+            const chain = try world.firstParents(a, tipOf(repo));
+            const oldest = try world.rewritable(chain, named.items);
+            for (request.folds) |fold| for (fold.commits) |folded| {
+                if (placeIn(chain, folded.sha).? > placeIn(chain, fold.onto).?)
+                    return world.refuse("{s} is older than {s}, which it is folded into", .{ folded.sha, fold.onto });
+            };
+            try world.indexFree(a, repo);
+            try world.noRebase(repo);
+            try world.noTrackedChanges(repo, "rebase");
+            try world.identified(repo);
+            var steps: std.ArrayList(Pick) = .empty;
+            var i = oldest + 1;
+            while (i > 0) {
+                i -= 1;
+                const c = chain[i];
+                if (has(named.items, c.sha) and !isOnto(request.folds, c.sha)) continue;
+                try steps.append(a, .{ .commit = c });
+                for (request.folds) |fold| if (eql(fold.onto, c.sha)) {
+                    // The steps left wait past the call, which keeps its request no longer.
+                    var message: Rewrite.Message = .{ .summary = c.summary, .description = c.description };
+                    for (fold.commits) |folded| {
+                        const added = chain[placeIn(chain, folded.sha).?];
+                        if (folded.how == .squash) message = try withSquash(world, a, message, added);
+                        try steps.append(a, .{ .commit = added, .how = .squash, .message = message });
+                    }
+                };
             }
             try rebaseSteps(world, a, repo, effect, chain, oldest, steps.items);
         },

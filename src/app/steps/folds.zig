@@ -225,6 +225,16 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             app.untouch(.CommitMessageForm);
             app.startFromTemplate();
         },
+        // The form's message stays, but where a squash took it.
+        .@"Op.CommitFixup" => {
+            app.clearExcluded();
+            app.clearFileSelection();
+            if (call.request.summary.len != 0) {
+                app.forms.open(.CommitMessageForm);
+                app.untouch(.CommitMessageForm);
+                app.startFromTemplate();
+            }
+        },
         // The checkout that follows reads the branch that was created.
         .@"Op.CreateBranch" => app.created_branch.set(app.gpa, call.request.name),
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),

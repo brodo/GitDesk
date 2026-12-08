@@ -50,8 +50,9 @@ enum SharedItems {
         SharedItem(title: GD_TEXT_collapse_expanded_lines, id: "collapseExpanded",
                    action: GD_ACTION_diff_collapseExpanded, send: gd_send_diff_collapseExpanded),
     ]
-    /// A commit's items that write a branch with it, cherry-picking it among them; Reorder counts
-    /// the commits it moves where a model words it.
+    /// A commit's items that write a branch with it, cherry-picking it among them, the changes
+    /// committed as its fixup or its squash and the autosquash that folds those in among them;
+    /// Reorder counts the commits it moves where a model words it.
     static let commitWrites = [
         SharedItem(title: GD_TEXT_amend_commit_ellipsis, id: "amend", action: GD_ACTION_commit_amend,
                    send: gd_send_commit_amend),
@@ -63,6 +64,12 @@ enum SharedItems {
                    send: gd_send_commit_reorder),
         SharedItem(title: GD_TEXT_edit_commit_message_ellipsis, id: "editMessage", action: GD_ACTION_commit_editMessage,
                    send: gd_send_commit_editMessage),
+        SharedItem(title: GD_TEXT_create_fixup_commit, id: "createFixup", action: GD_ACTION_commit_createFixup,
+                   send: gd_send_commit_createFixup),
+        SharedItem(title: GD_TEXT_create_squash_commit, id: "createSquash", action: GD_ACTION_commit_createSquash,
+                   send: gd_send_commit_createSquash),
+        SharedItem(title: GD_TEXT_autosquash, id: "autosquash", action: GD_ACTION_history_autosquash,
+                   send: gd_send_history_autosquash),
         SharedItem(title: GD_TEXT_revert_changes_in_commit, id: "revert", action: GD_ACTION_commit_revert,
                    send: gd_send_commit_revert),
         SharedItem(title: GD_TEXT_cherry_pick_commit_ellipsis, id: "cherryPick", action: GD_ACTION_commit_cherryPick,

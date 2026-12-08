@@ -258,6 +258,19 @@ pub const views: []const uim.def.View = &.{
                 .given = commit,
             },
             .{
+                .name = .@"commit.createFixup",
+                .do = .to(.@"Op.CommitFixup"),
+                .when = .canCommitFixup,
+                .given = commit,
+            },
+            .{
+                .name = .@"commit.createSquash",
+                .do = .to(.@"Op.CommitFixup"),
+                .when = .canCommitFixup,
+                .given = commit,
+            },
+            .{ .name = .@"history.autosquash", .do = .to(.@"Autosquash.Route"), .when = .canAutosquash },
+            .{
                 .name = .@"commit.revert",
                 .do = .to(.@"Op.RevertCommit"),
                 .when = .oneCommitOfCurrentSelected,
