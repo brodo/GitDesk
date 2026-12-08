@@ -8520,7 +8520,7 @@ test "the status lists the submodules with their state, and a clone, a switch an
     try expectEqualStrings(first, other_commit[0].sha);
 }
 
-test "a submodule update clones one not initialized, and checks out the commit recorded" {
+test "a submodule update clones one not initialized, and a submodule is removed and added again" {
     const s = try Sandbox.create();
     defer s.destroy();
     try allowLocalSubmodules(s);
@@ -8543,6 +8543,24 @@ test "a submodule update clones one not initialized, and checks out the commit r
     try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "libs/core" });
     try expectEqual(.current, (try s.status(repo)).submodules[0].state);
     try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+
+    // Added at another path, git clones it there, staged with .gitmodules.
+    try s.call(.@"Git.SubmoduleAdd", repo, .{ .url = try s.path("core"), .path = "vendor/core" });
+    try expectEqual(2, (try s.status(repo)).submodules.len);
+    try expectEqualStrings("one\n", try s.read("work/vendor/core/core.txt"));
+    // Removed, it is gone from the folder, the index and .gitmodules, staged.
+    try s.call(.@"Git.SubmoduleRemove", repo, .{ .path = "vendor/core" });
+    try expectEqual(1, (try s.status(repo)).submodules.len);
+    try std.testing.expectError(error.FileNotFound, s.read("work/vendor/core/core.txt"));
+    try expectEqual(null, std.mem.indexOf(u8, try s.read("work/.gitmodules"), "vendor/core"));
+    // Its repository stays in .git/modules, and git refuses to add one at its path again, with its
+    // words, where it would take that repository whatever URL is given.
+    const kept_file = try s.git("work", &.{ "--git-dir=.git/modules/vendor/core", "show", "HEAD:core.txt" });
+    try expectEqualStrings("one\n", kept_file);
+    _ = try s.expectError(.@"Git.SubmoduleAdd", .@"Remote.Failed", repo, .{
+        .url = try s.path("core"),
+        .path = "vendor/core",
+    });
 
     // A path that is no submodule, as one removed meanwhile, updates nothing, and git says nothing.
     try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "a.txt" });

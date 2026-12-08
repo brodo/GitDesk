@@ -1004,6 +1004,15 @@ test "every confirmation says what it asks, names what it acts on and whether it
                 "changes in it.",
             "Remove",
         }, true) },
+        .{ .ConfirmRemoveSubmoduleDialog, asks(.ConfirmRemoveSubmoduleDialog, .{
+            .submodule = "libs/core",
+            .repository = journey.demo ++ "/libs/core",
+        }, .{
+            "Remove Submodule",
+            "Are you sure you want to remove the submodule libs/core? Its folder is deleted, with any changes " ++
+                "in it, and the removal is left to commit.",
+            "Remove",
+        }, true) },
         .{ .ConfirmRemoveRemoteDialog, asks(.ConfirmRemoveRemoteDialog, .{ .remote = "origin" }, .{
             "Remove Remote",
             "Are you sure you want to remove the remote origin? Its branches are removed from this repository, " ++
@@ -1196,6 +1205,7 @@ test "every dialog with a form has a title and a primary button, and a label per
         .{ .RenameBranchDialog, "Rename Branch", "Rename main" },
         .{ .CreateTagDialog, "Create a Tag", "Create Tag" },
         .{ .AddRemoteDialog, "Add Remote", "Add Remote" },
+        .{ .AddSubmoduleDialog, "Add Submodule", "Add Submodule" },
         .{ .RenameRemoteDialog, "Rename Remote", "Rename" },
         .{ .EditRemoteUrlDialog, "Edit Remote URL", "Save" },
         // Titled by the pane shown, with no button that saves (ADR 0260).

@@ -563,6 +563,16 @@ enum FormFields {
                          fields: gd_form_RenameBranchDialog)
             return [f.text("name", GD_RenameBranchDialog_name, has: \.has_name, value: \.name,
                            edit: gd_edit_RenameBranchDialog_name)]
+        case GD_FORM_AddSubmoduleDialog:
+            let f = Form(id: form, core: core, label: gd_AddSubmoduleDialog_label,
+                         error: gd_AddSubmoduleDialog_error, hint: gd_AddSubmoduleDialog_hint,
+                         fields: gd_form_AddSubmoduleDialog)
+            return [
+                f.text("url", GD_AddSubmoduleDialog_url, has: \.has_url, value: \.url,
+                       edit: gd_edit_AddSubmoduleDialog_url),
+                f.text("path", GD_AddSubmoduleDialog_path, has: \.has_path, value: \.path,
+                       edit: gd_edit_AddSubmoduleDialog_path),
+            ]
         case GD_FORM_AddRemoteDialog:
             let f = Form(id: form, core: core, label: gd_AddRemoteDialog_label, error: gd_AddRemoteDialog_error,
                          hint: gd_AddRemoteDialog_hint, fields: gd_form_AddRemoteDialog)

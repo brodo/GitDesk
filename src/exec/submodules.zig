@@ -47,6 +47,26 @@ pub fn update(work: *Work, request: t.SubmoduleUpdateRequest) !void {
     _ = try work.run.talk(&.{ "submodule", "update", "--init", "--recursive", "--progress", "--", request.path });
 }
 
+/// Adds the repository at `request.url` as a submodule at `request.path` of the working tree of the
+/// call's subject: git clones it there, and stages it and `.gitmodules`. A path of a submodule
+/// removed before has its repository in `.git/modules` still, and git refuses it, with its words:
+/// `--force`, which would take that repository whatever URL is given, is not passed.
+pub fn add(work: *Work, request: t.SubmoduleAddRequest) !void {
+    try work.inSubject();
+    work.watch();
+    _ = try work.run.talk(&.{ "submodule", "add", "--progress", "--", request.url, request.path });
+}
+
+/// Removes the submodule at `request.path` from the working tree of the call's subject: git
+/// deinitializes it, which deletes its folder's files, and removes it from the index and
+/// `.gitmodules`, staged. Its repository stays in `.git/modules`.
+pub fn remove(work: *Work, request: t.SubmoduleRemoveRequest) !void {
+    try work.inSubject();
+    work.watch();
+    _ = try work.run.out(&.{ "submodule", "deinit", "--force", "--quiet", "--", request.path });
+    _ = try work.run.out(&.{ "rm", "--force", "--quiet", "--", request.path });
+}
+
 /// Whether the working tree `r` runs in has a `.gitmodules` at its top.
 pub fn hasSubmodules(r: *Run) git.Error!bool {
     Io.Dir.cwd().access(r.io, try r.absolute(".gitmodules"), .{}) catch |e| return switch (e) {

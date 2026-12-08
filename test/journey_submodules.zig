@@ -45,6 +45,47 @@ test "the sidebar lists each submodule with its commit and whether it is at the 
     try expect(sidebar.rowsKey != key);
 }
 
+test "Add Submodule asks for its URL and its path, and adds it, asking as a fetch does" {
+    const j = try withSubmodules();
+    defer j.destroy();
+    j.send(.@"submodule.add.open", {});
+    try j.expectStack(&.{ .ChangesView, .AddSubmoduleDialog });
+    try expect(!try j.can(.@"dialog.submit"));
+    // A path is within the working tree, and where no submodule is.
+    j.edit(.{ .AddSubmoduleDialog = .{ .url = "https://example.com/ada/ui.git", .path = "/abs/ui" } });
+    try expectEqualStrings("Must be a path within the repository", (try j.form(.AddSubmoduleDialog)).errors.path.?);
+    j.edit(.{ .AddSubmoduleDialog = .{ .path = "vendor/ui" } });
+    try expectEqualStrings("A submodule is there already", (try j.form(.AddSubmoduleDialog)).errors.path.?);
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .AddSubmoduleDialog = .{ .path = " vendor/widgets " } });
+    try expect(try j.can(.@"dialog.submit"));
+    j.send(.@"dialog.submit", {});
+    const added = try j.step(.@"Op.AddSubmodule", .@"Git.SubmoduleAdd");
+    try expectEqualStrings("https://example.com/ada/ui.git", added.url);
+    try expectEqualStrings("vendor/widgets", added.path);
+    try expect(added.mayAsk);
+    try j.finishWith(.@"Op.AddSubmodule", j.status(.{ .submodules = &submodules }));
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "Remove of a submodule's menu asks first, then removes it" {
+    const j = try withSubmodules();
+    defer j.destroy();
+    j.send(.@"submodule.contextMenu", rowOf("libs/core"));
+    try expect(try j.can(.@"submodule.remove"));
+    j.send(.@"submodule.remove", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmRemoveSubmoduleDialog });
+    const asked = (try j.shown()).top().view_model.ConfirmRemoveSubmoduleDialog.confirmation;
+    try expectEqualStrings("Remove Submodule", asked.title);
+    try expect(std.mem.indexOf(u8, asked.message, "libs/core") != null);
+    try expect(asked.destructive);
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("libs/core", (try j.step(.@"Op.RemoveSubmodule", .@"Git.SubmoduleRemove")).path);
+    try j.finishWith(.@"Op.RemoveSubmodule", j.status(.{ .submodules = submodules[1..] }));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(2, (try j.modelOf(.ChangesView)).chrome.sidebar.submodules.len);
+}
+
 /// The params of the row of the submodule at `path` of `demo`.
 fn rowOf(comptime path: []const u8) t.Submodule {
     return .{ .submodule = path, .repository = journey.demo ++ "/" ++ path };

@@ -308,6 +308,8 @@ pub const submodule_conflicted = "Conflicted";
 // in a window of its own (`submodule.open`).
 pub const update_submodule = "Update";
 pub const open_in_new_window = "Open in New Window";
+// Repository › Add Submodule…, and the help of the button of the sidebar's group Submodules.
+pub const add_submodule_ellipsis = "Add Submodule\u{2026}";
 
 // Items of the menus that act at once.
 // Repository › … (`remote.push`, `remote.pull`, `remote.fetch`).

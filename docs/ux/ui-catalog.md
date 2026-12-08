@@ -370,7 +370,10 @@ words), which opens the worktree's folder.
 `SubmoduleContextMenu`, of a row of the group Submodules, holds *Open in New Window*
 (`submodule.open`, `GD_TEXT_open_in_new_window`, absent on one not initialized), then *Update*
 (`submodule.update`, `GD_TEXT_update_submodule`, Tower's word), which clones one not initialized
-and checks out the commit recorded, asking as a fetch does ([decisions](../decisions.md)).
+and checks out the commit recorded, asking as a fetch does, then *Remove…* (`submodule.remove`),
+which leads to `ConfirmRemoveSubmoduleDialog` ([decisions](../decisions.md)). The header of the
+group Submodules has a button, and the Repository menu an item *Add Submodule…*, which send
+`submodule.add.open`: `AddSubmoduleDialog` asks for the URL and the path within the working tree.
 
 `worktree.select` opens the worktree in place of the repository's folder: the calls act on it,
 the views show it, and the repository keeps it open across a switch and a restart; the main

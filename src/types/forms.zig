@@ -128,6 +128,22 @@ pub const NewRemoteFields = struct {
     }
 };
 
+/// The fields of Add Submodule: the URL of the repository it clones, and where it goes, relative
+/// to the top of the working tree.
+pub const SubmoduleFields = struct {
+    url: ?[]const u8 = null,
+    path: ?[]const u8 = null,
+
+    pub const initial: SubmoduleFields = .{ .url = "", .path = "" };
+
+    pub fn label(field: std.meta.FieldEnum(SubmoduleFields)) []const u8 {
+        return switch (field) {
+            .url => "URL",
+            .path => "Path",
+        };
+    }
+};
+
 /// The field of the dialog that edits the URL of a remote, which opens with the one it has.
 pub const UrlFields = struct {
     url: ?[]const u8 = null,

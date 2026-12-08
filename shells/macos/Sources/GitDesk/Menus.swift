@@ -350,6 +350,9 @@ enum Menus {
             open.separate()
             open.add(GD_TEXT_update_submodule, id: "menu.updateSubmodule", action: GD_ACTION_submodule_update,
                      in: shown) { core.send(gd_send_submodule_update) }
+            open.separate()
+            open.add(GD_TEXT_remove_ellipsis, id: "menu.removeSubmodule", action: GD_ACTION_submodule_remove,
+                     in: shown) { core.send(gd_send_submodule_remove) }
         } else if shown.view == GD_VIEW_ReflogEntryContextMenu {
             // A branch made at the entry's commit; the current branch reset to it, absent while
             // something waits.
@@ -933,6 +936,8 @@ enum MainMenu {
         repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))
         repository.addItem(item(GD_TEXT_add_remote_ellipsis, GD_ACTION_remote_add_open, gd_send_remote_add_open))
+        repository.addItem(item(GD_TEXT_add_submodule_ellipsis, GD_ACTION_submodule_add_open,
+                                gd_send_submodule_add_open))
         // The toolbar's New Issue and Sync Issues while Issues is shown: ⌘I, GitHub Desktop's key of
         // its issue, as GitDesk styles no text, and ⌘R, Tower's key that reloads from the remote.
         repository.addItem(item(GD_TEXT_new_issue_ellipsis, GD_ACTION_issue_new_open, gd_send_issue_new_open,

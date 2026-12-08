@@ -43,6 +43,8 @@ pub const Facts = struct {
     remoteUrl: ?[]const u8 = null,
     /// The remotes of the repository, as the status lists them.
     remotes: []const t.RemoteInfo = &.{},
+    /// The submodules of the working tree, as the status lists them.
+    submodules: []const t.SubmoduleInfo = &.{},
     /// The remote the dialog open renames or edits the URL of; null for none.
     editedRemote: ?[]const u8 = null,
     /// The editors, the terminals and the diff and merge tools found as the settings opened, and
@@ -465,6 +467,19 @@ fn check(
         .AddRemoteDialog => {
             remoteName(a, facts, v.name, &errors.name, &hints.name, "added");
             errors.url = required(v.url);
+        },
+        // git adds a submodule at a path within the working tree, where none is yet.
+        .AddSubmoduleDialog => {
+            errors.url = required(v.url);
+            errors.path = required(v.path);
+            const path = trimmed(v.path);
+            if (errors.path == null) {
+                if (path[0] == '/' or path[0] == '~') {
+                    errors.path = "Must be a path within the repository";
+                } else for (facts.submodules) |submodule| if (std.mem.eql(u8, submodule.path, path)) {
+                    errors.path = "A submodule is there already";
+                };
+            }
         },
         .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, "renamed"),
         .EditRemoteUrlDialog => errors.url = required(v.url),

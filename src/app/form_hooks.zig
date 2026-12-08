@@ -34,6 +34,7 @@ fn facts(app: *const Window) forms.Facts {
         .worktrees = s.worktrees,
         .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
         .remotes = s.remotes,
+        .submodules = s.submodules,
         .editedRemote = app.edited_remote.get(),
         .found = app.shared.found(),
         .settings = app.shared.settings,

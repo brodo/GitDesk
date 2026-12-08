@@ -114,9 +114,9 @@ pub const views: []const uim.def.View = &.{
         },
     },
     // Right-click on a row of the sidebar's submodules (params: submodule, repository): Update
-    // clones it where it is not initialized and checks out the commit recorded, and Open in New
-    // Window, offered where it is initialized, opens its folder as a repository of its own, as
-    // Tower's menu of a submodule does (docs/decisions.md).
+    // clones it where it is not initialized and checks out the commit recorded, Open in New
+    // Window, offered where it is initialized, opens its folder as a repository of its own, and
+    // Remove… asks before it removes it, as Tower's menu of a submodule does (docs/decisions.md).
     .{
         .name = .SubmoduleContextMenu,
         .kind = .menu,
@@ -125,6 +125,7 @@ pub const views: []const uim.def.View = &.{
         .params = t.Submodule,
         .actions = &.{
             .{ .name = .@"submodule.update", .do = .to(.@"Op.UpdateSubmodule") },
+            .{ .name = .@"submodule.remove", .do = .to(.ConfirmRemoveSubmoduleDialog) },
             // The menu closes, and the window of the submodule opens or comes to the front.
             .{ .name = .@"submodule.open", .do = .replace(.@"Submodule.Route"), .when = .submoduleInitialized },
             .{ .name = .dismiss, .do = .back },

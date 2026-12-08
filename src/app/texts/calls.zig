@@ -165,6 +165,8 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.RemoveRepository" => "Couldn't Remove the Repository",
         .@"Op.RemoveWorktree" => "Couldn't Remove the Worktree",
         .@"Op.UpdateSubmodule" => "Couldn't Update the Submodule",
+        .@"Op.AddSubmodule" => "Couldn't Add the Submodule",
+        .@"Op.RemoveSubmodule" => "Couldn't Remove the Submodule",
         .@"Op.RenameBranch" => "Couldn't Rename the Branch",
         .@"Op.PinBranch" => "Couldn't Pin the Branch",
         .@"Op.UnpinBranch" => "Couldn't Unpin the Branch",
@@ -459,6 +461,8 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.AddWorktree" => "Adding the worktree\u{2026}",
         .@"Op.RemoveWorktree" => "Removing the worktree\u{2026}",
         .@"Op.UpdateSubmodule" => "Updating the submodule\u{2026}",
+        .@"Op.AddSubmodule" => "Adding the submodule\u{2026}",
+        .@"Op.RemoveSubmodule" => "Removing the submodule\u{2026}",
         .@"Op.RefreshStatus" => switch (waits_for) {
             .@"Git.Issues" => "Reading the issues\u{2026}",
             .@"Git.Reflog" => "Reading the reflog\u{2026}",

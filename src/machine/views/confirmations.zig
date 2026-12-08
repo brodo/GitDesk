@@ -137,6 +137,19 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Confirm removing the submodule of the menu it was opened from, as Tower's Delete Submodule
+    // asks.
+    .{
+        .name = .ConfirmRemoveSubmoduleDialog,
+        .kind = .dialog,
+        .params = t.Submodule,
+        .view_model = t.ConfirmModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveSubmodule") },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Remove the remote of the menu it was opened from, which names the local branches that track
     // it: they are left without an upstream.
     .{

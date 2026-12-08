@@ -603,6 +603,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 : header === remoteGroup
                 ? .init(action: GD_ACTION_remote_add_open, send: gd_send_remote_add_open,
                         help: GD_TEXT_add_remote_ellipsis)
+                : header === submoduleGroup
+                ? .init(action: GD_ACTION_submodule_add_open, send: gd_send_submodule_add_open,
+                        help: GD_TEXT_add_submodule_ellipsis)
                 : nil
             cell.show(title, identifier: "sidebar.\(header.name)", adds: adds)
             if let shown { cell.enable(shown) }

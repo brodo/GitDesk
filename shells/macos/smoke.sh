@@ -98,6 +98,8 @@
 #   submodules           the sidebar's submodules with their commits and states, light and dark,
 #                        their group closed and opened; Update of a row's menu, and a double
 #                        click that opens one in a window of its own
+#   submodule-changes    Add Submodule from the group's button, its path checked, and Remove…
+#                        of a row's menu with its confirmation
 #   issues               the issues `git issue` wrote: the sidebar's count and milestones, the
 #                        list with a parent closed and opened, a blocked sub-issue and the links of
 #                        its detail, light and dark, the parent's fields, description and comment,
@@ -264,7 +266,7 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned
-review-branches worktrees submodules issues hidden-issues
+review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files
 diff-tools custom-tools remote-branches remotes patch-files copying
@@ -2572,11 +2574,12 @@ disclose sidebar.submodules
 gone sidebar.submodule:libs/core
 disclose sidebar.submodules
 wait sidebar.submodule:libs/core
-# The menu of one not initialized offers Update alone, which clones it at the commit recorded.
+# The menu of one not initialized offers no window; Update clones it at the commit recorded.
 rightclick sidebar.submodule:vendor/ui
 item menu.updateSubmodule Update
+item menu.removeSubmodule Remove…
 gone menu.openSubmodule
-menu 1
+menu 3
 pick menu.updateSubmodule
 gone sidebar.submodule:vendor/ui.notInitialized
 expect sidebar.submodule:vendor/ui.commit $two
@@ -2584,7 +2587,7 @@ expect sidebar.submodule:vendor/ui.commit $two
 rightclick sidebar.submodule:libs/core
 item menu.openSubmodule Open in New Window
 item menu.updateSubmodule Update
-menu 3
+menu 5
 snapshot $out/9e-submodule-menu
 closemenu
 doubleclick sidebar.submodule:libs/core
@@ -2593,6 +2596,51 @@ quit
 SCRIPT
 session
 test -e vendor/ui/.git
+}
+
+# ---- a submodule added and removed ----
+part_submodule_changes() {
+begin submodule-changes
+numbers_repo
+# One submodule, libs/core, and a repository to add as a second.
+git init -q -b main "$tmp/core"
+git -C "$tmp/core" commit -q --allow-empty -m "Core one"
+git -c protocol.file.allow=always submodule add -q "$tmp/core" libs/core
+git commit -q -m "Add core"
+git config --global protocol.file.allow always
+open_repo
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.submodule:libs/core
+help sidebar.submodules.new Add Submodule…
+# The group's button asks for the URL and the path, a path where no submodule is.
+click sidebar.submodules.new
+expect dialog.title Add Submodule
+type field:url $tmp/core
+type field:path libs/core
+expect field:path.error A submodule is there already
+type field:path vendor/core
+wait dialog.submit
+snapshot $out/9f-add-submodule
+click dialog.submit
+gone dialog.title
+wait sidebar.submodule:vendor/core
+run test -e $tmp/repo/vendor/core/.git
+# Remove… of its menu asks first.
+rightclick sidebar.submodule:vendor/core
+item menu.removeSubmodule Remove…
+menu 5
+pick menu.removeSubmodule
+expect dialog.title Remove Submodule
+snapshot $out/9g-remove-submodule
+click dialog.submit
+gone dialog.title
+gone sidebar.submodule:vendor/core
+wait sidebar.submodule:libs/core
+quit
+SCRIPT
+session
+test ! -e vendor/core/.git
+git diff --cached --quiet -- vendor/core
 }
 
 # ---- the issues ----

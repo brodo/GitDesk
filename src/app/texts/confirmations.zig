@@ -36,6 +36,8 @@ pub const Asked = union(enum) {
     undoCommit: ?[]const u8,
     /// The worktree, by its path.
     removeWorktree: []const u8,
+    /// The submodule, by its path in the working tree.
+    removeSubmodule: []const u8,
     /// The remote, by its name, and the local branches that track it.
     removeRemote: struct { remote: []const u8, trackedBy: []const []const u8 },
     /// A commit of `files` included files to `branch`, some of which the filter hides.
@@ -197,6 +199,18 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .title = "Remove Worktree",
             .message = must(a.print(
                 "Are you sure you want to remove the worktree at {s}? Its folder is deleted, with any changes in it.",
+                .{path},
+            )),
+            .primary = "Remove",
+            .destructive = true,
+        },
+        // git takes it out of the working tree, the index and .gitmodules; its repository stays in
+        // .git/modules.
+        .removeSubmodule => |path| .{
+            .title = "Remove Submodule",
+            .message = must(a.print(
+                "Are you sure you want to remove the submodule {s}? Its folder is deleted, with any changes in it, " ++
+                    "and the removal is left to commit.",
                 .{path},
             )),
             .primary = "Remove",
@@ -492,6 +506,7 @@ test "a confirmation's title and button are in title case, but a title that is a
         .{ .forcePush = "main" },
         .{ .undoCommit = "Fix it" },
         .{ .removeWorktree = "/r/review" },
+        .{ .removeSubmodule = "libs/core" },
         .{ .removeRemote = .{ .remote = "fork", .trackedBy = &.{} } },
         .{ .removeRemote = .{ .remote = "fork", .trackedBy = &.{ "main", "topic" } } },
         .{ .commitHidden = .{ .files = 2, .branch = "main" } },

@@ -60,6 +60,7 @@ pub fn confirmation(
         .ConfirmForcePushDialog => .{ .forcePush = s.branch },
         .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
         .ConfirmRemoveWorktreeDialog => .{ .removeWorktree = params.worktree },
+        .ConfirmRemoveSubmoduleDialog => .{ .removeSubmodule = params.submodule },
         // The local branches that track it lose their upstream.
         .ConfirmRemoveRemoteDialog => .{ .removeRemote = .{
             .remote = params.remote,

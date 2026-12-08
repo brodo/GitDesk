@@ -737,6 +737,21 @@ pub const SubmoduleUpdateRequest = struct {
     mayAsk: bool = false,
 };
 
+/// What `Git.SubmoduleAdd` adds: the repository at `url`, cloned to `path`, relative to the top of
+/// the working tree.
+pub const SubmoduleAddRequest = struct {
+    url: []const u8,
+    path: []const u8,
+    /// git may ask the person (`FetchRequest.mayAsk`).
+    mayAsk: bool = false,
+};
+
+/// What `Git.SubmoduleRemove` removes: the submodule at `path`, relative to the top of the working
+/// tree, from the working tree, the index and `.gitmodules`.
+pub const SubmoduleRemoveRequest = struct {
+    path: []const u8,
+};
+
 pub const AddWorktreeRequest = struct {
     /// Where the worktree is created: the folder of the form and the name in it.
     path: []const u8,

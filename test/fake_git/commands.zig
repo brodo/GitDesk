@@ -1169,6 +1169,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Push",
         .@"Git.Pull",
         .@"Git.SubmoduleUpdate",
+        .@"Git.SubmoduleAdd",
         .@"Git.SyncIssues",
         .@"Git.Answer",
         .@"Git.CompareTools",
@@ -2192,6 +2193,27 @@ fn perform(
                 submodule.state = .current;
             };
             return .{};
+        },
+        // The submodule is cloned at its path, at a commit of its own; a path taken is refused. A
+        // remove takes it out, and refuses a path that is none.
+        .@"Git.SubmoduleAdd" => {
+            const repo = try world.subjectRepo(subject);
+            for (repo.submodules.items) |listed| if (eql(listed.path, request.path))
+                return world.refuse("'{s}' already exists in the index", .{request.path});
+            try repo.submodules.append(world.w(), .{
+                .path = try world.keep(request.path),
+                .sha = try world.newSha(),
+                .state = .current,
+            });
+            return .{};
+        },
+        .@"Git.SubmoduleRemove" => {
+            const repo = try world.subjectRepo(subject);
+            for (repo.submodules.items, 0..) |listed, i| if (eql(listed.path, request.path)) {
+                _ = repo.submodules.orderedRemove(i);
+                return;
+            };
+            return world.refuse("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
         },
 
         // ---- the working tree and commits ----

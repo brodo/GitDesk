@@ -135,6 +135,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         .@"Op.RemoveWorktree" => .{ .worktree = dupe(a, p.worktree) },
         .@"Op.UpdateSubmodule" => .{ .path = dupe(a, p.submodule) },
+        .@"Op.RemoveSubmodule" => .{ .path = dupe(a, p.submodule) },
+        .@"Op.AddSubmodule" => submodule: {
+            const v = formValues(.AddSubmoduleDialog, app);
+            break :submodule .{ .url = text(a, v.url), .path = text(a, v.path) };
+        },
         .@"Op.AddWorktree" => worktree: {
             const v = formValues(.AddWorktreeDialog, app);
             break :worktree .{

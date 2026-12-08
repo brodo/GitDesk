@@ -25,6 +25,7 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .CreateBranchDialog => .{ "Create a Branch", "Create Branch" },
         .RenameBranchDialog => .{ "Rename Branch", "Rename" },
         .AddRemoteDialog => .{ "Add Remote", "Add Remote" },
+        .AddSubmoduleDialog => .{ "Add Submodule", "Add Submodule" },
         .RenameRemoteDialog => .{ "Rename Remote", "Rename" },
         .EditRemoteUrlDialog => .{ "Edit Remote URL", "Save" },
         .CreateTagDialog => .{ "Create a Tag", "Create Tag" },

@@ -784,6 +784,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .CreateBranchDialog, .type = t.NameFields },
         .{ .name = .RenameBranchDialog, .type = t.NameFields },
         .{ .name = .AddRemoteDialog, .type = t.NewRemoteFields },
+        .{ .name = .AddSubmoduleDialog, .type = t.SubmoduleFields },
         .{ .name = .RenameRemoteDialog, .type = t.NameFields },
         .{ .name = .EditRemoteUrlDialog, .type = t.UrlFields },
         .{ .name = .CreateTagDialog, .type = t.NameFields },
@@ -924,6 +925,8 @@ pub const machine: uim.Machine = .{
             .when = .repositoryOpen,
             .payload = t.Submodule,
         },
+        // Repository › Add Submodule… and the button of the sidebar's group, as Tower's "+" does.
+        .{ .name = .@"submodule.add.open", .do = .to(.AddSubmoduleDialog), .when = .repositoryOpen },
         .{ .name = .@"repositoryList.toggle", .do = .to(.RepositoryListFoldout) },
         // View › Show Repository List
         .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout) },
@@ -1508,6 +1511,15 @@ pub const machine: uim.Machine = .{
             .result = t.RemoteEnd,
             .progress = t.Progress,
         },
+        // `git submodule add`, which clones the submodule.
+        .{
+            .name = .@"Git.SubmoduleAdd",
+            .request = t.SubmoduleAddRequest,
+            .result = t.RemoteEnd,
+            .progress = t.Progress,
+        },
+        // `git submodule deinit` and `git rm` of one submodule.
+        .{ .name = .@"Git.SubmoduleRemove", .request = t.SubmoduleRemoveRequest },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
         // What a merge of the branch into HEAD would do, worked out without writing a file or a ref.
         .{ .name = .@"Git.MergeTree", .request = t.Branch, .result = t.Mergeability, .ends_call = true },

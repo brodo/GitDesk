@@ -163,6 +163,27 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // git submodule add, which clones the submodule and asks as a fetch does (docs/decisions.md).
+    .{
+        .name = .@"Op.AddSubmodule",
+        .effects = &.{ .@"Git.SubmoduleAdd", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status" },
+        .asks = asked_by_git,
+        .then = .back,
+        .cancellable = true,
+        .request = t.SubmoduleAddRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git submodule deinit and git rm of one submodule; its repository stays in .git/modules.
+    .{
+        .name = .@"Op.RemoveSubmodule",
+        .effects = &.{ .@"Git.SubmoduleRemove", .@"Git.Status" },
+        .then = .back,
+        .params = t.Submodule,
+        .request = t.SubmoduleRemoveRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // git worktree remove.
     .{
         .name = .@"Op.RemoveWorktree",

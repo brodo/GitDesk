@@ -121,6 +121,19 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Add a submodule: the URL of the repository it clones, and its path in the working tree, as
+    // Tower's Add Submodule asks (docs/decisions.md).
+    .{
+        .name = .AddSubmoduleDialog,
+        .kind = .dialog,
+        .form = .AddSubmoduleDialog,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddSubmodule"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Rename the remote of the menu it was opened from, with its branches and the upstreams on it.
     .{
         .name = .RenameRemoteDialog,
