@@ -294,13 +294,16 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The next page of the history of the newest commit loaded starts where the loaded commits
         // end. The first page comes with the status: a branch without a commit has no next one.
         // The history of HEAD, or of the branch the sidebar selected where it is not checked out.
+        // Of a search, the next page of the commits it found, read from where it started.
         .@"Op.LoadHistory" => page: {
             const loaded = app.pagedList().get() orelse &.{};
             if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
+            const search = app.history.search;
             const page: t.HistoryPage = .{
-                .from = dupe(a, loaded[0].sha),
+                .from = dupe(a, search.from.get() orelse loaded[0].sha),
                 .offset = @intCast(loaded.len),
                 .limit = t.page_size,
+                .search = if (search.text.get()) |searched| dupe(a, searched) else null,
             };
             // The page asked for is one the model takes, should nothing change before it arrives.
             Always.at(.page_asked_is_one_taken, folds.wanted(app, op, page));
@@ -316,6 +319,18 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 forms.contains(app.st().branches, shown.branch);
             if (!known) return invalid(op, "the repository has no such branch");
             break :page .{ .from = shown.ref(a), .offset = 0, .limit = t.page_size };
+        },
+        // The first page of the commits found by the text typed, of the history listed: from the
+        // newest commit loaded of it, or the full ref of a branch whose first page loads; from
+        // nothing for a history without a commit, or without a text, which read nothing.
+        .@"Op.SearchHistory" => .{
+            .from = if (app.searchFrom(a)) |from| dupe(a, from) else "",
+            .offset = 0,
+            .limit = t.page_size,
+            .search = if (core.Window.searchedBy(call.action.@"history.search".search)) |searched|
+                dupe(a, searched)
+            else
+                null,
         },
         // The app core builds it of every window (`App.prepare`).
         .@"Op.SaveWindows" => comptime unreachable,

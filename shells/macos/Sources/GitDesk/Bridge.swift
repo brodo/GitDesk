@@ -136,6 +136,7 @@ extension gd_Commit: TextPayload { init(_ text: UnsafePointer<CChar>) { self.ini
 extension gd_ChangesFilter: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(filter: text) } }
 extension gd_IssueChoice: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(issue: text) } }
 extension gd_IssueSearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
+extension gd_HistorySearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
 extension gd_MilestoneChoice: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(milestone: text) } }
 
 extension gd_DiffTextSide {

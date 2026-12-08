@@ -1,5 +1,5 @@
 //! The operations on the history: reset to, check out and revert a commit, reorder and squash
-//! commits, create and delete a tag, and the history or the branch shown.
+//! commits, create and delete a tag, the history or the branch shown, and its search.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -144,6 +144,20 @@ pub const operations: []const uim.def.Operation = &.{
     .{
         .name = .@"Op.ShowBranch",
         .then = .to(.HistoryView),
+        .mode = .concurrent,
+        .request = t.HistoryPage,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Log"},
+    },
+    // Search the history listed, HEAD's or the branch's shown, the whole of it: the first page of
+    // the commits found by the text of the search field, whose next pages `Op.LoadHistory` loads;
+    // an empty text ends the search, and reads nothing. Results asked for before another text are
+    // not shown.
+    .{
+        .name = .@"Op.SearchHistory",
+        .then = .stay,
         .mode = .concurrent,
         .request = t.HistoryPage,
         .keeps_of = kept.Of,

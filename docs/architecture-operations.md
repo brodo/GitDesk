@@ -419,6 +419,20 @@ none crosses as JSON text.
   reset to, reverted, reordered or squashed, its drop into the list stays, and no comparison is
   offered; `branch.checkoutSelected` checks out the branch of a row's menu, else the one shown
   ([ADR 0215](adr/index.md#0215)).
+- **The search of the history.** The history's search field sends `history.search` at each
+  keystroke, offered while no comparison is shown and no commits are moved
+  (`canSearchHistory`). It runs `Op.SearchHistory`: concurrent, its one effect `Git.Log` with
+  `search`, the text without the white space around it, and `from` the sha of the newest commit
+  of the history listed, HEAD's or the branch's shown, or that branch's full ref while its first
+  page loads. The app core holds the search (`HistoryModel.search`): its text, its `from`, and
+  the commits found, which the history lists while it is (`history.searching`), "Loading…" until
+  the first page arrives and "12 commits found" after it. The next pages are `Op.LoadHistory`'s,
+  of the same text from the same `from`; a page of a text typed before another is dropped. An
+  empty text ends the search and reads nothing, as does a history without a commit, which finds
+  none. A comparison asked for, another branch shown, History selected and another working tree
+  opened end it. The commits found are not reordered or squashed, whose place is among the rows
+  of the whole history (`ReorderWithheld.searching`). The search is of the history as it was
+  when it started: a call that moves the branch reads none of it again.
 - **The menu bar acts on what is selected.** Why:
   [ADR 0259](adr/0259-the-menu-bar-acts-on-what-is-selected.md), and how:
   [ADR 0267](adr/0267-an-action-takes-what-the-app-core-gives-it.md). The items of the menus of

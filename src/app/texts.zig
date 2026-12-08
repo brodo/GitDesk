@@ -119,6 +119,7 @@ pub const unmerged = issues.unmerged;
 pub const progress = issues.progress;
 pub const description_changed = issues.description_changed;
 pub const commitCount = history.commitCount;
+pub const commitsFound = history.commitsFound;
 pub const descriptionToggle = history.descriptionToggle;
 pub const select_branch_to_compare = history.select_branch_to_compare;
 pub const no_branches_to_compare = history.no_branches_to_compare;

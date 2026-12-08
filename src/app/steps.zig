@@ -129,6 +129,8 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
         if (refused) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
         // The history of the checked-out branch is HEAD's, which the status carries (ADR 0215).
         if (op == .@"Op.ShowBranch" and !app.showsOther()) return .done;
+        // No text searches nothing, and a history without a commit has nothing to find.
+        if (op == .@"Op.SearchHistory" and app.history.search.from.get() == null) return .done;
         // The window of no repository reads nothing, nor one handed what a call read for it.
         if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
         // Nor does it read issues; showing the area reads them only where none were read
@@ -186,7 +188,19 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             selectDiff(app, call);
             app.selection.asked.set(app.gpa, call.request);
         },
-        .@"Op.LoadCompare" => app.history.compare_asked.setMaybe(app.gpa, call.request.branch),
+        // A comparison asked for ends the search, whose list it takes the place of.
+        .@"Op.LoadCompare" => {
+            app.history.compare_asked.setMaybe(app.gpa, call.request.branch);
+            if (call.request.branch != null) app.clearSearch();
+        },
+        // The search is of the text typed last, from the history as it is now; its first page
+        // is asked for. A comparison still loading, asked for before, is shown no more: the
+        // search is offered while none is shown.
+        .@"Op.SearchHistory" => {
+            const r = call.request;
+            app.startSearch(r.search, if (r.search != null and r.from.len != 0) r.from else null);
+            if (r.search != null) app.clearComparison();
+        },
         // The branch is selected when the call starts, before its page arrives (ADR 0215).
         .@"Op.ShowBranch" => {
             const shown = core.BranchOf.shownBy(call.action);
@@ -764,9 +778,10 @@ fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Wind
 }
 
 /// Whether a call of `op` reads the first page of the branch the history shows again after its
-/// status. Loading a page reads its own.
+/// status. Loading a page reads its own, and so does a search.
 fn readsBranchAgain(comptime op: M.Operation) bool {
-    return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and @hasField(M.Next(op), "Git.Log");
+    return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and op != .@"Op.SearchHistory" and
+        @hasField(M.Next(op), "Git.Log");
 }
 
 /// The comparison asked for, read again after the status of a call that can have changed the

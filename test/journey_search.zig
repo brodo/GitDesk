@@ -1,0 +1,152 @@
+//! Journeys: the search of the history. A text typed lists the commits of the whole history
+//! listed that it finds, in pages; the last text typed is the one shown, and no text ends it.
+
+const std = @import("std");
+const journey = @import("journey.zig");
+const Journey = journey.Journey;
+const t = journey.t;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+/// Commits named by `prefix` and a number, `first` on, `count` of them, newest first.
+fn named(j: *Journey, prefix: []const u8, first: u32, count: u32) []const t.CommitInfo {
+    const a = j.arena.allocator();
+    const out = a.alloc(t.CommitInfo, count) catch @panic("out of memory");
+    for (out, 0..) |*commit, i| commit.* = .{
+        .sha = a.print("{s}{d}", .{ prefix, first + i }) catch @panic("out of memory"),
+        .summary = "A commit",
+        .pushed = true,
+        .tags = &.{},
+    };
+    return out;
+}
+
+/// The history of 70 commits, the first page of them loaded: c70 down to c21.
+fn longStatus(j: *Journey) t.Status {
+    const a = j.arena.allocator();
+    const commits = a.dupe(t.CommitInfo, named(j, "c", 21, 50)) catch @panic("out of memory");
+    std.mem.reverse(t.CommitInfo, commits);
+    return j.status(.{ .commits = commits, .totalCommits = 70 });
+}
+
+/// A session in the history of a repository with 70 commits, the first page loaded.
+fn inLongHistory() !*Journey {
+    const j = try Journey.start(.{});
+    errdefer j.destroy();
+    j.notify(.{ .status = longStatus(j) });
+    j.send(.@"area.select", .{ .area = .history });
+    return j;
+}
+
+/// The commits a search found, `first` on, each with the sha "f<number>".
+fn found(j: *Journey, first: u32, count: u32) []const t.CommitInfo {
+    return named(j, "f", first, count);
+}
+
+test "a search lists the commits of the whole history it found, in pages, and an empty text ends it" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    try expect(try j.can(.@"history.search"));
+    j.send(.@"history.search", .{ .search = " fix " });
+    // The history of the newest commit loaded is searched, by the text without its white space.
+    const asked = try j.step(.@"Op.SearchHistory", .@"Git.Log");
+    try expectEqualStrings("c70", asked.from);
+    try expectEqualStrings("fix", asked.search.?);
+    try expectEqual(0, asked.offset);
+    var model = try j.modelOf(.HistoryView);
+    try expectEqual(null, model.commits);
+    try expectEqualStrings("Loading\u{2026}", model.commitsLabel);
+    try expectEqualStrings("fix", model.search);
+    try expect(!j.state().history.hasMore);
+
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 50), .total = 60 } });
+    try j.expectRunning(&.{});
+    model = try j.modelOf(.HistoryView);
+    try expectEqual(50, model.commits.?.loaded);
+    try expectEqualStrings("f1", model.commits.?.items[0].sha);
+    try expectEqualStrings("60 commits found", model.commitsLabel);
+    try expect(j.state().history.searching and j.state().history.hasMore);
+    // A commit found is selected, and shows its details; it is not reordered in the search.
+    try expect(!model.commits.?.items[0].rewritable);
+    j.send(.@"commit.select", .{ .shas = &.{"f3"} });
+    try expectEqualStrings("f3", (try j.modelOf(.HistoryView)).commit.?.sha);
+    try expectEqualStrings(
+        "Clear the search to reorder the history's commits",
+        (try j.withheld(.@"commit.reorder")).?.why,
+    );
+
+    // The next page is of the same search, from where it started.
+    j.send(.@"history.loadMore", {});
+    const more = try j.step(.@"Op.LoadHistory", .@"Git.Log");
+    try expectEqualStrings("c70", more.from);
+    try expectEqualStrings("fix", more.search.?);
+    try expectEqual(50, more.offset);
+    const rest: t.HistoryResult = .{ .commits = found(j, 51, 10), .total = 60 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, longStatus(j));
+    model = try j.modelOf(.HistoryView);
+    try expectEqual(60, model.commits.?.loaded);
+    try expect(!j.state().history.hasMore);
+
+    // No text lists the history again, and reads nothing.
+    j.send(.@"history.search", .{ .search = "  " });
+    try j.expectRunning(&.{.@"Op.LoadDiff"});
+    model = try j.modelOf(.HistoryView);
+    try expectEqualStrings("", model.search);
+    try expectEqual(50, model.commits.?.loaded);
+    try expectEqualStrings("c70", model.commits.?.items[0].sha);
+    try expectEqualStrings("70 commits", model.commitsLabel);
+    try expect(!j.state().history.searching and j.state().history.hasMore);
+}
+
+test "a search typed while a comparison loads keeps the comparison from showing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x" } }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const comparison = try j.idOf(.@"Op.LoadCompare");
+    j.send(.@"history.search", .{ .search = "fix" });
+    j.resolve(comparison, .{ .result = .{ .@"Git.Compare" = .{ .ahead = &.{}, .behind = found(j, 9, 1) } } });
+    try expect(!j.app.history.comparing);
+    try expect(j.state().history.searching);
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 2), .total = 2 } });
+    try expectEqual(2, (try j.modelOf(.HistoryView)).commits.?.loaded);
+}
+
+test "a search typed over another shows the last one's commits, and none found says so" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.send(.@"history.search", .{ .search = "fi" });
+    const first = try j.idOf(.@"Op.SearchHistory");
+    j.send(.@"history.search", .{ .search = "fix" });
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } });
+    // The commits of the text typed before arrive late: they are dropped.
+    j.resolve(first, .{ .result = .{ .@"Git.Log" = .{ .commits = found(j, 1, 3), .total = 3 } } });
+    try j.expectRunning(&.{});
+    const model = try j.modelOf(.HistoryView);
+    try expectEqual(0, model.commits.?.loaded);
+    try expectEqualStrings("No commits found", model.commitsLabel);
+    try expectEqualStrings("fix", model.search);
+}
+
+test "a search ends as a comparison is asked for or another branch shown, and is not offered over a comparison" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x" } }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"history.search", .{ .search = "fix" });
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 2), .total = 2 } });
+    try expect(j.state().history.searching);
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    try expect(!j.state().history.searching);
+    try j.answer(.@"Op.LoadCompare", .{ .@"Git.Compare" = .{ .ahead = &.{}, .behind = found(j, 1, 1) } });
+    try expect(!try j.can(.@"history.search"));
+    j.send(.@"compare.clear", {});
+    try expect(try j.can(.@"history.search"));
+    j.send(.@"history.search", .{ .search = "fix" });
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 2), .total = 2 } });
+    j.send(.@"branch.show", .{ .branch = "feature-x" });
+    try expect(!j.state().history.searching);
+    try expectEqualStrings("", (try j.modelOf(.HistoryView)).search);
+}

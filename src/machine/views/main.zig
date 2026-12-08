@@ -288,6 +288,15 @@ pub const views: []const uim.def.View = &.{
             },
             // The list scrolled near the end of the loaded commits.
             .{ .name = .@"history.loadMore", .do = .to(.@"Op.LoadHistory"), .when = .historyHasMore },
+            // The text of the search field, sent as it is typed: the list shows the commits of the
+            // history found by it, the whole history searched; an empty text shows the history
+            // again. Not over a comparison, nor while commits are moved.
+            .{
+                .name = .@"history.search",
+                .do = .to(.@"Op.SearchHistory"),
+                .when = .canSearchHistory,
+                .payload = t.HistorySearch,
+            },
             // Commits moved by the keyboard: the place goes one row towards the newest commit or
             // the oldest, the commits are dropped there as a drag drops them, or the move ends
             // (docs/adr/index.md#0184).

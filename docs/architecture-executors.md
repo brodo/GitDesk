@@ -278,6 +278,16 @@ How an executor works:
   pushed only while the repository has a remote (`CommitInfo.unpushed`, which the app core sets,
   [ADR 0147](adr/index.md#0147)): one no branch of a remote holds, and one with a tag that waits
   for a push ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
+- **A search of the history** is a `Git.Log` with `search` (`Search.read` of
+  `src/exec/history.zig`): `git rev-list --regexp-ignore-case --fixed-strings --grep=<text>`
+  lists the shas of the commits of the history of `from` whose message, summary or description,
+  holds the text as it is, the whole history walked, newest first; before them the commit whose
+  sha starts with the text, where it is four hex digits or more that git's `rev-parse
+  <text>^{commit}` reads as one commit, and that commit is of the history of `from`
+  (`merge-base --is-ancestor`), as Tower's search by a hash finds one commit alone. The page of
+  them is written by `git log --no-walk=unsorted` with the fields of a page of the history, in
+  that order, and marked pushed as a page is. Each page walks the history again; the count is
+  that of the list.
 - **git's config** is the person's, but for the keys that change what a command the executors
   read prints (`test/user_config_test.zig`). Every command runs with `Git.fixed` of
   `src/exec/git.zig`, which hands git config through `GIT_CONFIG_COUNT`, as a `-c` would, over

@@ -111,6 +111,7 @@ pub const IssueMilestone = params.IssueMilestone;
 pub const IssueParent = params.IssueParent;
 pub const IssueBlockers = params.IssueBlockers;
 pub const IssueSearch = params.IssueSearch;
+pub const HistorySearch = params.HistorySearch;
 pub const IssueStateChoice = params.IssueStateChoice;
 pub const LabelChoice = params.LabelChoice;
 pub const Tag = params.Tag;

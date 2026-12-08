@@ -211,6 +211,11 @@ pub const IssueSearch = struct {
     search: []const u8,
 };
 
+/// The text of the history's search field, which `history.search` sets; empty for none.
+pub const HistorySearch = struct {
+    search: []const u8,
+};
+
 /// What the list of issues shows: the open ones or the closed ones (`issues.state`).
 pub const IssueStateChoice = struct {
     state: IssueState,

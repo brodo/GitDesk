@@ -1648,9 +1648,17 @@ pub fn run(
             const git = (try world.subjectRepo(subject)).git;
             const from = world.commitOf(fullRefIn(git, request.from) orelse request.from) orelse
                 return world.fail("fatal: bad revision '{s}'", .{request.from});
+            const pushed = try world.reach(a, try world.trackingTips(a, git));
+            if (request.search) |text| {
+                const found = try world.searched(a, from, text);
+                const start = @min(request.offset, found.len);
+                const page = found[start..@min(found.len, start +| request.limit)];
+                const commits = try a.alloc(t.CommitInfo, page.len);
+                for (commits, page) |*info, c| info.* = try infoOf(a, git, c, pushed.has(c));
+                return .{ .commits = commits, .total = @intCast(found.len) };
+            }
             const page = try world.walk(a, &.{from.sha}, request.offset, request.limit);
             const commits = try a.alloc(t.CommitInfo, page.len);
-            const pushed = try world.reach(a, try world.trackingTips(a, git));
             for (commits, page) |*info, c| info.* = try infoOf(a, git, c, pushed.has(c));
             return .{ .commits = commits, .total = (try world.reach(a, &.{from.sha})).count() };
         },

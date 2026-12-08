@@ -344,6 +344,8 @@ pub const merge_commit_help = "A merge commit: it has more than one parent";
 pub const unpushed_commit_help = "This commit has not been pushed to the remote repository";
 pub const end_comparison = "End the comparison";
 pub const merge_options = "Merge options";
+// The placeholder of the history's search field (`history.search`), which says what it searches.
+pub const search_history = "Search by message or SHA";
 pub const ignore_file = "Ignore File (Add to .gitignore)";
 pub const open_in_editor = "Open in Editor";
 /// The button of a conflicted file of the conflicts dialog, which opens another app.

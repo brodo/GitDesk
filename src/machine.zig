@@ -324,6 +324,7 @@ pub const machine: uim.Machine = .{
             .window(.@"selection.commits"),
             .window(.@"selection.commitsRewritable"),
             .window(.@"history.comparing"),
+            .window(.@"history.searching"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
             .window(.@"repo.operation"),
@@ -417,6 +418,7 @@ pub const machine: uim.Machine = .{
             .projection(.diffHasRow),
         } },
         .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
+        .{ .name = .canSearchHistory, .reads = &.{ .window(.@"history.comparing"), .window(.@"history.moving") } },
         // The description of the commit the history shows, and its button.
         .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },
         .{ .name = .descriptionToggles, .reads = &.{.window(.@"selection.descriptionToggles")} },
@@ -515,6 +517,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitReorderable, .reads = &.{
             .projection(.commitRewritable),
             .window(.@"history.comparing"),
+            .window(.@"history.searching"),
             .window(.@"history.showsOther"),
             .window(.@"repo.operation"),
         } },

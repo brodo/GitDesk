@@ -47,6 +47,9 @@
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
 #                        Branch and Repository menus, the last with its keys
+#   history-search     the history's search field: a message's text found past the first page,
+#                        a prefix of a sha, a text nothing holds, and Escape that lists the
+#                        history again
 #   branches             the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
@@ -169,9 +172,9 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template split hunk-controls diff-settings under-popovers
-text-selection find diff-colors words history branches worktrees issues sidebar-size compare settings new-repository
-repository-settings tags reorder squash patches dialogs conflict-marks remote remote-branches copying open-with help
-shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
+text-selection find diff-colors words history history-search branches worktrees issues sidebar-size compare settings
+new-repository repository-settings tags reorder squash patches dialogs conflict-marks remote remote-branches copying
+open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -1405,6 +1408,45 @@ click history.descriptionToggle
 state history.descriptionToggle on
 click history.descriptionToggle
 state history.descriptionToggle off
+quit
+SCRIPT
+session
+}
+
+# ---- the search of the history ----
+part_history_search() {
+begin history-search
+history_repo
+open_repo
+# The history searched by the text of a message, whatever the case of its letters, finds commits
+# past its first page; a prefix of a sha finds its commit; a text that nothing holds says so, and
+# Escape lists the history again.
+total="$(git rev-list --count HEAD)"
+fifth="$(git rev-parse HEAD~55)"
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+rows history.commits 50
+type history.search add
+rows history.commits 2
+expect history.count 2 commits found
+expect commit:$(git rev-list --max-parents=0 HEAD) Add numbers
+click commit:$(git rev-list --max-parents=0 HEAD)
+selected history.commits 1
+snapshot $out/history-search-1-message
+type history.search $(echo "$fifth" | cut -c1-8 | tr a-f A-F)
+rows history.commits 1
+expect commit:$fifth Commit 5
+expect history.count 1 commit found
+type history.search nothing holds this
+rows history.commits 0
+expect history.count No commits found
+snapshot $out/history-search-2-none
+click history.search
+key escape
+rows history.commits 50
+expect history.count $total commits
+snapshot $out/history-search-3-cleared
 quit
 SCRIPT
 session

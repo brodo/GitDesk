@@ -407,6 +407,7 @@ pub const World = struct {
     pub const reach = repo_file.reach;
     pub const holds = repo_file.holds;
     pub const walk = repo_file.walk;
+    pub const searched = repo_file.searched;
     pub const firstParents = repo_file.firstParents;
     pub const isAncestor = repo_file.isAncestor;
     pub const mergeBase = repo_file.mergeBase;
@@ -1119,8 +1120,14 @@ pub const World = struct {
         }
         // The search of the issues: none, a text no issue holds, a word of a title of the example's,
         // in capitals, and the start of an id, with a `#` before it
-        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
-        if (eql(field, "search")) return .{ .bytes = &.{ "", "no issue holds this", "ROWS", "#a000" } };
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md); of the history: a word of the
+        // summaries the fake writes, in capitals, and the sha of HEAD's commit.
+        if (eql(field, "search")) {
+            var texts: std.ArrayList([]const u8) = .empty;
+            try texts.appendSlice(a, &.{ "", "no issue holds this", "ROWS", "#a000", "COMMIT" });
+            if (shown) |repo| if (tipOf(repo)) |sha| try texts.append(a, sha);
+            return .{ .bytes = texts.items };
+        }
         // An issue and a milestone are of those the window read, and one of none; the milestone,
         // the parent and the blockers of an issue too, and a field of a form that names none.
         const reading: ?*const Window = if (window) |id| world.core.windows.get(id) else world.model();
@@ -1312,7 +1319,8 @@ pub const World = struct {
         const tree = (subject orelse return).repository orelse return;
         if (effect == .@"Git.Diff") return world.heardDiff(tree, request, result);
         const asked: Asked, const answer: ?Answer = switch (effect) {
-            .@"Git.Log" => if (request.offset == 0 and std.mem.startsWith(u8, request.from, "refs/")) .{
+            .@"Git.Log" => if (request.offset == 0 and request.search == null and
+                std.mem.startsWith(u8, request.from, "refs/")) .{
                 .{ .log = request.from },
                 if (result) |page| .{
                     .key = commitsKey(page.commits),
@@ -2386,8 +2394,9 @@ fn checkHistoryView(
         // HEAD names a commit: the wording is the app's, the commit the repository's.
         gitdesk_app.texts.checkedOut(a, null, tipOf(repo));
     if (!eql(model.title, title)) try problems.add("the history is titled {s}, not {s}", .{ model.title, title });
-    const heads = !app.history.comparing and !app.showsOther();
+    const heads = !app.history.comparing and !app.showsOther() and !app.searching();
     if (model.commit) |details| try checkDetails(world, details, seen, heads, problems);
+    if (app.searching()) return checkSearch(world, model, rt, window, problems);
     if (app.showsOther()) try checkOtherBranch(world, repo, problems);
     if (app.history.comparing) try checkComparison(world, problems);
     if (!heads) return;
@@ -2437,6 +2446,35 @@ fn checkHistoryView(
             .{ row.sha, row.unpushed, pushed, waits },
         );
     }
+}
+
+/// The commits a search of the history found, as a shell reads the rows, are those git finds by
+/// its text in the history of the commit it started from, in git's order, as many as are loaded,
+/// and it counts them as git does: a commit never changes, so neither does what a search from it
+/// finds. A search from a branch's ref, whose first page had not arrived, is of the branch as it
+/// was read.
+fn checkSearch(
+    world: *const World,
+    model: t.HistoryModel,
+    rt: *Rt,
+    window: u64,
+    problems: *uim.sim.Problems,
+) !void {
+    const a = problems.arena;
+    const search = world.app.history.search;
+    const text = search.text.get().?;
+    if (!eql(model.search, text))
+        try problems.add("the search field says {s}, and the search {s}", .{ model.search, text });
+    const list = model.commits orelse return;
+    const from = world.commitOf(search.from.get() orelse return) orelse return;
+    const found = try world.searched(a, from, text);
+    if (search.total != found.len)
+        try problems.add("the search counts {d} commits, and git finds {d}", .{ search.total, found.len });
+    const items = rt.slice(a, window, .commits, 0, list.loaded, null) orelse return;
+    if (items.len > found.len)
+        return problems.add("the search lists {d} commits, and git finds {d}", .{ items.len, found.len });
+    for (items, found[0..items.len]) |item, c| if (!eql(item.commits.sha, c.sha))
+        try problems.add("the search lists {s}, and git finds {s}", .{ item.commits.sha, c.sha });
 }
 
 /// The history of a branch not checked out starts with the first page git gave it last, every

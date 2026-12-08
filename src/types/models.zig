@@ -351,13 +351,17 @@ pub const HistoryModel = struct {
     /// (docs/adr/index.md#0215).
     title: []const u8 = "",
     /// The commits the list shows: the history of the current branch, of the branch the sidebar
-    /// selected, or while a comparison is shown the commits of its tab. Null while the first page
-    /// of the branch selected loads.
+    /// selected, or while a comparison is shown the commits of its tab, or those a search found.
+    /// Null while the first page of the branch selected loads, or of a search.
     commits: ?CommitList = null,
     /// How many commits the list shows, in words: "70 commits" of the history, or of the tab of the
     /// comparison shown (docs/adr/index.md#0144);
-    /// "Loading…" while the first page of the branch selected loads.
+    /// "Loading…" while the first page of the branch selected loads; of a search, how many commits
+    /// it found, "2 commits found", or "No commits found".
     commitsLabel: []const u8,
+    /// The text of the search field, which `history.search` sets: while it holds one, the list
+    /// shows the commits the search found, of the whole history listed; empty for none.
+    search: []const u8 = "",
     compare: ?Compare = null,
     /// The commit selected, when it is one and the list shows it.
     commit: ?CommitDetails = null,

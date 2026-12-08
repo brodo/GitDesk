@@ -143,6 +143,89 @@ pub const History = struct {
     }
 };
 
+/// The commits of the history of a commit a search finds, as `HistoryPage.search` lists them: the
+/// commit whose sha starts with the text first, then those whose message holds it, newest first.
+pub const Search = struct {
+    /// `limit` of the commits of the history of `from` found by `text`, after the first `offset`,
+    /// and how many there are. git lists the shas of those whose message holds the text, the
+    /// whole history walked, and writes the page of them in that order.
+    pub fn read(
+        r: *Run,
+        from: []const u8,
+        text: []const u8,
+        has_remote_refs: bool,
+        offset: u32,
+        limit: u32,
+    ) git.Error!History {
+        const named = try namedBy(r, from, text);
+        const grep = try grepArgs(r.arena, from, text);
+        const found = try listed(r.arena, named, try r.out(grep));
+        const start = @min(offset, found.len);
+        const shas = found[start..@min(found.len, start +| limit)];
+        const total: u32 = @intCast(found.len);
+        if (shas.len == 0) return .{ .total = total, .commits = &.{} };
+        const page = try parseLog(r.arena, try r.out(try pageArgs(r.arena, shas)));
+        if (has_remote_refs) {
+            const unpushed_args = unpushedArgs(from);
+            try markPushed(r.arena, page, try r.out(&unpushed_args));
+        }
+        return .{ .total = total, .commits = page };
+    }
+
+    /// The commit of the history of `from` whose sha starts with `text`, as git finds a commit by
+    /// a prefix of its sha: one of four hex digits or more, which names one commit and no other,
+    /// whatever the case of its letters; null where none does.
+    fn namedBy(r: *Run, from: []const u8, text: []const u8) git.Error!?[]const u8 {
+        const prefix = shaPrefix(r.arena, text) orelse return null;
+        const asked = try r.arena.print("{s}^{{commit}}", .{prefix});
+        const output = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "--end-of-options", asked });
+        if (output.code != 0) return null;
+        // A ref of that name is not the commit of the prefix.
+        const sha = std.mem.trim(u8, output.stdout, " \r\n");
+        if (!std.mem.startsWith(u8, sha, prefix)) return null;
+        if (!try r.succeeds(&.{ "merge-base", "--is-ancestor", sha, from })) return null;
+        return sha;
+    }
+};
+
+/// `text` in small letters where it can be a prefix of a sha, four hex digits or more and no more
+/// than a sha has; null otherwise.
+pub fn shaPrefix(a: Allocator, text: []const u8) ?[]const u8 {
+    if (text.len < 4 or text.len > 64) return null;
+    for (text) |c| if (!std.ascii.isHex(c)) return null;
+    return std.ascii.allocLowerString(a, text) catch null;
+}
+
+/// The arguments that list the shas of the commits of the history of `from` whose message, the
+/// summary and the description, holds `text` as it is, whatever the case of its letters.
+pub fn grepArgs(a: Allocator, from: []const u8, text: []const u8) Allocator.Error![]const []const u8 {
+    const args = [_][]const u8{
+        "rev-list",         "--regexp-ignore-case", "--fixed-strings", try a.print("--grep={s}", .{text}),
+        "--end-of-options", from,                   "--",
+    };
+    return a.dupe([]const u8, &args);
+}
+
+/// The commits a search lists, of the shas `grep` printed: `named` first, then the others.
+pub fn listed(a: Allocator, named: ?[]const u8, grep: []const u8) Allocator.Error![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    if (named) |sha| try out.append(a, sha);
+    var lines = std.mem.tokenizeAny(u8, grep, "\r\n");
+    while (lines.next()) |sha| if (named == null or !std.mem.eql(u8, sha, named.?)) try out.append(a, sha);
+    return out.items;
+}
+
+/// The arguments of the log of the commits `shas`, each alone and in the order given.
+fn pageArgs(a: Allocator, shas: []const []const u8) Allocator.Error![]const []const u8 {
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &.{ "log", "-z", History.format, "--date=raw" });
+    try args.appendSlice(a, &History.decorations);
+    try args.appendSlice(a, &.{ "--no-color", "--no-show-signature", "--no-walk=unsorted", "--end-of-options" });
+    try args.appendSlice(a, shas);
+    try args.append(a, "--");
+    return args.items;
+}
+
 /// The arguments of the log of `limit` commits of the history of `from` after its first `offset`.
 pub fn logArgs(a: Allocator, from: []const u8, offset: u32, limit: u32) Allocator.Error![]const []const u8 {
     const args = [_][]const u8{ "log", "-z", History.format, "--date=raw" } ++ History.decorations ++ [_][]const u8{
@@ -289,6 +372,28 @@ test "a sha a log names twice is one commit, where it is named first" {
     try expectEqual(2, commits.len);
     try expectEqualStrings("First", commits[0].summary);
     try expectEqualStrings("def", commits[1].sha);
+}
+
+test "a text of four hex digits or more can be a prefix of a sha, in small letters" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try expectEqualStrings("abc1", shaPrefix(a, "ABC1").?);
+    try expectEqual(null, shaPrefix(a, "abc"));
+    try expectEqual(null, shaPrefix(a, "added fix"));
+    const longer: [65]u8 = @splat('a');
+    try expectEqual(null, shaPrefix(a, &longer));
+}
+
+test "a search lists the commit its sha names first, and the others found once each" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const both = try listed(a, "bbb", "aaa\nbbb\nccc\n");
+    try expectEqual(3, both.len);
+    for ([_][]const u8{ "bbb", "aaa", "ccc" }, both) |sha, got| try expectEqualStrings(sha, got);
+    try expectEqual(2, (try listed(a, null, "aaa\nccc\n")).len);
+    try expectEqual(1, (try listed(a, "ddd", "")).len);
 }
 
 test "a date that is not raw has no author" {

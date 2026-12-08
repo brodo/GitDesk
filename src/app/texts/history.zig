@@ -1,4 +1,4 @@
-//! The words of the history: its header, the comparison with another branch
+//! The words of the history: its header, its search, the comparison with another branch
 //! and its strategies, a commit's menu, and the move of commits by the
 //! keyboard.
 
@@ -19,6 +19,13 @@ pub const loading = "Loading\u{2026}";
 /// How many commits a history has: "1 commit", "70 commits".
 pub fn commitCount(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
+}
+
+/// How many commits a search of the history found: "No commits found", "1 commit found",
+/// "12 commits found".
+pub fn commitsFound(a: Allocator, count: usize) []const u8 {
+    if (count == 0) return "No commits found";
+    return must(a.print("{d} {s} found", .{ count, plural(count, "commit", "commits") }));
 }
 
 /// The help and what VoiceOver says of the button of a commit's description, by whether the

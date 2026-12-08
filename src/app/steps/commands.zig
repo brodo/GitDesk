@@ -198,7 +198,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.LoadDiff" => &.{.{ .@"Git.Diff" = r }},
         .@"Op.RefreshStatus" => &.{},
         .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
-        .@"Op.LoadHistory", .@"Op.ShowBranch" => &.{.{ .@"Git.Log" = r }},
+        .@"Op.LoadHistory", .@"Op.ShowBranch", .@"Op.SearchHistory" => &.{.{ .@"Git.Log" = r }},
         // The index is set back to the last commit, the files are added to it, and the lines of
         // those included in part; while the status names an operation, the index holds its result
         // and is kept.

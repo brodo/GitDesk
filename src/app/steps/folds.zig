@@ -250,6 +250,7 @@ pub fn wanted(app: *const Window, comptime op: M.Operation, request: M.OpRequest
     return switch (op) {
         .@"Op.LoadHistory" => continues(app, request),
         .@"Op.ShowBranch" => branchAsked(app, request),
+        .@"Op.SearchHistory" => searchAsked(app, request),
         .@"Op.LoadCompare" => if (request.branch) |branch|
             eql(app.history.compare_asked.get() orelse return false, branch)
         else
@@ -266,9 +267,27 @@ pub fn wanted(app: *const Window, comptime op: M.Operation, request: M.OpRequest
 /// where they end (docs/adr/index.md#0083).
 /// A status since the request that started the history over, or a page
 /// asked for before another was added, continues no history loaded now.
+/// Of a search, the page is of the search shown, and starts where the commits it found end.
 fn continues(app: *const Window, asked: t.HistoryPage) bool {
     const loaded = app.pagedList().get() orelse &.{};
-    return loaded.len != 0 and eql(loaded[0].sha, asked.from) and asked.offset == loaded.len;
+    if (loaded.len == 0 or asked.offset != loaded.len) return false;
+    if (!sameSearch(app, asked)) return false;
+    return app.searching() or eql(loaded[0].sha, asked.from);
+}
+
+/// Whether the page `asked` is of the search the history shows, from where it started, or of no
+/// search while none is.
+fn sameSearch(app: *const Window, asked: t.HistoryPage) bool {
+    const text = app.searchText() orelse return asked.search == null;
+    const from = app.history.search.from.get() orelse return false;
+    return eql(asked.search orelse return false, text) and eql(asked.from, from);
+}
+
+/// Whether the page `asked` is the first of the search the history shows, whose first page has
+/// not arrived: one asked for before another text was typed is not shown.
+fn searchAsked(app: *const Window, asked: t.HistoryPage) bool {
+    return asked.search != null and asked.offset == 0 and sameSearch(app, asked) and
+        app.history.search.found.get() == null;
 }
 
 /// Whether the page `asked` is the first of the branch the history shows, which is not checked
@@ -295,7 +314,13 @@ fn branchAsked(app: *const Window, asked: t.HistoryPage) bool {
 /// history listed. Any other is dropped.
 fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void {
     const h = &app.history;
-    if (branchAsked(app, asked)) {
+    if (searchAsked(app, asked)) {
+        h.search.found.set(app.gpa, page.commits);
+        h.search.total = page.total;
+        return;
+    }
+    // A page of a branch read again after a call is of its history, whatever a search shows.
+    if (asked.search == null and branchAsked(app, asked)) {
         const loaded = h.branch_commits.get() orelse &.{};
         if (core.startsWith(loaded, page.commits)) {
             const merged = commit_list.joined(app.gpa, page.commits, loaded[page.commits.len..]);
@@ -306,19 +331,22 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
         return;
     }
     if (!continues(app, asked)) return;
-    const list = if (app.showsOther()) &h.branch_commits else &h.commits;
+    const searched = app.searching();
+    const list = if (searched) &h.search.found else if (app.showsOther()) &h.branch_commits else &h.commits;
     const loaded = list.get().?;
     const before = loaded.len;
     const more = commit_list.joined(app.gpa, loaded, page.commits);
     defer app.gpa.free(more);
     list.set(app.gpa, more);
-    if (app.showsOther()) h.branch_total = page.total else h.total = page.total;
+    if (searched) {
+        h.search.total = page.total;
+    } else if (app.showsOther()) h.branch_total = page.total else h.total = page.total;
     // A page adds to the commits loaded, after them: none goes, and the newest stays the one the
-    // page was asked from.
+    // page was asked from, or of a search the one it found first.
     const now = list.get().?;
     Sometimes.at(.history_past_its_first_page, before != 0 and now.len > before);
     Always.at(.page_adds_after_the_commits_loaded, now.len >= before and now.len <= before + page.commits.len);
-    Always.at(.newest_commit_the_one_asked_from, eql(now[0].sha, asked.from));
+    if (!searched) Always.at(.newest_commit_the_one_asked_from, eql(now[0].sha, asked.from));
 }
 
 /// The comparison with `branch` arrived, of `Op.LoadCompare` or read again after a call that can

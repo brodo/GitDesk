@@ -392,6 +392,7 @@ pub fn Of(comptime M: type) type {
             commits: u32,
             rewritable: bool,
             isComparing: bool,
+            isSearching: bool,
             showsOther: bool,
             isMoving: bool,
             operation: ?t.Operation,
@@ -400,6 +401,7 @@ pub fn Of(comptime M: type) type {
             if (rewriteRefused(operation)) return .{ .no = .waiting };
             if (showsOther) return .{ .no = .otherBranch };
             if (isComparing) return .{ .no = .comparing };
+            if (isSearching) return .{ .no = .searching };
             if (commits == 0) return .{ .no = .noneSelected };
             if (!rewritable) return .{ .no = .notRewritable };
             return .yes;
@@ -842,10 +844,22 @@ pub fn Of(comptime M: type) type {
         /// to HEAD. Commits are moved by the keyboard in the history, and not in a comparison, whose
         /// list is not the history the place moves in
         /// (docs/adr/index.md#0184),
-        /// nor in the history of a branch not checked out (ADR 0215), nor while something waits
-        /// (`rewriteRefused`).
-        pub fn commitReorderable(rewritable: bool, isComparing: bool, showsOther: bool, operation: ?t.Operation) bool {
-            return !isComparing and !showsOther and rewritable and !rewriteRefused(operation);
+        /// nor in the history of a branch not checked out (ADR 0215), nor in the commits a search
+        /// found, nor while something waits (`rewriteRefused`).
+        pub fn commitReorderable(
+            rewritable: bool,
+            isComparing: bool,
+            isSearching: bool,
+            showsOther: bool,
+            operation: ?t.Operation,
+        ) bool {
+            return !isComparing and !isSearching and !showsOther and rewritable and !rewriteRefused(operation);
+        }
+
+        /// The history is searched while no comparison is shown, whose tabs are lists of their own,
+        /// and no commits are moved, whose place is among the rows of the whole history.
+        pub fn canSearchHistory(isComparing: bool, isMoving: bool) bool {
+            return !isComparing and !isMoving;
         }
 
         pub fn moving(value: bool) bool {

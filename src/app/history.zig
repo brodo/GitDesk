@@ -50,12 +50,34 @@ pub const HistoryModel = struct {
     /// while its first page loads.
     branch_commits: CommitList = .{},
     branch_total: u32 = 0,
+    /// The search of the history listed, while its field holds a text.
+    search: Search = .{},
+
+    /// A search of the history: the text asked for last, the history it searches, and the
+    /// commits it found so far, a page at a time, as `HistoryPage.search` lists them.
+    pub const Search = struct {
+        /// The text of the search field, without the white space around it; none while no
+        /// search is.
+        text: Held([]const u8) = .{},
+        /// What the pages are read of: the sha of the newest commit of the history listed as the
+        /// search started, or the full ref of a branch whose first page had not arrived; null for
+        /// a history without a commit, which has nothing to find.
+        from: Held([]const u8) = .{},
+        /// The commits found so far; none while the first page loads.
+        found: CommitList = .{},
+        total: u32 = 0,
+    };
 
     /// What holds of the history between two messages: a comparison shown is of a branch and has
     /// both its sides, and none shown has neither; a remote is that of a branch shown, and no
     /// branch shown has no commits of its own; the commits moved are some, their place under none
-    /// of the commits loaded or one that can be written again, and no move has no place.
+    /// of the commits loaded or one that can be written again, and no move has no place; no search
+    /// has no history it searches nor commits found, and none is shown with a comparison.
     pub fn consistent(h: *const HistoryModel) void {
+        if (h.search.text.get() == null) {
+            Always.at(.search_with_its_text, h.search.from.get() == null and h.search.found.get() == null);
+            Always.at(.search_with_its_text, h.search.total == 0);
+        } else Always.at(.search_not_beside_a_comparison, !h.comparing);
         Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.compare_branch.get() != null));
         Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.ahead.get() != null));
         Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.behind.get() != null));
@@ -111,9 +133,11 @@ pub fn listedCommits(app: *const Window) []const t.CommitInfo {
     return app.listedList().get() orelse &.{};
 }
 
-/// The list of `listedCommits`, which finds them by their sha.
+/// The list of `listedCommits`, which finds them by their sha: those a search found while one
+/// is, else those of the branch shown, of the comparison's tab or of HEAD.
 pub fn listedList(app: *const Window) *const CommitList {
     const h = &app.history;
+    if (app.searching()) return &h.search.found;
     if (app.showsOther()) return &h.branch_commits;
     if (!h.comparing) return &h.commits;
     return switch (h.tab) {
@@ -122,24 +146,82 @@ pub fn listedList(app: *const Window) *const CommitList {
     };
 }
 
-/// The history lists the commits loaded of HEAD, or of a branch not checked out: the list the
-/// next page continues; while a comparison is shown, no page is to load.
+/// The history lists the commits a search found, or those loaded of HEAD, or of a branch not
+/// checked out: the list the next page continues; while a comparison is shown, no page is to
+/// load.
 pub fn pagedList(app: *const Window) *const CommitList {
+    if (app.searching()) return &app.history.search.found;
+    return historyList(app);
+}
+
+/// The commits loaded of the history listed, whatever a search found: HEAD's, or those of the
+/// branch shown where it is not checked out.
+fn historyList(app: *const Window) *const CommitList {
     return if (app.showsOther()) &app.history.branch_commits else &app.history.commits;
 }
 
 /// How many commits the history of `pagedList` has.
 pub fn pagedTotal(app: *const Window) u32 {
+    if (app.searching()) return app.history.search.total;
     return if (app.showsOther()) app.history.branch_total else app.history.total;
 }
 
-/// The commit `sha`, of the history loaded, of the branch shown or of the comparison shown;
-/// null if none has it: the history's first, then the branch's, then each side's. A view names
-/// a commit by its sha
+/// The commit `sha`, of the history loaded, of the branch shown, of the comparison shown or of
+/// the search; null if none has it: the history's first, then the branch's, then each side's,
+/// then the search's. A view names a commit by its sha
 /// (docs/adr/index.md#0166).
 pub fn commitOf(app: *const Window, sha: []const u8) ?t.CommitInfo {
     const h = &app.history;
-    return h.commits.of(sha) orelse h.branch_commits.of(sha) orelse h.ahead.of(sha) orelse h.behind.of(sha);
+    return h.commits.of(sha) orelse h.branch_commits.of(sha) orelse h.ahead.of(sha) orelse
+        h.behind.of(sha) orelse h.search.found.of(sha);
+}
+
+// ---- the search ----
+
+/// The text the history is searched by; null while it is not.
+pub fn searchText(app: *const Window) ?[]const u8 {
+    return app.history.search.text.get();
+}
+
+/// The history lists the commits a search found.
+pub fn searching(app: *const Window) bool {
+    return app.searchText() != null;
+}
+
+/// What a search starts from: the sha of the newest commit of the history listed, or the full
+/// ref of the branch shown while its first page loads, which the search reads by its own; null
+/// for a history without a commit.
+pub fn searchFrom(app: *const Window, a: Allocator) ?[]const u8 {
+    const loaded = historyList(app).get() orelse return if (app.showsOther()) app.shownRef(a) else null;
+    return if (loaded.len != 0) loaded[0].sha else null;
+}
+
+/// What the history is searched by, of the text of the search field: the text without the white
+/// space around it; null for none, which ends the search.
+pub fn searchedBy(typed: []const u8) ?[]const u8 {
+    const text = std.mem.trim(u8, typed, " \t\r\n");
+    return if (text.len == 0) null else text;
+}
+
+/// The history is searched by `text`, from `from`: the commits found so far are none, and
+/// those of a history without a commit, `from` null, are all there are. No text ends the search.
+pub fn startSearch(app: *Window, text: ?[]const u8, from: ?[]const u8) void {
+    const searched = text orelse return app.clearSearch();
+    const search = &app.history.search;
+    search.text.set(app.gpa, searched);
+    search.from.setMaybe(app.gpa, from);
+    search.found.clear();
+    search.total = 0;
+    if (from == null) search.found.set(app.gpa, &.{});
+}
+
+/// No search is: the history lists its commits again.
+pub fn clearSearch(app: *Window) void {
+    const search = &app.history.search;
+    search.text.clear();
+    search.from.clear();
+    search.found.clear();
+    search.total = 0;
 }
 
 /// The tags of the commit `sha`, where a list `commitOf` reads holds it; none otherwise.
@@ -175,12 +257,13 @@ pub fn listedBranch(app: *const Window) ?[]const u8 {
     return if (shown.remote == null) shown.branch else null;
 }
 
-/// The history shows no branch the sidebar selected: History is selected.
+/// The history shows no branch the sidebar selected: History is selected, without a search.
 pub fn showHistory(app: *Window) void {
     app.history.branch.clear();
     app.history.remote.clear();
     app.history.branch_commits.clear();
     app.history.branch_total = 0;
+    app.clearSearch();
 }
 
 /// The branch selected: the one of the open BranchContextMenu or RemoteBranchContextMenu, else
@@ -229,11 +312,12 @@ pub fn commitIsHead(app: *const Window, sha: []const u8) bool {
     return app.commitOf(sha) != null;
 }
 
-/// Whether the commits loaded and those of each side of the comparison are found where they are,
-/// and each list counts its commits before the first merge as they are.
+/// Whether the commits loaded, those of each side of the comparison and those a search found are
+/// found where they are, and each list counts its commits before the first merge as they are.
 pub fn commitListsAgree(app: *const Window) bool {
     const h = &app.history;
-    return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees();
+    return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees() and
+        h.search.found.agrees();
 }
 
 /// The place of the commit `sha` among the loaded commits, HEAD's being 0; null if it is not

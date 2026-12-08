@@ -787,6 +787,54 @@ test "a page of the history named by a sha is the same whatever HEAD is" {
     }
 }
 
+test "a search of the history finds the commit a sha starts with, then those whose message holds the text" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "Add a readme");
+    const readme = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix elsewhere" });
+    const elsewhere = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the login" });
+    const login = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{
+        "commit", "--quiet", "--allow-empty", "-m", "Change the docs", "-m", "This FIXES a typo",
+    });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Last: axb" });
+    const head = try revParse(s, "work", "HEAD");
+
+    // The summary or the description holds the text, whatever the case of its letters; newest
+    // first, of the history asked for alone, in pages.
+    const fixes = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .search = "fix" });
+    try expectEqual(2, fixes.total);
+    try expectEqual(2, fixes.commits.len);
+    try expectEqualStrings("Change the docs", fixes.commits[0].summary);
+    try expectEqualStrings("Fix the login", fixes.commits[1].summary);
+    const second = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 1, .limit = 1, .search = "fix" });
+    try expectEqual(2, second.total);
+    try expectEqual(1, second.commits.len);
+    try expectEqualStrings(login, second.commits[0].sha);
+    // The text is no pattern.
+    const pattern = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .search = "a.b" });
+    try expectEqual(0, pattern.total);
+
+    // A prefix of a sha, in either case, finds its commit of the history, first; not one of
+    // another branch's history.
+    const upper = try std.ascii.allocUpperString(s.arena(), readme[0..8]);
+    const by_sha = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .search = upper });
+    try expectEqual(1, by_sha.total);
+    try expectEqualStrings(readme, by_sha.commits[0].sha);
+    const other = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .search = elsewhere[0..8] });
+    try expectEqual(0, other.total);
+
+    // A commit a remote's branch holds is pushed.
+    _ = try s.git("work", &.{ "update-ref", "refs/remotes/origin/main", login });
+    const marked = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .search = "fix" });
+    try expect(!marked.commits[0].pushed and marked.commits[1].pushed);
+}
+
 test "a commit of the history has its author, with the time zone, and its description" {
     const s = try Sandbox.create();
     defer s.destroy();

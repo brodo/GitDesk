@@ -333,6 +333,16 @@ list's narrow width has no room for and which "All Labels" makes needless. The f
 search are the core's: the shell filters nothing. While the filter shows no issue, the list
 says the core's sentence why.
 
+GitDesk: over the commits of the history, a search field the width of the list, at its top over
+the field that compares, as the search of the issues is over its list: it searches that list
+alone, apart from the commit's detail beside it, and the toolbar's trailing side, where Tower has
+its search, is for a search across the panes. Its placeholder is the core's "Search by message
+or SHA", which says what it searches, and it is also its accessibility label. It sends
+`history.search` at each keystroke, is emptied by its clear button and Escape, and shows the
+model's text while it isn't typed into, as the search of the issues does. The header under it
+counts what the search found, "3 commits found", or says "No commits found". It is dimmed while
+a comparison is shown, whose tabs are lists of their own, and while commits are moved.
+
 ## A status line under a list
 
 [Windows](https://developer.apple.com/design/human-interface-guidelines/windows),

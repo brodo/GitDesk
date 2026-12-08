@@ -24,6 +24,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .amending, "Cancel Amend is hidden while no amend is under way" },
     .{ .branchIsNotDefault, "Update from {default} names the default branch it is dimmed on" },
     .{ .canAbort, "the conflicts dialog hides Abort where nothing waits" },
+    .{ .canSearchHistory, "the search field is dimmed over a comparison and while commits are moved" },
     .{ .canUndoCommit, "Undo is hidden while there is nothing to undo" },
     .{ .changesShow, "the list shows that there are no changes, or that the filter hides them" },
     .{ .commitReorderable, "the menu of a commit leaves the item out" },
@@ -281,7 +282,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(72, with_subject);
+    try std.testing.expectEqual(73, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

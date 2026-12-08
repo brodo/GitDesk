@@ -359,6 +359,9 @@ pub const Window = struct {
         app.history.branch.clear();
         app.history.remote.clear();
         app.history.branch_commits.deinit(app.gpa);
+        app.history.search.text.clear();
+        app.history.search.from.clear();
+        app.history.search.found.deinit(app.gpa);
         app.created_branch.clear();
         app.pull_in_the_way.clear();
         app.menu_branch.clear();
@@ -400,6 +403,12 @@ pub const Window = struct {
     pub const rewritableCount = commit_history.rewritableCount;
     pub const rewritable = commit_history.rewritable;
     pub const clearComparison = commit_history.clearComparison;
+    pub const searchText = commit_history.searchText;
+    pub const searching = commit_history.searching;
+    pub const searchFrom = commit_history.searchFrom;
+    pub const searchedBy = commit_history.searchedBy;
+    pub const startSearch = commit_history.startSearch;
+    pub const clearSearch = commit_history.clearSearch;
 
     // ---- the area Issues (app/issues.zig) ----
     // docs/adr/0286-issues-are-an-area-of-the-window.md
@@ -444,7 +453,8 @@ pub const Window = struct {
     pub const commitIsHead = commit_history.commitIsHead;
 
     /// The branch the history shows is `shown`, whose history is asked for: none of its commits
-    /// is loaded yet. A comparison shown ends, and so does a move of commits by the keyboard.
+    /// is loaded yet. A comparison shown ends, and so do a move of commits by the keyboard and a
+    /// search, which was of another history.
     pub fn showBranch(app: *Window, shown: BranchOf) void {
         app.history.branch.set(app.gpa, shown.branch);
         app.history.remote.setMaybe(app.gpa, shown.remote);
@@ -452,6 +462,7 @@ pub const Window = struct {
         app.history.branch_total = 0;
         app.clearComparison();
         app.endMove();
+        app.clearSearch();
         app.history.consistent();
     }
 
@@ -718,6 +729,7 @@ pub const Window = struct {
                 // while the first page of a branch loads, its history is not known yet.
                 .hasMore = !app.history.comparing and app.pagedList().get() != null and
                     app.pagedList().get().?.len < app.pagedTotal(),
+                .searching = app.searching(),
                 .showsOther = app.showsOther(),
                 .hasOtherBranch = for (s.branches) |name| {
                     if (!eql(name, s.branch)) break true;

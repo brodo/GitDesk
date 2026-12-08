@@ -1252,6 +1252,40 @@ pub fn walk(world: *const World, a: Allocator, tips: []const []const u8, skip: u
     return out.items[@min(skip, out.items.len)..];
 }
 
+/// The commits of the history of `from` a search by `text` finds, as `HistoryPage.search` lists
+/// them: the one whose sha starts with the text, where four hex digits or more name one commit of
+/// the world and no other, first; then, in the order of the log, those whose summary or
+/// description holds the text, whatever the case of its letters.
+pub fn searched(world: *const World, a: Allocator, from: *const Commit, text: []const u8) ![]const *Commit {
+    const history = try world.walk(a, &.{from.sha}, 0, std.math.maxInt(usize));
+    const reached = try world.reach(a, &.{from.sha});
+    var named: ?*Commit = null;
+    if (shaPrefix(text)) {
+        var count: usize = 0;
+        for (world.made.items) |c| if (std.ascii.startsWithIgnoreCase(c.sha, text)) {
+            count += 1;
+            named = c;
+        };
+        if (count != 1 or !reached.has(named.?)) named = null;
+    }
+    var out: std.ArrayList(*Commit) = .empty;
+    if (named) |c| try out.append(a, c);
+    for (history) |c| {
+        if (c == named) continue;
+        const said = std.ascii.findIgnoreCase(c.summary, text) != null or
+            std.ascii.findIgnoreCase(c.description, text) != null;
+        if (said) try out.append(a, c);
+    }
+    return out.items;
+}
+
+/// Whether `text` can be a prefix of a sha: four hex digits or more.
+fn shaPrefix(text: []const u8) bool {
+    if (text.len < 4) return false;
+    for (text) |ch| if (!std.ascii.isHex(ch)) return false;
+    return true;
+}
+
 /// `c` joins `queue`, newest first, after those of its time.
 pub fn byTime(a: Allocator, queue: *std.ArrayList(*Commit), c: *Commit) !void {
     const at_ = for (queue.items, 0..) |q, i| {

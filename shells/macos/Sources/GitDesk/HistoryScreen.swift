@@ -1,8 +1,9 @@
 // `HistoryView`: the commits of the current branch, or of the branch the sidebar shows, under a
 // header that names it and counts them, newest first, loaded a page at a time, of which the user
 // selects one or several; beside them the selected commit's details, the files
-// of the selected commits and the diff of the file picked. Over the commits the field that
-// compares the branch with another: while a comparison is shown, its tabs, the commits of the
+// of the selected commits and the diff of the file picked. Over the commits the search field,
+// whose text lists the commits of the whole history it finds, and the field that compares the
+// branch with another: while a comparison is shown, its tabs, the commits of the
 // tab shown, and under them a bar of glass with the button that merges the compared branch.
 // While commits are moved by the keyboard, the hint over the commits with its buttons, the place
 // they would go as the line a drop there shows, and under it their rows, lifted; the arrows,
@@ -14,7 +15,7 @@ import AppKit
 import CGitDesk
 
 @MainActor
-final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
+final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     /// The list: the comparison and the commits.
     private let listPane = NSView()
     /// The detail: the commit's details over its files and the diff.
@@ -40,6 +41,12 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// the place of.
     private lazy var countHeader = paneHeader([title, count])
     private let comparison: CompareBar
+    /// The search of the history, whose text each keystroke sends.
+    private let search = NSSearchField()
+    /// The text of the search sent last, or the model's.
+    private var searchSent = ""
+    /// The text of the search the last event drawn has.
+    private var searchShown = ""
     /// What commits moved by the keyboard are, with the buttons that drop them and end the move,
     /// which shows while a move goes on.
     private let moveHint = headerLabel("reorder.hint")
@@ -119,6 +126,14 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
             core.send(path, gd_send_commitFile_contextMenu)
         }
+        search.placeholderString = GD_TEXT_search_history
+        search.sendsSearchStringImmediately = true
+        search.delegate = self
+        search.target = self
+        search.action = #selector(searchAction)
+        search.setAccessibilityIdentifier("history.search")
+        search.setAccessibilityLabel(GD_TEXT_search_history)
+        search.setContentHuggingPriority(.init(1), for: .horizontal)
 
         setUpList(table, in: scroll, column: "commit")
         table.tableColumns[0].resizingMask = .autoresizingMask
@@ -142,11 +157,13 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.files.scroll.automaticallyAdjustsContentInsets = false
         files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        // The list: the field that compares, the count of the commits or the tabs of a comparison,
-        // the hint of a move, over the commits, which run under the bar of the merge while a
-        // comparison is shown.
+        // The list: the search, the field that compares, the count of the commits or the tabs of a
+        // comparison, the hint of a move, over the commits, which run under the bar of the merge
+        // while a comparison is shown.
         let left = listPane
-        let stack = column([comparison.field, countHeader, comparison.tabs, moveBar, scroll], spacing: 0)
+        let searchBar = row([search], spacing: 6)
+        searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+        let stack = column([searchBar, comparison.field, countHeader, comparison.tabs, moveBar, scroll], spacing: 0)
         moveBar.isHidden = true
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -239,6 +256,15 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         title.stringValue = text(model.title)
         count.stringValue = text(model.commitsLabel)
+        // The text the core holds, unless the field is being typed into: the core has each keystroke.
+        if search.currentEditor() == nil, search.stringValue != text(model.search) {
+            search.stringValue = text(model.search)
+        }
+        // Another search lists other commits, whose next page is asked for once again.
+        if text(model.search) != searchShown { askedMore = nil }
+        searchShown = text(model.search)
+        searchSent = searchShown
+        search.enable(GD_ACTION_history_search, in: shown)
         let comparing = comparison.render(optional(model.has_compare, model.compare), of: shown)
         countHeader.isHidden = comparing
         inset()
@@ -499,6 +525,25 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         if shown.can(action) { core.send(send) }
         return true
+    }
+
+    // ---- the search ----
+
+    func controlTextDidChange(_: Notification) {
+        sendSearch()
+    }
+
+    /// The field's action: the clear button and Escape empty the field and send it, which a
+    /// keystroke does too, as the field sends its text at once (`sendsSearchStringImmediately`).
+    @objc private func searchAction() {
+        sendSearch()
+    }
+
+    /// Sends the text of the field, unless it was sent last or is the model's.
+    private func sendSearch() {
+        guard let shown, shown.can(GD_ACTION_history_search), search.stringValue != searchSent else { return }
+        searchSent = search.stringValue
+        core.send(search.stringValue, gd_send_history_search)
     }
 
     private func openMenu(_ row: Int) {

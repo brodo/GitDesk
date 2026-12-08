@@ -371,10 +371,17 @@ pub const CommitsBefore = struct {
 /// HEAD is when it is read, or a branch's full ref, `refs/heads/feature`, for the first page of a
 /// branch, so a tag of its name is not read
 /// (docs/adr/index.md#0215).
+///
+/// With `search`, the page is of the commits of that history found by it: the commit whose sha
+/// starts with it, a unique prefix of four characters or more, first, then those whose message,
+/// summary or description, holds it whatever the case of its letters, newest first; `total`
+/// counts them. Such a page is asked for by the sha of the history's newest commit, or a branch's
+/// full ref, whichever page it is.
 pub const HistoryPage = struct {
     from: []const u8,
     offset: u32,
     limit: u32,
+    search: ?[]const u8 = null,
 };
 
 pub const HistoryResult = struct {

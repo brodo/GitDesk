@@ -345,8 +345,9 @@ pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const 
         // A commit of a comparison is written again as the history has it; one the history hasn't
         // loaded by none.
         const index = if (app.history.comparing) app.commitIndex(commit.sha) else place;
-        // Nor is a commit of a branch not checked out (ADR 0215).
-        commit.rewritable = if (index) |i| i < rewritable and !app.showsOther() else false;
+        // Nor is a commit of a branch not checked out (ADR 0215), nor one a search found, whose
+        // list is not the history a drop moves commits in.
+        commit.rewritable = if (index) |i| i < rewritable and !app.showsOther() and !app.searching() else false;
         commit.byline = if (commit.author) |author| texts.byline(a, author, app.shared.now) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
@@ -588,8 +589,8 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
     const files = app.listedCommitFiles();
     // While a comparison is shown, the list holds the commits of its tab, all of them.
     const total = if (h.comparing) shown.len else app.pagedTotal();
-    // The first page of a branch not checked out loads (ADR 0215).
-    const loading = app.listedList().get() == null and app.showsOther();
+    // The first page of a branch not checked out loads (ADR 0215), or of a search.
+    const loading = app.listedList().get() == null and (app.showsOther() or app.searching());
     return .{
         .chrome = chrome(a, app, .history, running),
         .reorder = texts.reorderCommits(a, @max(1, picked.len)),
@@ -600,7 +601,13 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
             .items = listed(a, app, 0, t.page_size),
             .rowsKey = commitsKey(app),
         },
-        .commitsLabel = if (loading) texts.loading else texts.commitCount(a, total),
+        .commitsLabel = if (loading)
+            texts.loading
+        else if (app.searching())
+            texts.commitsFound(a, total)
+        else
+            texts.commitCount(a, total),
+        .search = app.searchText() orelse "",
         .compare = comparison(a, app),
         .commit = if (shows_picked and picked.len == 1) details(a, app, picked[0]) else null,
         .files = if (files) |changed| committedFiles(a, app, .commit, changed) else null,
