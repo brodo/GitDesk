@@ -139,4 +139,31 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .effects = &.{ .@"State.PromptOff", .@"Git.StashDrop", .@"Git.Status", .@"Git.Diff" },
     },
+    // The changes included, as a commit would take them, written as `git diff --binary` writes
+    // them to a file the person picks in the save panel; a patch read from a file the person picks
+    // in the open panel applied to the working tree, or as commits where `git format-patch` wrote
+    // it, as Tower saves and applies a patch (docs/decisions.md). A cancel of a panel does nothing
+    // and shows no error.
+    .{
+        .name = .@"Op.CreatePatch",
+        .effects = &.{ .@"External.SaveAs", .@"Git.ChangesPatch" },
+        .then = .back,
+        .errors = picked_cancelled,
+        .request = t.ChangesPatchExport,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+    },
+    .{
+        .name = .@"Op.ApplyPatch",
+        .effects = &.{ .@"External.PickFile", .@"Git.ApplyPatch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .then = .back,
+        .errors = picked_cancelled,
+        .request = t.PickFile,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
 };
+
+/// A save panel or an open panel cancelled ends the call, with no error.
+const picked_cancelled: []const uim.def.ErrorRoute = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }};

@@ -1539,7 +1539,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Copy Branch Name
   (`branch.copyName`, the current branch's; GitDesk's own, as a branch's menu has it), Delete…
   (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes
-  (`changes.stashAll`), Update from {upstream/default} (`branch.updateFromDefault`), Compare to
+  (`changes.stashAll`), Create Patch… (`changes.createPatch`) and Apply Patch…
+  (`changes.applyPatch`), as Tower saves and applies a patch, Update from {upstream/default}
+  (`branch.updateFromDefault`), Compare to
   Branch (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge
   into Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`);
   and, GitDesk's own, for the changed file selected, Discard Changes… (`changes.file.discard`),

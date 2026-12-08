@@ -235,6 +235,9 @@ Not run by anyone:
 - [ ] The save panel of Export as ZIP… and Save as Patch…, by a person: its title, its button,
   the name proposed and its extension kept as typed over, and the file written where it was
   picked; the smoke test answers the panel in place of a person, and so never types in it
+- [ ] The open panel of Branch › Apply Patch…, by a person: its title and button, the files of the
+  extension patch, diff and mbox pickable and the others dimmed, and the patch picked applied; the
+  smoke test answers the panel in place of a person, and so never picks in it
 - [ ] An editor or a terminal the settings list, opened with: whether kitty, WezTerm and Warp
   open a folder handed to them is not known, and no program that is gone was met. Alacritty is
   not among the terminals the shell knows: its bundle identifier is not known for sure

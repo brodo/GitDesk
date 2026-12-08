@@ -312,6 +312,19 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             .{ .@"External.SaveAs" = r.save },
             if (kept.saved_to) |path| .{ .@"Git.FormatPatch" = .{ .shas = r.shas, .path = path } } else null,
         },
+        .@"Op.CreatePatch" => &.{
+            .{ .@"External.SaveAs" = r.save },
+            if (kept.saved_to) |path| .{ .@"Git.ChangesPatch" = .{
+                .paths = r.paths,
+                .lines = r.lines,
+                .path = path,
+            } } else null,
+        },
+        // The file the person picks first, then the patch it holds applied.
+        .@"Op.ApplyPatch" => &.{
+            .{ .@"External.PickFile" = r },
+            if (kept.picked) |path| .{ .@"Git.ApplyPatch" = .{ .path = path } } else null,
+        },
         .@"Op.CreateTag" => &.{ .{ .@"Git.Tag" = r }, tagsSaved(op, kept) },
         .@"Op.DeleteTag" => &.{ .{ .@"Git.TagDelete" = r }, tagsSaved(op, kept) },
         // The app core does these itself.

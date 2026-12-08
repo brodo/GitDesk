@@ -36,6 +36,12 @@ Why: [ADR 0042](adr/index.md#0042).
     - commits written to a file the person picked (`exports.zig`): `Git.Archive`, the files of a
       commit or a ref as `git archive --format=zip` writes them, and `Git.FormatPatch`, commits
       as `git format-patch --stdout -1` writes each, one after the other, the oldest first
+    - patch files the person picked (`patch_files.zig`): `Git.ChangesPatch`, the changes included,
+      added to an index of their own (`GIT_INDEX_FILE`) that holds the last commit, as
+      `git diff --cached --binary` writes them, the working tree's index left as it is; and
+      `Git.ApplyPatch`, a patch applied to the working tree with `git apply`, or, one of
+      `git format-patch`, as its commits with `git am`, given up with `git am --abort` where it
+      stops
     - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
     - the remotes: `Git.SetRemote` for the URL of a remote by its name, which adds one that is
       not there, `Git.RenameRemote`, `Git.RemoveRemote`, `Git.Fetch`, `Git.Pull`, `Git.Push`
@@ -59,7 +65,9 @@ Why: [ADR 0042](adr/index.md#0042).
   - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
     `External.Programs`, the editors and the terminals installed, `External.SaveAs`, the
     platform's save panel, which proposes the name the core gives, with the panel's title and
-    button in the core's words, and answers the path picked, or fails as `Cancelled`, and
+    button in the core's words, and answers the path picked, or fails as `Cancelled`,
+    `External.PickFile`, the platform's open panel of a file the call reads, answered as the save
+    panel is, and
     `Folder.Trash`, which moves a repository's folder to the trash of the platform
     ([ADR 0122](adr/index.md#0122))
   - Runs in: the shell, over the C ABI

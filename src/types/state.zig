@@ -73,6 +73,14 @@ pub const RemoteActionWithheld = enum { noRepository, busy, rebasing, detached }
 /// say; HEAD is detached, or on a branch without a commit, which has no stash (ADR 0247).
 pub const StashWithheld = enum { noRepository, noChanges, conflicted, waiting, notOnBranch };
 
+/// Why Create Patch… is not offered: the condition `changesPatchable`. No change is included,
+/// files are conflicted, or an operation waits.
+pub const ChangesPatchWithheld = enum { noRepository, nothingIncluded, conflicted, waiting };
+
+/// Why Apply Patch… is not offered: the condition `patchApplicable`. Files are conflicted, or an
+/// operation waits.
+pub const ApplyPatchWithheld = enum { noRepository, conflicted, waiting };
+
 /// Why creating a branch is not offered: the condition `canCreateBranch`.
 pub const CreateBranchWithheld = enum { noRepository, rebasing, unborn };
 

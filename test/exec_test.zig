@@ -6029,6 +6029,138 @@ test "export: commits are saved as one patch, the oldest first, which git am app
     try expect(std.mem.find(u8, unwritten, "can't be written") != null);
 }
 
+test "patch: the changes included are written as a patch, untracked files and lines too, the index left" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n2\n3\n", "First");
+    try s.commitFile("work", "b.txt", "b\n", "Second");
+    try s.commitFile("work", "e.txt", "e\n", "Third");
+    _ = try s.git("", &.{ "clone", "--quiet", repo, "other" });
+    // a.txt changed twice, of which the patch takes the first line alone; b.txt staged; c [1].txt
+    // new, which git doesn't track.
+    try s.write("work/a.txt", "one\n2\nthree\n");
+    try s.write("work/b.txt", "B\n");
+    _ = try s.git("work", &.{ "add", "b.txt" });
+    try s.write("work/c [1].txt", "new\n");
+    const status_before = try s.git("work", &.{ "status", "--porcelain" });
+    const first_line: t.FilePatch = .{
+        .path = "a.txt",
+        .hunks = &.{.{
+            .header = "",
+            .oldStart = 1,
+            .oldLines = 3,
+            .newStart = 1,
+            .newLines = 3,
+            // The line of "three" is left out: it stays a line of context, as the last commit has it.
+            .lines = &.{
+                .{ .kind = .removed, .oldLine = 1, .text = "1" },
+                .{ .kind = .added, .newLine = 1, .text = "one" },
+                .{ .kind = .context, .oldLine = 2, .newLine = 2, .text = "2" },
+                .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "3" },
+            },
+        }},
+    };
+    const file = try s.path("changes.patch");
+    try s.call(.@"Git.ChangesPatch", repo, .{
+        .paths = &.{ "b.txt", "c [1].txt" },
+        .lines = &.{first_line},
+        .path = file,
+    });
+    // The index and the working tree are as they were, and no file of the patch is left in the
+    // git folder.
+    try expectEqualStrings(status_before, try s.git("work", &.{ "status", "--porcelain" }));
+    try expectEqualStrings("b.txt\n", try s.git("work", &.{ "diff", "--cached", "--name-only" }));
+    try expect(!try s.exists("work/.git/GITDESK_PATCH_INDEX"));
+    // The patch applies to the last commit, with what it took.
+    _ = try s.git("other", &.{ "apply", file });
+    try expectEqualStrings("one\n2\n3\n", try s.read("other/a.txt"));
+    try expectEqualStrings("B\n", try s.read("other/b.txt"));
+    try expectEqualStrings("new\n", try s.read("other/c [1].txt"));
+
+    // A branch without a commit: the patch adds the file.
+    const fresh = try s.init("fresh");
+    try s.write("fresh/x.txt", "x\n");
+    try s.call(.@"Git.ChangesPatch", fresh, .{ .paths = &.{"x.txt"}, .path = try s.path("fresh.patch") });
+    try expect(std.mem.find(u8, try s.read("fresh.patch"), "new file mode") != null);
+
+    // A file the last commit has as it is makes no patch, and a folder that is not there takes none.
+    const none = try s.expectFailure(.@"Git.ChangesPatch", repo, .{
+        .paths = &.{"e.txt"},
+        .path = try s.path("e.patch"),
+    });
+    try expect(std.mem.find(u8, none, "no change") != null);
+    try expect(!try s.exists("e.patch"));
+    const unwritten = try s.expectFailure(.@"Git.ChangesPatch", repo, .{
+        .paths = &.{"b.txt"},
+        .path = try s.path("no/folder/b.patch"),
+    });
+    try expect(std.mem.find(u8, unwritten, "can't be written") != null);
+}
+
+test "patch: a patch is applied to the working tree, and commits as commits, whole or not at all" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    try s.commitFile("work", "b.txt", "b\n", "Second");
+    _ = try s.git("", &.{ "clone", "--quiet", repo, "other" });
+    try s.identify("other");
+    const other = try s.path("other");
+
+    // A patch of the working tree's changes, as git diff writes it, applies to the working tree
+    // alone: no commit is made, and nothing is added to the index.
+    try s.write("work/a.txt", "2\n");
+    try s.write("diff.patch", try s.git("work", &.{"diff"}));
+    try s.call(.@"Git.ApplyPatch", other, .{ .path = try s.path("diff.patch") });
+    try expectEqualStrings("2\n", try s.read("other/a.txt"));
+    try expectEqualStrings(" M a.txt\n", try s.git("other", &.{ "status", "--porcelain" }));
+    // Again, it doesn't apply, in git's words; a patch of two files one of which doesn't apply
+    // changes neither.
+    const twice = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("diff.patch") });
+    try expect(std.mem.find(u8, twice, "patch does not apply") != null);
+    _ = try s.git("other", &.{ "checkout", "--", "a.txt" });
+    try s.write("work/b.txt", "B\n");
+    try s.write("both.patch", try s.git("work", &.{"diff"}));
+    try s.write("other/b.txt", "changed here\n");
+    _ = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("both.patch") });
+    try expectEqualStrings("1\n", try s.read("other/a.txt"));
+    _ = try s.git("other", &.{ "checkout", "--", "b.txt" });
+    _ = try s.git("work", &.{ "checkout", "--", "." });
+
+    // Commits as git format-patch writes them are applied as those commits.
+    try s.commitFile("work", "a.txt", "2\n", "Third");
+    try s.commitFile("work", "b.txt", "B\n", "Fourth");
+    try s.write("two.patch", try s.git("work", &.{ "format-patch", "--stdout", "HEAD~2..HEAD" }));
+    try s.call(.@"Git.ApplyPatch", other, .{ .path = try s.path("two.patch") });
+    try expectEqualStrings("Fourth\nThird\nSecond\nFirst\n", try s.git("other", &.{ "log", "--format=%s" }));
+    try expectEqualStrings("", try s.git("other", &.{ "status", "--porcelain" }));
+
+    // One that stops at its second commit is given up: HEAD, the index and the working tree are as
+    // they were, and no `git am` waits.
+    _ = try s.git("other", &.{ "reset", "--quiet", "--hard", "HEAD~2" });
+    try s.commitFile("other", "b.txt", "not B\n", "Other");
+    const head = try s.revParse("other", "HEAD");
+    const stopped = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("two.patch") });
+    try expect(std.mem.find(u8, stopped, "b.txt") != null);
+    try expectEqualStrings(head, try s.revParse("other", "HEAD"));
+    try expectEqualStrings("1\n", try s.read("other/a.txt"));
+    try expectEqualStrings("", try s.git("other", &.{ "status", "--porcelain" }));
+    try expect(!try s.exists("other/.git/rebase-apply"));
+
+    // A `git am` that waits is the person's: it is left as it is.
+    _ = try s.gitOutput("other", &.{ "am", "--quiet", try s.path("two.patch") });
+    try expect(try s.exists("other/.git/rebase-apply"));
+    const waits = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("two.patch") });
+    try expect(std.mem.find(u8, waits, "waits") != null);
+    try expect(try s.exists("other/.git/rebase-apply"));
+    _ = try s.git("other", &.{ "am", "--abort" });
+
+    // A file that is not there.
+    const missing = try s.expectFailure(.@"Git.ApplyPatch", other, .{ .path = try s.path("gone.patch") });
+    try expect(std.mem.find(u8, missing, "can't be read") != null);
+}
+
 test "a branch whose upstream has another name pushes to it, by force too, as GitHub Desktop pushes" {
     const s = try Sandbox.create();
     defer s.destroy();

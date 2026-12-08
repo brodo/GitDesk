@@ -872,6 +872,9 @@ enum MainMenu {
                             key: "s", modifiers: shifted))
         // The item of the menu of a file of the stash, for the one selected (ADR 0259).
         addShared(SharedItems.stashFile, to: branch)
+        // The changes included written to a patch, and a patch applied to the working tree.
+        branch.addItem(item(GD_TEXT_create_patch_ellipsis, GD_ACTION_changes_createPatch, gd_send_changes_createPatch))
+        branch.addItem(item(GD_TEXT_apply_patch_ellipsis, GD_ACTION_changes_applyPatch, gd_send_changes_applyPatch))
         branch.addItem(.separator())
         // The items of the menu of a changed file that change the changes, for the one selected
         // (ADR 0259); the one that ignores its extension is worded by the changes' model.

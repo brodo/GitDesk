@@ -1185,6 +1185,9 @@ Branch" while none is), as the main views' models word it, and "Check Out" while
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
 Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
 Name, after Rename…, copies the current branch's name, as a branch's menu copies its own.
+Create Patch… and Apply Patch…, after Stash All Changes and Restore File, write the changes
+included to a patch and apply one to the working tree, with no key (see [Save panels](#save-panels)
+and [Open panels](#open-panels)).
 File's items after Close, Branch's Restore File, Discard Changes…, Stash File, Ignore File (Add
 to .gitignore) and Ignore All *.txt Files (Add to .gitignore), and Commit's act on what the key
 window has selected: a file of the stash, a changed file in the changes, a file of a commit or a
@@ -1450,7 +1453,11 @@ Repository › Open With… ⌥⇧⌘A opens the chooser of a program (`ProgramC
 `Effects.swift`) as Finder's Open With › Other… does: titled Choose Application, on the
 Applications folder, applications alone, one at a time, with Open; a sheet of the repository's
 window, or a window of its own where that window has a sheet. Open opens the repository's folder
-with the application chosen; Cancel opens nothing, and nothing says so.
+with the application chosen; Cancel opens nothing, and nothing says so. Branch › Apply Patch…
+opens the platform's open panel of a file the core reads (`FilePicker` in `Effects.swift`), titled
+Apply Patch, with Apply, where one file of the extension patch, diff or mbox can be picked; a sheet
+of the repository's window, or a window of its own where that window has a sheet. Apply applies
+the patch; Cancel applies nothing, and nothing says so.
 
 ## Save panels
 
@@ -1468,7 +1475,8 @@ save panel (`SavePanel` in `Effects.swift`), titled Export as ZIP or Save as Pat
 Save, of the type ZIP or patch, with the name the core proposes, the repository's folder's and the
 short SHA or the ref, such as `gitdesk-1a2b3c4.zip`; a sheet of the repository's window, or a
 window of its own where that window has a sheet. Its button writes the file; Cancel writes
-nothing, and nothing says so.
+nothing, and nothing says so. Branch › Create Patch… opens it titled Create Patch, with Save, of
+the type patch, proposing the repository's folder's name and `changes`, `gitdesk-changes.patch`.
 
 ## Buttons, text fields, pop-up buttons and toggles
 

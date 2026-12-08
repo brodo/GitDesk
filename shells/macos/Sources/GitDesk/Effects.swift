@@ -1,5 +1,6 @@
 // The shell effects: what the core asks the platform to do, such as opening a file, copying a
-// text, asking where a file is saved or moving a removed repository's folder to the Trash. An
+// text, asking where a file is saved or which file is read, or moving a removed repository's
+// folder to the Trash. An
 // effect this shell doesn't implement fails; none is left without an answer. A failure is an error
 // of the machine and what the platform said, if anything: the core words it (ADR 0065).
 
@@ -38,6 +39,15 @@ enum Effects {
                 CText.lend { text in
                     var result = gd_Path(path: text(url.path))
                     core.finish(effect, result: &result, gd_resolve_External_SaveAs)
+                }
+            }
+        }
+        if let request = gd_effect_External_PickFile(effect.c)?.pointee {
+            return FilePicker.pick(request) { url in
+                guard let url else { return core.fail(effect, Failure(error: GD_ERROR_Cancelled)) }
+                CText.lend { text in
+                    var result = gd_Path(path: text(url.path))
+                    core.finish(effect, result: &result, gd_resolve_External_PickFile)
                 }
             }
         }
@@ -286,6 +296,53 @@ enum SavePanel {
         panel.cancel(nil)
         picked(url)
         return proposed
+    }
+}
+
+/// The file a call reads: the platform's open panel, with the title and the button the core words,
+/// where one file of the type the request names can be picked, a patch of the extension patch, diff
+/// or mbox. It is a sheet of the key window, else a window of its own where that window has a sheet
+/// or there is none, as `SavePanel`'s panel is. A UI script answers it in place of a person, the
+/// first opened first (`answer`).
+@MainActor
+enum FilePicker {
+    /// The panels that are open, the first opened first, each with what it calls with the file
+    /// picked, or nil.
+    private static var open: [(panel: NSOpenPanel, picked: (URL?) -> Void)] = []
+
+    /// Opens the panel `request` asks for, and calls `picked` on the main thread with the file
+    /// picked in it, or nil where it is cancelled.
+    static func pick(_ request: gd_PickFile, _ picked: @escaping (URL?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.title = text(request.title)
+        panel.prompt = text(request.prompt)
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        let extensions = request.kind == GD_SavedFile_zip ? ["zip"] : ["patch", "diff", "mbox"]
+        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+        open.append((panel, picked))
+        let ended: (NSApplication.ModalResponse) -> Void = { response in
+            guard let index = open.firstIndex(where: { $0.panel === panel }) else { return }
+            open.remove(at: index).picked(response == .OK ? panel.url : nil)
+        }
+        if let window = NSApp.keyWindow, window.attachedSheet == nil, !window.isSheet {
+            panel.beginSheetModal(for: window, completionHandler: ended)
+        } else {
+            panel.begin(completionHandler: ended)
+        }
+    }
+
+    /// Closes the first panel opened of those open as if the file `url` was picked in it, or as its
+    /// Cancel does where that is nil: a UI script's answer. It gives the panel's title, nil where
+    /// none is open.
+    static func answer(_ url: URL?) -> String? {
+        guard !open.isEmpty else { return nil }
+        let (panel, picked) = open.removeFirst()
+        let title = panel.title ?? ""
+        panel.cancel(nil)
+        picked(url)
+        return title
     }
 }
 

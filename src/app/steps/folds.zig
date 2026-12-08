@@ -117,6 +117,11 @@ pub fn fold(
             Always.at(.saved_to_picked_once, kept.saved_to == null);
             kept.saved_to = must(call.keep.dupe(u8, result.path));
         },
+        // The file the call reads: the open panel answers once.
+        .@"External.PickFile" => {
+            Always.at(.file_picked_once, kept.picked == null);
+            kept.picked = must(call.keep.dupe(u8, result.path));
+        },
         .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
             diffLoaded(app, kept.diff_read, call.request, result);
         } else if (op == .@"Op.ShowIssueCommit") {

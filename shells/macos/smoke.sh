@@ -156,6 +156,10 @@
 #                        which git refuses
 #   remotes              a remote added by the button of the sidebar's group, renamed and its URL
 #                        edited from its menu, and origin removed, naming the branches that track it
+#   patch-files          Branch › Create Patch… writing the changes included to the file the UI
+#                        script picks in the save panel, and Apply Patch… applying it from the file
+#                        picked in the open panel, refused once applied, cancelled, and a commit's
+#                        patch applied as the commit
 #   copying             what the menus copy, the menus File, Branch and Commit with nothing
 #                        selected and acting on what is, the help of controls, of items of the
 #                        menu bar withheld and of a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫,
@@ -223,7 +227,7 @@ under-popovers text-selection find diff-colors words images history history-sear
 issue-commits reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files diff-tools remote-branches
-remotes copying
+remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
@@ -4588,6 +4592,65 @@ SCRIPT
 session
 test "$(cat c.txt)" = merged
 test -z "$(git diff --name-only --diff-filter=U)"
+}
+
+# ---- the changes written to a patch, and a patch applied ----
+part_patch_files() {
+begin patch-files
+numbers_repo
+# A commit of one line, saved as git format-patch writes it and taken back, for Apply Patch… to make
+# again.
+echo one >> numbers.txt
+git commit -qam "Add one"
+git format-patch -q --stdout -1 > "$tmp/commit.patch"
+git reset -q --hard HEAD~1
+echo more >> numbers.txt
+open_repo
+# Branch › Create Patch… writes the changes included, new.txt left out, to the file the UI script
+# picks in the save panel, named by the repository's folder. Once git takes them back, Branch ›
+# Apply Patch… applies the patch of the file the UI script picks in the open panel to the working
+# tree; applied again, git refuses it in an error dialog with its words, and a cancel does nothing.
+# The commit's patch is applied as the commit (docs/decisions.md).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click include:new.txt
+state include:new.txt off
+menubarmenu Branch
+item menubar.changes.createPatch Create Patch…
+item menubar.changes.applyPatch Apply Patch…
+snapshot $out/25h-patch-branch-menu
+closemenu
+menubar menubar.changes.createPatch
+snapshot $out/25i-create-patch-save-panel
+save repo-changes.patch $tmp/changes.patch
+holds test -s $tmp/changes.patch
+run git -C $tmp/repo checkout -- numbers.txt
+rows changes.files 1
+menubar menubar.changes.applyPatch
+snapshot $out/25j-apply-patch-open-panel
+openfile Apply-Patch $tmp/changes.patch
+rows changes.files 2
+menubar menubar.changes.applyPatch
+openfile Apply-Patch $tmp/changes.patch
+expect dialog.title Couldn't Apply the Patch
+expect error.cause patch does not apply
+snapshot $out/25k-apply-patch-refused
+click dialog.submit
+gone dialog.title
+menubar menubar.changes.applyPatch
+openfile Apply-Patch cancel
+run git -C $tmp/repo checkout -- numbers.txt
+rows changes.files 1
+menubar menubar.changes.applyPatch
+openfile Apply-Patch $tmp/commit.patch
+holds test "\$(git -C $tmp/repo log -1 --format=%s)" = "Add one"
+quit
+SCRIPT
+session
+! grep -q new.txt "$tmp/changes.patch"
+grep -q '^+more$' "$tmp/changes.patch"
+test "$(git log -1 --format=%s)" = "Add one"
+test "$(git status --porcelain)" = "?? new.txt"
 }
 
 # ---- the remote's branches of the sidebar ----

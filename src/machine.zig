@@ -534,6 +534,19 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.tip"),
             .window(.repositoryOpen),
         } },
+        // Create Patch…: changes are included, as a commit would take them, none is conflicted and
+        // nothing waits; Apply Patch…: none is conflicted and nothing waits (docs/decisions.md).
+        .{ .name = .changesPatchable, .reads = &.{
+            .window(.repositoryOpen),
+            .window(.@"repo.hasIncludedChanges"),
+            .window(.@"repo.conflicted"),
+            .window(.@"repo.operation"),
+        }, .why = t.ChangesPatchWithheld },
+        .{ .name = .patchApplicable, .reads = &.{
+            .window(.repositoryOpen),
+            .window(.@"repo.conflicted"),
+            .window(.@"repo.operation"),
+        }, .why = t.ApplyPatchWithheld },
         .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.tip")} },
         // The top view is the question that stashes the changes before a rewrite (ADR 0247).
         .{ .name = .askedToStash, .reads = &.{.view} },
@@ -867,6 +880,10 @@ pub const machine: uim.Machine = .{
         },
         .{ .name = .@"changes.discardAll", .do = .to(.ConfirmDiscardAllChangesDialog), .when = .hasChanges },
         .{ .name = .@"changes.stashAll", .do = .to(.@"StashAll.Route"), .when = .changesOnBranch },
+        // Branch › Create Patch… and Apply Patch…, as Tower saves and applies a patch
+        // (docs/decisions.md).
+        .{ .name = .@"changes.createPatch", .do = .to(.@"Op.CreatePatch"), .when = .changesPatchable },
+        .{ .name = .@"changes.applyPatch", .do = .to(.@"Op.ApplyPatch"), .when = .patchApplicable },
         .{ .name = .@"worktree.new.open", .do = .to(.AddWorktreeDialog), .when = .repositoryOpen },
         .{ .name = .@"conflicts.view", .do = .to(.ConflictsDialog), .when = .operationInProgress },
         .{ .name = .@"repository.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .repositoryOpen },
@@ -1327,6 +1344,11 @@ pub const machine: uim.Machine = .{
         // ---- files written of the subject's commits: their files as a ZIP, and their patches ----
         .{ .name = .@"Git.Archive", .request = t.ArchiveRequest, .ends_call = true },
         .{ .name = .@"Git.FormatPatch", .request = t.PatchRequest, .ends_call = true },
+        // ---- a patch of the changes included written to a file, and one read from a file applied ----
+        // The file a call reads, which the person picks in the platform's open panel.
+        .{ .name = .@"External.PickFile", .request = t.PickFile, .result = t.Path },
+        .{ .name = .@"Git.ChangesPatch", .request = t.ChangesPatchRequest, .ends_call = true },
+        .{ .name = .@"Git.ApplyPatch", .request = t.Path },
         // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again ----
         .{ .name = .@"Git.Clone", .request = t.CloneRequest, .result = t.RemoteEnd, .progress = t.Progress },
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },

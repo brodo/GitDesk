@@ -392,6 +392,12 @@ pub fn resetIndex(work: *Work, path: ?[]const u8) !void {
 /// arguments of a program.
 pub fn add(work: *Work, paths: []const []const u8) !void {
     try work.inSubject();
+    try addPaths(work, paths, git.paths_file);
+}
+
+/// `add` in the working tree the work's commands run in, with the paths in the file `paths_file` of
+/// the git folder while git reads them.
+pub fn addPaths(work: *Work, paths: []const []const u8, paths_file: []const u8) !void {
     const r = &work.run;
     const a = work.arena;
     if (paths.len == 0) {
@@ -403,7 +409,7 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
         try text.writer.writeAll(path);
         try text.writer.writeByte(0);
     }
-    const where = try work.writeInGitFolder(git.paths_file, "the paths", text.written());
+    const where = try work.writeInGitFolder(paths_file, "the paths", text.written());
     defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
     const from = try a.print("--pathspec-from-file={s}", .{where});
     _ = try r.out(&.{ literal, "add", "--all", from, "--pathspec-file-nul" });
@@ -417,26 +423,37 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
 /// one whose lines are not those of the file any more.
 pub fn apply(work: *Work, request: t.Patch) !void {
     try work.inSubject();
+    switch (request.action) {
+        .stage => try stage(work, request.files, git.patch_file),
+        .discard => {
+            const where = try writtenPatch(work, request.files, git.patch_file);
+            defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
+            _ = try work.run.out(&.{ "apply", "--reverse", "--whitespace=nowarn", "--", where });
+        },
+    }
+}
+
+/// Adds the patch of picked lines `files` to the index the work's commands use, as `apply` stages
+/// it, with the patch in the file `patch_file` of the git folder while git reads it.
+pub fn stage(work: *Work, files: []const t.FilePatch, patch_file: []const u8) !void {
     const r = &work.run;
     const a = work.arena;
-    if (request.files.len == 0) return r.fail("the patch names no file", .{});
-
-    var text: std.Io.Writer.Allocating = .init(a);
-    for (request.files) |file| try writePatch(&text.writer, file);
-
-    const where = try work.writeInGitFolder(git.patch_file, "the patch", text.written());
+    const where = try writtenPatch(work, files, patch_file);
     defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &.{ literal, "add", "--intent-to-add", "--" });
+    for (files) |file| try args.append(a, file.path);
+    _ = try r.out(args.items);
+    _ = try r.out(&.{ "apply", "--cached", "--whitespace=nowarn", "--", where });
+}
 
-    switch (request.action) {
-        .stage => {
-            var args: std.ArrayList([]const u8) = .empty;
-            try args.appendSlice(a, &.{ literal, "add", "--intent-to-add", "--" });
-            for (request.files) |file| try args.append(a, file.path);
-            _ = try r.out(args.items);
-            _ = try r.out(&.{ "apply", "--cached", "--whitespace=nowarn", "--", where });
-        },
-        .discard => _ = try r.out(&.{ "apply", "--reverse", "--whitespace=nowarn", "--", where }),
-    }
+/// The patch of `files` written to the file `name` of the git folder, whose path it returns, which
+/// the caller deletes.
+fn writtenPatch(work: *Work, files: []const t.FilePatch, name: []const u8) ![]const u8 {
+    if (files.len == 0) return work.run.fail("the patch names no file", .{});
+    var text: std.Io.Writer.Allocating = .init(work.arena);
+    for (files) |file| try writePatch(&text.writer, file);
+    return work.writeInGitFolder(name, "the patch", text.written());
 }
 
 /// Writes the patch of `file`: its headers, which name it on both sides, and its hunks.

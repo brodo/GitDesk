@@ -42,6 +42,7 @@ pub const pullWithheld = withheld.pullWithheld;
 pub const pushWithheld = withheld.pushWithheld;
 pub const remoteActionWithheld = withheld.remoteActionWithheld;
 pub const stashWithheld = withheld.stashWithheld;
+pub const patchFilesWithheld = withheld.patchFilesWithheld;
 pub const createBranchWithheld = withheld.createBranchWithheld;
 pub const closeIssueWithheld = withheld.closeIssueWithheld;
 pub const syncIssuesWithheld = withheld.syncIssuesWithheld;

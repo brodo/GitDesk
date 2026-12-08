@@ -86,6 +86,22 @@ pub fn stashWithheld(a: Allocator, reason: t.StashWithheld, operation: ?t.Operat
     };
 }
 
+/// Why Create Patch… or Apply Patch… is not offered, the reasons of Apply Patch… being some of
+/// those of Create Patch…, with the operation that waits and the number of files still `conflicted`.
+pub fn patchFilesWithheld(
+    a: Allocator,
+    reason: t.ChangesPatchWithheld,
+    operation: ?t.Operation,
+    conflicted: u32,
+) []const u8 {
+    return switch (reason) {
+        .noRepository => no_repository,
+        .nothingIncluded => "No changes are included: check the files the patch is to hold",
+        .conflicted => resolveFirst(a, conflicted),
+        .waiting => continueOrAbortFirst(a, operation),
+    };
+}
+
 /// That `operation`, which waits, is to be continued or aborted first: "Continue or abort the
 /// merge first". The conflicts a command left that is over, which nothing continues, are resolved.
 fn continueOrAbortFirst(a: Allocator, operation: ?t.Operation) []const u8 {

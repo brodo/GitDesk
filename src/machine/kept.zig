@@ -64,5 +64,8 @@ pub fn Of(comptime M: type) type {
         /// Op.ExportArchive and Op.SavePatch: the file the person picked in the save panel, which
         /// the call writes; null until the panel answered.
         saved_to: ?[]const u8 = null,
+        /// Op.ApplyPatch: the file the person picked in the open panel, which the call reads; null
+        /// until the panel answered.
+        picked: ?[]const u8 = null,
     };
 }

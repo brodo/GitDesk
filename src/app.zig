@@ -1169,6 +1169,13 @@ pub const Window = struct {
             .canPull => texts.pullWithheld(reason),
             .canPush => texts.pushWithheld(reason),
             .changesOnBranch => texts.stashWithheld(a, reason, app.st().operation, conflicted),
+            .changesPatchable => texts.patchFilesWithheld(a, reason, app.st().operation, conflicted),
+            .patchApplicable => texts.patchFilesWithheld(
+                a,
+                std.meta.stringToEnum(t.ChangesPatchWithheld, @tagName(reason)).?,
+                app.st().operation,
+                conflicted,
+            ),
             .canCreateBranch => texts.createBranchWithheld(reason),
             .canCloseIssue => texts.closeIssueWithheld(reason),
             .canReopenIssue => texts.reopenIssueWithheld(reason),

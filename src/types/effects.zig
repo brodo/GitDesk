@@ -273,11 +273,12 @@ pub const ClipboardText = struct {
     text: []const u8,
 };
 
-/// What a file saved holds, which the platform's save panel offers its type of.
+/// What a file saved or opened holds, which the platform's save panel and open panel offer its type
+/// of.
 pub const SavedFile = enum {
     /// The files of a commit, as `git archive --format=zip` writes them.
     zip,
-    /// Commits as `git format-patch` writes them.
+    /// A patch: commits as `git format-patch` writes them, or changes as `git diff` writes them.
     patch,
 };
 
@@ -318,6 +319,34 @@ pub const ArchiveExport = struct {
 /// proposes.
 pub const PatchExport = struct {
     shas: []const []const u8,
+    save: SaveAs,
+};
+
+/// The file a call reads, which the person picks in the platform's open panel: the panel's title
+/// and the button that opens, in the core's words, and the type of the files it offers. The answer
+/// is the path picked, absolute; a cancel fails the effect as `Cancelled`.
+pub const PickFile = struct {
+    kind: SavedFile,
+    /// "Apply Patch".
+    title: []const u8,
+    /// "Apply".
+    prompt: []const u8,
+};
+
+/// The changes a commit would take written to the file `path`, absolute, as `git diff --binary`
+/// writes them against the last commit: the files `paths` whole, the files git doesn't track too,
+/// and the lines `lines` of those taken in part.
+pub const ChangesPatchRequest = struct {
+    paths: []const []const u8,
+    lines: []const FilePatch = &.{},
+    path: []const u8,
+};
+
+/// `Op.CreatePatch`: the changes included, the files `paths` whole and the lines `lines` of the
+/// others, to a file the person picks, which `save` proposes.
+pub const ChangesPatchExport = struct {
+    paths: []const []const u8,
+    lines: []const FilePatch = &.{},
     save: SaveAs,
 };
 

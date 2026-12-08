@@ -317,6 +317,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.RestoreStashFile" => .{
             .path = dupe(a, p.path orelse return invalid(op, "no file of the stash is named")),
         },
+        .@"Op.CreatePatch" => return changesPatch(a, app),
+        .@"Op.ApplyPatch" => .{ .kind = .patch, .title = M.texts.apply_patch, .prompt = M.texts.apply_button },
         // The commit before the last is where the branch goes back to, and a branch of one commit
         // to none; its message goes into the form.
         .@"Op.UndoCommit" => undo: {
@@ -1001,11 +1003,31 @@ fn commit(a: Allocator, app: *const Window) t.CommitRequest {
     if (app.commit_options.contains(.bypassHooks)) must(options.append(a, .bypassHooks));
     if (app.commit_options.contains(.signedOffBy)) must(options.append(a, .signedOffBy));
     const keep_index = app.st().operation != null;
+    const taken = included(a, app, keep_index);
+    // While an operation waits, no lines are picked.
+    Always.at(.no_lines_picked_while_an_operation_waits, !keep_index or taken.lines.len == 0);
+    return .{
+        .summary = dupe(a, message.summary orelse ""),
+        .description = dupe(a, message.description orelse ""),
+        .paths = taken.paths,
+        .lines = taken.lines,
+        .allowEmpty = app.commit_options.contains(.allowEmpty),
+        .options = options.items,
+        .keepIndex = keep_index,
+    };
+}
+
+/// The changes that are included: the files whole, and the patch of the lines of those included in
+/// part; with `whole`, as while an operation waits, every file is taken whole.
+fn included(a: Allocator, app: *const Window, whole: bool) struct {
+    paths: []const []const u8,
+    lines: []const t.FilePatch,
+} {
     var paths: std.ArrayList([]const u8) = .empty;
     var patches: std.ArrayList(t.FilePatch) = .empty;
     for (app.st().changes) |change| {
         if (app.isExcluded(change.path)) continue;
-        const partly = if (keep_index) null else app.partialOf(change.path);
+        const partly = if (whole) null else app.partialOf(change.path);
         if (partly) |file| {
             // The lines of the patch are the model's, which a diff read again replaces: the request
             // keeps copies.
@@ -1013,19 +1035,24 @@ fn commit(a: Allocator, app: *const Window) t.CommitRequest {
             if (hunks.len != 0) must(patches.append(a, .{ .path = dupe(a, file.path), .hunks = hunks }));
         } else must(paths.append(a, dupe(a, change.path)));
     }
-    // A changed file is taken whole or in part, never both, and one left out not at all; while an
-    // operation waits, no lines are picked.
+    // A changed file is taken whole or in part, never both, and one left out not at all.
     Always.at(.file_committed_whole_or_in_part, paths.items.len + patches.items.len <= app.includedCount());
-    Always.at(.no_lines_picked_while_an_operation_waits, !keep_index or patches.items.len == 0);
-    return .{
-        .summary = dupe(a, message.summary orelse ""),
-        .description = dupe(a, message.description orelse ""),
-        .paths = paths.items,
-        .lines = patches.items,
-        .allowEmpty = app.commit_options.contains(.allowEmpty),
-        .options = options.items,
-        .keepIndex = keep_index,
-    };
+    return .{ .paths = paths.items, .lines = patches.items };
+}
+
+/// The patch Create Patch… writes: the changes included, as a commit takes them. The file proposed
+/// is named by the repository's folder: "gitdesk-changes.patch".
+fn changesPatch(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.CreatePatch") {
+    const op = .@"Op.CreatePatch";
+    const repository = app.current.get() orelse return invalid(op, texts.no_repository);
+    const taken = included(a, app, false);
+    if (taken.paths.len + taken.lines.len == 0) return invalid(op, "no change is included");
+    return .{ .request = .{ .paths = taken.paths, .lines = taken.lines, .save = .{
+        .name = texts.savedName(a, forms.lastPart(repository), "changes", .patch),
+        .kind = .patch,
+        .title = M.texts.create_patch,
+        .prompt = M.texts.save_button,
+    } } };
 }
 
 /// The diff of the file at `path` shown in the changes view, if its lines can be picked.

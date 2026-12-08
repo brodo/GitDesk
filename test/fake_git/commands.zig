@@ -978,6 +978,9 @@ pub fn keepsStatus(effect: M.Effect) bool {
         // The file a commit is written to is one the save panel picked outside the world's
         // repositories.
         .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => true,
+        // So are the changes, which a temporary index of its own takes; the file a patch is read
+        // from is one the open panel picked there, which the world doesn't hold.
+        .@"External.PickFile", .@"Git.ChangesPatch" => true,
         else => false,
     };
 }
@@ -1359,6 +1362,10 @@ pub fn leaveWork(
         .@"Git.CompareTools", .@"Git.DiffTool", .@"Git.MergeTool" => {},
         // A file written halfway is outside the world.
         .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => {},
+        .@"External.PickFile", .@"Git.ChangesPatch" => {},
+        // git applies a patch to the working tree whole or not at all, and `git am` that stops is
+        // given up.
+        .@"Git.ApplyPatch" => {},
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
@@ -3027,10 +3034,30 @@ fn perform(
                 return world.fail("fatal: bad revision '{s}'", .{sha});
         },
 
+        // ---- a patch of the changes written to a file, and one read from a file applied ----
+        // The changes it names that the working tree still has; none makes no patch.
+        .@"Git.ChangesPatch" => {
+            const repo = try world.subjectRepo(subject);
+            const some = for (request.paths) |path| {
+                if (changed(repo, path)) break true;
+            } else for (request.lines) |file| {
+                if (changed(repo, file.path)) break true;
+            } else false;
+            if (!some) return world.fail("the changes included are no change of the last commit", .{});
+        },
+        // The file the open panel picked is outside the world, which holds no file there: git reads
+        // none, and applies nothing.
+        .@"Git.ApplyPatch" => {
+            _ = try world.subjectRepo(subject);
+            return world.fail("error: can't open patch '{s}': No such file or directory", .{request.path});
+        },
+
         // ---- the platform ----
         .@"Folder.Trash" => trash(world, request.path),
         // The person picks a file of the name proposed, in a folder of no repository.
         .@"External.SaveAs" => return .{ .path = try std.fmt.allocPrint(a, "/saved/{s}", .{request.name}) },
+        // The person picks a file in a folder of no repository.
+        .@"External.PickFile" => return .{ .path = "/picked/changes.patch" },
         // Nothing the world holds changes.
         .@"Clipboard.Copy" => {},
         // The editors and the terminals installed; an editor or a terminal that is not opens

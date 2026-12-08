@@ -291,6 +291,14 @@ pub const pull = "Pull";
 pub const fetch = "Fetch";
 // Branch › … (`changes.stashAll`, `branch.compare`), and the menu of a branch (`branch.copyName`).
 pub const stash_all_changes = "Stash All Changes";
+// Branch › … that write the changes included to a patch and apply one to the working tree
+// (`changes.createPatch`, `changes.applyPatch`): the save panel and the open panel each opens are
+// titled by these, and the open panel's button is worded so.
+pub const create_patch_ellipsis = "Create Patch\u{2026}";
+pub const apply_patch_ellipsis = "Apply Patch\u{2026}";
+pub const create_patch = "Create Patch";
+pub const apply_patch = "Apply Patch";
+pub const apply_button = "Apply";
 pub const compare_to_branch = "Compare to Branch";
 pub const copy_branch_name = "Copy Branch Name";
 // Repository › … for the repository open (`repository.openInEditor`, `repository.openInTerminal`,

@@ -769,6 +769,40 @@ pub fn Of(comptime M: type) type {
             return changesOnBranch(view, changes, conflicted, operation, tip, open) == .yes;
         }
 
+        /// Create Patch… writes the changes a commit would take: some are included, none is
+        /// conflicted and nothing waits, as the index of an operation that waits is no change of the
+        /// person's (docs/decisions.md).
+        pub fn changesPatchable(
+            open: bool,
+            included: bool,
+            conflicted: bool,
+            operation: ?t.Operation,
+        ) uim.Holds(t.ChangesPatchWithheld) {
+            if (!open) return .{ .no = .noRepository };
+            if (!included) return .{ .no = .nothingIncluded };
+            return switch (patchApplicable(open, conflicted, operation)) {
+                .yes => .yes,
+                .no => |why| .{ .no = switch (why) {
+                    .noRepository => .noRepository,
+                    .conflicted => .conflicted,
+                    .waiting => .waiting,
+                } },
+            };
+        }
+
+        /// Apply Patch… applies a patch to the working tree, or as commits: none is conflicted and
+        /// nothing waits, as `git am` of a patch would stop in the middle of what waits.
+        pub fn patchApplicable(
+            open: bool,
+            conflicted: bool,
+            operation: ?t.Operation,
+        ) uim.Holds(t.ApplyPatchWithheld) {
+            if (!open) return .{ .no = .noRepository };
+            if (conflicted) return .{ .no = .conflicted };
+            if (operation != null) return .{ .no = .waiting };
+            return .yes;
+        }
+
         /// HEAD is detached, or on a branch without a commit: no stash is made (ADR 0247).
         pub fn notOnBranch(tip: t.Tip) bool {
             return tip != .branch;

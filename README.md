@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 124 operations,
-  88 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 127 operations,
+  91 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -354,6 +354,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   conflicted file merged in their merge tool, chosen among FileMerge, Kaleidoscope and Visual
   Studio Code where they are installed, which git starts, as Tower does
   ([decisions](docs/decisions.md)),
+  the changes included written to a patch file, and a patch file applied to the working tree, or
+  as its commits where `git format-patch` wrote it, picked in the platform's save and open panels,
+  from the Branch menu ([decisions](docs/decisions.md)),
   and resolving, continuing and giving up the conflicts
   these leave, but for a stash pop's, which are resolved and have nothing to abort, as in GitHub
   Desktop
@@ -740,12 +743,12 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 56 parts, each in sessions of its own on a repository and a state of its
+without a person in 57 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a
 comparison, the tags, a commit exported as a ZIP and saved as a patch, a `git am` and rebases
-stopped at patches, the dialogs, the settings,
+stopped at patches, a patch of the changes created and applied, the dialogs, the settings,
 what the menus copy, the Help menu, the windows of the keyboard shortcuts and About, what
 VoiceOver is told, a clone cancelled and the list of repositories, to git's questions through
 the askpass helper of the bundle and a quit as the app starts. The head of the script says what
