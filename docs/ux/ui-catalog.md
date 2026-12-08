@@ -266,10 +266,13 @@ title and a description. An item is there while the event offers its action.
 
 In GitDesk the list's model, `RepositoryListModel`, has a `RepositoryItem` per repository, its
 `name` (its alias or the last part of its path, as the toolbar names the open one) and its `path`,
-which tells two of one name apart, and `current`, the path of the one open. The macOS shell draws
-the list as a menu under `RepositoryButton`: an item per repository with its name and its path
-under it, the one open checked. It has no filter field, no groups, no kind icon and no status
-indicators; adding a repository is the File menu's, and what is done to the open one the
+which tells two of one name apart, and `current`, the path of the one open; `filter`, the text
+of its filter, and `noneFound`, while that text matches no repository. The filter keeps the
+repositories whose name or folder's name it matches, the closest first. The macOS shell draws
+the list as a menu under `RepositoryButton`: the filter's search field at its top, then an item
+per repository with its name and its path under it, the one open checked, or the core's "Sorry,
+I can't find that repository". It has no groups, no kind icon and no status indicators; adding a
+repository is the File menu's, and what is done to the open one the
 Repository menu's. *Show Repository List* of the View menu opens it too
 ([ADR 0164](../adr/index.md#0164)).
 

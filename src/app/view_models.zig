@@ -12,6 +12,7 @@ const image_diffs = @import("image_diffs.zig");
 const texts = @import("texts.zig");
 const dialogs = @import("dialogs.zig");
 const links = @import("links.zig");
+const fuzzy = @import("fuzzy.zig");
 /// The model of the window a view is shown in (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -96,7 +97,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
     return switch (Model) {
         t.ChangesModel => changes(a, app, running),
         t.HistoryModel => history(a, app, running),
-        t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
+        t.RepositoryListModel => repositoryList(a, app),
         t.ConflictsModel => conflicts(a, app),
         t.BranchesReviewModel => dialogs.branchesReview(a, app),
         t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
@@ -898,15 +899,45 @@ fn repositoryButton(app: *const Window) ?[]const u8 {
     return app.repositoryName(app.current.get() orelse return null);
 }
 
-/// The repositories of the list, each by its path and the name the toolbar names the open one by.
-fn repositories(a: Allocator, app: *const Window) []const t.RepositoryItem {
-    const paths = app.repositoryList();
-    const out = must(a.alloc(t.RepositoryItem, paths.len));
-    for (out, paths) |*item, path| {
+/// The list of repositories as its filter shows it, each by its path and the name the toolbar
+/// names the open one by. While the filter has a text, the list keeps the repositories whose name
+/// or folder's name it matches as `fuzzy` ranks them, the closest first and those as close in the
+/// order they are kept, as GitHub Desktop's filter matches a repository's title and its name and
+/// ranks them (docs/decisions.md).
+fn repositoryList(a: Allocator, app: *const Window) t.RepositoryListModel {
+    const text = forms.trimmed(app.repository_filter.get());
+    const Ranked = struct {
+        score: fuzzy.Score,
+        item: t.RepositoryItem,
+
+        fn closer(_: void, x: @This(), y: @This()) bool {
+            return x.score.closer(y.score);
+        }
+    };
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (app.repositoryList()) |path| {
         const name = app.repositoryName(path);
-        item.* = .{ .path = path, .name = name, .inNewWindow = texts.inNewWindow(a, name) };
+        const score = closerOf(fuzzy.score(name, text), fuzzy.score(forms.lastPart(path), text)) orelse continue;
+        const item: t.RepositoryItem = .{ .path = path, .name = name, .inNewWindow = texts.inNewWindow(a, name) };
+        must(ranked.append(a, .{ .score = score, .item = item }));
     }
-    return out;
+    // Stable: those as close as each other stay in the order they are kept.
+    std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
+    const out = must(a.alloc(t.RepositoryItem, ranked.items.len));
+    for (out, ranked.items) |*item, r| item.* = r.item;
+    return .{
+        .repositories = out,
+        .current = app.current.get(),
+        .filter = app.repository_filter.get() orelse "",
+        .noneFound = text.len != 0 and out.len == 0,
+    };
+}
+
+/// The closer of two matches, either of which may be none.
+fn closerOf(x: ?fuzzy.Score, y: ?fuzzy.Score) ?fuzzy.Score {
+    const a = x orelse return y;
+    const b = y orelse return x;
+    return if (b.closer(a)) b else a;
 }
 
 /// The branches of the current repository but `except`, in the status's order, for the comparison,

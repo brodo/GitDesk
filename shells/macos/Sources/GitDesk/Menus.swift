@@ -115,6 +115,11 @@ enum Menus {
         let menu = NSMenu()
         private(set) var chosen = false
         private var sends: [() -> Void] = []
+        /// Draws the items again from the event `shown`, while the menu is open, where its items
+        /// follow what is typed into it; nil for a menu drawn once.
+        var refresh: ((Shown) -> Void)?
+        /// What runs as the menu opens.
+        var opened: (() -> Void)?
 
         override init() {
             super.init()
@@ -168,6 +173,31 @@ enum Menus {
         /// Takes away a separator at the end, where no item came after it.
         func trim() {
             if let last = menu.items.last, last.isSeparatorItem { menu.removeItem(last) }
+        }
+
+        /// A dimmed item that says `title` and does nothing.
+        func note(_ title: String, id: String) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier(id)
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+
+        /// Takes away the items after `kept`, the first of the menu, which has nothing to send.
+        func removeItems(after kept: NSMenuItem) {
+            while let last = menu.items.last, last !== kept { menu.removeItem(last) }
+            sends = []
+        }
+
+        /// Closes the menu and runs `send`, as a choice of one of its items does.
+        func choose(_ send: () -> Void) {
+            chosen = true
+            menu.cancelTracking()
+            send()
+        }
+
+        func menuWillOpen(_: NSMenu) {
+            opened?()
         }
 
         @objc private func picked(_ item: NSMenuItem) {
@@ -277,37 +307,14 @@ enum Menus {
                 core.send(gd_send_remote_forcePush)
             }
         } else if let model = gd_model_RepositoryListFoldout(top)?.pointee {
-            // The repositories by name, with their folder under it; the one open checked.
-            let current = optional(model.has_current, model.current)
-            let repositories = model.has_repositories != 0
-                ? list(model.repositories, model.repositories_len) : list(nil, 0)
-            for repository in repositories {
-                let path = text(repository.path)
-                open.add(text(repository.name), id: "repository:\(path)", action: GD_ACTION_repository_select,
-                         in: shown, on: path == current, subtitle: path) {
-                    core.send(path, gd_send_repository_select)
-                }
-                // With Option held, the row opens the repository in a window of its own.
-                open.addAlternate(text(repository.inNewWindow), id: "repository.newWindow:\(path)",
-                                  action: GD_ACTION_repository_openInNewWindow, in: shown, subtitle: path) {
-                    core.send(path, gd_send_repository_openInNewWindow)
-                }
-            }
-            // After them, a group that adds one, as GitHub Desktop's Add button under its list
-            // offers, in its order and in the File menu's words (docs/decisions.md).
-            open.separate()
-            let adds: [(String, String, gd_action_id, Send)] = [
-                (GD_TEXT_clone_repository_ellipsis, "menu.cloneRepository", GD_ACTION_repository_clone_open,
-                 gd_send_repository_clone_open),
-                (GD_TEXT_new_repository_ellipsis, "menu.newRepository", GD_ACTION_repository_create_open,
-                 gd_send_repository_create_open),
-                (GD_TEXT_add_local_repository_ellipsis, "menu.addLocalRepository",
-                 GD_ACTION_repository_addLocal_open, gd_send_repository_addLocal_open),
-            ]
-            for (title, id, action, send) in adds {
-                open.add(title, id: id, action: action, in: shown) { core.send(send) }
-            }
-            open.trim()
+            // The filter at the top, over the repositories it shows, which follow each keystroke
+            // while the menu is open.
+            let filter = RepositoryFilter(core: core, open: open, text: text(model.filter))
+            filter.field.isEnabled = shown.can(GD_ACTION_repositoryList_filter)
+            open.menu.addItem(filter.item)
+            open.opened = { filter.focus() }
+            open.refresh = { [unowned open] shown in repositoryItems(open, filter: filter, shown: shown, core: core) }
+            repositoryItems(open, filter: filter, shown: shown, core: core)
         } else if shown.view == GD_VIEW_WorktreeContextMenu {
             // Switching to the worktree, absent on the one open; removing it and showing its folder.
             open.add(GD_TEXT_switch_to_worktree, id: "menu.switchWorktree", action: GD_ACTION_worktree_switch,
@@ -368,6 +375,49 @@ enum Menus {
     /// The message the commit form held before a template replaced it, `summary` and
     /// `description`, comes back with ⌘Z, as the person's edits of the two fields, as a text field
     /// undoes an edit.
+    /// The items of the list of repositories under its filter, drawn again from each event while
+    /// the list is open: the repositories the filter shows by name, with their folder under it,
+    /// the one open checked, or the core's sentence while it shows none; after them, a group that
+    /// adds one, as GitHub Desktop's Add button under its list offers, in its order and in the
+    /// File menu's words (docs/decisions.md).
+    private static func repositoryItems(_ open: Open, filter: RepositoryFilter, shown: Shown, core: Core) {
+        guard let model = gd_model_RepositoryListFoldout(shown.top)?.pointee else { return }
+        open.removeItems(after: filter.item)
+        let current = optional(model.has_current, model.current)
+        let repositories = model.has_repositories != 0
+            ? list(model.repositories, model.repositories_len) : list(nil, 0)
+        filter.first = nil
+        for repository in repositories {
+            let path = text(repository.path)
+            if filter.first == nil, shown.can(GD_ACTION_repository_select) {
+                filter.first = { core.send(path, gd_send_repository_select) }
+            }
+            open.add(text(repository.name), id: "repository:\(path)", action: GD_ACTION_repository_select,
+                     in: shown, on: path == current, subtitle: path) {
+                core.send(path, gd_send_repository_select)
+            }
+            // With Option held, the row opens the repository in a window of its own.
+            open.addAlternate(text(repository.inNewWindow), id: "repository.newWindow:\(path)",
+                              action: GD_ACTION_repository_openInNewWindow, in: shown, subtitle: path) {
+                core.send(path, gd_send_repository_openInNewWindow)
+            }
+        }
+        if model.noneFound != 0 { open.note(GD_TEXT_no_repository_found, id: "repositoryList.noneFound") }
+        open.separate()
+        let adds: [(String, String, gd_action_id, Send)] = [
+            (GD_TEXT_clone_repository_ellipsis, "menu.cloneRepository", GD_ACTION_repository_clone_open,
+             gd_send_repository_clone_open),
+            (GD_TEXT_new_repository_ellipsis, "menu.newRepository", GD_ACTION_repository_create_open,
+             gd_send_repository_create_open),
+            (GD_TEXT_add_local_repository_ellipsis, "menu.addLocalRepository",
+             GD_ACTION_repository_addLocal_open, gd_send_repository_addLocal_open),
+        ]
+        for (title, id, action, send) in adds {
+            open.add(title, id: id, action: action, in: shown) { core.send(send) }
+        }
+        open.trim()
+    }
+
     private static func undoable(summary: String, description: String, core: Core) {
         guard let undo = NSApp.keyWindow?.undoManager else { return }
         let form = GD_FORM_CommitMessageForm
@@ -438,6 +488,82 @@ enum Menus {
     /// The items that copy the sha and the tag of the commit a menu names.
     private static func copyCommitItems(_ open: Open, shown: Shown, core: Core) {
         open.add(SharedItems.commitCopies, in: shown, core: core)
+    }
+}
+
+/// The filter at the top of the list of repositories: a search field in an item of its own, with
+/// the core's placeholder "Filter", which takes the focus as the list opens, its text selected, as
+/// GitHub Desktop's does. It sends `repositoryList.filter` at each keystroke, and Return picks the
+/// first repository the list shows while it has a text, as GitHub Desktop's Enter does
+/// (docs/decisions.md).
+@MainActor
+final class RepositoryFilter: NSObject, NSSearchFieldDelegate {
+    let field = NSSearchField()
+    let item = NSMenuItem()
+    /// Picks the first repository the list shows; nil while it shows none.
+    var first: (() -> Void)?
+    private let core: Core
+    private unowned let open: Menus.Open
+    private var sent: String
+
+    init(core: Core, open: Menus.Open, text: String) {
+        self.core = core
+        self.open = open
+        sent = text
+        super.init()
+        field.placeholderString = GD_TEXT_filter
+        field.setAccessibilityIdentifier("repositoryList.filter")
+        field.stringValue = text
+        field.sendsSearchStringImmediately = true
+        field.delegate = self
+        field.target = self
+        field.action = #selector(searched)
+        // The field is inset as a menu's items are, in a view as wide as the menu's rows.
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 32))
+        field.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(field)
+        NSLayoutConstraint.activate([
+            field.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 14),
+            field.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -14),
+            field.centerYAnchor.constraint(equalTo: box.centerYAnchor),
+        ])
+        box.autoresizingMask = .width
+        item.view = box
+        item.identifier = NSUserInterfaceItemIdentifier("repositoryList.filterItem")
+    }
+
+    /// The field takes the focus, its text selected, once the menu's window shows.
+    func focus() {
+        RunLoop.performOnMain { [weak self] in
+            guard let field = self?.field else { return }
+            field.window?.makeFirstResponder(field)
+            field.currentEditor()?.selectAll(nil)
+        }
+    }
+
+    func controlTextDidChange(_: Notification) {
+        send()
+    }
+
+    /// The field's action: its clear button empties it, which sends the empty text.
+    @objc private func searched() {
+        send()
+    }
+
+    /// Return picks the first repository shown, where the field has a text.
+    func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+        if !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let first {
+            open.choose(first)
+        }
+        return true
+    }
+
+    /// Sends the text of the field, unless it was sent last.
+    private func send() {
+        guard field.stringValue != sent else { return }
+        sent = field.stringValue
+        core.send(field.stringValue, gd_send_repositoryList_filter)
     }
 }
 

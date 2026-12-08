@@ -389,6 +389,17 @@ ends it. The search field stays: its text searches the file's commits, and its c
 Escape list them all again. One commit selected shows the file's diff alone, without the list of
 its files, as Tower's list of a file shows its changeset.
 
+GitDesk: the list of repositories, which is a menu (see [Buttons, text fields, pop-up buttons
+and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)), has a search field at its top, in
+an item of its own as the Help menu has its search, inset as the menu's rows are, with the core's
+placeholder "Filter".
+It has the focus as the menu opens, its text selected, so that typing filters at once, as GitHub
+Desktop's field over its list does; it sends `repositoryList.filter` at each keystroke, and the
+menu's rows under it are drawn again from each event while it is open. While the filter matches
+no repository, a dimmed item says the core's sentence, "Sorry, I can't find that repository".
+Return picks the first repository shown while the field has a text; Escape closes the menu, as
+it closes any menu.
+
 ## A status line under a list
 
 [Windows](https://developer.apple.com/design/human-interface-guidelines/windows),
@@ -1501,7 +1512,9 @@ box. A flag is a
 checkbox, an enum a pop-up button or radio buttons. The core checks a field at each edit and
 says when its error shows. The commit's summary and description show their names as
 placeholders only (`ChangesScreen.swift`). The toolbar's repository button is a pull-down
-button: its menu lists the repositories, the open one checked, and after a separator Clone
+button: its menu has the field that filters it at its top (see [A search field and a filter over
+a list](#a-search-field-and-a-filter-over-a-list)), lists the repositories, the open one checked,
+and after a separator Clone
 Repository…, New Repository… and Add Local Repository…, a group of its own rather than a
 submenu, which would hide them behind one more step (`Menus.swift`). Templates, under the
 commit's description, is a pull-down button: its menu lists Git's Template while git names one,

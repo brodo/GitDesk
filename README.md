@@ -243,7 +243,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the way ([decisions](docs/decisions.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is
   gone asks whether to remove it from the list
-  ([ADR 0223](docs/adr/index.md#0223)).
+  ([ADR 0223](docs/adr/index.md#0223)). A field at the top of the list filters it by the name
+  typed, the closest first, and Return opens the first one shown, as GitHub Desktop's does
+  ([decisions](docs/decisions.md)).
   New Repository… in the dialog that adds a repository opens the dialog that creates one in its
   place, with the path typed as its name and folder, as GitHub Desktop does. Where the folder
   the dialog that creates one names holds a repository GitDesk has in its list, it offers Open

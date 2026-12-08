@@ -222,6 +222,9 @@ pub const Window = struct {
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
     filter: changes_filter.Filter = .{},
+    /// The text of the filter of the list of repositories, held only where it has one. It is not
+    /// saved, and stays while the window is open, as GitHub Desktop keeps it (docs/decisions.md).
+    repository_filter: Held([]const u8) = .{},
     /// The number of the last diff a call asked for. A diff is numbered when
     /// its step asks for it, so one asked for later has a higher number: its
     /// read began later, and what it read is newer.
@@ -338,6 +341,7 @@ pub const Window = struct {
             .commit => {},
         };
         if (app.filter.text.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
+        if (app.repository_filter.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
         Always.at(.commit_message_open, app.forms.get(.CommitMessageForm) != null);
     }
 
@@ -377,6 +381,7 @@ pub const Window = struct {
         app.selection.commit_files.clear();
         app.selection.description = .{};
         app.filter.text.clear();
+        app.repository_filter.clear();
         app.history.commits.deinit(app.gpa);
         app.history.compare_branch.clear();
         app.history.compare_asked.clear();

@@ -72,6 +72,9 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
     /// The menu view that is open, and the menu that draws it, for the script that drives the app.
     private var menuView: gd_view_id?
     private(set) var openedMenu: NSMenu?
+    /// The items of the menu of `menuView`, which a menu that follows what is typed into it draws
+    /// again from each event.
+    private var menuItems: Menus.Open?
 
     init(core: Core) {
         self.core = core
@@ -242,11 +245,16 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
     /// the main view or of the toolbar that opened it; the main view's first, as the blank slate's
     /// button opens the list of repositories where the toolbar has no controls, and where the
     /// pointer is while the toolbar's control is in its overflow menu. Closing it without
-    /// a choice dismisses the view.
+    /// a choice dismisses the view. One that is open already is drawn again where its items follow
+    /// what is typed into it, as the list of repositories follows its filter.
     private func openMenu(_ shown: Shown) {
-        if menuView == shown.view { return }
+        if menuView == shown.view {
+            menuItems?.refresh?(shown)
+            return
+        }
         let menu = Menus.make(shown, core: core)
         menuView = shown.view
+        menuItems = menu
         let anchor = screen?.screen.anchor(for: shown.view) ?? toolbar.anchor(for: shown.view)
         // The menu runs its own event loop until it closes. It is opened from the run loop, not
         // from a block of the main queue, which would hold up the core's events meanwhile.
@@ -261,7 +269,10 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
             }
             // A menu an item of this one asked for may be open already: it stays the one open.
             if self.openedMenu === menu.menu { self.openedMenu = nil }
-            if self.menuView == view { self.menuView = nil }
+            if self.menuView == view {
+                self.menuView = nil
+                self.menuItems = nil
+            }
             // The action of a chosen item has run by now. A view the core has left needs no dismiss.
             if !menu.chosen, self.shown?.view == view { self.core.send(gd_send_dismiss) }
         }

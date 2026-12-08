@@ -110,6 +110,7 @@ pub const HelpOpen = params.HelpOpen;
 pub const OutsideRequest = params.OutsideRequest;
 pub const FilterOption = params.FilterOption;
 pub const ChangesFilter = params.ChangesFilter;
+pub const RepositoryFilter = params.RepositoryFilter;
 pub const FilterOptionToggle = params.FilterOptionToggle;
 pub const FilterParams = params.FilterParams;
 pub const Area = params.Area;

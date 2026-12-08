@@ -23,6 +23,13 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"repository.select", .do = .to(.@"Select.Route"), .payload = t.Repository },
             // The repository opens in a window of its own.
             .{ .name = .@"repository.openInNewWindow", .do = .open(.Repository), .payload = t.Repository },
+            // The text of its filter, which keeps the repositories whose name it matches, as
+            // GitHub Desktop's list does (docs/decisions.md).
+            .{
+                .name = .@"repositoryList.filter",
+                .do = .to(.@"Op.FilterRepositories"),
+                .payload = t.RepositoryFilter,
+            },
             .{ .name = .@"repositoryList.toggle", .do = .back },
             .{ .name = .dismiss, .do = .back },
         },

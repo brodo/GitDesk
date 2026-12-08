@@ -249,6 +249,10 @@ pub const checkout_in_new_worktree_ellipsis = "Check Out in New Worktree\u{2026}
 // repository open, which is the main views' model's (`Chrome.repository`)
 // (docs/adr/index.md#0164).
 pub const current_repository = "Current Repository";
+// What the list of repositories says while its filter (`repositoryList.filter`, whose
+// placeholder is `filter`) matches none of them (`RepositoryListModel.noneFound`), in GitHub
+// Desktop's words (docs/decisions.md).
+pub const no_repository_found = "Sorry, I can't find that repository";
 
 // The marks of a branch's row of the sidebar: the default branch (`BranchRow.isDefault`), and a
 // branch the remote doesn't have (`BranchRow.published` false)

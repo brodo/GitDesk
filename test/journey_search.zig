@@ -1,6 +1,7 @@
 //! Journeys: the search of the history. A text typed lists the commits of the whole history
 //! listed that it finds, in pages; the last text typed is the one shown, and no text ends it. A
-//! file's history lists the commits that changed it, which a text searches too.
+//! file's history lists the commits that changed it, which a text searches too. The filter of
+//! the list of repositories, which keeps those whose name matches its text.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -237,4 +238,61 @@ test "a search ends as a comparison is asked for or another branch shown, and is
     j.send(.@"branch.show", .{ .branch = "feature-x" });
     try expect(!j.state().history.searching);
     try expectEqualStrings("", (try j.modelOf(.HistoryView)).search);
+}
+
+/// That the list of repositories shows `expected`, by their paths, in its order.
+fn expectListed(j: *Journey, expected: []const []const u8) !void {
+    const got = (try j.modelOf(.RepositoryListFoldout)).repositories.?;
+    try expectEqual(expected.len, got.len);
+    for (expected, got) |path, item| try expectEqualStrings(path, item.path);
+}
+
+test "the filter of the list of repositories keeps those whose name or folder it matches, the closest first" {
+    const j = try Journey.start(.{
+        .repositories = &.{ journey.demo, "/r/engine", "/r/old-demo", "/r/random" },
+        .aliases = &.{.{ .repository = "/r/engine", .alias = "Motor" }},
+    });
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    try expectListed(j, &.{ journey.demo, "/r/engine", "/r/old-demo", "/r/random" });
+    // A name that starts with the text first, then one that holds it where a word starts.
+    j.send(.@"repositoryList.filter", .{ .filter = "DEMO" });
+    try expectListed(j, &.{ journey.demo, "/r/old-demo" });
+    try expectEqualStrings("DEMO", (try j.modelOf(.RepositoryListFoldout)).filter);
+    try expect(!(try j.modelOf(.RepositoryListFoldout)).noneFound);
+    // The alias that starts with it before the names that hold it within a word.
+    j.send(.@"repositoryList.filter", .{ .filter = "mo" });
+    try expectListed(j, &.{ "/r/engine", journey.demo, "/r/old-demo" });
+    // A repository is found by its folder's name too, where its alias is another.
+    j.send(.@"repositoryList.filter", .{ .filter = " engine " });
+    try expectListed(j, &.{"/r/engine"});
+    try expectEqualStrings("Motor", (try j.modelOf(.RepositoryListFoldout)).repositories.?[0].name);
+    // Characters apart, in their order.
+    j.send(.@"repositoryList.filter", .{ .filter = "rnd" });
+    try expectListed(j, &.{"/r/random"});
+    // A text that matches none says so.
+    j.send(.@"repositoryList.filter", .{ .filter = "xyz" });
+    try expectListed(j, &.{});
+    try expect((try j.modelOf(.RepositoryListFoldout)).noneFound);
+    // No text shows them all again, in the order they are kept.
+    j.send(.@"repositoryList.filter", .{ .filter = "" });
+    try expectListed(j, &.{ journey.demo, "/r/engine", "/r/old-demo", "/r/random" });
+    try expect(!(try j.modelOf(.RepositoryListFoldout)).noneFound);
+    try expectEqual(null, j.app.repository_filter.get());
+}
+
+test "the filter of the list of repositories stays while the list is closed and opened again" {
+    const j = try Journey.start(.{ .repositories = &.{ journey.demo, "/r/engine" } });
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repositoryList.filter", .{ .filter = "eng" });
+    try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
+    j.send(.@"repositoryList.toggle", {});
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"repositoryList.open", {});
+    try expectEqualStrings("eng", (try j.modelOf(.RepositoryListFoldout)).filter);
+    try expectListed(j, &.{"/r/engine"});
+    // A repository picked from it opens, the text kept for the next time.
+    j.send(.@"repository.select", .{ .repository = "/r/engine" });
+    try expectEqualStrings("eng", j.app.repository_filter.get().?);
 }

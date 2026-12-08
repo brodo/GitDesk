@@ -281,6 +281,13 @@ The library's rule, applied to GitDesk:
     turns an option on or off and leaves `ChangesFilterPopover` open, whose model counts the files
     each option holds for without the filter; `changes.filter.clear` empties both, offered while
     the filter hides every file and, in the popover, while an option is on
+- The filter of the list of repositories: a text
+  - Owner: core (`Window.repository_filter`), not saved; it stays while the window is open, for
+    the next time the list opens, as GitHub Desktop keeps it in memory
+  - Why: `RepositoryListModel.repositories` are those whose name, the alias or the folder's, or
+    whose folder's name it matches, the closest first, as `src/app/fuzzy.zig` ranks the issues a
+    field finds ([decisions](decisions.md)). The text is the payload of `repositoryList.filter`,
+    which a shell sends with each keystroke (`Op.FilterRepositories`)
 - The issues and milestones of the working tree open, what the list of the area Issues shows of
   them and the issue selected
   - Owner: core (`Window.issues`, a `t.Issues` as `Git.Issues` read it, and

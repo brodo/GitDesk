@@ -40,6 +40,25 @@ test "gitdesk in a folder of a repository open brings its window to the front as
     try j.expectRunning(&.{});
 }
 
+test "gitdesk over the list of repositories with a filter keeps it, and its text stays as history shows" {
+    const j = try Journey.start(.{ .repositories = &.{ demo, "/r/engine" } });
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repositoryList.filter", .{ .filter = "eng" });
+    try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
+    // The window comes to the front as it is, the list open with its text.
+    _ = try arrive(j, "x-gitdesk://open?path=/r/demo", .{ .top = demo });
+    try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
+    try expectEqualStrings("eng", (try j.modelOf(.RepositoryListFoldout)).filter);
+    try j.expectRunning(&.{});
+    // A request that shows the history closes it; the text is there the next time it opens.
+    _ = try arrive(j, "x-gitdesk://open?path=/r/demo&show=history", .{ .top = demo });
+    try j.expectView(.HistoryView);
+    j.send(.@"repositoryList.open", {});
+    try expectEqualStrings("eng", (try j.modelOf(.RepositoryListFoldout)).filter);
+    try expectEqual(1, (try j.modelOf(.RepositoryListFoldout)).repositories.?.len);
+}
+
 test "gitdesk history shows the history of the branch checked out in the repository's window" {
     const j = try Journey.start(.{});
     defer j.destroy();

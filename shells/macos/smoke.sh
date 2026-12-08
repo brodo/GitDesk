@@ -5539,7 +5539,7 @@ checked repository:$tmp/repo
 item menu.cloneRepository Clone Repository…
 item menu.newRepository New Repository…
 item menu.addLocalRepository Add Local Repository…
-menu 6
+menu 7
 snapshot $out/27b-repository-list
 closemenu
 appearance dark
@@ -5662,6 +5662,36 @@ rows history.commits 2
 expect commit:$first_one One's first
 select sidebar.changes
 rows changes.files 1
+# The filter at the top of the list of repositories has the focus as the list opens. Its text
+# keeps the repositories whose name it matches, as typed, and one that matches none says so;
+# Return picks the first shown. Each window keeps its own text while the list is closed.
+click toolbar.repository
+focused repositoryList.filter
+menu 11
+type repositoryList.filter zzz
+menu 6
+item repositoryList.noneFound Sorry, I can't find that repository
+snapshot $out/27e-repository-filter-none
+type repositoryList.filter
+menu 11
+key t
+key w
+menu 7
+item repository:$tmp/two two
+snapshot $out/27f-repository-filter
+key return
+expect toolbar.repository two
+wait sidebar.refs/heads/trunk.current
+click toolbar.repository
+menu 11
+pick repository:$tmp/one
+expect toolbar.repository one
+wait sidebar.refs/heads/main.current
+click toolbar.repository
+menu 7
+type repositoryList.filter
+menu 11
+closemenu
 # An option ticked with the popover open: the list under it follows it while it is open.
 click changes.filterOptions
 wait filter:2

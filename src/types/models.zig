@@ -820,9 +820,16 @@ pub const RepositoryItem = struct {
 /// The view model of the list of repositories, which the toolbar's repository button opens
 /// (docs/adr/index.md#0164).
 pub const RepositoryListModel = struct {
+    /// The repositories the filter shows: all of them, in the order they are kept, while it has
+    /// no text, else those whose name or folder's name it matches, the closest first.
     repositories: ?[]const RepositoryItem = null,
     /// The path of the repository that is open.
     current: ?[]const u8 = null,
+    /// The text of the filter, which `repositoryList.filter` sets; empty for none.
+    filter: []const u8 = "",
+    /// The filter has a text that matches no repository: the list says so in the machine's
+    /// words, "Sorry, I can't find that repository" (`texts.no_repository_found`).
+    noneFound: bool = false,
 };
 
 /// A branch as the comparison lists it to compare with

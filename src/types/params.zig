@@ -132,6 +132,11 @@ pub const ChangesFilter = struct {
     filter: []const u8,
 };
 
+/// The text of the filter of the list of repositories: what `repositoryList.filter` sets it to.
+pub const RepositoryFilter = struct {
+    filter: []const u8,
+};
+
 /// `changesFilter.toggle`: the option it turns on or off.
 pub const FilterOptionToggle = struct {
     filterOption: FilterOption,

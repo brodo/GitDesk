@@ -616,6 +616,10 @@ final class UIScript {
             if view.accessibilityIdentifier() == id, !view.isHiddenOrHasHiddenAncestor { return view }
             return nil
         }
+        // A view of an item of the menu that is open, as the filter of the list of repositories.
+        for item in menu()?.items ?? [] {
+            if let view = item.view, let found = search(view) { return found }
+        }
         // A sheet and a popover are in front of their window; the toolbar is in the window's frame.
         for window in NSApp.windows.reversed() where window.isVisible && inFront(window) {
             if let frame = frameView(of: window), let found = search(frame) { return found }

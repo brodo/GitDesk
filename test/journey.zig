@@ -80,6 +80,8 @@ pub const Options = struct {
     /// How the saved state says diffs are shown.
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     aliases: []const t.RepositoryAlias = &.{},
+    /// The repositories the saved state keeps, `demo` among them; `demo` alone if null.
+    repositories: ?[]const []const u8 = null,
     /// The repositories the saved state says have another of their worktrees open.
     worktrees: []const t.RepositoryWorktree = &.{},
     /// The tags the saved state says wait for a push.
@@ -494,7 +496,7 @@ pub const Journey = struct {
     pub fn saved(_: *Journey, options: Options) t.SavedState {
         return .{
             .welcomeCompleted = options.welcome_completed,
-            .repositories = if (options.blank) &.{} else &.{demo},
+            .repositories = if (options.blank) &.{} else options.repositories orelse &.{demo},
             .windows = if (options.blank) &.{} else &.{demo},
             .aliases = options.aliases,
             .diff = options.diff,

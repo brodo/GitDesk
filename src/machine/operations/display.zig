@@ -220,6 +220,9 @@ pub const operations: []const uim.def.Operation = &.{
     .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
     // Set the text of the filter of the changed files, toggle one of its options, or clear it.
     .{ .name = .@"Op.FilterChanges", .then = .stay, .mode = .concurrent, .params = t.FilterParams },
+    // Set the text of the filter of the list of repositories, which the window keeps, unsaved,
+    // while it is open.
+    .{ .name = .@"Op.FilterRepositories", .then = .stay, .mode = .concurrent },
     // Persist hide-whitespace and unified/split; white space hidden or shown reads the status and
     // the diff shown again, and a layout reads nothing. It changes no repository: it writes the
     // app's saved state, in that turn, and waits for no writer of the repository.
