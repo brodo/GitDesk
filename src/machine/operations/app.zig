@@ -76,6 +76,9 @@ pub const operations: []const uim.def.Operation = &.{
     // A commit template selected in the pane Templates, which is not saved
     // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     .{ .name = .@"Op.SelectTemplate", .then = .stay, .mode = .concurrent },
+    // A tool selected in the sheet Custom Tools, which is not saved
+    // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+    .{ .name = .@"Op.SelectCustomTool", .then = .stay, .mode = .concurrent },
     // Edit Templates… of the commit form's menu: the settings show the pane Templates, in their
     // window, which comes forward where it is open.
     .{ .name = .@"Op.EditTemplates", .then = .open(.Settings), .mode = .concurrent },

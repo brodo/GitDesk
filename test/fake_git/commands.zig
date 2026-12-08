@@ -3117,8 +3117,14 @@ fn perform(
 }
 
 /// Fails as the executor of the tools does where `id` is no tool of `installed`.
-fn toolInstalled(world: *World, installed: []const t.Program, id: []const u8) Error!void {
-    for (installed) |tool| if (eql(tool.id, id)) return;
+/// A tool the person added runs its command, which the world's git runs as it is
+/// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+fn toolInstalled(world: *World, installed: []const t.Program, tool: t.CompareTool) Error!void {
+    const id = switch (tool) {
+        .custom => return,
+        .known => |id| id,
+    };
+    for (installed) |program| if (eql(program.id, id)) return;
     return world.fail("{s} was not found: its program is not installed", .{id});
 }
 

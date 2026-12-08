@@ -65,6 +65,12 @@ pub const Shared = struct {
     pending_groups: Held([]const t.RepositoryGroup) = .{},
     /// The place of the group the pane Repositories has selected; null while none is.
     group: ?u32 = null,
+    /// The tools the person added as the sheet Custom Tools changed them and they wait to be saved,
+    /// the whole list; null while no change of them waits
+    /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+    pending_tools: Held([]const t.CustomTool) = .{},
+    /// The place of the tool the sheet Custom Tools has selected; null while none is.
+    custom_tool: ?u32 = null,
     /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
     /// settings opened
     /// (docs/adr/index.md#0207).
@@ -163,6 +169,7 @@ pub const Shared = struct {
         shared.settings_held.set(shared.gpa, settings);
         shared.settings = shared.settings_held.get().?;
         if (shared.template == null and shared.settings.commitTemplates.len > 0) shared.template = 0;
+        if (shared.custom_tool == null and shared.settings.customTools.len > 0) shared.custom_tool = 0;
     }
 
     /// The confirmation of `prompt` is shown, or not, from now on.
@@ -172,9 +179,14 @@ pub const Shared = struct {
         }
     }
 
-    /// What was found installed as the settings opened, none where a read failed or none ran.
+    /// What was found installed as the settings opened, none where a read failed or none ran, and
+    /// the tools the person added.
     pub fn found(shared: *const Shared) forms.Found {
-        return .{ .programs = shared.programs.get() orelse .{}, .tools = shared.compare_tools.get() orelse .{} };
+        return .{
+            .programs = shared.programs.get() orelse .{},
+            .tools = shared.compare_tools.get() orelse .{},
+            .custom = shared.customTools(),
+        };
     }
 
     /// The fields of the settings as they were saved: the settings the core keeps, the identity of
@@ -389,6 +401,99 @@ pub const Shared = struct {
         return null;
     }
 
+    // ---- the tools the person added (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md) ----
+
+    /// The tools the person added as they are applied: those saved, with a change that waits to be
+    /// saved over them.
+    pub fn customTools(shared: *const Shared) []const t.CustomTool {
+        return shared.pending_tools.get() orelse shared.settings.customTools;
+    }
+
+    /// The place of the tool the sheet Custom Tools has selected, where the list applied has it.
+    pub fn customToolSelected(shared: *const Shared) ?u32 {
+        const place = shared.custom_tool orelse return null;
+        return if (place < shared.customTools().len) place else null;
+    }
+
+    /// The fields of the sheet Custom Tools: those of the tool selected as it is applied, a command
+    /// it has none of empty; all empty while none is selected.
+    pub fn customToolFields(shared: *const Shared) t.CustomToolFields {
+        const place = shared.customToolSelected() orelse return .initial;
+        const tool = shared.customTools()[place];
+        return .{
+            .name = tool.name,
+            .diff = tool.diff orelse "",
+            .merge = tool.merge orelse "",
+            .trustsExitCode = tool.trustsExitCode,
+        };
+    }
+
+    /// The tools applied are `list` from now on: they wait to be saved, unless they are those
+    /// saved and no call writes others.
+    fn applyCustomTools(shared: *Shared, list: []const t.CustomTool) void {
+        if (shared.pending_tools.get() == null and sameTools(list, shared.settings.customTools)) return;
+        shared.pending_tools.set(shared.gpa, list);
+    }
+
+    /// The tool selected takes `fields`, those of the sheet that are not null: a command that is
+    /// empty is none.
+    pub fn applyCustomTool(shared: *Shared, fields: t.CustomToolFields) void {
+        const place = shared.customToolSelected() orelse return;
+        var list = must(shared.gpa.dupe(t.CustomTool, shared.customTools()));
+        defer shared.gpa.free(list);
+        const tool = &list[place];
+        if (fields.name) |name| tool.name = name;
+        if (fields.diff) |cmd| tool.diff = if (cmd.len == 0) null else cmd;
+        if (fields.merge) |cmd| tool.merge = if (cmd.len == 0) null else cmd;
+        if (fields.trustsExitCode) |trusts| tool.trustsExitCode = trusts;
+        shared.applyCustomTools(list);
+    }
+
+    /// A new tool ends the list, with a name and an id no other has and no command, and is
+    /// selected. Its id is none the settings name either, so that a diff or merge tool removed
+    /// while chosen stays one that isn't found.
+    pub fn addCustomTool(shared: *Shared) void {
+        const applied = shared.customTools();
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        // The ids the settings name, saved and applied.
+        var named: std.ArrayList([]const u8) = .empty;
+        const waiting = shared.pending.get() orelse t.AppSettingsFields{};
+        inline for (.{ "diffTool", "mergeTool" }) |kind| {
+            if (@field(shared.settings, kind)) |program| must(named.append(a, program.id));
+            if (@field(waiting, kind)) |choice| switch (choice) {
+                .default => {},
+                .program => |id| must(named.append(a, id)),
+            };
+        }
+        const tool: t.CustomTool = .{
+            .id = forms.newToolId(a, applied, named.items),
+            .name = forms.newName(a, "New Tool", applied),
+        };
+        const list = must(std.mem.concat(a, t.CustomTool, &.{ applied, &.{tool} }));
+        shared.applyCustomTools(list);
+        shared.custom_tool = @intCast(list.len - 1);
+    }
+
+    /// The tool selected leaves the list, and the one after it is selected, else the one before it,
+    /// else none.
+    pub fn removeCustomTool(shared: *Shared) void {
+        const applied = shared.customTools();
+        const place = shared.customToolSelected() orelse return;
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const kept = [_][]const t.CustomTool{ applied[0..place], applied[place + 1 ..] };
+        const list = must(std.mem.concat(arena.allocator(), t.CustomTool, &kept));
+        shared.applyCustomTools(list);
+        shared.custom_tool = if (list.len == 0) null else @min(place, list.len - 1);
+    }
+
+    /// The sheet Custom Tools selects the tool at `place`, where the list has one.
+    pub fn selectCustomTool(shared: *Shared, place: u32) void {
+        if (place < shared.customTools().len) shared.custom_tool = place;
+    }
+
     /// `value`, of the field `field` of the settings, waits to be saved, unless it is what was saved
     /// and nothing else of it waits: a field left as it was writes nothing.
     pub fn apply(shared: *Shared, comptime field: t.SettingsField, value: anytype) void {
@@ -428,6 +533,9 @@ pub const Shared = struct {
             if (shared.pending_templates.get()) |waiting| {
                 if (sameTemplates(written.commitTemplates, waiting)) shared.pending_templates.clear();
             }
+            if (shared.pending_tools.get()) |waiting| {
+                if (sameTools(written.customTools, waiting)) shared.pending_tools.clear();
+            }
         }
         var waiting = shared.pending.get() orelse return;
         const saved = shared.savedFields();
@@ -454,6 +562,11 @@ pub const Shared = struct {
         const groups = shared.repositoryGroups().len;
         if (shared.group) |place| if (place >= groups) {
             shared.group = if (groups == 0) null else @intCast(groups - 1);
+        };
+        shared.pending_tools.clear();
+        const tools = shared.settings.customTools.len;
+        if (shared.custom_tool) |place| if (place >= tools) {
+            shared.custom_tool = if (tools == 0) null else @intCast(tools - 1);
         };
     }
 
@@ -498,6 +611,7 @@ pub const Shared = struct {
         shared.pending_templates.clear();
         shared.groups.clear();
         shared.pending_groups.clear();
+        shared.pending_tools.clear();
         shared.opens.clear();
         shared.handoff.clear();
         shared.home.clear();
@@ -543,6 +657,17 @@ fn regrouped(
         group.repositories = kept.items;
     }
     return list;
+}
+
+/// The two lists hold the same tools, in the same order.
+fn sameTools(x: []const t.CustomTool, y: []const t.CustomTool) bool {
+    if (x.len != y.len) return false;
+    for (x, y) |one, other| {
+        if (!eql(one.id, other.id) or !eql(one.name, other.name)) return false;
+        if (!optionalEql(one.diff, other.diff) or !optionalEql(one.merge, other.merge)) return false;
+        if (one.trustsExitCode != other.trustsExitCode) return false;
+    }
+    return true;
 }
 
 /// A working tree a call read for a window that opens, and its status.

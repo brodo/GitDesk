@@ -997,6 +997,13 @@ pub const FormDialogModel = struct {
     /// The repositories GitDesk keeps, in the order they were added, each with the group it is in;
     /// null for another dialog.
     groupedRepositories: ?[]const GroupedRepository = null,
+    /// The names of the tools the person added, a row each of the sheet Custom Tools in their
+    /// order; null for another dialog
+    /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+    customTools: ?[]const []const u8 = null,
+    /// The place of the tool selected, whose fields the sheet shows; null while none is, when they
+    /// can't be edited.
+    selectedCustomTool: ?u32 = null,
 };
 
 /// A repository of the pane Repositories: its path, which its help shows, its name, and the place

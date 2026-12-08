@@ -151,6 +151,8 @@
 #   diff-tools           a diff and a merge tool chosen in the settings among those installed, a
 #                        changed file opened in the diff tool from its menu and from File, and a
 #                        conflicted file merged in the merge tool, which the window waits for
+#   custom-tools         a tool added in the sheet Custom Tools of the settings, named and given
+#                        commands, chosen in the pop-up and a changed file opened in it
 #   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
 #                        which git refuses
@@ -231,8 +233,8 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search file-history commit-links
 issue-commits reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
-tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files diff-tools remote-branches
-remotes patch-files copying
+tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files diff-tools
+custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
 quit-at-start"
 usage() {
@@ -4658,6 +4660,70 @@ session
 grep -q '^+more$' "$tmp/changes.patch"
 test "$(git log -1 --format=%s)" = "Add one"
 test "$(git status --porcelain)" = "?? new.txt"
+}
+
+# ---- the tools the person adds ----
+part_custom_tools() {
+begin custom-tools
+numbers_repo
+echo more >> numbers.txt
+# A program of the person's own, in a folder whose name has a space, which notes what its
+# command hands it.
+mkdir "$tmp/my tools"
+cat > "$tmp/my tools/compare" <<COMPARE
+#!/bin/sh
+echo "\$*" >> "$tmp/compare.log"
+COMPARE
+chmod +x "$tmp/my tools/compare"
+open_repo
+# Integrations' Custom Tools… opens the sheet of the tools the person adds: + adds one, whose
+# name and commands are typed in its fields; Done closes it, and the pop-ups list the tool after
+# those found. The command goes to git as written, which starts it beside the app on a changed
+# file (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+appearance light
+key cmd+,
+keytitle Integrations
+expect settings.customTools.open Custom Tools…
+snapshot $out/27a-custom-tools-button
+click settings.customTools.open
+expect dialog.title Custom Tools
+expect dialog.submit Done
+rows settings.customTools 0
+disabled settings.customTool.remove
+disabled field:name
+click settings.customTool.add
+rows settings.customTools 1
+expect field:name New Tool
+type field:name My Compare
+leave field:name
+holds grep -Eq '"name": ?"My Compare"' $tmp/state/state.json
+type field:diff "$tmp/my tools/compare" --title "mine & yours" "\$LOCAL" "\$REMOTE"
+leave field:diff
+type field:merge "$tmp/my tools/compare" "\$MERGED"
+leave field:merge
+click field:trustsExitCode
+holds grep -Eq '"trustsExitCode": ?true' $tmp/state/state.json
+$(light_and_dark $out/27b-custom-tools-sheet $out/27c-custom-tools-sheet-dark)
+click dialog.submit
+gone dialog.title
+option field:diffTool My Compare
+option field:mergeTool My Compare
+choose field:diffTool My Compare
+expect field:diffTool My Compare
+holds grep -Eq '"id": ?"custom-1"' $tmp/state/state.json
+popupmenu field:diffTool
+snapshot $out/27d-custom-tool-in-popup
+closemenu
+key cmd+w
+wait changes.filesLabel
+rightclick file:numbers.txt
+pick menu.openInDiffTool
+holds grep -qs -- '--title mine & yours .*numbers.txt' $tmp/compare.log
+quit
+SCRIPT
+session
 }
 
 # ---- the remote's branches of the sidebar ----

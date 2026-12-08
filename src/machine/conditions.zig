@@ -1191,6 +1191,10 @@ pub fn Of(comptime M: type) type {
             return selected;
         }
 
+        pub fn customToolSelected(selected: bool) bool {
+            return selected;
+        }
+
         /// A failure of a command of git in the working tree: git failed or stopped at conflicts, its
         /// index is locked, its remote failed, or changes are in the way of a pull. Git that can't be
         /// started, a repository that is gone, and the platform's failures are not.

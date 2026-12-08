@@ -67,6 +67,13 @@ pub const SettingsField = settings.SettingsField;
 pub const SettingsApply = settings.SettingsApply;
 pub const CommitTemplate = settings.CommitTemplate;
 pub const TemplateChoice = settings.TemplateChoice;
+pub const CustomTool = settings.CustomTool;
+pub const CustomToolFields = settings.CustomToolFields;
+pub const CustomToolField = settings.CustomToolField;
+pub const CustomToolApply = settings.CustomToolApply;
+pub const CustomToolChoice = settings.CustomToolChoice;
+pub const CompareTool = settings.CompareTool;
+pub const CustomCommand = settings.CustomCommand;
 pub const new_repository_branch = settings.new_repository_branch;
 
 pub const default_folder = forms.default_folder;

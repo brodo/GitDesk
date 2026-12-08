@@ -8,6 +8,7 @@ const params = @import("params.zig");
 const ChangedFile = status.ChangedFile;
 const Path = params.Path;
 const Shas = params.Shas;
+const CompareTool = @import("settings.zig").CompareTool;
 
 /// Rows of the diff of a file, as the list `diffLines` has them: `from` to `to`, the first row of
 /// the list being 1 (docs/adr/index.md#0112).
@@ -560,11 +561,12 @@ pub const DiffOf = union(enum) {
     }
 };
 
-/// A file compared in the diff tool the settings name, by its id (`CompareTools`): a change of the
-/// working tree, against the last commit, or a file of the commits selected, from before the
-/// oldest to the newest, as the diff of each shows it (docs/decisions.md).
+/// A file compared in the diff tool the settings name, one GitDesk knows by its id or one the
+/// person added by its command: a change of the working tree, against the last commit, or a file of
+/// the commits selected, from before the oldest to the newest, as the diff of each shows it
+/// (docs/decisions.md, docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
 pub const DiffToolRequest = struct {
-    tool: []const u8,
+    tool: CompareTool,
     of: DiffToolOf,
 };
 

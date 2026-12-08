@@ -382,11 +382,12 @@ pub const ResolveConflictRequest = struct {
     choice: ConflictChoice,
 };
 
-/// A conflicted file merged in the merge tool the settings name, by its id (`CompareTools`): git
-/// hands it the two sides and their base, and adds the file where the tool saved it
-/// (docs/decisions.md).
+/// A conflicted file merged in the merge tool the settings name, one GitDesk knows by its id or one
+/// the person added by its command: git hands it the two sides and their base, and adds the file
+/// where the tool saved it
+/// (docs/decisions.md, docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
 pub const MergeToolRequest = struct {
-    tool: []const u8,
+    tool: settings.CompareTool,
     path: []const u8,
 };
 

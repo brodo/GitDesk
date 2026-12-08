@@ -250,11 +250,16 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"settings.group.add" => app.showGroup(.add),
             .@"settings.group.remove" => app.showGroup(.remove),
             .@"settings.repository.group" => |move| app.shared.moveToGroup(move.repository, move.group),
+            // The sheet Custom Tools (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+            .@"customTool.apply" => |applied| app.applyCustomTool(applied.toolField),
+            .@"customTool.add" => app.showCustomTool(.add),
+            .@"customTool.remove" => app.showCustomTool(.remove),
         },
         .@"Op.ShowSettingsPane" => switch (call.action) {
             .@"settings.pane.select" => |picked| app.shared.showPane(picked.pane),
         },
         .@"Op.SelectTemplate" => app.showTemplate(.{ .select = call.action.@"settings.template.select".place }),
+        .@"Op.SelectCustomTool" => app.showCustomTool(.{ .select = call.action.@"customTool.select".place }),
         .@"Op.EditTemplates" => app.shared.showPane(.templates),
         .@"Op.SelectGroup" => app.showGroup(.{ .select = call.action.@"settings.group.select".place }),
         .@"Op.EditGroups" => app.shared.showPane(.repositories),

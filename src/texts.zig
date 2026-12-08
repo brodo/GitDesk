@@ -399,6 +399,15 @@ pub const add_group = "Add Group";
 pub const remove_group = "Remove Group";
 pub const group_repositories = "Repositories";
 pub const no_group = "None";
+// The button under the pop-ups of the diff and the merge tool that opens the sheet Custom Tools
+// (`customTools.open`), and the buttons + and − under its list and Done, which closes it
+// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md). Its title, which names its
+// list too, is `custom_tools`.
+pub const custom_tools = "Custom Tools";
+pub const custom_tools_ellipsis = custom_tools ++ "\u{2026}";
+pub const add_tool = "Add Tool";
+pub const remove_tool = "Remove Tool";
+pub const done = "Done";
 
 // The menu of a changed file. The item that ignores its extension is the view model's.
 pub const discard_changes = "Discard Changes\u{2026}";

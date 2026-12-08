@@ -5534,19 +5534,20 @@ test "a diff tool is handed the change and a merge tool the conflict" {
     try expectEqualStrings("Visual Studio Code", vscode.name);
     try expectEqual(tools.diffTools.len, tools.mergeTools.len);
 
+    const code: t.CompareTool = .{ .known = "vscode" };
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "one\n", "Add a");
     try s.commitFile("work", "same.txt", "same\n", "Add same");
     try s.write("work/a.txt", "two\n");
     try s.write("work/new file.txt", "new\n");
     // A change against the last commit, and a file git doesn't track against nothing.
-    try s.call(.@"Git.DiffTool", repo, .{ .tool = "vscode", .of = .{ .working = .{ .path = "a.txt" } } });
+    try s.call(.@"Git.DiffTool", repo, .{ .tool = code, .of = .{ .working = .{ .path = "a.txt" } } });
     try toolNoted(s, "diff [one] [two]");
-    try s.call(.@"Git.DiffTool", repo, .{ .tool = "vscode", .of = .{ .working = .{ .path = "new file.txt" } } });
+    try s.call(.@"Git.DiffTool", repo, .{ .tool = code, .of = .{ .working = .{ .path = "new file.txt" } } });
     try toolNoted(s, "diff [] [new]");
     // A file of no change opens nothing.
     const same = try s.expectFailure(.@"Git.DiffTool", repo, .{
-        .tool = "vscode",
+        .tool = code,
         .of = .{ .working = .{ .path = "same.txt" } },
     });
     try expectEqualStrings("same.txt has no change to compare", same);
@@ -5556,13 +5557,13 @@ test "a diff tool is handed the change and a merge tool the conflict" {
     try s.commitFile("work", "a.txt", "three\n", "Change a again");
     const newer = try revParse(s, "work", "HEAD");
     try s.call(.@"Git.DiffTool", repo, .{
-        .tool = "vscode",
+        .tool = code,
         .of = .{ .commit = .{ .shas = &.{ newer, older }, .path = "a.txt" } },
     });
     try toolNoted(s, "diff [one] [three]");
     // A tool GitDesk doesn't know is refused.
     const unknown = try s.expectFailure(.@"Git.DiffTool", repo, .{
-        .tool = "ghost",
+        .tool = .{ .known = "ghost" },
         .of = .{ .working = .{ .path = "new file.txt" } },
     });
     try expectEqualStrings("GitDesk knows no tool ghost", unknown);
@@ -5572,7 +5573,7 @@ test "a diff tool is handed the change and a merge tool the conflict" {
     try commitOn(s, "work", "topic", "m.txt", "theirs\n", "Add m on topic");
     try s.commitFile("work", "m.txt", "ours\n", "Add m on main");
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
-    try s.call(.@"Git.MergeTool", repo, .{ .tool = "vscode", .path = "m.txt" });
+    try s.call(.@"Git.MergeTool", repo, .{ .tool = code, .path = "m.txt" });
     try toolNoted(s, "merge m.txt");
     try expectEqualStrings("merged\n", try s.read("work/m.txt"));
     const merged = try s.status(repo);
@@ -5585,7 +5586,7 @@ test "a diff tool is handed the change and a merge tool the conflict" {
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "m.txt", .choice = .undo });
     const marked = try s.read("work/m.txt");
     try s.write("keep", "");
-    try s.call(.@"Git.MergeTool", repo, .{ .tool = "vscode", .path = "m.txt" });
+    try s.call(.@"Git.MergeTool", repo, .{ .tool = code, .path = "m.txt" });
     try expectEqual(1, (try s.status(repo)).conflicts.len);
     try expectEqualStrings(marked, try s.read("work/m.txt"));
     try s.call(.@"Git.Abort", repo, {});
@@ -5598,8 +5599,75 @@ test "a diff tool is handed the change and a merge tool the conflict" {
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     try s.commitFile("work", "same.txt", "changed\n", "Change same");
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
-    const deleted = try s.expectFailure(.@"Git.MergeTool", repo, .{ .tool = "vscode", .path = "same.txt" });
+    const deleted = try s.expectFailure(.@"Git.MergeTool", repo, .{ .tool = code, .path = "same.txt" });
     try expectEqualStrings("same.txt was deleted on one side, and has nothing to merge", deleted);
+}
+
+test "a diff tool and a merge tool the person added run their command as written, read by git alone" {
+    // docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    // A program of the person's in a folder whose name has a space and a quote, which notes what it
+    // is handed: the title it is given, then the files, or merges by writing the file to save.
+    const log = try s.path("code.log");
+    try s.writeScript("my 'tools/compare", try s.arena().print(
+        \\if [ "$1" = merge ]; then echo "merge [$2] [$(cat "$3")]" >> '{s}'; echo merged > "$4"; exit 0; fi
+        \\echo "diff [$2] [$(cat "$3")] [$(cat "$4")]" >> '{s}'
+    , .{ log, log }));
+    const program = try s.path("my 'tools/compare");
+    // A word of sh for the program, its own quote written as '\''.
+    var word: std.ArrayList(u8) = .empty;
+    try word.append(s.arena(), '\'');
+    for (program) |c| if (c == '\'') try word.appendSlice(s.arena(), "'\\''") else try word.append(s.arena(), c);
+    try word.append(s.arena(), '\'');
+    const diff_cmd = try s.arena().print("{s} --title \"it's \\\"theirs\\\" & mine\" \"$LOCAL\" \"$REMOTE\"", .{
+        word.items,
+    });
+    const tool: t.CompareTool = .{ .custom = .{ .name = "My \"Compare\"; rm -rf ~", .cmd = diff_cmd } };
+
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\n", "Add a");
+    try s.write("work/a.txt", "two\n");
+    // The command as written, its quotes and `$LOCAL` read by the shell git starts it in.
+    try s.call(.@"Git.DiffTool", repo, .{ .tool = tool, .of = .{ .working = .{ .path = "a.txt" } } });
+    try toolNoted(s, "diff [it's \"theirs\" & mine] [one] [two]");
+
+    // A conflict merged by the person's command, whose exit code says it succeeded.
+    _ = try s.git("work", &.{ "commit", "--quiet", "--all", "-m", "Change a" });
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try commitOn(s, "work", "topic", "m.txt", "theirs\n", "Add m on topic");
+    try s.commitFile("work", "m.txt", "ours\n", "Add m on main");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    const merge_cmd = try s.arena().print("{s} merge \"$BASE\" \"$LOCAL\" \"$MERGED\"", .{word.items});
+    try s.call(.@"Git.MergeTool", repo, .{
+        .tool = .{ .custom = .{ .name = "Mine", .cmd = merge_cmd, .trustsExitCode = true } },
+        .path = "m.txt",
+    });
+    try toolNoted(s, "merge [");
+    try expectEqualStrings("merged\n", try s.read("work/m.txt"));
+    try expectEqual(0, (try s.status(repo)).conflicts.len);
+
+    // A command the shell can't run says so, whether its exit code counts or not, and leaves the
+    // file conflicted.
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "m.txt", .choice = .undo });
+    for ([_]bool{ false, true }) |trusts| {
+        const missing = try s.expectFailure(.@"Git.MergeTool", repo, .{
+            .tool = .{ .custom = .{ .name = "Gone", .cmd = "no-such-tool \"$MERGED\"", .trustsExitCode = trusts } },
+            .path = "m.txt",
+        });
+        if (std.mem.find(u8, missing, "no-such-tool") == null) {
+            std.debug.print("the failure said: {s}\n", .{missing});
+            return error.TestShellNotQuoted;
+        }
+        try expectEqual(1, (try s.status(repo)).conflicts.len);
+    }
+    // One that runs and leaves the file as it was, its exit code not counted, says nothing.
+    try s.call(.@"Git.MergeTool", repo, .{
+        .tool = .{ .custom = .{ .name = "Quiet", .cmd = "true" } },
+        .path = "m.txt",
+    });
+    try expectEqual(1, (try s.status(repo)).conflicts.len);
 }
 
 test "the diff of an image holds its versions, in the changes, a commit and the stash" {

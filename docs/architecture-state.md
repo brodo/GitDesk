@@ -192,6 +192,14 @@ The library's rule, applied to GitDesk:
     group. They are `Shared.groups` as saved; the group the pane Repositories selects is
     `Shared.group`, whose name is the form's field `groupName`
     ([ADR 0296](adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
+    The diff and merge tools the person added are saved as `settings.customTools`, each an id the
+    core makes, `custom-` and a number, a name, a diff command, a merge command and whether the
+    merge command's exit code is trusted, which saved state without the key reads as none; the
+    diff and the merge tool chosen name one by its id, as one found, and nothing of them is
+    written to git's config. A list changed waits in `Shared.pending_tools`, and the tool the sheet
+    Custom Tools selects is `Shared.custom_tool`, whose fields are the form `CustomToolsDialog`'s;
+    a new tool takes no id the settings name, so one removed while chosen stays "Not found"
+    ([ADR 0297](adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)).
     Whether the sidebar lists the Reflog is saved as `settings.showReflog`, which saved state
     without the key reads as shown ([decisions](decisions.md)).
     The diff settings are saved as `diff`, the layout Words as `unified` with `words: true`,

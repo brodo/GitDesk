@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 129 operations,
-  92 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 130 operations,
+  92 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -358,7 +358,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   a changed file and a file of a commit opened in the diff tool the settings name, and a
   conflicted file merged in their merge tool, chosen among FileMerge, Kaleidoscope and Visual
   Studio Code where they are installed, which git starts, as Tower does
-  ([decisions](docs/decisions.md)),
+  ([decisions](docs/decisions.md)), or among the tools the person adds in the settings' sheet
+  Custom Tools, each a name and the commands git runs for it, which GitDesk keeps and writes
+  nothing of to git's config
+  ([ADR 0297](docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)),
   the changes included written to a patch file, and a patch file applied to the working tree, or
   as its commits where `git format-patch` wrote it, picked in the platform's save and open panels,
   from the Branch menu ([decisions](docs/decisions.md)),
@@ -749,7 +752,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 58 parts, each in sessions of its own on a repository and a state of its
+without a person in 59 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

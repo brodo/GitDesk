@@ -692,8 +692,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   nothing in them changed, are left out, each with the issue that says why (`Core.unbound`):
   the history, the changes and the stash, the dialogs that pick a branch and the sheet Review
   Branches, which list every branch, and the area Issues and the sheet New Issue, which list
-  every issue. The view models built are not held to those that changed: the runtime builds
-  every view model of every window with each event.
+  every issue, and the settings, the menu of templates and the sheet Custom Tools, which list
+  every template and every tool the person added. The view models built are not held to those
+  that changed: the runtime builds every view model of every window with each event.
 - **The time.** The world has the time, and gives it when asked what a run of `Clock.Minute`
   posts: it starts at the time the newest commits of the ordinary state's first author were
   written, and each time it is asked moves by a drawn amount, of up to a second, a minute, an

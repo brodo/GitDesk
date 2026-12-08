@@ -228,10 +228,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // A file both sides changed or added: git asks on a terminal of one a side deleted, and
         // hands no tool (docs/decisions.md).
         .@"Op.OpenInMergeTool" => merge: {
-            const tool = app.shared.settings.mergeTool orelse return invalid(op, "the settings name no merge tool");
+            const program = app.shared.settings.mergeTool orelse return invalid(op, "the settings name no merge tool");
             const conflict = app.conflictOf(p.path) orelse return invalid(op, "the file is not conflicted");
             if (!conflict.mergeable()) return invalid(op, "a side deleted the file");
-            break :merge .{ .tool = dupe(a, tool.id), .path = dupe(a, p.path) };
+            const tool = compareTool(a, app, .mergeTool, program) orelse return invalid(op, notAdded(a, program));
+            break :merge .{ .tool = tool, .path = dupe(a, p.path) };
         },
 
         // ---- the working tree and commits ----
@@ -522,14 +523,16 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
             null,
     };
     const commit_templates = shared.pending_templates.get();
-    var waits = shared.pane_waits or commit_templates != null or v.branchSwitchBehavior != null or
-        v.showReflog != null;
+    const custom_tools = shared.pending_tools.get();
+    var waits = shared.pane_waits or commit_templates != null or custom_tools != null or
+        v.branchSwitchBehavior != null or v.showReflog != null;
     inline for (forms.ProgramKind.all) |kind| waits = waits or @field(v, @tagName(kind)) != null;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| waits = waits or @field(v, name) != null;
     if (!waits) return out;
     var settings = uim.typed.clone(a, shared.settings);
     settings.pane = shared.pane;
     if (commit_templates) |list| settings.commitTemplates = uim.typed.clone(a, list);
+    if (custom_tools) |list| settings.customTools = uim.typed.clone(a, list);
     if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
     if (v.showReflog) |shown| settings.showReflog = shown;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
@@ -644,7 +647,8 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
 /// it; one the view no longer lists is refused (docs/decisions.md).
 fn diffTool(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.OpenInDiffTool")) Rt.Prepared(.@"Op.OpenInDiffTool") {
     const op = .@"Op.OpenInDiffTool";
-    const tool = app.shared.settings.diffTool orelse return invalid(op, "the settings name no diff tool");
+    const program = app.shared.settings.diffTool orelse return invalid(op, "the settings name no diff tool");
+    const tool = compareTool(a, app, .diffTool, program) orelse return invalid(op, notAdded(a, program));
     const path = call.params.path orelse return invalid(op, "no file is named");
     const of: t.DiffToolOf = switch (call.view orelse return invalid(op, "no view names the file")) {
         .ChangesView, .ChangedFileContextMenu => working: {
@@ -658,7 +662,26 @@ fn diffTool(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.OpenInDiffTool
         },
         else => return invalid(op, "the view shows no file to compare"),
     };
-    return .{ .request = .{ .tool = dupe(a, tool.id), .of = of } };
+    return .{ .request = .{ .tool = tool, .of = of } };
+}
+
+/// The tool `program` of `kind` the settings name, as the executor is handed it: one the person
+/// added by its command, else one GitDesk knows by its id. Null for one the person added that is
+/// gone from the sheet Custom Tools, or has no command of the kind any more
+/// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+fn compareTool(a: Allocator, app: *const Window, kind: forms.ProgramKind, program: t.Program) ?t.CompareTool {
+    if (forms.customOf(app.shared.found(), kind, program.id)) |tool| return .{ .custom = .{
+        .name = dupe(a, tool.name),
+        .cmd = dupe(a, forms.commandOf(tool, kind).?),
+        .trustsExitCode = tool.trustsExitCode,
+    } };
+    if (forms.isCustomId(program.id)) return null;
+    return .{ .known = dupe(a, program.id) };
+}
+
+/// Why a tool the person added can't open: it is no longer one, as a tool uninstalled is not found.
+fn notAdded(a: Allocator, program: t.Program) []const u8 {
+    return must(a.print("{s} was not found: it is not among the custom tools", .{program.name}));
 }
 
 /// The request that opens `opened`. It names what is opened and carries

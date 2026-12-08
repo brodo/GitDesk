@@ -238,6 +238,90 @@ pub const StateSettings = struct {
     /// The sidebar lists the Reflog, and View › Reflog shows it; saved state without the key, an
     /// older GitDesk's, shows it (docs/decisions.md).
     showReflog: bool = true,
+    /// The diff and merge tools the person added, in the order the sheet Custom Tools lists them;
+    /// saved state without the key, an older GitDesk's, has none
+    /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+    customTools: []const CustomTool = &.{},
+};
+
+/// A diff or merge tool the person added: its name, which the pop-ups of the diff and the merge
+/// tool list it by, and the lines of `sh` git runs it with, in which `$LOCAL`, `$REMOTE`, `$BASE`
+/// and `$MERGED` are the files, as git's `difftool.<tool>.cmd` and `mergetool.<tool>.cmd` have
+/// them. One with no diff command is no diff tool, and one with no merge command no merge tool
+/// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+pub const CustomTool = struct {
+    /// Made by the core as the tool is added, and what `StateSettings.diffTool` and `.mergeTool`
+    /// name it by.
+    id: []const u8,
+    name: []const u8,
+    diff: ?[]const u8 = null,
+    merge: ?[]const u8 = null,
+    /// The merge command's exit code says whether the merge succeeded: where it doesn't, git
+    /// compares the file with what it was before.
+    trustsExitCode: bool = false,
+};
+
+/// The fields of the sheet Custom Tools: those of the tool its list has selected, empty while none
+/// is. Each applies as it is left, a checkbox as it changes
+/// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+pub const CustomToolFields = struct {
+    name: ?[]const u8 = null,
+    diff: ?[]const u8 = null,
+    merge: ?[]const u8 = null,
+    trustsExitCode: ?bool = null,
+
+    pub const initial: CustomToolFields = .{ .name = "", .diff = "", .merge = "", .trustsExitCode = false };
+
+    pub fn label(field: std.meta.FieldEnum(CustomToolFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+            .diff => "Diff command",
+            .merge => "Merge command",
+            .trustsExitCode => "The exit code says whether the merge succeeded",
+        };
+    }
+};
+
+/// A field of the sheet Custom Tools, one per field of `CustomToolFields`, in their order.
+pub const CustomToolField = enum {
+    name,
+    diff,
+    merge,
+    trustsExitCode,
+
+    comptime {
+        const fields = @typeInfo(CustomToolFields).@"struct".field_names;
+        const cases = @typeInfo(CustomToolField).@"enum".field_names;
+        Always.at(.a_custom_tool_field_for_each_field, fields.len == cases.len);
+        for (fields, cases) |field, case| Always.at(.a_custom_tool_field_for_each_field, std.mem.eql(u8, field, case));
+    }
+};
+
+/// The field of the sheet Custom Tools a control applies, the payload of `customTool.apply`; named
+/// apart from `SettingsApply.field`, as a payload's field has one type in the whole machine.
+pub const CustomToolApply = struct {
+    toolField: CustomToolField,
+};
+
+/// A tool of the sheet Custom Tools, by its place in the list: the payload of `customTool.select`.
+pub const CustomToolChoice = struct {
+    place: u32,
+};
+
+/// The diff or merge tool a file opens in: one GitDesk knows, by its id (`CompareTools`), or one the
+/// person added, by its command (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+pub const CompareTool = union(enum) {
+    known: []const u8,
+    custom: CustomCommand,
+};
+
+/// The command of a tool the person added, as git is handed it, with the tool's name, which a
+/// failure names.
+pub const CustomCommand = struct {
+    name: []const u8,
+    cmd: []const u8,
+    /// Of a merge command: its exit code says whether the merge succeeded.
+    trustsExitCode: bool = false,
 };
 
 /// A commit template of GitDesk's: its name, which the menu of the commit form lists, and its text,

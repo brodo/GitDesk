@@ -95,15 +95,18 @@ enum FormFields {
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, folder: Bool = false,
                   editable: ((Shown) -> Bool)? = nil, content: NSTextContentType? = nil,
-                  applies: gd_SettingsField? = nil,
+                  applies: gd_SettingsField? = nil, applying: (() -> Void)? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormField(placeholder: "", identifier: "field:\(name)", content: content) {
                 core.edit(id, $0, edit)
             }
-            // A field of the settings applies once it is left or Return is pressed (ADR 0260).
+            // A field of the settings applies once it is left or Return is pressed (ADR 0260), and
+            // so does one that sends `applying` in place of a setting.
             if let setting = applies {
                 input.ended = { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+            } else if let applying {
+                input.ended = applying
             }
             input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
@@ -165,19 +168,22 @@ enum FormFields {
 
         /// A checkbox, whose title is the label; one of the settings applies as it changes.
         func flag(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, UInt8>,
-                  applies: gd_SettingsField? = nil,
+                  editable: ((Shown) -> Bool)? = nil, applies: gd_SettingsField? = nil,
+                  applying: (() -> Void)? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UInt8) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let box = CheckBox(title: GitDesk.text(label(field)), identifier: "field:\(name)")
             box.toggled = {
                 core.edit(id, $0 ? 1 : 0, edit)
                 if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+                applying?()
             }
             let error = errorLabel(identifier: "field:\(name).error")
             return Row(view: column([box, error], spacing: 4), render: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 let on = fields.map { $0[keyPath: has] != 0 && $0[keyPath: value] != 0 } == true
                 if current { box.state = on ? .on : .off }
+                if let editable { box.isEnabled = editable(shown) }
                 error.stringValue = GitDesk.text(self.error(shown.formEntry, field))
                 error.isHidden = error.stringValue.isEmpty
             })
@@ -590,6 +596,35 @@ enum FormFields {
                 f.lines("description", GD_EditCommitMessageDialog_description, has: \.has_description,
                         value: \.description, monospaced: false, edit: gd_edit_EditCommitMessageDialog_description),
             ]
+        case GD_FORM_CustomToolsDialog:
+            // The tool the sheet Custom Tools has selected, each field applied as it is left and the
+            // box as it changes, none editable while no tool is selected; the commands in a
+            // monospaced font, as code
+            // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+            let f = Form(id: form, core: core, label: gd_CustomToolsDialog_label, error: gd_CustomToolsDialog_error,
+                         hint: gd_CustomToolsDialog_hint, fields: gd_form_CustomToolsDialog)
+            let selected: (Shown) -> Bool = { shown in
+                gd_model_as_FormDialogModel(shown.top).map { $0.pointee.has_selectedCustomTool != 0 } ?? false
+            }
+            let applying = { (field: gd_CustomToolField) in
+                { core.send(gd_CustomToolApply(toolField: field), gd_send_customTool_apply) }
+            }
+            let rows = [
+                f.text("name", GD_CustomToolsDialog_name, has: \.has_name, value: \.name, editable: selected,
+                       applying: applying(GD_CustomToolField_name), edit: gd_edit_CustomToolsDialog_name),
+                f.text("diff", GD_CustomToolsDialog_diff, has: \.has_diff, value: \.diff, editable: selected,
+                       applying: applying(GD_CustomToolField_diff), edit: gd_edit_CustomToolsDialog_diff),
+                f.text("merge", GD_CustomToolsDialog_merge, has: \.has_merge, value: \.merge, editable: selected,
+                       applying: applying(GD_CustomToolField_merge), edit: gd_edit_CustomToolsDialog_merge),
+                f.flag("trustsExitCode", GD_CustomToolsDialog_trustsExitCode, has: \.has_trustsExitCode,
+                       value: \.trustsExitCode, editable: selected,
+                       applying: applying(GD_CustomToolField_trustsExitCode),
+                       edit: gd_edit_CustomToolsDialog_trustsExitCode),
+            ]
+            for row in rows[1...2] {
+                row.input?.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            }
+            return rows
         case GD_FORM_NewIssueDialog:
             // The sheet New Issue (docs/adr/0286-issues-are-an-area-of-the-window.md): the labels
             // and the milestones its model lists, picked by their places and ids, new labels by
@@ -777,6 +812,10 @@ enum FormFields {
                           applies: GD_SettingsField_diffTool, edit: gd_edit_AppSettingsDialog_diffTool),
                 f.program("mergeTool", GD_AppSettingsDialog_mergeTool, items: mergeTools,
                           applies: GD_SettingsField_mergeTool, edit: gd_edit_AppSettingsDialog_mergeTool),
+                // The tools the person adds, in a sheet over the settings
+                // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+                button(GD_TEXT_custom_tools_ellipsis, identifier: "settings.customTools.open",
+                       action: GD_ACTION_customTools_open) { core.send(gd_send_customTools_open) },
             ],
             GD_SettingsPane_git: [
                 f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,

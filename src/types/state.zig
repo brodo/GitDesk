@@ -182,6 +182,9 @@ pub const App = struct {
     /// The pane Repositories of the settings has a group selected, which − removes
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
     groupSelected: bool = false,
+    /// The sheet Custom Tools has a tool selected, which − removes
+    /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+    customToolSelected: bool = false,
     /// The shell ships a command line tool, which Install Command Line Tool… links
     /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
     commandLineTool: bool = false,

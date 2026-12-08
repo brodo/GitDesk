@@ -138,6 +138,8 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         // The settings the core keeps, the identity (ADR 0119), and the branch a new repository
         // starts on, with what waits to be saved over them (ADR 0260).
         .AppSettingsDialog => app.forms.edit(.AppSettingsDialog, shared.appliedFields()),
+        // The tool selected, as it is applied (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+        .CustomToolsDialog => app.forms.edit(.CustomToolsDialog, shared.customToolFields()),
         // What the repository has, as it was read just before (ADR 0121).
         .RepositorySettingsDialog => if (app.repository_settings.get()) |read| {
             const local = read.identity;
@@ -372,10 +374,59 @@ pub fn showGroup(app: *Window, change: GroupChange) void {
     app.touched.getPtr(.AppSettingsDialog).unset(@backingInt(t.SettingsField.groupName));
 }
 
-/// A change of the settings failed to save, or ended unsaved: nothing waits, and the form, if
-/// this window has it, shows what was saved.
+/// A field of the sheet Custom Tools applied, by `customTool.apply`: the tool selected takes it
+/// where it is valid, and it waits to be saved; one that is not shows its error and waits for
+/// nothing. A name is taken without the white space around it, a command as it is typed, and an
+/// empty one is none (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+pub fn applyCustomTool(app: *Window, field: t.CustomToolField) void {
+    const values = app.forms.get(.CustomToolsDialog) orelse return;
+    var arena: ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const checked = forms.validate(arena.allocator(), .CustomToolsDialog, facts(app), values);
+    app.touched.getPtr(.CustomToolsDialog).set(@backingInt(field));
+    switch (field) {
+        inline else => |f| {
+            const name = @tagName(f);
+            if (@field(checked.errors, name) != null) return;
+            const value = @field(values, name) orelse return;
+            var applied: t.CustomToolFields = .{};
+            @field(applied, name) = if (comptime f == .name) forms.trimmed(value) else value;
+            app.shared.applyCustomTool(applied);
+            // A name left shows what is saved of it.
+            if (comptime f == .name) if (!eql(applied.name.?, value)) {
+                app.forms.edit(.CustomToolsDialog, .{ .name = applied.name });
+            };
+        },
+    }
+}
+
+/// What the sheet Custom Tools does to the tools the person added: adds one, removes the one
+/// selected, or selects the one at a place.
+pub const CustomToolChange = union(enum) { add, remove, select: u32 };
+
+/// The sheet Custom Tools changed the tools or the one selected: its form, where this window has
+/// it, shows the fields of the one selected then, untouched, whatever was typed and not applied
+/// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+pub fn showCustomTool(app: *Window, change: CustomToolChange) void {
+    const shared = app.shared;
+    switch (change) {
+        .add => shared.addCustomTool(),
+        .remove => shared.removeCustomTool(),
+        .select => |place| shared.selectCustomTool(place),
+    }
+    if (app.forms.get(.CustomToolsDialog) == null) return;
+    app.forms.edit(.CustomToolsDialog, shared.customToolFields());
+    app.untouch(.CustomToolsDialog);
+}
+
+/// A change of the settings failed to save, or ended unsaved: nothing waits, and the forms, where
+/// this window has them, show what was saved.
 pub fn settingsNotSaved(app: *Window) void {
     app.shared.settingsNotSaved();
+    if (app.forms.get(.CustomToolsDialog) != null) {
+        app.forms.edit(.CustomToolsDialog, app.shared.customToolFields());
+        app.untouch(.CustomToolsDialog);
+    }
     if (app.forms.get(.AppSettingsDialog) == null) return;
     app.forms.edit(.AppSettingsDialog, app.shared.savedFields());
     app.untouch(.AppSettingsDialog);

@@ -28,10 +28,11 @@ and `mergetool.<tool>.cmd` have them, and a box **The exit code says whether the
 succeeded** for the merge command. A tool with a diff command is listed in the Diff tool's
 pop-up after those GitDesk finds, and one with a merge command in the Merge tool's, by its name.
 GitDesk keeps them in its saved settings and writes nothing to git's config; git runs the
-command as it runs GitDesk's own. A command that fails says so in an error dialog with what the
-shell said. It is Tower's feature in GitHub Desktop's form: one sheet in the app, in place of a
-file and a script beside it, with git's own words for the files, which people who set up a tool
-for `git mergetool` know already.
+command as it runs GitDesk's own. A merge command that fails says so in an error dialog with
+what the shell said; a diff command runs beside GitDesk, which doesn't wait for it, as for a
+tool it knows, so GitDesk shows none of its failures. It is Tower's feature in GitHub Desktop's
+form: one sheet in the app, in place of a file and a script beside it, with git's own words for
+the files, which people who set up a tool for `git mergetool` know already.
 
 **What it costs to undo.** The saved settings get a list of tools, each a name, two commands
 and a flag: a format on disk. Taking it away later leaves the list in the saved settings of

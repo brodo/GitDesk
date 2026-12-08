@@ -670,6 +670,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .templateSelected, .reads = &.{.state(.@"app.templateSelected")} },
         // The pane Repositories has a group selected (ADR 0296).
         .{ .name = .groupSelected, .reads = &.{.state(.@"app.groupSelected")} },
+        // The sheet Custom Tools has a tool selected (ADR 0297).
+        .{ .name = .customToolSelected, .reads = &.{.state(.@"app.customToolSelected")} },
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{
             .window(.@"repo.hasRemote"),
             .window(.@"repo.remoteStatus"),
@@ -715,6 +717,7 @@ pub const machine: uim.Machine = .{
     .forms = &.{
         .{ .name = .WelcomeConfigureGit, .type = t.IdentityFields },
         .{ .name = .AppSettingsDialog, .type = t.AppSettingsFields },
+        .{ .name = .CustomToolsDialog, .type = t.CustomToolFields },
         .{ .name = .CreateRepositoryDialog, .type = t.CreateRepositoryFields },
         .{ .name = .AddLocalRepositoryDialog, .type = t.PathFields },
         .{ .name = .CloneRepositoryDialog, .type = t.CloneFields },

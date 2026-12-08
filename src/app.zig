@@ -919,6 +919,8 @@ pub const Window = struct {
     pub const applySetting = form_hooks.applySetting;
     pub const showTemplate = form_hooks.showTemplate;
     pub const showGroup = form_hooks.showGroup;
+    pub const applyCustomTool = form_hooks.applyCustomTool;
+    pub const showCustomTool = form_hooks.showCustomTool;
     const settingsNotSaved = form_hooks.settingsNotSaved;
 
     // ---- hooks: a call's request, and what it acts on ----

@@ -487,8 +487,15 @@ Why: [ADR 0045](adr/index.md#0045).
   Integrations has a popup each for the editor and the terminal, of the choices the model lists
   (`editors`, `terminals`): their names, the mark of one not found under its name, and the one
   chosen selected
-  ([ADR 0207](adr/index.md#0207)).
-  Templates, wider than the others, has `TemplateList`, the names of GitDesk's commit templates
+  ([ADR 0207](adr/index.md#0207)); under the popups of the diff and the merge tool, Custom
+  Tools… sends `customTools.open`, which pushes `CustomToolsDialog`, drawn by `CustomToolsSheet`
+  as a sheet: a `NameList` of the kind `customTools`, the model's `customTools` with `selectedCustomTool`
+  selected, which sends `customTool.select`, `customTool.add` and `customTool.remove`, beside the
+  fields of its form, each sending `customTool.apply` with its `toolField` as a pane's field
+  sends `settings.apply`; its Done, the default button, ends the editing of a field and sends
+  `dialog.cancel`, as Escape does
+  ([ADR 0297](adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)).
+  Templates, wider than the others, has a `NameList`, the names of GitDesk's commit templates
   the model lists (`templates`) with the row of `selectedTemplate` selected, a row selected by the
   person sending `settings.template.select`, and + and − under it, `settings.template.add` and
   `settings.template.remove`; beside it the fields `templateName` and `templateText`, which can't

@@ -30,6 +30,8 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
         .SquashDialog => .{ "Squash Commits", "Squash Commits" },
         .EditCommitMessageDialog => .{ "Edit Commit Message", "Save Message" },
+        // Each change applies at once: no button saves.
+        .CustomToolsDialog => .{ M.texts.custom_tools, "" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
     };
 }

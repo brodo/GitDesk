@@ -41,6 +41,26 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"settings.group.select", .do = .to(.@"Op.SelectGroup"), .payload = t.GroupChoice },
             .{ .name = .@"settings.repository.group", .do = .to(.@"Op.ApplySetting"), .payload = t.GroupMove },
             .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
+            // Custom Tools… under the pop-ups of the diff and the merge tool
+            // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+            .{ .name = .@"customTools.open", .do = .to(.CustomToolsDialog) },
+        },
+    },
+    // The sheet Custom Tools over the settings: the tools the person added, with + and − under the
+    // list as the pane Templates has, and the name and the commands of the one selected, each
+    // applied and saved as it is left; Done closes it
+    // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+    .{
+        .name = .CustomToolsDialog,
+        .kind = .dialog,
+        .form = .CustomToolsDialog,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"customTool.apply", .do = .to(.@"Op.ApplySetting"), .payload = t.CustomToolApply },
+            .{ .name = .@"customTool.add", .do = .to(.@"Op.ApplySetting") },
+            .{ .name = .@"customTool.remove", .do = .to(.@"Op.ApplySetting"), .when = .customToolSelected },
+            .{ .name = .@"customTool.select", .do = .to(.@"Op.SelectCustomTool"), .payload = t.CustomToolChoice },
+            .{ .name = .@"dialog.cancel", .do = .back },
         },
     },
     // † The view of the window About: the app's name and version, and the release notes and

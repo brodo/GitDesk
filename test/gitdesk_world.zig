@@ -152,9 +152,11 @@ pub const Core = struct {
         .IssuesView,
         .NewIssueDialog,
         // 9a8a236 "The settings and the menu of templates build every template with each event":
-        // the name of every commit template, with no range.
+        // the name of every commit template, with no range; and the sheet Custom Tools, the name
+        // of every tool the person added, which the pop-ups of the settings list too.
         .AppSettingsDialog,
         .CommitTemplatesMenu,
+        .CustomToolsDialog,
     };
 
     /// Per view but those `unbound` names: the rows its view models held in the events since the

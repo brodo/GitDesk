@@ -246,6 +246,11 @@ Not run by anyone:
   a diff, and a conflicted file merged and saved, and closed unsaved, which stays conflicted;
   the smoke test hands git a `code` of its own, and none of the apps opens
   ([decisions](decisions.md))
+- [ ] A real tool added in the settings' sheet Custom Tools, such as Beyond Compare with
+  `bcomp "$LOCAL" "$REMOTE"` and `bcomp "$LOCAL" "$REMOTE" "$BASE" "$MERGED"`: a changed file
+  opened in it as a diff, and a conflicted file merged and saved, and closed unsaved, with the
+  box of the exit code ticked and cleared; the smoke test hands git a program of its own
+  ([ADR 0297](adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md))
 
 ## What the app ships
 

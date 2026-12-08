@@ -32,6 +32,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .commitReorderable, "the menu of a commit leaves the item out" },
     .{ .comparing, "the comparison's tabs and Clear are hidden while nothing is compared" },
     .{ .createsKnown, "its button is shown only for a folder GitDesk knows" },
+    .{ .customToolSelected, "the sheet Custom Tools dims − while its list selects no tool" },
     .{ .diffCanExpand, "no diff is shown, or it shows the whole file already" },
     .{ .diffExpandedWhole, "no diff is shown, or it shows no expanded lines" },
     .{ .diffOfOneCommitShown, "a gesture on the gutter, which has no control" },
@@ -739,7 +740,8 @@ test "the stacks a window of GitDesk can hold are within its max_depth, and one 
     // and the slot of the window followed (ADR 0240).
     try uim.stacks.expectBoundedWith(g, sizes);
     // The bound is the deepest of them: the changes with six dialogs over them, in a window of a
-    // repository; the settings hold their view with the error over it, and the about window its
+    // repository; the settings hold their view with the sheet Custom Tools and the error over it
+    // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md), and the about window its
     // view with the release notes or the third-party notices over it; the keyboard shortcuts their
     // view alone.
     const listed = uim.stacks.listing(g, sizes);
@@ -749,5 +751,5 @@ test "the stacks a window of GitDesk can hold are within its max_depth, and one 
         listed.deepest(@backingInt(g.WindowKind.About)).len,
         listed.deepest(@backingInt(g.WindowKind.KeyboardShortcuts)).len,
     };
-    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 2, 2, 1 }, &depths);
+    try std.testing.expectEqualSlices(usize, &.{ g.max_depth, 3, 2, 1 }, &depths);
 }

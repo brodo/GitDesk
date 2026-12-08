@@ -352,6 +352,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
         .@"Op.SelectTemplate",
+        .@"Op.SelectCustomTool",
         .@"Op.EditTemplates",
         .@"Op.SelectGroup",
         .@"Op.EditGroups",

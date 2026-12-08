@@ -537,6 +537,29 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expect(!(try std.json.parseFromSliceLeaky(Saved, arena, hidden, read_options)).settings.showReflog);
     _ = try std.json.parseFromSliceLeaky(Older, arena, hidden, options);
 
+    // The tools the person added: a file without the list has none, they are written and read back
+    // in their order, a command not written is none, and an older GitDesk skips them
+    // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+    try expectEqual(0, older.settings.customTools.len);
+    const tools: []const t.CustomTool = &.{
+        .{ .id = "custom-1", .name = "Beyond Compare", .diff = "bcomp \"$LOCAL\" \"$REMOTE\"" },
+        .{ .id = "custom-2", .name = "P4Merge", .merge = "p4merge \"$BASE\"", .trustsExitCode = true },
+    };
+    const tooled = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = .{ .customTools = tools } }, .{});
+    const tools_back = (try std.json.parseFromSliceLeaky(Saved, arena, tooled, read_options)).settings.customTools;
+    try expectEqual(2, tools_back.len);
+    try expectEqualStrings("custom-1", tools_back[0].id);
+    try expectEqualStrings("bcomp \"$LOCAL\" \"$REMOTE\"", tools_back[0].diff.?);
+    try expectEqual(null, tools_back[0].merge);
+    try expect(!tools_back[0].trustsExitCode);
+    try expectEqualStrings("P4Merge", tools_back[1].name);
+    try expect(tools_back[1].trustsExitCode);
+    const sparse = try std.json.parseFromSliceLeaky(Saved, arena,
+        \\{"settings":{"customTools":[{"id":"custom-1","name":"Mine"}]}}
+    , read_options);
+    try expectEqual(null, sparse.settings.customTools[0].diff);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, tooled, options);
+
     var saved: Saved = .{};
     try promptOff(&saved, arena, .{ .prompt = .removingWorktrees });
     try expect(!saved.settings.prompts.removingWorktrees and saved.settings.prompts.undoCommit);

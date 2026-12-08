@@ -108,11 +108,39 @@ pub const ProgramKind = enum {
 };
 
 /// What was found installed as the settings opened: the editors and the terminals the shell found,
-/// and the diff and merge tools the executor of the tools did.
+/// and the diff and merge tools the executor of the tools did; and the tools the person added
+/// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
 pub const Found = struct {
     programs: t.Programs = .{},
     tools: t.CompareTools = .{},
+    custom: []const t.CustomTool = &.{},
 };
+
+/// The command of `tool` that makes it a tool of `kind`, the diff or the merge tool; null of the
+/// editor and the terminal, and where it has none.
+pub fn commandOf(tool: t.CustomTool, kind: ProgramKind) ?[]const u8 {
+    return switch (kind) {
+        .editor, .terminal => null,
+        .diffTool => tool.diff,
+        .mergeTool => tool.merge,
+    };
+}
+
+/// Whether `id` is one the core made for a tool the person added (`newToolId`): no tool GitDesk
+/// knows has such an id.
+pub fn isCustomId(id: []const u8) bool {
+    return std.mem.startsWith(u8, id, custom_id);
+}
+
+const custom_id = "custom-";
+
+/// The tool the person added whose id is `id`, where it is a tool of `kind`.
+pub fn customOf(found: Found, kind: ProgramKind, id: []const u8) ?t.CustomTool {
+    for (found.custom) |tool| {
+        if (std.mem.eql(u8, tool.id, id)) return if (commandOf(tool, kind) != null) tool else null;
+    }
+    return null;
+}
 
 /// The programs of `kind` that were found.
 pub fn listed(found: Found, kind: ProgramKind) []const t.Program {
@@ -136,10 +164,11 @@ pub fn choiceOf(program: ?t.Program) t.ProgramChoice {
     return if (program) |p| .{ .program = p.id } else .default;
 }
 
-/// The program of `kind` whose id is `id`: one that was found, else the one the settings name;
-/// null where it is neither.
+/// The program of `kind` whose id is `id`: one that was found or the person added, else the one
+/// the settings name; null where it is neither.
 pub fn programOf(found: Found, settings: t.StateSettings, kind: ProgramKind, id: []const u8) ?t.Program {
     for (listed(found, kind)) |program| if (std.mem.eql(u8, program.id, id)) return program;
+    if (customOf(found, kind, id)) |tool| return .{ .id = tool.id, .name = tool.name };
     const kept = named(settings, kind) orelse return null;
     return if (std.mem.eql(u8, kept.id, id)) kept else null;
 }
@@ -421,6 +450,14 @@ fn check(
         },
         .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, "renamed"),
         .EditRemoteUrlDialog => errors.url = required(v.url),
+        // A tool is named, as the pop-ups list it by its name; its commands say what git hands them
+        // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+        .CustomToolsDialog => {
+            errors.name = required(v.name);
+            hints.diff = "A line of sh, in which $LOCAL and $REMOTE are the files compared.";
+            hints.merge = "A line of sh, in which $LOCAL and $REMOTE are the two sides, $BASE their " ++
+                "base, and $MERGED the file to save.";
+        },
         .MergeDialog, .RebaseDialog => errors.branch = branchPick(a, facts, v.branch, facts.branch) orelse
             if (bringsNothing(facts, v.branch))
                 texts.upToDate(a, facts.branch, v.branch.?)
@@ -499,8 +536,8 @@ pub fn templateMessage(a: Allocator, text: []const u8) t.CommitMessageFields {
     return .{ .summary = kept.items[0], .description = must(std.mem.join(a, "\n", body)) };
 }
 
-/// The name of what the settings add to `list`, a commit template or a group of repositories:
-/// `base`, else the first of "`base` 2", "`base` 3"… that none of them has, whatever the case.
+/// The name of what the settings add to `list`, a commit template, a group of repositories or a
+/// tool: `base`, else the first of "`base` 2", "`base` 3"… that none of them has, whatever the case.
 pub fn newName(a: Allocator, base: []const u8, list: anytype) []const u8 {
     var number: usize = 1;
     while (true) : (number += 1) {
@@ -508,6 +545,20 @@ pub fn newName(a: Allocator, base: []const u8, list: anytype) []const u8 {
         for (list) |one| {
             if (std.ascii.eqlIgnoreCase(one.name, name)) break;
         } else return name;
+    }
+}
+
+/// The id of a tool the person adds to `tools`: the first of "custom-1", "custom-2"… that none of
+/// them has, nor any of `chosen`, the ids the settings name as the diff and the merge tool
+/// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+pub fn newToolId(a: Allocator, tools: []const t.CustomTool, chosen: []const []const u8) []const u8 {
+    var number: usize = 1;
+    while (true) : (number += 1) {
+        const id = must(a.print(custom_id ++ "{d}", .{number}));
+        if (contains(chosen, id)) continue;
+        for (tools) |tool| {
+            if (std.mem.eql(u8, tool.id, id)) break;
+        } else return id;
     }
 }
 
@@ -870,6 +921,20 @@ test "a template the settings add is named New Template, numbered after the name
     };
     try std.testing.expectEqualStrings("New Template 3", newName(a, "New Template", existing));
     try std.testing.expectEqualStrings("New Template", newName(a, "New Template", existing[1..]));
+}
+
+test "a tool the person adds has an id no tool has and the settings don't name" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("custom-1", newToolId(a, &.{}, &.{}));
+    const tools: []const t.CustomTool = &.{
+        .{ .id = "custom-1", .name = "One" },
+        .{ .id = "custom-3", .name = "Three" },
+    };
+    try std.testing.expectEqualStrings("custom-2", newToolId(a, tools, &.{}));
+    // One removed while chosen keeps its id.
+    try std.testing.expectEqualStrings("custom-4", newToolId(a, tools, &.{ "vscode", "custom-2" }));
 }
 
 test "a squash's summary is required, and one longer than 50 characters says so" {

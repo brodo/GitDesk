@@ -1200,6 +1200,8 @@ test "every dialog with a form has a title and a primary button, and a label per
         .{ .EditRemoteUrlDialog, "Edit Remote URL", "Save" },
         // Titled by the pane shown, with no button that saves (ADR 0260).
         .{ .AppSettingsDialog, "Integrations", "" },
+        // A sheet of the settings, whose changes apply at once too, closed by Done (ADR 0297).
+        .{ .CustomToolsDialog, "Custom Tools", "" },
         .{ .SquashDialog, "Squash Commits", "Squash Commits" },
         .{ .EditCommitMessageDialog, "Edit Commit Message", "Save Message" },
     };
@@ -1958,7 +1960,7 @@ test "Open in Diff Tool compares a changed file, and a file of the commits selec
     try expect(try j.can(.@"file.openInDiffTool"));
     j.send(.@"file.openInDiffTool", {});
     var call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
-    try expectEqualStrings("vscode", call.tool);
+    try expectEqualStrings("vscode", call.tool.known);
     try expectEqualStrings("notes.txt", call.of.working.path);
     try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
     try j.expectStack(&.{.ChangesView});
@@ -2018,7 +2020,7 @@ test "a conflicted file opens in the merge tool chosen, and its conflict is read
 
     j.send(.@"conflict.openInMergeTool", .{ .path = "app.js" });
     const call = (try j.request(.@"Op.OpenInMergeTool")).request.@"Op.OpenInMergeTool";
-    try expectEqualStrings("vscode", call.tool);
+    try expectEqualStrings("vscode", call.tool.known);
     try expectEqualStrings("app.js", call.path);
     // The window waits while the tool is open, and the wait can be cancelled.
     const waiting = j.last.?.blocking(j.window.?).?;

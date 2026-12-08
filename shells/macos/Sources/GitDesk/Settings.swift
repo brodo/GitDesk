@@ -184,10 +184,12 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
 /// what it lists, and + and − under it, joined to its foot. A row clicked selects what it names,
 /// whose details the fields beside the list show; + adds one and − removes the one selected,
 /// enabled while the event offers it. The row selected is the model's. The pane Templates lists
-/// GitDesk's commit templates, the pane Repositories the groups of the repositories
+/// GitDesk's commit templates, the pane Repositories the groups of the repositories, and the sheet
+/// Custom Tools the tools the person added
 /// (docs/ux/macos-conventions.md, "A list that people add to";
 /// docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md;
-/// docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+/// docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md;
+/// docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
 @MainActor
 final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// What a list names, and what its buttons and rows send.
@@ -195,7 +197,8 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         /// What one row names, which its identifiers are made of: `settings.<one>s` the table,
         /// `settings.<one>.add` and `.remove` the buttons, `settings.<one>:<row>` a row.
         let one: String
-        let pane: gd_SettingsPane
+        /// The name of the list, the pane's or the sheet's.
+        let label: String
         let add: (action: gd_action_id, send: Send, words: String)
         let remove: (action: gd_action_id, send: Send, words: String)
         let names: (gd_FormDialogModel) -> [String]
@@ -206,7 +209,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         var drop: (type: NSPasteboard.PasteboardType, send: @MainActor (Core, String, UInt32) -> Void)? = nil
 
         static var templates: Kind { Kind(
-            one: "template", pane: GD_SettingsPane_templates,
+            one: "template", label: text(gd_SettingsPane_text(GD_SettingsPane_templates)),
             add: (GD_ACTION_settings_template_add, gd_send_settings_template_add, GD_TEXT_add_template),
             remove: (GD_ACTION_settings_template_remove, gd_send_settings_template_remove, GD_TEXT_remove_template),
             names: { $0.has_templates != 0 ? list($0.templates, $0.templates_len).map { text($0) } : [] },
@@ -214,7 +217,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             select: { $0.send(gd_TemplateChoice(place: $1), gd_send_settings_template_select) }) }
 
         static var groups: Kind { Kind(
-            one: "group", pane: GD_SettingsPane_repositories,
+            one: "group", label: text(gd_SettingsPane_text(GD_SettingsPane_repositories)),
             add: (GD_ACTION_settings_group_add, gd_send_settings_group_add, GD_TEXT_add_group),
             remove: (GD_ACTION_settings_group_remove, gd_send_settings_group_remove, GD_TEXT_remove_group),
             names: { $0.has_groups != 0 ? list($0.groups, $0.groups_len).map { text($0) } : [] },
@@ -222,6 +225,14 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             select: { $0.send(gd_GroupChoice(place: $1), gd_send_settings_group_select) },
             // A repository's row dropped on a group moves it there, as its pop-up does.
             drop: (GroupedRepositoryList.dragged, { GroupedRepositoryList.move($0, $1, $2) })) }
+
+        static var customTools: Kind { Kind(
+            one: "customTool", label: GD_TEXT_custom_tools,
+            add: (GD_ACTION_customTool_add, gd_send_customTool_add, GD_TEXT_add_tool),
+            remove: (GD_ACTION_customTool_remove, gd_send_customTool_remove, GD_TEXT_remove_tool),
+            names: { $0.has_customTools != 0 ? list($0.customTools, $0.customTools_len).map { text($0) } : [] },
+            selected: { optional($0.has_selectedCustomTool, $0.selectedCustomTool).map(Int.init) },
+            select: { $0.send(gd_CustomToolChoice(place: $1), gd_send_customTool_select) }) }
     }
 
     /// How tall the list is with its buttons, which the fields beside it end with.
@@ -240,13 +251,17 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The selection of the table is being set from an event, not by the user.
     private var applying = false
 
-    init(core: Core, kind: Kind) {
+    /// `ending` runs before + and − send their action: it ends the editing of a field beside the
+    /// list, which applies it to what it shows first.
+    init(core: Core, kind: Kind, ending: @escaping () -> Void = {}) {
         self.core = core
         self.kind = kind
         add = ActionButton("", identifier: "settings.\(kind.one).add", stands: kind.add.action) {
+            ending()
             core.send(kind.add.send)
         }
         remove = ActionButton("", identifier: "settings.\(kind.one).remove", stands: kind.remove.action) {
+            ending()
             core.send(kind.remove.send)
         }
         let buttons = row([add, remove, NSView()], spacing: 0)
@@ -262,7 +277,7 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("settings.\(kind.one)s")
-        table.setAccessibilityLabel(text(gd_SettingsPane_text(kind.pane)))
+        table.setAccessibilityLabel(kind.label)
         if let drop = kind.drop {
             table.registerForDraggedTypes([drop.type])
             table.draggingDestinationFeedbackStyle = .regular
@@ -351,6 +366,58 @@ final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
               let dropped = info.draggingPasteboard.string(forType: drop.type) else { return false }
         drop.send(core, dropped, UInt32(row))
         return true
+    }
+}
+
+/// The sheet Custom Tools over the settings, `CustomToolsDialog`: the list of the tools the person
+/// added with + and − under it, beside the Name, the Diff command, the Merge command and the box
+/// of the merge command's exit code of the one selected, which can't be edited while none is. Each
+/// field applies as it is left, the box as it changes, as a pane's do; Done, the default button,
+/// closes the sheet, after the field being edited is applied, and so does Escape
+/// (docs/ux/macos-conventions.md, "A list that people add to";
+/// docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+final class CustomToolsSheet: DialogFrame {
+    private let list: NameList
+    private let fields: [FormFields.Row]
+
+    init(core: Core) {
+        var ending: () -> Void = {}
+        let list = NameList(core: core, kind: .customTools) { ending() }
+        let fields = FormFields.of(GD_FORM_CustomToolsDialog, core: core)
+        // The fields as wide as the column beside the list, and as tall as they are, at its top:
+        // what height the list leaves goes to a space under them.
+        let group = FormFields.group(fields).view
+        let space = NSView()
+        space.setContentHuggingPriority(.init(1), for: .vertical)
+        space.setContentCompressionResistancePriority(.init(1), for: .vertical)
+        let column = GitDesk.column([group, space], spacing: 0)
+        column.distribution = .fill
+        group.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        let body = row([list.view, column], spacing: 16)
+        body.alignment = .top
+        body.distribution = .fill
+        column.setContentHuggingPriority(.init(1), for: .horizontal)
+        self.list = list
+        self.fields = fields
+        super.init(core: core, body: [body], width: DialogFrame.wide)
+        ending = { [unowned self] in window.makeFirstResponder(nil) }
+        cancel.isHidden = true
+        window.cancelled = { [unowned self] in submit() }
+    }
+
+    /// Done: the field being edited is applied first, then the sheet closes.
+    override func submit() {
+        window.makeFirstResponder(nil)
+        core.send(gd_send_dialog_cancel)
+    }
+
+    override func render(_ shown: Shown) {
+        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        let current = shown.form.map(core.includesEdits) ?? true
+        list.render(shown)
+        for field in fields { field.render(shown, current: current) }
+        show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
+             primary: GD_TEXT_done, canSubmit: shown.can(GD_ACTION_dialog_cancel))
     }
 }
 

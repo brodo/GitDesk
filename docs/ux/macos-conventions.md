@@ -279,7 +279,7 @@ Where the diff has no rows, its pane shows a symbol and a sentence of the core t
 - The pages don't say what is selected after a row is removed, nor whether a new row starts
   with a name of its own.
 
-GitDesk: the settings' pane Templates (`Settings.swift`, `TemplateList`) is a list of the
+GitDesk: the settings' pane Templates (`Settings.swift`, `NameList`) is a list of the
 templates by name, + and − under it, beside the Name and the Message of the one selected, which
 apply as each is left ([Settings](#settings)); under the Message, as a form's hint under its
 field, the core's line on how a template is read: its first line is the summary, a line that
@@ -300,7 +300,11 @@ drop asks for, and shows each repository's group at a glance; its None alone tak
 out of every group, as the list of the groups has no row for none and a drag out of a list takes
 nothing away on macOS. + adds "New Group", numbered as a template is; − removes
 the group selected, its repositories in none then; a name that is empty or another group's,
-whatever the case, shows its error and saves nothing.
+whatever the case, shows its error and saves nothing. The sheet Custom Tools of the settings is
+the same list (`NameList`, of the kind `customTools`), of the diff and merge tools the person
+added, which starts empty: + adds "New Tool", with no command, and selects it, the hints under
+the commands name the variables git sets for them, and the first tool is selected as the sheet
+opens ([Settings](#settings)).
 
 ## A list whose rows nest
 
@@ -1295,8 +1299,15 @@ in the system's style of a settings window, has a button per pane, Integrations,
 Prompts, Templates and Repositories, each with its symbol and its name, the one of the pane shown
 selected; it can't be customized or hidden. Integrations holds pop-up buttons of the External
 editor and the Terminal, each "Default" first, and of the Diff tool and the Merge tool, each
-"None" first, then the tools found installed. Appearance holds what the window shows: the box
-"Show Reflog in
+"None" first, then the tools found installed, then those the person added. Under them the button Custom Tools…
+opens a sheet over the window, titled Custom Tools, of the tools the person adds: their list by
+name with + and − under it, beside the Name, the Diff command and the Merge command, in a
+monospaced font, and the box "The exit code says whether the merge succeeded" of the one selected
+([A list that people add to](#a-list-that-people-add-to);
+[ADR 0297](../adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)). Its fields apply
+as a pane's do, so it has no Cancel, which would have nothing to throw away: Done, its default
+button, closes it, after the field being edited is applied, and so does Escape. It is 640 points
+wide, as Templates. Appearance holds what the window shows: the box "Show Reflog in
 the sidebar", which, cleared, takes the Reflog out of the sidebar and View › Reflog, and moves a
 window that shows it to the History. Templates is a list of the commit templates beside the
 Name and the Message of the one selected, and Repositories a list of the groups of the

@@ -1,7 +1,10 @@
 //! The executors of the diff and merge tools GitDesk knows: those installed, a file compared in
 //! one, and a conflicted file merged in one (docs/decisions.md). git starts the tool, as Tower has
 //! it do: `git difftool` and `git mergetool`, with the tool GitDesk names defined on their command
-//! line by `-c`, over whatever the person's config names, and nothing written to a config.
+//! line by `-c`, over whatever the person's config names, and nothing written to a config. A tool
+//! the person added comes with its own command, which git is handed the same way, as one word of
+//! its command line that no shell reads before git does
+//! (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
 //!
 //! git hands a tool copies of the versions it compares, in the temporary folder, and deletes them
 //! once the tool's command returns. A file compared outlives the call: `git difftool` runs beside
@@ -101,8 +104,7 @@ pub fn diff(work: *Work, request: t.DiffToolRequest) !void {
     try work.inSubject();
     const r = &work.run;
     const a = work.arena;
-    const tool = try toolOf(r, request.tool);
-    const program = try programOf(work, tool) orelse return notFound(r, tool);
+    const cmd = try commandOf(work, request.tool, .diff);
     const path = request.of.path();
     // What is compared, after `git diff` or `git difftool`: the change of the working tree against
     // the last commit, or against nothing on a branch without one or of a file not tracked, and a
@@ -125,9 +127,8 @@ pub fn diff(work: *Work, request: t.DiffToolRequest) !void {
         0 => return r.fail("{s} has no change to compare", .{path}),
         else => return r.failed(quiet, output),
     }
-    const cmd = try std.mem.concat(a, u8, &.{ try quoted(a, program), " ", tool.diff });
     const args = try concat(a, &.{
-        &.{ literal, "-c", try a.print("difftool.{s}.cmd={s}", .{ defined, cmd }), "difftool", "--no-prompt" },
+        &.{ literal, "-c", try a.print("difftool.{s}.cmd={s}", .{ defined, cmd.line }), "difftool", "--no-prompt" },
         &.{ "--tool=" ++ defined, "--no-symlinks" },
         compared,
     });
@@ -141,20 +142,18 @@ pub fn merge(work: *Work, request: t.MergeToolRequest) !void {
     try work.inSubject();
     const r = &work.run;
     const a = work.arena;
-    const tool = try toolOf(r, request.tool);
-    const program = try programOf(work, tool) orelse return notFound(r, tool);
+    const cmd = try commandOf(work, request.tool, .merge);
     const path = request.path;
     const stages = try conflicts.stagesOf(r, path);
     if (!stages.conflicted()) return r.fail("{s} is not conflicted", .{path});
     if (!stages.has(2) or !stages.has(3))
         return r.fail("{s} was deleted on one side, and has nothing to merge", .{path});
-    const cmd = try std.mem.concat(a, u8, &.{ try quoted(a, program), " ", tool.merge });
     const args: []const []const u8 = &.{
         literal,
         "-c",
-        try a.print("mergetool.{s}.cmd={s}", .{ defined, cmd }),
+        try a.print("mergetool.{s}.cmd={s}", .{ defined, cmd.line }),
         "-c",
-        try a.print("mergetool.{s}.trustExitCode={}", .{ defined, tool.trusts_exit_code }),
+        try a.print("mergetool.{s}.trustExitCode={}", .{ defined, cmd.trusts_exit_code }),
         // No backup and no copy left beside the file: git's copies are in the temporary folder.
         "-c",
         "mergetool.keepBackup=false",
@@ -174,14 +173,60 @@ pub fn merge(work: *Work, request: t.MergeToolRequest) !void {
     if (output.code == 0) return;
     // A tool whose exit code says nothing, closed with the file unsaved: git asks whether the merge
     // succeeded, and reads no answer. The file stays conflicted, which the status read after says.
-    if (std.mem.find(u8, output.stdout, "seems unchanged") != null) return;
+    // A command of the person's that the shell couldn't run, or that said why it failed, says so.
+    if (std.mem.find(u8, output.stdout, "seems unchanged") != null) {
+        if (!cmd.custom) return;
+        const said = try shellSaid(a, output.stderr);
+        if (said.len == 0) return;
+        return r.fail("{s}", .{said});
+    }
     return r.failed(args, output);
 }
 
-/// The tool GitDesk knows by `id`.
-fn toolOf(r: *git.Run, id: []const u8) !Tool {
-    for (known) |tool| if (std.mem.eql(u8, tool.id, id)) return tool;
-    return r.fail("GitDesk knows no tool {s}", .{id});
+/// A command git runs a tool with: GitDesk's, after the program of a tool it knows, or the
+/// person's own as they wrote it.
+const Command = struct {
+    line: []const u8,
+    trusts_exit_code: bool,
+    /// The person's own.
+    custom: bool,
+};
+
+/// The command of `tool` that compares two files, or merges three.
+fn commandOf(work: *Work, tool: t.CompareTool, of: enum { diff, merge }) !Command {
+    switch (tool) {
+        .custom => |own| return .{ .line = own.cmd, .trusts_exit_code = own.trustsExitCode, .custom = true },
+        .known => |id| {
+            const r = &work.run;
+            const found = for (known) |each| {
+                if (std.mem.eql(u8, each.id, id)) break each;
+            } else return r.fail("GitDesk knows no tool {s}", .{id});
+            const program = try programOf(work, found) orelse return notFound(r, found);
+            const after = switch (of) {
+                .diff => found.diff,
+                .merge => found.merge,
+            };
+            return .{
+                .line = try std.mem.concat(work.arena, u8, &.{ try quoted(work.arena, program), " ", after }),
+                .trusts_exit_code = found.trusts_exit_code,
+                .custom = false,
+            };
+        },
+    }
+}
+
+/// What the shell and the person's command printed to the error output of `git mergetool`: its
+/// lines but git's own, which say the merge failed.
+fn shellSaid(a: std.mem.Allocator, stderr: []const u8) ![]const u8 {
+    var kept: std.ArrayList(u8) = .empty;
+    var lines = std.mem.splitScalar(u8, stderr, '\n');
+    while (lines.next()) |raw| {
+        const line = std.mem.trimEnd(u8, raw, " \r");
+        if (line.len == 0 or std.mem.startsWith(u8, line, "merge of ")) continue;
+        if (kept.items.len != 0) try kept.append(a, '\n');
+        try kept.appendSlice(a, line);
+    }
+    return kept.items;
 }
 
 fn notFound(r: *git.Run, tool: Tool) git.Error {

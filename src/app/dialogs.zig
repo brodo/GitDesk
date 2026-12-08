@@ -220,6 +220,7 @@ pub fn formDialog(
 ) t.FormDialogModel {
     if (comptime asksForGit(view)) return question(a, view, params, app);
     if (comptime view == .AppSettingsDialog) return settings(a, app);
+    if (comptime view == .CustomToolsDialog) return customTools(a, app);
     const s = app.st();
     const title, const primary = texts.formDialog(view);
     return switch (view) {
@@ -355,6 +356,22 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
         .groups = group_names,
         .selectedGroup = if (app.shared.group) |place| (if (place < groups.len) place else null) else null,
         .groupedRepositories = grouped,
+    };
+}
+
+/// The sheet Custom Tools: the tools the person added, by name, and the one selected; no primary
+/// button, as each change applies at once, and Done, the shell's, closes it
+/// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+fn customTools(a: Allocator, app: *const Window) t.FormDialogModel {
+    const tools = app.shared.customTools();
+    const names = must(a.alloc([]const u8, tools.len));
+    for (names, tools) |*name, tool| name.* = tool.name;
+    const title, const primary = texts.formDialog(.CustomToolsDialog);
+    return .{
+        .title = title,
+        .primary = primary,
+        .customTools = names,
+        .selectedCustomTool = app.shared.customToolSelected(),
     };
 }
 
@@ -556,8 +573,17 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
         .name = program.name,
         .chosen = chosen(held, program.id),
     }));
+    // The tools the person added that have a command of the kind, after those found
+    // (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
+    const custom = app.shared.customTools();
+    for (custom) |tool| if (forms.commandOf(tool, kind) != null) must(items.append(a, .{
+        .choice = .{ .program = tool.id },
+        .name = tool.name,
+        .chosen = chosen(held, tool.id),
+    }));
     if (forms.named(app.shared.settings, kind)) |kept| {
         for (found) |program| if (core.eql(program.id, kept.id)) return items.items;
+        for (custom) |tool| if (core.eql(tool.id, kept.id) and forms.commandOf(tool, kind) != null) return items.items;
         must(items.append(a, .{
             .choice = .{ .program = kept.id },
             .name = kept.name,
