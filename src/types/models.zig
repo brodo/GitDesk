@@ -175,6 +175,10 @@ pub const Sidebar = struct {
     /// repository has only the one it was opened in, and while none is open
     /// (docs/adr/index.md#0225).
     worktrees: []const WorktreeItem = &.{},
+    /// The group Submodules (`texts.submodules`) under the worktrees: the submodules of the working
+    /// tree open, in the status's order; empty while it has none, and while none is open, as
+    /// Tower's sidebar lists them (docs/decisions.md).
+    submodules: []const SubmoduleItem = &.{},
     /// The group Milestones (`texts.milestones`) under the areas: the open milestones of the
     /// repository open, by their names, once its issues were read; empty before, and while none is
     /// open (docs/adr/0286-issues-are-an-area-of-the-window.md).
@@ -185,7 +189,7 @@ pub const Sidebar = struct {
     /// What the rows are, as a number: the same in two events of a window only where the
     /// repository, each area and its badge, the sections shown, and every field of the rows of
     /// `pinnedBranches`, `branches`,
-    /// `remoteBranches`, `worktrees` and `milestones` but which is selected are the same, so a
+    /// `remoteBranches`, `worktrees`, `submodules` and `milestones` but which is selected are the same, so a
     /// shell that holds the rows reads them again only where it differs. Which area or milestone
     /// is selected is not in it: a shell reads the areas and the milestones, which are few, in
     /// every event (`view_models.sidebarKey`).
@@ -949,6 +953,21 @@ pub const WorktreeItem = struct {
     locked: bool = false,
     /// Its folder is gone.
     prunable: bool = false,
+};
+
+/// A submodule as a row of the sidebar shows it (docs/decisions.md).
+pub const SubmoduleItem = struct {
+    /// Its folder, relative to the top of the working tree: its title, and what its actions name.
+    path: []const u8,
+    /// Its folder, absolute: its help, and the repository a window of its own opens.
+    folder: []const u8,
+    /// The commit it has checked out, or of one not initialized the commit recorded, short:
+    /// `4e99f16`.
+    commit: []const u8,
+    /// Where it stands against the commit recorded, which a row marks but where it is `current`:
+    /// "Not initialized" (`texts.not_initialized`), "New commits" (`texts.new_commits`),
+    /// "Conflicted" (`texts.submodule_conflicted`).
+    state: status.SubmoduleState,
 };
 
 /// An option of the next commit as its menu offers it.

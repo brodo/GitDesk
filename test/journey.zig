@@ -138,6 +138,7 @@ pub const Over = struct {
     order: t.CommitOrder = .date,
     totalCommits: u32 = 2,
     worktrees: []const t.WorktreeInfo = &.{},
+    submodules: []const t.SubmoduleInfo = &.{},
     /// origin's branches, each tracked by the local branch of its name, `main` its HEAD's.
     remoteBranches: []const t.RemoteBranchInfo = &.{
         .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },

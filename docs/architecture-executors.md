@@ -196,6 +196,9 @@ How an executor works:
   the way to it; the repository's own folder, which the executor finds by resolving the list's
   path of it, is named by the list's path, so that its row opens the repository itself
   ([ADR 0244](adr/0244-the-main-worktree-is-named-as-the-list-names-it.md)).
+  Where the working tree has a `.gitmodules`, `git submodule status` lists its submodules, each
+  with its commit and its state against the commit recorded; without one, no command is run
+  ([decisions](decisions.md)).
   It holds the branch, the default
   branch (the one `origin/HEAD` names, else `main` or `master`), the branches and which of them
   have an upstream, the remote the branch's fetch, pull and push use (the one
@@ -463,7 +466,10 @@ How an executor works:
     push other than one the remote refuses for its commits (`Git.PushRejected`), a clone, a
     deletion of a branch of the remote, and the fetch of a pull, which the executor runs apart from its merge
     (`git fetch`, then `git merge FETCH_HEAD`, or a rebase where `branch.<name>.rebase`, else
-    `pull.rebase`, asks for one, as the status says in `pullRebases`). A
+    `pull.rebase`, asks for one, as the status says in `pullRebases`), and the update of the
+    submodules a clone (`--recurse-submodules`), a pull and a checkout of a branch or a commit
+    run after it, which may fetch their commits (`src/exec/submodules.zig`,
+    [decisions](decisions.md)). A
     branch without a commit to push and a folder to clone into that holds something are refused
     before git is asked, with `Git.Failed`.
   - `Repository.Locked`: a command git ran failed, and the git folder of the working tree, a linked

@@ -15,6 +15,7 @@ const changes = @import("changes.zig");
 const stash = @import("stash.zig");
 const stash_entries = @import("stash_entries.zig");
 const conflicts = @import("conflicts.zig");
+const submodules = @import("submodules.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -40,7 +41,8 @@ pub fn create(work: *Work, request: t.CreateBranchRequest) !void {
 /// a remote, by its full ref, with it as its upstream, whatever the config says of upstreams, in
 /// one command, which git refuses where the name is taken or the remote's branch is not there.
 /// Changes of the working tree come along
-/// (docs/adr/index.md#0215).
+/// (docs/adr/index.md#0215). Once switched, the submodules are brought to the commits the branch
+/// records, those not initialized cloned, as GitHub Desktop's checkout does (`submodules.zig`).
 ///
 /// Where git refuses to carry a change, which the switch would overwrite, the changes are stashed,
 /// the switch runs again, and the stash is restored over the branch switched to, as GitHub
@@ -67,14 +69,17 @@ pub fn switchTo(work: *Work, request: t.SwitchRequest) !void {
     else
         try a.dupe([]const u8, &.{ "switch", "--quiet", "--end-of-options", request.branch });
     const refused = try r.exec(args);
-    if (refused.code == 0) return;
+    if (refused.code == 0) return submodules.bringAlong(r, .init);
     if (!try overwritesChanges(work, target)) return r.failed(args, refused);
     const made = try stash.pushMarked(r, request.branch) orelse return r.failed(args, refused);
     const again = try r.exec(args);
     const switched = again.code == 0;
     const entry = stash_entries.bySha(try stash.entries(r), made) orelse
         return r.fail("the stash {s} made before the switch is gone", .{made});
-    if (switched) return conflicts.popEntry(r, entry);
+    if (switched) {
+        try conflicts.popEntry(r, entry);
+        return submodules.bringAlong(r, .init);
+    }
     const failure = r.failed(args, again);
     const cause = r.cause;
     try conflicts.popEntry(r, entry);
@@ -190,10 +195,12 @@ fn inTheWayAt(
 }
 
 /// Checks out the commit `sha` without a branch. Changes of the working tree
-/// come along, as they do to a branch.
+/// come along, and the submodules are brought to the commits it records, as they are to a
+/// branch's.
 pub fn checkoutDetached(work: *Work, sha: []const u8) !void {
     try work.inSubject();
     _ = try work.run.out(&.{ "switch", "--quiet", "--detach", "--end-of-options", sha });
+    try submodules.bringAlong(&work.run, .init);
 }
 
 /// Renames the branch `request.branch` to `request.name`, which must not be

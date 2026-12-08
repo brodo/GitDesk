@@ -95,6 +95,8 @@
 #                        fully merged, nothing picked, both deleted, and a review that lists none
 #   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
 #                        to it and back, and one added by the group's button and removed
+#   submodules           the sidebar's submodules with their commits and states, light and dark,
+#                        their group closed and opened
 #   issues               the issues `git issue` wrote: the sidebar's count and milestones, the
 #                        list with a parent closed and opened, a blocked sub-issue and the links of
 #                        its detail, light and dark, the parent's fields, description and comment,
@@ -261,7 +263,7 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned
-review-branches worktrees issues hidden-issues
+review-branches worktrees submodules issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files
 diff-tools custom-tools remote-branches remotes patch-files copying
@@ -2526,6 +2528,50 @@ test ! -e "$spare"
 test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
 git worktree remove --force "$tmp/review"
 git branch -q -D review spare
+}
+
+# ---- submodules ----
+part_submodules() {
+begin submodules
+numbers_repo
+# Two submodules of one repository, added with git: libs/core cloned and moved to another commit
+# than the one recorded, vendor/ui recorded and not initialized. The sidebar's group lists them
+# with their commits and where each stands.
+git init -q -b main "$tmp/core"
+git -C "$tmp/core" commit -q --allow-empty -m "Core one"
+one="$(git -C "$tmp/core" rev-parse --short=7 HEAD)"
+git -C "$tmp/core" commit -q --allow-empty -m "Core two"
+two="$(git -C "$tmp/core" rev-parse --short=7 HEAD)"
+git -c protocol.file.allow=always submodule add -q "$tmp/core" libs/core
+git -c protocol.file.allow=always submodule add -q "$tmp/core" vendor/ui
+git commit -q -m "Add submodules"
+git -C libs/core switch -q --detach "$one"
+git submodule deinit -q -f vendor/ui
+open_repo
+cat > "$tmp/script" <<SCRIPT
+expect sidebar.submodules Submodules
+wait sidebar.submodule:libs/core
+wait sidebar.submodule:vendor/ui
+help sidebar.submodule:libs/core $tmp/repo/libs/core
+sidebarwidth 280
+expect sidebar.submodule:libs/core.commit $one
+expect sidebar.submodule:libs/core.newCommits New commits
+expect sidebar.submodule:vendor/ui.commit $two
+expect sidebar.submodule:vendor/ui.notInitialized Not initialized
+$(light_and_dark $out/9d-submodules-light $out/9d-submodules-dark)
+sidebarwidth 200
+# A click selects no submodule: the area shown stays selected.
+click sidebar.submodule:libs/core
+rowunselected sidebar.submodule:libs/core
+rowselected sidebar.changes
+# The group closes and opens by its header's disclosure control.
+disclose sidebar.submodules
+gone sidebar.submodule:libs/core
+disclose sidebar.submodules
+wait sidebar.submodule:libs/core
+quit
+SCRIPT
+session
 }
 
 # ---- the issues ----

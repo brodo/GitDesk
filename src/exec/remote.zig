@@ -16,6 +16,7 @@ const disk = @import("disk.zig");
 const branch_config = @import("branch_config.zig");
 const stash = @import("stash.zig");
 const signing = @import("signing.zig");
+const submodules = @import("submodules.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -64,7 +65,8 @@ pub fn clone(work: *Work, request: t.CloneRequest) !void {
     work.run = work.run.confined(parent, try work.environmentOf(path));
     if (work.command) |command| command.talksTo(request.source);
     work.watch();
-    _ = work.run.talk(&.{ "clone", "--progress", "--", request.source, path }) catch |e| {
+    // Its submodules come along, and theirs, as GitHub Desktop clones (docs/decisions.md).
+    _ = work.run.talk(&.{ "clone", "--progress", "--recurse-submodules", "--", request.source, path }) catch |e| {
         if (e == error.Canceled) {
             cwd.deleteTree(work.io, path) catch {};
             if (before == .empty) cwd.createDirPath(work.io, path) catch {};
@@ -178,7 +180,9 @@ fn fetchRemote(work: *Work, branch: ?[]const u8) ![]const u8 {
 /// Cancel or a quit, it kills its fetch, and stops between the fetch and the merge, leaving what a
 /// fetch leaves; once git merges or rebases, it runs to its end, shielded from the cancel of its
 /// task, and reports what it did
-/// (docs/adr/index.md#0200).
+/// (docs/adr/index.md#0200). Once merged or rebased, the submodules initialized are brought to the
+/// commits recorded, as `git pull --recurse-submodules` brings them, which GitHub Desktop runs
+/// (`submodules.zig`).
 ///
 /// A merge that git would refuse over changes of the working tree is not run: the pull ends having
 /// fetched, with the changes in its way (`t.RemoteEnd.inTheWay`, `branches.inTheWayOfMerge`), so
@@ -193,7 +197,8 @@ pub fn pull(work: *Work, request: t.FetchRequest) !t.RemoteEnd {
         return .{};
     }
     var args: std.ArrayList([]const u8) = .empty;
-    switch (try pullsBy(work)) {
+    const by = try pullsBy(work);
+    switch (by) {
         .merge => {
             try args.appendSlice(work.arena, &.{ "merge", "--no-edit" });
             const ff = try configOf(work, "pull.ff");
@@ -218,6 +223,7 @@ pub fn pull(work: *Work, request: t.FetchRequest) !t.RemoteEnd {
     const was = work.io.swapCancelProtection(.blocked);
     defer _ = work.io.swapCancelProtection(was);
     _ = try r.out(args.items);
+    try submodules.bringAlong(r, if (by == .merge) .checkout else .rebase);
     return .{};
 }
 

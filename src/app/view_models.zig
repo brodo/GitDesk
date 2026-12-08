@@ -174,8 +174,8 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
 /// (docs/adr/index.md#0213), and Issues, with the count of the open ones once they were read,
 /// and the open milestones under them (docs/adr/0286-issues-are-an-area-of-the-window.md), and the
 /// Reflog: the Issues, the milestones and the Reflog each while View shows it, and which of them
-/// it shows (docs/decisions.md); then the local branches pinned, the others, and the
-/// worktrees (docs/adr/index.md#0225). The row selected is the area
+/// it shows (docs/decisions.md); then the local branches pinned, the others, the
+/// worktrees (docs/adr/index.md#0225) and the submodules (docs/decisions.md). The row selected is the area
 /// shown, or of the history the branch it shows, or of the issues the milestone they show, never
 /// two of them (docs/adr/index.md#0215).
 fn sidebar(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
@@ -192,6 +192,7 @@ fn sidebarKey(rows: t.Sidebar) u64 {
     uim.typed.hash(&h, rows.areas.len);
     for (rows.areas) |item| uim.typed.hash(&h, .{ item.area, item.badge });
     uim.typed.hash(&h, .{ rows.repository, rows.pinnedBranches, rows.branches, rows.remoteBranches, rows.worktrees });
+    uim.typed.hash(&h, rows.submodules);
     uim.typed.hash(&h, rows.milestones.len);
     for (rows.milestones) |item| uim.typed.hash(&h, .{ item.id, item.name, item.done, item.total });
     for (rows.sections) |item| uim.typed.hash(&h, .{ item.section, item.shown });
@@ -233,6 +234,7 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
         .branches = branchTree(a, app, branch_shown),
         .remoteBranches = remoteTree(a, app, branch_shown),
         .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},
+        .submodules = submodules(a, app),
         .milestones = if (milestones_listed) Window.milestoneItems(a, app, shown == .issues) else &.{},
         .sections = sections,
         .rowsKey = undefined,
@@ -1031,6 +1033,20 @@ fn worktrees(a: Allocator, app: *const Window) ?[]const t.WorktreeItem {
             .prunable = worktree.prunable,
         };
     }
+    return out;
+}
+
+/// The submodules of the working tree open as the sidebar shows them, in the status's order.
+fn submodules(a: Allocator, app: *const Window) []const t.SubmoduleItem {
+    const open = app.workTree() orelse return &.{};
+    const listed_ones = app.st().submodules;
+    const out = must(a.alloc(t.SubmoduleItem, listed_ones.len));
+    for (out, listed_ones) |*item, submodule| item.* = .{
+        .path = submodule.path,
+        .folder = must(std.fs.path.join(a, &.{ open, submodule.path })),
+        .commit = texts.shortSha(submodule.sha),
+        .state = submodule.state,
+    };
     return out;
 }
 

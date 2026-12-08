@@ -8446,3 +8446,76 @@ test "files: the blame names the commit that last changed each line, with its au
     // A file the commit doesn't have has no lines.
     try expectEqual(0, (try s.call(.@"Git.Blame", repo, .{ .rev = start, .path = "b.txt" })).lines.len);
 }
+
+// ---- submodules ----
+
+/// The global config of the sandbox, with git's `file` protocol allowed for submodules, which
+/// git refuses by default since 2.38.1: the submodules of the tests are folders of the sandbox.
+fn allowLocalSubmodules(s: *Sandbox) !void {
+    const before = s.read(sandbox.global_config) catch "";
+    const allowed = try std.mem.concat(s.arena(), u8, &.{ before, "\n[protocol \"file\"]\n\tallow = always\n" });
+    try s.write(sandbox.global_config, allowed);
+}
+
+/// The sha of HEAD in the folder `name` of the sandbox.
+fn headOf(s: *Sandbox, name: []const u8) ![]const u8 {
+    return std.mem.trimEnd(u8, try s.git(name, &.{ "rev-parse", "HEAD" }), "\n");
+}
+
+test "the status lists the submodules with their state, and a clone, a switch and a pull bring them along" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try allowLocalSubmodules(s);
+    _ = try s.init("core");
+    try s.commitFile("core", "core.txt", "one\n", "Core one");
+    const first = try headOf(s, "core");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    // Without a `.gitmodules` the status lists none.
+    try expectEqual(0, (try s.status(repo)).submodules.len);
+    _ = try s.git("other", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
+    _ = try s.git("other", &.{ "commit", "--quiet", "-m", "Add core" });
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+
+    // A clone brings the submodule along, at the commit recorded.
+    const source = try s.arena().print("file://{s}", .{try s.path("origin.git")});
+    const cloned = try s.path("cloned");
+    try s.call(.@"Git.Clone", cloned, .{ .source = source, .path = cloned });
+    try expectEqualStrings("one\n", try s.read("cloned/libs/core/core.txt"));
+    const in_clone = (try s.status(cloned)).submodules;
+    try expectEqual(1, in_clone.len);
+    try expectEqualStrings("libs/core", in_clone[0].path);
+    try expectEqualStrings(first, in_clone[0].sha);
+    try expectEqual(.current, in_clone[0].state);
+
+    // A pull that merges brings only those initialized along: a new one is listed, not
+    // initialized, with the commit recorded.
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    const pulled = (try s.status(repo)).submodules;
+    try expectEqual(1, pulled.len);
+    try expectEqual(.notInitialized, pulled[0].state);
+    try expectEqualStrings(first, pulled[0].sha);
+    // A switch initializes it, as GitHub Desktop's checkout does.
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try s.call(.@"Git.Switch", repo, .{ .branch = "topic" });
+    try expectEqual(.current, (try s.status(repo)).submodules[0].state);
+    try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
+    try s.call(.@"Git.Switch", repo, .{ .branch = "main" });
+
+    // The submodule moved on in another clone: a pull checks out the commit it records now.
+    try s.commitFile("core", "core.txt", "two\n", "Core two");
+    const second = try headOf(s, "core");
+    _ = try s.git("other/libs/core", &.{ "pull", "--quiet", "origin", "main" });
+    _ = try s.git("other", &.{ "commit", "--quiet", "-am", "Core two" });
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    const moved = (try s.status(repo)).submodules;
+    try expectEqual(.current, moved[0].state);
+    try expectEqualStrings(second, moved[0].sha);
+    try expectEqualStrings("two\n", try s.read("work/libs/core/core.txt"));
+
+    // Another commit checked out in it than the one recorded is told.
+    _ = try s.git("work/libs/core", &.{ "switch", "--quiet", "--detach", first });
+    const other_commit = (try s.status(repo)).submodules;
+    try expectEqual(.newCommits, other_commit[0].state);
+    try expectEqualStrings(first, other_commit[0].sha);
+}

@@ -1,5 +1,5 @@
-// The sidebar of a window of a repository: its areas, its branches, its remotes' branches and its
-// worktrees, in an outline of the source list's style.
+// The sidebar of a window of a repository: its areas, its branches, its remotes' branches, its
+// worktrees and its submodules, in an outline of the source list's style.
 
 import AppKit
 import CGitDesk
@@ -13,12 +13,13 @@ import CGitDesk
 /// group Branches, the local branches as the core's
 /// tree, its folders with disclosure triangles; then the group Remote Branches, a row for each
 /// remote holding its branches as the same tree; then the group Worktrees while the model lists
-/// worktrees. The area shown or the branch shown is selected. Selecting an area's row sends
-/// `area.select`, a branch's `branch.show`, a remote's branch's `remoteBranch.show`; a double click
-/// on a branch sends `branch.checkout` or `remoteBranch.checkout`, a right click
-/// `branch.contextMenu` or `remoteBranch.contextMenu`, each with the branch the core names the row
-/// by. Commits dragged from the history and dropped on a local branch's row send `commit.drag`
-/// onto that branch; a remote's branch takes no drop. A click on a remote's or a folder's row opens
+/// worktrees; then the group Submodules while the model lists submodules. The area shown or the
+/// branch shown is selected. Selecting an area's row sends `area.select`, a branch's
+/// `branch.show`, a remote's branch's `remoteBranch.show`; a double click on a branch sends
+/// `branch.checkout` or `remoteBranch.checkout`, a right click `branch.contextMenu` or
+/// `remoteBranch.contextMenu`, each with the branch the core names the row by. Commits dragged
+/// from the history and dropped on a local branch's row send `commit.drag` onto that branch; a
+/// remote's branch takes no drop. A click on a remote's or a folder's row opens
 /// or closes it, with Option everything under it; a right click on a remote's row sends
 /// `remote.contextMenu` with the remote, and the button of the group's header `remote.add.open`;
 /// which are open is the sidebar's own, kept by the row's id
@@ -42,14 +43,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private var remoteBranches = Tree()
     /// The rows of the group Worktrees, as the model lists them.
     private var worktrees: [WorktreeEntry] = []
+    /// The rows of the group Submodules, as the model lists them.
+    private var submodules: [SubmoduleEntry] = []
     /// The rows of the group Milestones, as the model lists them.
     private var milestones: [MilestoneEntry] = []
     /// A row's item, one object per area, per remote, branch or folder by its id, per worktree by
-    /// its folder, per milestone by its id, and one for each group, kept between events as an
-    /// outline view needs.
+    /// its folder, per submodule by its path, per milestone by its id, and one for each group, kept
+    /// between events as an outline view needs.
     private var rows: [UInt32: Row] = [:]
     private var nodes: [String: Node] = [:]
     private var worktreeNodes: [String: WorktreeNode] = [:]
+    private var submoduleNodes: [String: SubmoduleNode] = [:]
     private var milestoneNodes: [String: MilestoneNode] = [:]
     /// The rows under each item, by the item, and the top's under nil, as `rowsUnder` made them
     /// for the rows drawn; emptied as rows are given.
@@ -58,6 +62,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private let group = Group("branches")
     private let remoteGroup = Group("remoteBranches")
     private let worktreeGroup = Group("worktrees")
+    private let submoduleGroup = Group("submodules")
     private let milestoneGroup = Group("milestones")
     /// The repository whose rows are drawn, by its path in the list, which keeps its folders open
     /// and its groups closed across launches (docs/adr/index.md#0215).
@@ -92,6 +97,14 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
 
     /// The row of a worktree: its folder, which the core names it by.
     private final class WorktreeNode {
+        let path: String
+        init(_ path: String) {
+            self.path = path
+        }
+    }
+
+    /// The row of a submodule: its path, which the core names it by.
+    private final class SubmoduleNode {
         let path: String
         init(_ path: String) {
             self.path = path
@@ -143,6 +156,32 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             current = item.current != 0
             locked = item.locked != 0
             prunable = item.prunable != 0
+        }
+    }
+
+    /// A row of `gd_SubmoduleItem`, read out of the event.
+    private struct SubmoduleEntry {
+        let path: String
+        let folder: String
+        let commit: String
+        let state: gd_SubmoduleState
+
+        init(_ item: gd_SubmoduleItem) {
+            path = text(item.path)
+            folder = text(item.folder)
+            commit = text(item.commit)
+            state = item.state
+        }
+
+        /// The mark of where it stands against the commit recorded, with the name of its
+        /// identifier; none where it is at that commit.
+        var stateMark: (String, String)? {
+            switch state {
+            case GD_SubmoduleState_notInitialized: ("notInitialized", GD_TEXT_not_initialized)
+            case GD_SubmoduleState_newCommits: ("newCommits", GD_TEXT_new_commits)
+            case GD_SubmoduleState_conflicted: ("conflicted", GD_TEXT_submodule_conflicted)
+            default: nil
+            }
         }
     }
 
@@ -328,6 +367,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             remoteBranches = Tree(
                 sidebar.map { list($0.remoteBranches, $0.remoteBranches_len).map(BranchEntry.init) } ?? [])
             worktrees = sidebar.map { list($0.worktrees, $0.worktrees_len).map(WorktreeEntry.init) } ?? []
+            submodules = sidebar.map { list($0.submodules, $0.submodules_len).map(SubmoduleEntry.init) } ?? []
             outline.reloadData()
             open()
             keep()
@@ -359,6 +399,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         if milestones.contains(where: \.selected) { closed.remove(milestoneGroup.name) }
         let groups = [(milestoneGroup, milestones.count), (worktreeGroup, worktrees.count),
+                      (submoduleGroup, submodules.count),
                       (pinnedGroup, pinned.rows.count), (group, branches.rows.count),
                       (remoteGroup, remoteBranches.rows.count)]
         for (header, rows) in groups where rows > 0 {
@@ -424,6 +465,18 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return worktrees.first { $0.path == node.path }
     }
 
+    private func submoduleNode(_ path: String) -> SubmoduleNode {
+        if let node = submoduleNodes[path] { return node }
+        let node = SubmoduleNode(path)
+        submoduleNodes[path] = node
+        return node
+    }
+
+    private func submodule(of item: Any?) -> SubmoduleEntry? {
+        guard let node = item as? SubmoduleNode else { return nil }
+        return submodules.first { $0.path == node.path }
+    }
+
     private func milestoneNode(_ id: String) -> MilestoneNode {
         if let node = milestoneNodes[id] { return node }
         let node = MilestoneNode(id)
@@ -458,10 +511,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             }
             return areaRows + (milestones.isEmpty ? [] : [milestoneGroup]) + (pinned.rows.isEmpty ? [] : [pinnedGroup])
                 + (branches.rows.isEmpty ? [] : [group]) + (remoteBranches.rows.isEmpty ? [] : [remoteGroup])
-                + (worktrees.isEmpty ? [] : [worktreeGroup])
+                + (worktrees.isEmpty ? [] : [worktreeGroup]) + (submodules.isEmpty ? [] : [submoduleGroup])
         }
         if (item as? Group) === worktreeGroup {
             return worktrees.map { worktreeNode($0.path) }
+        }
+        if (item as? Group) === submoduleGroup {
+            return submodules.map { submoduleNode($0.path) }
         }
         if (item as? Group) === milestoneGroup {
             return milestones.map { milestoneNode($0.id) }
@@ -535,6 +591,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             let cell = outline.makeView(withIdentifier: GroupCell.id, owner: nil) as? GroupCell
                 ?? GroupCell(core: core)
             let title = header === worktreeGroup ? GD_TEXT_worktrees
+                : header === submoduleGroup ? GD_TEXT_submodules
                 : header === milestoneGroup ? GD_TEXT_milestones
                 : header === remoteGroup ? GD_TEXT_remote_branches
                 : header === pinnedGroup ? GD_TEXT_pinned : GD_TEXT_branches
@@ -565,6 +622,15 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                       marks: [("checkedOut", entry.checkedOut), entry.locked ? ("locked", GD_TEXT_locked) : nil,
                               entry.prunable ? ("missing", GD_TEXT_folder_missing) : nil].compactMap { $0 },
                       identifier: "sidebar.worktree:\(entry.path)")
+            return cell
+        }
+        if let entry = submodule(of: item) {
+            let cell = outline.makeView(withIdentifier: BranchCell.id, owner: nil) as? BranchCell ?? BranchCell()
+            // Its path, the commit it has checked out, then where it stands against the commit
+            // recorded; its folder is its help.
+            cell.show(.submodule, title: entry.path, help: entry.folder, current: false, currentWords: "",
+                      marks: [("commit", entry.commit), entry.stateMark].compactMap { $0 },
+                      identifier: "sidebar.submodule:\(entry.path)")
             return cell
         }
         if let entry = entry(of: item) {

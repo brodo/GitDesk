@@ -168,7 +168,10 @@ branches as the same tree; the group is shown while a remote has a branch, and a
 remote's row opens and closes as a folder does. Under the branches, the group "Worktrees" lists
 the worktrees of the repository while it has more than the one it was opened in; a worktree's
 row is a place the whole window changes to, so it is never selected, and a double click switches
-to it ([ADR 0225](../adr/index.md#0225)). Each group opens and closes by AppKit's disclosure
+to it ([ADR 0225](../adr/index.md#0225)). Under it, the group "Submodules" lists the
+submodules of the working tree while it has any, as Tower's sidebar lists them; a submodule's
+row is a repository of its own, not a place of this window, so it is never selected
+([decisions](../decisions.md)). Each group opens and closes by AppKit's disclosure
 control at the trailing end of its header, shown while the pointer is over the header, as
 Finder's and Mail's are; a group is open until the user closes it, and the group of a branch
 selected opens, as a selection stays in sight. Which groups are closed is the shell's, as the
@@ -235,7 +238,7 @@ row alternates its color. A file's name is cut in the middle and its folder at i
 right click on a row asks the core for the row's menu. Space includes or leaves out the changed
 file selected, as its checkbox does (see [Accessibility](#accessibility)). The sidebar is an outline view in the
 sidebar style (`Sidebar.swift`; see [Sidebars and split views](#sidebars-and-split-views)): the
-areas, then the groups Branches, Remote Branches and Worktrees, whose headers have the sidebar's
+areas, then the groups Branches, Remote Branches, Worktrees and Submodules, whose headers have the sidebar's
 disclosure control and whose remotes and folders have disclosure triangles; the group
 Milestones has the same header. A remote or a folder
 starts closed; one that holds the branch checked out or the
@@ -260,7 +263,11 @@ one by one, the last first. Only once no mark is left is the title cut, in
 the middle, as the page advises over clipping. A worktree's row is drawn so too: its
 icon, or the checkmark on the one open, the folder's name, its path as its help, and the
 marks of the core, what it has checked out, "Locked" and "Folder missing"; a click on it does
-nothing, a double click switches to it, and a right click asks the core for its menu. The list of
+nothing, a double click switches to it, and a right click asks the core for its menu. A
+submodule's row is drawn so too: its icon, its path, its folder as its help, and the marks of
+the core, the short sha of the commit it has checked out, then "Not initialized", "New commits"
+or "Conflicted" where it is not at the commit the repository records; a click on it does
+nothing. The list of
 repositories of the toolbar is a menu (see [Context menus](#context-menus)). The changed files'
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
@@ -767,13 +774,15 @@ comment is written.
   folder, the remote's with a cloud on it, History as a clock with an arrow around it, Stashes
   as a clipboard, and a worktree as a folder's outline with a row of marks in it.
 
-GitDesk: eight icons of the sidebar are GitDesk's own (`SidebarIcon` of `SidebarCells.swift`),
+GitDesk: eleven icons of the sidebar are GitDesk's own (`SidebarIcon` of `SidebarCells.swift`),
 each an SVG of `shells/macos/Icons`, on a grid of 16 with one stroke of 1.2 and round ends,
 which the bundle holds among its resources and the shell draws by its name as a template image,
 in the accent color, 14, 16 or 18 points square by the sidebar's size people chose in the
 system's settings, small, medium or large, and drawn again where that changes (`IconCell`). A
 branch is three nodes joined by a line and a curve, as GitHub Desktop's and Tower's is;
-a remote a cloud with a node under it; a worktree a folder with a small branch on it; Changes
+a remote a cloud with a node under it; a worktree a folder with a small branch on it; a
+submodule a folder with a small box in it, a repository within, as GitHub's `file-submodule`
+octicon draws one; Changes
 a sheet with a plus and a minus; History three commits on a line beside a clock; Issues a
 circle with a dot in it, as GitHub marks an open issue; a milestone a signpost, as GitHub's is;
 Stashed Changes a sheet in a tray; Reflog an arrow that turns back round a commit; Files a folder

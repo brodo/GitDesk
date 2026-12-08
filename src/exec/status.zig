@@ -2,7 +2,8 @@
 //! commands of an operation (docs/architecture-message-cycle.md). It is read
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
-//! output run at the same time: seven, the commit template's among them, then the count and the
+//! output run at the same time: eight, the commit template's and the submodules' among them, then
+//! the count and the
 //! newest commits
 //! of the history the read asks for with those of it no branch of a remote has, the stashes and
 //! the files of the current branch's if git has any, the files resolved
@@ -23,6 +24,7 @@ const refs_of = @import("refs.zig");
 const branch_config = @import("branch_config.zig");
 const what_waits = @import("waiting.zig");
 const history_of = @import("history.zig");
+const submodules_of = @import("submodules.zig");
 const t = gitdesk.types;
 const Run = git.Run;
 const cut = refs_of.cut;
@@ -48,6 +50,8 @@ const stash_files_args = [_][]const u8{
 };
 /// The worktrees of the repository, a record of NUL-ended lines each, which an empty line ends.
 pub const worktree_args = [_][]const u8{ "worktree", "list", "--porcelain", "-z" };
+/// The submodules of the working tree, a line each, those within them left out.
+pub const submodule_args = [_][]const u8{ "submodule", "status", "--" };
 /// The file of the commit template, as git expands its path: `~/` from the home.
 const commit_template_args = [_][]const u8{ "config", "--path", "--get", "commit.template" };
 
@@ -65,6 +69,44 @@ fn commitTemplate(r: *Run) git.Error!?[]const u8 {
         error.Canceled => error.Canceled,
         else => null,
     };
+}
+
+/// The submodules of the working tree, as `git submodule status` lists them: none where it has no
+/// `.gitmodules`, which spares the command, and none where git can't read them, as GitHub
+/// Desktop's `listSubmodules` answers.
+fn submodules(r: *Run) git.Error![]const t.SubmoduleInfo {
+    if (!try submodules_of.hasSubmodules(r)) return &.{};
+    const output = try r.exec(&submodule_args);
+    if (output.code != 0) return &.{};
+    return parseSubmodules(r.arena, output.stdout);
+}
+
+/// Reads the output of `git submodule status`: a line per submodule, the character of its state,
+/// the sha of its commit, a space and its path, and where git can describe the commit a space and
+/// the description in parentheses, which is left out.
+pub fn parseSubmodules(a: Allocator, text: []const u8) Allocator.Error![]const t.SubmoduleInfo {
+    var out: std.ArrayList(t.SubmoduleInfo) = .empty;
+    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (lines.next()) |line| {
+        if (line.len < 2) continue;
+        const state: t.SubmoduleState = switch (line[0]) {
+            ' ' => .current,
+            '-' => .notInitialized,
+            '+' => .newCommits,
+            'U' => .conflicted,
+            else => continue,
+        };
+        const rest = line[1..];
+        const space = std.mem.findScalar(u8, rest, ' ') orelse continue;
+        var path = rest[space + 1 ..];
+        // One not initialized has no description.
+        if (state != .notInitialized and std.mem.endsWith(u8, path, ")")) {
+            if (std.mem.findLast(u8, path, " (")) |open| path = path[0..open];
+        }
+        if (path.len == 0) continue;
+        try out.append(a, .{ .path = path, .sha = rest[0..space], .state = state });
+    }
+    return out.items;
 }
 
 /// The files of the stash of `branch`, the newest entry that names it
@@ -118,6 +160,7 @@ pub fn snapshot(
     var worktrees_read = io.async(out_beside, .{ r.*, .{&worktree_args} });
     var branch_remotes_read = io.async(git.besideOf(Run.config), .{ r.*, .{&branch_config.branch_remotes_args} });
     var template_read = io.async(git.besideOf(commitTemplate), .{ r.*, .{} });
+    var submodules_read = io.async(git.besideOf(submodules), .{ r.*, .{} });
     const tree_out = tree_read.await(io);
     const refs_out = refs_read.await(io);
     const remotes_out = remotes_read.await(io);
@@ -125,6 +168,7 @@ pub fn snapshot(
     const worktrees_out = worktrees_read.await(io);
     const branch_remotes_out = branch_remotes_read.await(io);
     const template_out = template_read.await(io);
+    const submodules_out = submodules_read.await(io);
 
     const tree = try parseStatus(a, try tree_out.take(r));
     const refs = try refs_of.parseRefs(a, try refs_out.take(r));
@@ -132,6 +176,7 @@ pub fn snapshot(
     // Nothing where no key matches.
     const branch_remotes = try branch_remotes_out.take(r) orelse "";
     const commit_template = try template_out.take(r);
+    const submodules_listed = try submodules_out.take(r);
     const paths = try paths_out.take(r);
     const kept = try what_waits.waitingAt(r, paths);
     // The worktree the status is read in is named as the status names it, which may differ from
@@ -248,6 +293,7 @@ pub fn snapshot(
         .order = first_page.order,
         .totalCommits = history.total,
         .worktrees = worktrees,
+        .submodules = submodules_listed,
         .remoteBranches = try refs_of.remoteBranchesOf(a, refs, remotes, current),
         .remotes = try branch_config.remotesOf(a, branch_remotes, remotes),
         .branchCounts = branch_counts,
@@ -627,6 +673,31 @@ test "a HEAD git names detached is on no branch, at the commit git names" {
     const tree = try parseStatus(arena.allocator(), "# branch.oid 1234\x00# branch.head (detached)\x00");
     try expectEqual(.detached, tree.tip());
     try expectEqualStrings("1234", tree.oid);
+}
+
+test "the submodules are read with their state, their commit and their path, without a description" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = " 1eaabe34 libs/core (v2.16.0-rc0)\n" ++
+        "-c7d07562 vendor/not yet (cloned)\n" ++
+        "+4e99f16a with space (heads/main)\n" ++
+        "U00000000 torn\n" ++
+        " 5f5f5f5f plain\n";
+    const listed = try parseSubmodules(a, text);
+    try std.testing.expectEqual(5, listed.len);
+    try std.testing.expectEqualStrings("libs/core", listed[0].path);
+    try std.testing.expectEqualStrings("1eaabe34", listed[0].sha);
+    try std.testing.expectEqual(.current, listed[0].state);
+    // One not initialized has no description: its path is whole.
+    try std.testing.expectEqualStrings("vendor/not yet (cloned)", listed[1].path);
+    try std.testing.expectEqual(.notInitialized, listed[1].state);
+    try std.testing.expectEqualStrings("with space", listed[2].path);
+    try std.testing.expectEqual(.newCommits, listed[2].state);
+    try std.testing.expectEqual(.conflicted, listed[3].state);
+    try std.testing.expectEqualStrings("torn", listed[3].path);
+    // A commit git can't describe has no parentheses.
+    try std.testing.expectEqualStrings("plain", listed[4].path);
 }
 
 test "the worktrees are the main one, then the linked ones, with what each has checked out" {

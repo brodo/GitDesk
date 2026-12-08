@@ -1,5 +1,5 @@
-// The rows of the sidebar: an area, the header of a group, and a branch, a remote, a folder or a
-// worktree.
+// The rows of the sidebar: an area, the header of a group, and a branch, a remote, a folder, a
+// worktree or a submodule.
 
 import AppKit
 import CGitDesk
@@ -7,7 +7,7 @@ import CGitDesk
 /// The icon of a row of the sidebar: GitDesk's own, a template image drawn from
 /// `sidebar-<name>.svg` of the bundle's resources, 16 points square, or for a folder the system's.
 enum SidebarIcon: String {
-    case branch, remote, worktree, changes, history, issues, stash, reflog, files, milestone, folder
+    case branch, remote, worktree, submodule, changes, history, issues, stash, reflog, files, milestone, folder
 
     /// The image for a row of the sidebar's size `style`, which people choose in the system's
     /// settings: one of GitDesk's own is 14, 16 or 18 points square, as tall beside the row's text
@@ -203,7 +203,7 @@ final class GroupCell: NSTableCellView {
     }
 }
 
-/// A row of a branch, a remote, a folder or a worktree: its symbol, in the accent color, or a
+/// A row of a branch, a remote, a folder, a worktree or a submodule: its symbol, in the accent color, or a
 /// checkmark in its place where it is checked out, as GitHub Desktop marks the current branch;
 /// its title; and the core's marks in secondary text at its trailing end.
 final class BranchCell: IconCell {

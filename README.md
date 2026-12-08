@@ -565,7 +565,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   row's menu switches to one and the group's button adds one
   ([ADR 0225](docs/adr/index.md#0225)), and the main worktree's row opens the repository itself,
   of one listed through a link too
-  ([ADR 0244](docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md)); a
+  ([ADR 0244](docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md));
+  under them the submodules of the working tree, each with its commit and whether it is at the
+  one recorded, not initialized, or at another; a clone, a pull and a checkout bring them along
+  to the commits recorded, as GitHub Desktop does ([decisions](docs/decisions.md)); a
   toolbar of one section beside the sidebar's
   ([ADR 0219](docs/adr/index.md#0219)), whose items
   give way to the system's overflow menu as the window narrows: the

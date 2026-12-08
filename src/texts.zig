@@ -296,6 +296,14 @@ pub const folder_missing = "Folder missing";
 pub const worktrees = "Worktrees";
 pub const switch_to_worktree = "Switch to Worktree";
 
+// The title of the sidebar's group of the submodules (`Sidebar.submodules`), and the marks of a
+// row where it has not the commit recorded checked out (`SubmoduleItem.state`), "New commits" as
+// `git status` words a submodule at another commit (docs/decisions.md).
+pub const submodules = "Submodules";
+pub const not_initialized = "Not initialized";
+pub const new_commits = "New commits";
+pub const submodule_conflicted = "Conflicted";
+
 // Items of the menus that act at once.
 // Repository › … (`remote.push`, `remote.pull`, `remote.fetch`).
 pub const push = "Push";

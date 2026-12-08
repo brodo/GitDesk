@@ -77,7 +77,8 @@ MainWindow                      (titled by the repository open; the toolbar does
 │  ├─ Changes (count badge) | History | Issues (count badge) | Stashed Changes (while there is a stash)
 │  ├─ Milestones                (a group: the open milestones, once the issues were read)
 │  ├─ Branches                  (a group: the local branches, folders split at each `/`)
-│  └─ Worktrees                 (a group, with "+": the worktrees, while there is more than one)
+│  ├─ Worktrees                 (a group, with "+": the worktrees, while there is more than one)
+│  └─ Submodules                (a group: the submodules of the working tree, while it has any)
 ├─ List                         (ChangesSidebar | HistorySidebar | the stash's files | IssueList)
 └─ Detail                       (the diff | CommitDetailsView over the files and the diff | IssueDetail)
 ```
@@ -113,6 +114,14 @@ its help `GD_TEXT_new_worktree_ellipsis`. The macOS shell draws a row with a tre
 folder's name, its path as its help, and its marks in secondary text, as a branch's: what it has
 checked out (`checkedOut`), "Locked" and "Folder missing", giving way one by one from the last,
 and a checkmark on the one open ([ADR 0225](../adr/index.md#0225)).
+Under them, `sidebar.submodules` holds the submodules of the working tree open under the title
+"Submodules" (`GD_TEXT_submodules`), while it has any, as Tower's sidebar lists them: each a
+`SubmoduleItem` with its path, its folder, the short sha of the commit it has checked out and its
+`state` against the commit the repository records. The macOS shell draws a row with the icon of a
+submodule, the path as its title, its folder as its help, and its marks in secondary text: the
+commit, then "Not initialized" (`GD_TEXT_not_initialized`), "New commits" (`GD_TEXT_new_commits`)
+or "Conflicted" (`GD_TEXT_submodule_conflicted`) where it is not at the commit recorded; a
+submodule's row is never selected ([decisions](../decisions.md)).
 
 ## 3. Toolbar
 

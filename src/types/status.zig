@@ -279,6 +279,10 @@ pub const Status = struct {
     /// Empty where the executor read none
     /// (docs/adr/index.md#0117).
     worktrees: []const WorktreeInfo = &.{},
+    /// The submodules of the working tree, as `git submodule status` lists them, by their paths:
+    /// those `.gitmodules` names at the top, not those within them. Empty where the working tree
+    /// has no `.gitmodules`.
+    submodules: []const SubmoduleInfo = &.{},
     /// The branches of the remotes as the last fetch, push or publish of each saw them, in the
     /// order of their full refs, byte by byte, as git sorts refs: `refs/remotes/<remote>/<name>`.
     /// The ref `refs/remotes/<remote>/HEAD` is none of them; it marks the branch it names
@@ -365,6 +369,28 @@ pub const WorktreeInfo = struct {
     locked: bool = false,
     /// Its folder is gone: git forgets it at the next prune.
     prunable: bool = false,
+};
+
+/// Where a submodule stands against the commit the repository records for it, as the first
+/// character of its line of `git submodule status` says.
+pub const SubmoduleState = enum {
+    /// It has the commit recorded checked out: a space.
+    current,
+    /// It was never cloned into its folder, or was deinitialized: `-`.
+    notInitialized,
+    /// It has another commit checked out than the one recorded: `+`.
+    newCommits,
+    /// A merge left its commit conflicted: `U`.
+    conflicted,
+};
+
+/// A submodule of the working tree, as `git submodule status` lists it.
+pub const SubmoduleInfo = struct {
+    /// Its folder, relative to the top of the working tree, with `/` between its parts.
+    path: []const u8,
+    /// The sha of the commit it has checked out; of one not initialized, the commit recorded.
+    sha: []const u8,
+    state: SubmoduleState,
 };
 
 /// A branch of a remote, as the status lists it.
