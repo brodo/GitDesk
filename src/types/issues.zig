@@ -59,6 +59,16 @@ pub const Issue = struct {
     /// Its id as git-native-issuez shortens it, which `git issue` takes in its place: the first
     /// characters.
     shortId: []const u8,
+    /// Its ids on the forges the repository's `.gitissuez` mirrors its issues to (`gh#40`), in the
+    /// order it lists the mirrors: on each, the number the first of its `Provider-ID`s that names
+    /// that mirror's repository gives, as git-native-issuez's `show` lists them.
+    forgeIds: []const ForgeId = &.{},
+    /// Its number on the default mirror's forge (the only mirror, or the one `[mirrors] default`
+    /// names), which `#40` names; null where it is not there.
+    number: ?u64 = null,
+    /// Every `Provider-ID` of its history as it was written (`github:owner/repo#40`), its root's
+    /// first.
+    providerIds: []const []const u8 = &.{},
     title: []const u8,
     state: IssueState,
     /// Its labels, each by its place in `Issues.labels`, in the order of the names.
@@ -85,6 +95,16 @@ pub const Issue = struct {
     /// What was written on it, oldest first: no change of a field or of its state alone, and no
     /// comment deleted.
     comments: []const IssueComment = &.{},
+};
+
+/// An issue's id on a forge a mirror of `.gitissuez` names: `gh#40`.
+pub const ForgeId = struct {
+    /// The mirror's name in `.gitissuez`.
+    mirror: []const u8,
+    /// What the id is shown with: the mirror's alias, else its name.
+    label: []const u8,
+    /// The issue's number on that forge.
+    number: u64,
 };
 
 pub const IssueComment = struct {

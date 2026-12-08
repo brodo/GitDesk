@@ -113,6 +113,17 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.OpenRequest,
         .keeps_of = kept.Of,
     },
+    // Open the address of a link of the commit the history shows in the default browser; a part
+    // that is no such link opens nothing, and says nothing.
+    .{
+        .name = .@"Op.OpenLink",
+        .effects = &.{.@"External.Open"},
+        .then = .stay,
+        .errors = &.{.{ .name = .@"Input.Invalid", .do = .stay, .quiet = true }},
+        .params = t.MessageLinkChoice,
+        .request = t.OpenRequest,
+        .keeps_of = kept.Of,
+    },
     // Copy a name, path, SHA, tag or diff text (what from params).
     .{
         .name = .@"Op.CopyToClipboard",

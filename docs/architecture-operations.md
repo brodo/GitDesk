@@ -241,7 +241,9 @@ none crosses as JSON text.
   - `DiscardRequest`: all changes, a file, or the patch of lines of a file.
   - `OpenRequest`: everything opened outside GitDesk, a tagged union with a case per target
     that holds what the target needs: a path, the address of a page of the help (`Op.OpenHelp`,
-    in no window, whose failure is the app's error), or the files of the global git config;
+    in no window, whose failure is the app's error) or of a link of a commit's message
+    (`Op.OpenLink`, which the app core finds again from the part clicked), or the files of the
+    global git config;
     the editor's, the terminal's and the global git config's carry the id of the program the
     settings name, or none for the default, which `prepare` reads from the settings as the call
     starts

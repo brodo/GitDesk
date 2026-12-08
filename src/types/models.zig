@@ -440,6 +440,11 @@ pub const CommitDetails = struct {
     shortSha: []const u8,
     summary: []const u8,
     description: ?[]const u8 = null,
+    /// The summary and the description as a shell draws them: in parts, text and the links in it,
+    /// which make the whole text but for an address of an issue shown as its number; the
+    /// description's are empty where it has none (`MessagePart`).
+    summaryParts: []const MessagePart = &.{},
+    descriptionParts: []const MessagePart = &.{},
     /// The button that shows the whole description or collapses it again, as GitHub Desktop's
     /// expander does: null while the description, collapsed, fits the box it is drawn in, which a
     /// shell measures and reports with `commitDescription.measured`, and where there is none.
@@ -455,6 +460,24 @@ pub const CommitDetails = struct {
     /// When it was written, in the author's time zone: "2026-11-17 14:03 +0100".
     date: ?[]const u8 = null,
     tags: []const []const u8,
+};
+
+/// A part of a commit's summary or description, as the details draw it: text, or a link, which a
+/// click sends with the field and the part's place among the field's parts, `commit.link.open` for
+/// an address and `commit.link.issue` for an issue (docs/decisions.md).
+pub const MessagePart = struct {
+    text: []const u8,
+    /// What the part is a link to; null for text.
+    link: ?LinkKind = null,
+    /// A link's help: the address it opens, or the title of the issue it selects.
+    help: ?[]const u8 = null,
+};
+
+pub const LinkKind = enum {
+    /// An address of the web, which `commit.link.open` opens in the default browser.
+    web,
+    /// An issue of the area Issues, which `commit.link.issue` selects there.
+    issue,
 };
 
 /// The button of a commit's description, which sends `commitDescription.toggle`.
@@ -558,6 +581,9 @@ pub const IssueRow = struct {
     id: []const u8,
     /// Its short id, which the row shows under its title: "a1b2c3d".
     shortId: []const u8,
+    /// Its ids on the forges the repository mirrors its issues to, which the row shows after the
+    /// short id: "gh#40, codeberg#7"; null where it has none.
+    forgeIds: ?[]const u8 = null,
     title: []const u8,
     state: IssueState,
     /// Its labels, by their places in `IssuesModel.labels`.
@@ -603,6 +629,9 @@ pub const IssueCommentItem = struct {
 pub const IssueDetails = struct {
     id: []const u8,
     shortId: []const u8,
+    /// Its ids on the forges the repository mirrors its issues to, which the detail shows after the
+    /// short id: "gh#40, codeberg#7"; null where it has none.
+    forgeIds: ?[]const u8 = null,
     title: []const u8,
     /// Open or Closed (`IssueState.text`).
     state: IssueState,

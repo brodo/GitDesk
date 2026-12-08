@@ -414,7 +414,11 @@ final class IssueDetailView {
 
         // The line under the title: each of its items a label of its own.
         let shortId = small(issue.shortId, mono: true, id: "issue.shortId")
-        var meta: [NSView] = [row([symbol("number", size: 11), shortId], spacing: 3), stateBadge(issue.state)]
+        var meta: [NSView] = [row([symbol("number", size: 11), shortId], spacing: 3)]
+        if let forgeIds = issue.forgeIds {
+            meta.append(small(forgeIds, mono: true, id: "issue.forgeIds"))
+        }
+        meta.append(stateBadge(issue.state))
         if let workflow = issue.workflow {
             meta.append(small(workflow, id: "issue.workflow"))
         }
@@ -670,6 +674,7 @@ private struct Comment: Equatable {
 private struct Details: Equatable {
     let id: String
     let shortId: String
+    let forgeIds: String?
     let title: String
     let state: gd_IssueState
     let workflow: String?
@@ -692,6 +697,7 @@ private struct Details: Equatable {
     init(_ issue: gd_IssueDetails, labels names: [String]) {
         id = text(issue.id)
         shortId = text(issue.shortId)
+        forgeIds = optional(issue.has_forgeIds, issue.forgeIds)
         title = text(issue.title)
         state = issue.state
         workflow = optional(issue.has_workflow, issue.workflow)

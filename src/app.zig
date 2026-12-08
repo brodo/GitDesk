@@ -65,6 +65,7 @@ pub const Shared = shared_state.Shared;
 const Handoff = shared_state.Handoff;
 const commit_history = @import("app/history.zig");
 const area_issues = @import("app/issues.zig");
+const message_links = @import("app/links.zig");
 pub const HistoryModel = commit_history.HistoryModel;
 pub const BranchOf = commit_history.BranchOf;
 const selections = @import("app/selection.zig");
@@ -455,6 +456,10 @@ pub const Window = struct {
     pub const openIssues = area_issues.openIssues;
     pub const milestoneItems = area_issues.milestoneItems;
     pub const issuesModel = area_issues.model;
+
+    // ---- the links of a commit's message (app/links.zig) ----
+
+    pub const linkOf = message_links.linkOf;
 
     // ---- the branch the sidebar selected (app/history.zig) ----
     // docs/adr/index.md#0215
@@ -1383,6 +1388,7 @@ test {
     _ = @import("app/image_diffs.zig");
     _ = @import("app/held.zig");
     _ = @import("app/fuzzy.zig");
+    _ = message_links;
     _ = @import("app/path_index.zig");
     _ = @import("app/status_index.zig");
     _ = @import("app/commit_list.zig");

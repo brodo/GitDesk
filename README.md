@@ -351,7 +351,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   They read the issues a repository keeps under `refs/issues/`, as `git issue` writes them, and
   its milestones, with
   [git-native-issuez](https://github.com/EuroZig/git-native-issuez), newest first, as
-  `git issue ls` lists them, each with the short id the library gives it, and write a new one or
+  `git issue ls` lists them, each with the short id the library gives it and its ids on the forges
+  the mirrors of `.gitissuez` name (`gh#40`), and write a new one or
   a change of one, a comment, a close and a reopen through the library, by git's identity, and
   sync them with the remote a fetch uses, asking through the askpass helper as a fetch does
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
@@ -438,7 +439,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0184](docs/adr/index.md#0184)),
   cloning a repository, the details, files and
   diff of a commit, its description in a box that scrolls with a disclosure button that shows a
-  long one whole, and the menus of a commit, of its files and of its diff's gutter, which is
+  long one whole, the links of its summary and description, where GitHub Desktop has them, an
+  issue's number and a person of a remote on github.com and an address, which open in the
+  browser, and an issue of `git issue` by its id or its id on a forge (`gh#40`, `#40`), which
+  selects it in the area Issues, and the
+  menus of a commit, of its files and of its diff's gutter, which is
   offered over the diff of one commit
   ([ADR 0190](docs/adr/index.md#0190)), the stashed
   changes, the worktrees with switching, adding and removing, a comparison of branches with a
@@ -461,7 +466,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0213](docs/adr/index.md#0213));
   the area Issues: under the areas the open milestones with how many of their issues are done,
   one showing its issues alone; a list under a search field, Open and Closed and the pop-up of
-  the labels, each issue with its short id, its labels and "Blocked", a sub-issue under its
+  the labels, each issue with its short id, its ids on the forges, its labels and "Blocked", a
+  sub-issue under its
   parent, whose row opens and closes as a folder does and counts its sub-issues done; and the
   issue selected, its fields, the issues it names as links that select them, its description
   and its comments, as text that can be selected; New Issue in the toolbar, Repository › New
@@ -699,7 +705,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 49 parts, each in sessions of its own on a repository and a state of its
+without a person in 50 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

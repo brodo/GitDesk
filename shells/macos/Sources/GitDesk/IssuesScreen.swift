@@ -403,6 +403,7 @@ final class IssuesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVi
 struct IssueEntry: Equatable {
     let id: String
     let shortId: String
+    let forgeIds: String?
     let title: String
     let labels: [String]
     let parent: Int?
@@ -414,6 +415,7 @@ struct IssueEntry: Equatable {
     init(_ row: gd_IssueRow, labels names: [String]) {
         id = text(row.id)
         shortId = text(row.shortId)
+        forgeIds = optional(row.has_forgeIds, row.forgeIds)
         title = text(row.title)
         labels = list(row.labels, row.labels_len).compactMap { Int($0) < names.count ? names[Int($0)] : nil }
         parent = optional(row.has_parent, row.parent).map(Int.init)
@@ -424,12 +426,14 @@ struct IssueEntry: Equatable {
     }
 }
 
-/// A row of the issues: its title, and under it its short id, its labels and "Blocked" where an
-/// open issue blocks it; at its trailing end how many of its sub-issues are done, for a parent.
+/// A row of the issues: its title, and under it its short id, its ids on the forges, its labels and
+/// "Blocked" where an open issue blocks it; at its trailing end how many of its sub-issues are
+/// done, for a parent.
 final class IssueCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("issue")
     private let title = NSTextField(labelWithString: "")
     private let shortId = NSTextField(labelWithString: "")
+    private let forgeIds = NSTextField(labelWithString: "")
     private let marks = row([], spacing: 4)
     private let progress = NSTextField(labelWithString: "")
 
@@ -442,11 +446,14 @@ final class IssueCell: NSTableCellView {
         shortId.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         shortId.textColor = .secondaryLabelColor
         shortId.setContentCompressionResistancePriority(.required, for: .horizontal)
+        forgeIds.font = shortId.font
+        forgeIds.textColor = .secondaryLabelColor
+        forgeIds.setContentCompressionResistancePriority(.required, for: .horizontal)
         progress.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         progress.textColor = .secondaryLabelColor
         progress.setContentHuggingPriority(.required, for: .horizontal)
         progress.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let byline = row([shortId, marks], spacing: 6)
+        let byline = row([shortId, forgeIds, marks], spacing: 6)
         let lines = column([title, byline], spacing: 3)
         title.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
         byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
@@ -483,6 +490,9 @@ final class IssueCell: NSTableCellView {
         title.stringValue = issue.title
         title.setAccessibilityIdentifier("\(id).title")
         shortId.stringValue = issue.shortId
+        forgeIds.stringValue = issue.forgeIds ?? ""
+        forgeIds.isHidden = issue.forgeIds == nil
+        forgeIds.setAccessibilityIdentifier("\(id).forgeIds")
         progress.stringValue = issue.progress ?? ""
         progress.isHidden = issue.progress == nil
         progress.setAccessibilityIdentifier("\(id).progress")

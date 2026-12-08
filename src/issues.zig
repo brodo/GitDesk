@@ -12,6 +12,7 @@ const t = @import("gitdesk_machine").types;
 const Projection = issuez.projection.Projection;
 const LibraryIssue = issuez.Issue;
 const LibraryMilestone = issuez.milestone.Milestone;
+const Mirror = issuez.repo_config.Mirror;
 
 /// The issues and milestones of the repository `backend` reads, in the machine's types, in `arena`,
 /// with how many are not pushed to `remote`, by its name; none are counted without one.
@@ -20,7 +21,11 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
     const all = try h.repo.loadAll(arena);
     const milestones = try h.milestones().list(arena);
     const projection = try h.milestones().project(arena, all, .{ .milestones = milestones });
-    var out = try issuesOf(arena, &projection, milestones);
+    // The mirrors of `.gitissuez`, a file of the work tree, which give the issues' forge ids; none
+    // where there is no such file, or it can't be read, as `git issue` reads it.
+    const config = issuez.repo_config.load(B, arena, backend) catch null;
+    const mirrors = if (config) |c| c.mirrors else &.{};
+    var out = try issuesOf(arena, &projection, milestones, mirrors);
     // Those a merge left in conflict, and, of the remote, those it refused.
     var unmerged: Names = .empty;
     for (projection.issues) |issue| {
@@ -95,8 +100,13 @@ fn editOf(change: t.IssueChange) issuez.EditSpec {
 }
 
 /// What `projection` holds of the issues that are not deleted, and of `milestones`, in the machine's
-/// types.
-fn issuesOf(arena: Allocator, projection: *const Projection, milestones: []const LibraryMilestone) !t.Issues {
+/// types, with the issues' ids on the forges of `mirrors`.
+fn issuesOf(
+    arena: Allocator,
+    projection: *const Projection,
+    milestones: []const LibraryMilestone,
+    mirrors: []const Mirror,
+) !t.Issues {
     const all = projection.issues;
     var kept: std.ArrayList(u32) = .empty;
     for (all, 0..) |issue, i| if (!issue.deleted) try kept.append(arena, @intCast(i));
@@ -126,6 +136,9 @@ fn issuesOf(arena: Allocator, projection: *const Projection, milestones: []const
         out.* = .{
             .id = issue.id,
             .shortId = issuez.shortId(issue.id),
+            .forgeIds = try forgeIdsOf(arena, mirrors, issue.provider_ids),
+            .number = issuez.forge_ids.numberOnDefault(mirrors, issue.provider_ids),
+            .providerIds = issue.provider_ids,
             .title = issue.title,
             .state = if (projection.isDone(i)) .closed else .open,
             .labels = own,
@@ -202,6 +215,14 @@ fn parentOf(projection: *const Projection, i: u32) ?[]const u8 {
     if (p >= projection.issues.len) return null;
     const parent = projection.issues[p];
     return if (parent.deleted) null else parent.id;
+}
+
+/// The ids on the forges of `mirrors` an issue with `provider_ids` has, as the library finds them.
+fn forgeIdsOf(arena: Allocator, mirrors: []const Mirror, provider_ids: []const []const u8) ![]const t.ForgeId {
+    const found = try issuez.forge_ids.of(arena, mirrors, provider_ids);
+    const out = try arena.alloc(t.ForgeId, found.len);
+    for (out, found) |*id, f| id.* = .{ .mirror = f.mirror, .label = f.label, .number = f.number };
+    return out;
 }
 
 /// How many of `revisions` are edits, as the library counts them for `expect_edits`.

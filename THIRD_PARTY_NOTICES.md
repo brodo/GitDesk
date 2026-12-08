@@ -108,7 +108,7 @@ SOFTWARE.
 A library of the issues a repository keeps in itself, under `refs/issues/`, which GitDesk uses
 to read them. <https://github.com/EuroZig/git-native-issuez>
 
-GitDesk is built with its release 0.7.1, the commit `1842459e84a7b7d1f33445f157b9aea50b388c2b`,
+GitDesk is built with its release 0.8.0, the commit `5f611e81e75008829c4311cc0fd622f51c1307f1`,
 unchanged, and compiles its library alone into the app.
 
 ```

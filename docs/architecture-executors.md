@@ -842,18 +842,23 @@ How an executor works:
   through it over `GitProcess` as the fake git does over `GitSim`. An issue deleted is
   left out, and the others are in the order `git issue ls` lists them, the newest made first,
   each with its short id as the library shortens it (`issuez.shortId`), which `git issue` takes
-  in place of the id. An issue is `open`, or `closed` where it is done: closed, or in a state the config
-  counts as done. Its labels and its workflow state are places in the lists of the result, the
-  labels by their names and the states in the config's order, then those only an issue names;
-  its milestone, its parent and its blockers are ids: the milestone its own or its parent's, the
-  parent one that is there and makes no cycle, the blockers those that are there. Its comments
-  are those written as text, as the library's front end shows each, and not a change of a field
-  or of the state alone. A milestone has how many of the issues in it that have no sub-issue are
-  done, and how many there are. How many issues are not pushed is what the library's status
-  (`git issue status`) counts against the remote a fetch of the current branch uses, which the
-  executor finds as a fetch does: none without a remote. A failure of git is `Git.Failed` with what git said, a folder
-  with no repository `Repository.Missing`, and what the library refuses `Git.Failed` with its
-  words ("the issues of … can't be read: issue data is damaged").
+  in place of the id, and with its ids on the forges, as the library finds them
+  (`issuez.forge_ids`): the mirrors of `.gitissuez`, which the library reads of the work tree
+  with no command of git (`repo_config.load`), give each issue a number on each forge its
+  `Provider-ID`s name, the default mirror's the number `#40` names; with no such file it has
+  none, and its `Provider-ID`s as written. An issue is `open`, or `closed` where it is done:
+  closed, or in a state the config counts as done. Its labels and its workflow state are places
+  in the lists of the result, the labels by their names and the states in the config's order,
+  then those only an issue names; its milestone, its parent and its blockers are ids: the
+  milestone its own or its parent's, the parent one that is there and makes no cycle, the
+  blockers those that are there. Its comments are those written as text, as the library's front
+  end shows each, and not a change of a field or of the state alone. A milestone has how many of
+  the issues in it that have no sub-issue are done, and how many there are. How many issues are
+  not pushed is what the library's status (`git issue status`) counts against the remote a fetch
+  of the current branch uses, which the executor finds as a fetch does: none without a remote. A
+  failure of git is `Git.Failed` with what git said, a folder with no repository
+  `Repository.Missing`, and what the library refuses `Git.Failed` with its words ("the issues of
+  … can't be read: issue data is damaged").
   The writes go through the same library and module, each by whom git's identity names, now, as
   the library reads it (`git var`): `Git.CreateIssue` writes a `NewIssue`, its labels by their
   names, its milestone, parent and blockers by their ids, and answers the id the library gave it

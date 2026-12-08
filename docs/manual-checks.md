@@ -18,6 +18,9 @@ in dark mode. What was done once says so.
   the line "the core could not be created" with `StateDirNotAbsolute`
   ([ADR 0275](adr/0275-the-librarys-create-says-why-it-made-no-core.md))
 - [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
+- [ ] A link of the summary or the description of a commit in the history: the pointing hand
+  over it, its tooltip, a click that opens it, and VoiceOver, which names it a link and opens it
+  with VO-Space; the UI script posts its click at the link's place alone
 - [ ] The place of commits moved by the keyboard beside the table's own drop line: the smoke
   test's snapshots `14i-drop-line-*` (a drag held over a gap, the table's line) and
   `14i-move-*` (the keys at the same gap, the shell's copy), at the newest end, between two

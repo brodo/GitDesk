@@ -6027,6 +6027,62 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     _ = try s.expectError(.@"Git.Issues", .@"Repository.Missing", try s.path("plain"), {});
 }
 
+test "the issues are read with their forge ids, by the mirrors of the work tree's .gitissuez" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const forged = try s.call(.@"Git.CreateIssue", repo, .{ .title = "On two forges" });
+    const here = try s.call(.@"Git.CreateIssue", repo, .{ .title = "Here alone" });
+    // As a mirror records an issue it exported: an update of its `Provider-ID` alone.
+    const ref = try s.arena().print("refs/issues/{s}", .{forged.id});
+    for ([_][]const u8{ "github:ada/engine#40", "forgejo:ada/engine#7", "github:grace/other#3" }) |id| {
+        const tree = try s.revParse("work", try s.arena().print("{s}^{{tree}}", .{ref}));
+        const record = try s.arena().print("Record export\n\nProvider-ID: {s}\n", .{id});
+        const tip = try s.revParse("work", ref);
+        const made = std.mem.trimEnd(u8, try s.git("work", &.{ "commit-tree", tree, "-p", tip, "-m", record }), "\n");
+        _ = try s.git("work", &.{ "update-ref", ref, made });
+    }
+
+    // Without `.gitissuez` an issue has its Provider-IDs, and no forge id.
+    var read = try s.call(.@"Git.Issues", repo, {});
+    var issue = for (read.issues) |each| {
+        if (std.mem.eql(u8, each.id, forged.id)) break each;
+    } else return error.TestExpectedIssue;
+    try expectStrings(&.{ "github:ada/engine#40", "forgejo:ada/engine#7", "github:grace/other#3" }, issue.providerIds);
+    try expectEqual(0, issue.forgeIds.len);
+    try expectEqual(null, issue.number);
+
+    // The work tree's, not committed: in the order of its mirrors, by the alias, else the name; the
+    // number `#40` names is the default mirror's.
+    try s.write("work/.gitissuez",
+        \\[mirrors]
+        \\    default = github
+        \\[mirror "codeberg"]
+        \\    url = forgejo:ada/engine
+        \\[mirror "github"]
+        \\    url = github:Ada/Engine
+        \\    alias = gh
+        \\
+    );
+    read = try s.call(.@"Git.Issues", repo, {});
+    for (read.issues) |each| if (std.mem.eql(u8, each.id, forged.id)) {
+        issue = each;
+    } else {
+        try expectEqualStrings(here.id, each.id);
+        try expectEqual(0, each.forgeIds.len);
+        try expectEqual(null, each.number);
+    };
+    try expectEqual(2, issue.forgeIds.len);
+    try expectEqualStrings("codeberg", issue.forgeIds[0].mirror);
+    try expectEqualStrings("codeberg", issue.forgeIds[0].label);
+    try expectEqual(7, issue.forgeIds[0].number);
+    try expectEqualStrings("github", issue.forgeIds[1].mirror);
+    try expectEqualStrings("gh", issue.forgeIds[1].label);
+    try expectEqual(40, issue.forgeIds[1].number);
+    try expectEqual(40, issue.number.?);
+}
+
 test "a sync of the issues pushes them to the remote, and merges what another clone changed" {
     const s = try Sandbox.create();
     defer s.destroy();

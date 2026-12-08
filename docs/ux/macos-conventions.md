@@ -314,7 +314,8 @@ empty and dimmed.
 
 GitDesk: the issues of the area Issues are an `NSOutlineView` of one column, in the inset style,
 as the commits are a table (`IssuesScreen.swift`): a row of 44 points, the issue's title on its
-first line and under it, in secondary text, its short id, its labels as tinted capsules and
+first line and under it, in secondary text, its short id, its ids on the forges ("gh#40") in the
+short id's monospaced font, its labels as tinted capsules and
 "Blocked" on an orange one, a word beside the color. A sub-issue is a row under its parent's,
 indented by AppKit's step of the outline; a parent's row has the triangle and, at its trailing
 end, how many of its sub-issues are done ("1/3") in secondary text with digits of one width, as
@@ -421,7 +422,8 @@ of its window, and holds no count the header has.
   trailing side of a column before its value.
 
 GitDesk: the detail of the issue selected is a view that scrolls (`IssueDetailView`): its title,
-large and semibold; under it a line of its short id, Open or Closed on a tinted capsule, its
+large and semibold; under it a line of its short id, its ids on the forges, Open or Closed on a
+tinted capsule, its
 workflow state, its author and its date, each a separate label in secondary text, as the
 commit's details have theirs; then its fields in a grid, each label at the trailing side of a
 column in secondary text, its value beside it: Labels as capsules, the milestone's name, and
@@ -436,6 +438,28 @@ selected, the text as it was written. The title and the description are edited i
 ([below](#a-comment-field-under-a-text)). While no issue is selected, the pane shows a symbol and
 the core's sentence in the middle, as the diff does where it has no rows: "No issues yet" or "No
 issue selected", with New Issue… under the first.
+
+## A link in text
+
+[Color](https://developer.apple.com/design/human-interface-guidelines/color),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility),
+[Labels](https://developer.apple.com/design/human-interface-guidelines/labels)
+
+- **A link is drawn in the system's link color,** the color macOS defines for links.
+- **Information is conveyed with more than color,** so a link is told from the text around it by
+  more than its color.
+- **Useful text is selectable,** so people can copy it.
+- The pages don't say how a link in text looks besides its color, nor what the pointer is over
+  it. AppKit draws a link of a text view by its default attributes: in the link color,
+  underlined, the pointer a pointing hand over it; Mail and Notes draw the links of a text so, and
+  follow one at a click.
+
+GitDesk: the summary and the description of the commit the history shows are text views that are
+selected and not edited, the summary as tall as its text and the description in its box, each
+with the links the core found drawn as AppKit draws a link, in the link color, underlined, the
+pointing hand over it, and the link's help as its tooltip: the address it opens, or the title of
+the issue it selects. A click on a link sends it (`commit.link.open`, `commit.link.issue`), and
+a drag over the text selects it, the links' text too.
 
 ## A text edited in place
 

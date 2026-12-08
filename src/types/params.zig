@@ -254,6 +254,15 @@ pub const DescriptionMeasured = struct {
     overflows: bool,
 };
 
+/// A link of the commit the history shows, clicked: the field it is in and its place among the
+/// field's parts (`CommitDetails.summaryParts`, `descriptionParts`).
+pub const MessageLinkChoice = struct {
+    message: MessageField,
+    part: u32,
+};
+
+pub const MessageField = enum { summary, description };
+
 /// Where dragged commits were dropped.
 pub const DropTarget = union(enum) {
     /// Into the list of commits: right before the commit `sha`, the one of the row above the place,

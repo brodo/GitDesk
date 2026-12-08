@@ -23,6 +23,7 @@ test "the types of the app core hold no IO" {
         @import("app/image_diffs.zig"),
         @import("app/issues.zig"),
         @import("app/lines.zig"),
+        @import("app/links.zig"),
         @import("app/move.zig"),
         @import("app/notices.zig"),
         @import("app/path_index.zig"),

@@ -51,9 +51,9 @@ Beside these documents:
 - [src/app.zig](../src/app.zig): GitDesk's app core, the model of a window (`Window`), with a
   file each in `src/app/` for the rest: what every window shares, the drafts among it
   (`Shared`, `shared.zig`), `App`, which the runtime calls (`windows.zig`), the window's
-  history, area Issues, selection, lines picked, status, notice, form hooks and draft
-  (`history.zig`, `issues.zig`, `selection.zig`, `picks.zig`, `status.zig`, `notices.zig`,
-  `form_hooks.zig`, `drafts.zig`),
+  history, area Issues, the links of a commit's message, selection, lines picked, status, notice,
+  form hooks and draft (`history.zig`, `issues.zig`, `links.zig`, `selection.zig`, `picks.zig`,
+  `status.zig`, `notices.zig`, `form_hooks.zig`, `drafts.zig`),
   and the request builders, the steps of each operation, view models and forms
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`

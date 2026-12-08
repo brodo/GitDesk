@@ -214,7 +214,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             app.showBranch(shown);
         },
         // The milestone shown is the one asked for, before the issues arrive.
-        .@"Op.ShowIssues" => app.showIssues(call.action),
+        .@"Op.ShowIssues" => Window.showIssues(call.keep, app, call.action),
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;
@@ -1309,6 +1309,7 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
         .@"Op.ListPrograms",
         .@"Op.OpenExternal",
         .@"Op.OpenHelp",
+        .@"Op.OpenLink",
         .@"Op.CopyToClipboard",
         .@"Op.OpenConflictExternally",
         => false,

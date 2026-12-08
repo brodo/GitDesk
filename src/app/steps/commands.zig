@@ -70,7 +70,9 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             if (r.settings) |settings| .{ .@"State.Settings" = settings } else null,
         },
         .@"Op.ListPrograms" => &.{.@"External.Programs"},
-        .@"Op.OpenExternal", .@"Op.OpenConflictExternally", .@"Op.OpenHelp" => &.{.{ .@"External.Open" = r }},
+        .@"Op.OpenExternal", .@"Op.OpenConflictExternally", .@"Op.OpenHelp", .@"Op.OpenLink" => &.{.{
+            .@"External.Open" = r,
+        }},
         .@"Op.CopyToClipboard" => &.{.{ .@"Clipboard.Copy" = r }},
 
         // ---- repositories ----

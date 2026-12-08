@@ -57,20 +57,46 @@ pub const IssuesArea = struct {
 // ---- what changes them ----
 
 /// The area is shown, by `area.select` of every milestone's issues or by `milestone.select` of
-/// that milestone's alone.
-pub fn showIssues(app: *Window, action: M.CallAction(.@"Op.ShowIssues")) void {
+/// that milestone's alone; by `commit.link.issue` with the issue of the link selected, and the
+/// list showing it: every milestone's issues of its state, with no label nor search.
+pub fn showIssues(a: Allocator, app: *Window, action: M.CallAction(.@"Op.ShowIssues")) void {
     switch (action) {
         .@"area.select" => app.issues_area.milestone.clear(),
         .@"milestone.select" => |choice| app.issues_area.milestone.set(app.gpa, choice.milestone),
+        .@"commit.link.issue" => |choice| {
+            // `prepare` refused a link that names no issue, in the same message.
+            const issue = linkedIssue(a, app, choice) orelse return;
+            const area = &app.issues_area;
+            area.milestone.clear();
+            area.label.clear();
+            area.search.clear();
+            area.state = issue.state;
+            selectIssue(app, issue.id);
+        },
     }
 }
 
-/// `prepare` of `Op.ShowIssues`: a milestone is one the issues read hold.
-pub fn showable(app: *const Window, call: Rt.Call(.@"Op.ShowIssues")) Rt.Prepared(.@"Op.ShowIssues") {
+/// The issue of the area Issues the link `choice` names of the commit the history shows.
+fn linkedIssue(a: Allocator, app: *const Window, choice: t.MessageLinkChoice) ?t.Issue {
+    return switch (Window.linkOf(a, app, choice) orelse return null) {
+        .issue => |issue| issue,
+        .web => null,
+    };
+}
+
+/// `prepare` of `Op.ShowIssues`: a milestone is one the issues read hold, and a link of a commit
+/// names one of their issues.
+pub fn showable(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.ShowIssues"),
+) Rt.Prepared(.@"Op.ShowIssues") {
     switch (call.action) {
         .@"area.select" => {},
         .@"milestone.select" => |choice| if (milestoneOf(app, choice.milestone) == null)
             return invalid(.@"Op.ShowIssues", "the repository has no such milestone"),
+        .@"commit.link.issue" => |choice| if (linkedIssue(a, app, choice) == null)
+            return invalid(.@"Op.ShowIssues", "the message has no such link"),
     }
     return .{ .request = {} };
 }
@@ -682,6 +708,7 @@ fn issueRows(a: Allocator, app: *const Window, read: t.Issues, index: *const Ind
         must(rows.append(a, .{
             .id = issue.id,
             .shortId = issue.shortId,
+            .forgeIds = texts.forgeIds(a, issue.forgeIds),
             .title = issue.title,
             .state = issue.state,
             .labels = issue.labels,
@@ -739,6 +766,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
     return .{
         .id = issue.id,
         .shortId = issue.shortId,
+        .forgeIds = texts.forgeIds(a, issue.forgeIds),
         .title = issue.title,
         .state = issue.state,
         .workflow = if (issue.workflow) |place| read.workflowStates[place] else null,

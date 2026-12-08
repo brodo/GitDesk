@@ -60,6 +60,25 @@ pub fn progress(a: Allocator, done: u32, total: u32) []const u8 {
     return must(a.print("{d}/{d}", .{ done, total }));
 }
 
+/// An issue's ids on the forges, as `git issue show` lists them: "gh#40, codeberg#7"; null for none.
+pub fn forgeIds(a: Allocator, ids: []const t.ForgeId) ?[]const u8 {
+    if (ids.len == 0) return null;
+    const each = must(a.alloc([]const u8, ids.len));
+    for (each, ids) |*text, id| text.* = must(a.print("{s}#{d}", .{ id.label, id.number }));
+    return must(std.mem.join(a, ", ", each));
+}
+
+test "an issue's forge ids are listed by their labels" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqual(null, forgeIds(a, &.{}));
+    try std.testing.expectEqualStrings("gh#40, codeberg#7", forgeIds(a, &.{
+        .{ .mirror = "github", .label = "gh", .number = 40 },
+        .{ .mirror = "codeberg", .label = "codeberg", .number = 7 },
+    }).?);
+}
+
 test "the list counts its issues by what it shows" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

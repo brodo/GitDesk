@@ -125,6 +125,7 @@ pub const nonePickable = issues.nonePickable;
 pub const notPushed = issues.notPushed;
 pub const unmerged = issues.unmerged;
 pub const progress = issues.progress;
+pub const forgeIds = issues.forgeIds;
 pub const description_changed = issues.description_changed;
 pub const commitCount = history.commitCount;
 pub const commitsFound = history.commitsFound;

@@ -709,7 +709,8 @@ pub const OpenRequest = union(enum) {
     fileManager: []const u8,
     defaultProgram: []const u8,
     chooser: []const u8,
-    /// An address on the web, in the default browser: a page of the help, which the core names.
+    /// An address on the web, in the default browser: a page of the help, which the core names, or
+    /// the address of a link of a commit's message.
     web: []const u8,
     /// The global git config file, in the editor the settings name.
     gitConfig: GitConfigIn,

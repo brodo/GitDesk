@@ -57,7 +57,11 @@
 #   history-search     the history's search field: a message's text found past the first page,
 #                        a prefix of a sha, a text nothing holds, and Escape that lists the
 #                        history again
-#   branches             the sidebar's branches in folders, their marks, their group closed and
+#   commit-links         the links of a commit's message, light and dark: an issue's number of a
+#                        remote on github.com, a person and an address, which the UI script
+#                        answers in place of a browser, as opened and as refused, and the id of
+#                        an issue of `git issue`, which selects it in the area Issues
+#   branches            the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
 #   pinned               a branch pinned from its row's menu to the group Pinned over Branches,
@@ -195,7 +199,7 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
-under-popovers text-selection find diff-colors words images history history-search branches pinned
+under-popovers text-selection find diff-colors words images history history-search commit-links branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message patches dialogs conflict-marks remote remote-branches remotes copying
 open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
@@ -1617,6 +1621,84 @@ key escape
 rows history.commits 50
 expect history.count $total commits
 snapshot $out/history-search-3-cleared
+quit
+SCRIPT
+session
+}
+
+# ---- the links of a commit's message ----
+part_commit_links() {
+begin commit-links
+numbers_repo
+# origin is on github.com, which a fetch reaches as a bare repository of the part's folder.
+git init -q --bare "$tmp/remote.git"
+git config --global url."$tmp/remote.git".insteadOf https://github.com/ada/engine.git
+git remote add origin https://github.com/ada/engine.git
+issue="$(git issue create -l todo "Links in a message" | sed -n 's/^Created issue //p')"
+short="$(printf %.7s "$issue")"
+git commit -q --allow-empty -m "Fix the list (#12)" -m "Builds $short. Thanks @grace!
+See https://example.com/notes"
+first="$(git rev-parse HEAD)"
+# Two issues on the forge of the only mirror of .gitissuez, whose alias is gh: 40 and 41 there, as
+# a mirror records an issue it exported, by an update of its Provider-ID alone.
+printf '[mirror "github"]\n    url = github:ada/engine\n    alias = gh\n' > .gitissuez
+git add .gitissuez
+on_forge() {
+  made="$(git issue create "$1" | sed -n 's/^Created issue //p')"
+  ref="$(git for-each-ref --format='%(refname)' "refs/issues/$made*")"
+  record="$(git commit-tree "$ref^{tree}" -p "$ref" -m "Record export to GitHub #$2" \
+    -m "Provider-ID: github:ada/engine#$2")"
+  git update-ref "$ref" "$record"
+  echo "$made"
+}
+forty="$(on_forge "On the forge" 40)"
+forty_one="$(on_forge "Numbered there too" 41)"
+git commit -q -m "Close gh#40 and #41" -m "See #40."
+open_repo
+# The summary's issue of github.com, the description's person and address open in the browser,
+# which the script answers in place of one, once as refused; the id of an issue of `git issue`
+# selects it in the area Issues, and so do its ids on the forge, `#41` of the default mirror's on
+# github.com too, the row and the detail showing them.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+click commit:$first
+expect history.summary Fix the list (#12)
+expect history.description See https://example.com/notes
+$(light_and_dark $out/commit-links-1-light $out/commit-links-1-dark)
+link history.summary #12
+browser https://github.com/ada/engine/issues/12
+link history.description @grace
+browser https://github.com/grace
+link history.description https://example.com/notes
+browserrefuses https://example.com/notes No browser is set.
+expect dialog.title Couldn't Open the Link
+expect error.cause No browser is set.
+snapshot $out/commit-links-2-refused
+click dialog.submit
+gone dialog.title
+link history.description $short
+rowselected issue:$issue
+expect issue.title Links in a message
+snapshot $out/commit-links-3-issue
+select sidebar.history
+click commit:$(git rev-parse HEAD)
+expect history.summary Close gh#40 and #41
+link history.summary gh#40
+rowselected issue:$forty
+expect issue.title On the forge
+expect issue.forgeIds gh#40
+expect issue:$forty.forgeIds gh#40
+snapshot $out/commit-links-4-forge
+select sidebar.history
+click commit:$(git rev-parse HEAD)
+link history.summary #41
+rowselected issue:$forty_one
+expect issue.title Numbered there too
+select sidebar.history
+click commit:$(git rev-parse HEAD)
+link history.description #40
+rowselected issue:$forty
 quit
 SCRIPT
 session

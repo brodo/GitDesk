@@ -31,6 +31,8 @@
 //   disclose <id>        the click of the control that opens and closes the row of an outline that
 //                        holds the view, such as a group's header, which AppKit shows only while
 //                        the pointer is over the row
+//   link <id> <text>     a mouse click in the middle of the link of the text view with this
+//                        identifier that shows this text, once it is there
 //   rightclick <id>      a right click in the middle of the view
 //   doubleclick <id>     a double click in the middle of the view: two clicks 150 ms apart, the
 //                        second counted as the second of two
@@ -420,7 +422,7 @@ final class UIScript {
 
     /// The commands that act: each is followed once what it caused settled (`settled`).
     private static let acting: Set<String> = [
-        "click", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select", "pick", "menubar",
+        "click", "link", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select", "pick", "menubar",
         "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "gutter",
         "rightgutter", "drag",
         "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "width",
@@ -829,6 +831,26 @@ final class UIScript {
             let shown = (view as? NSButton)?.title ?? (view as? NSControl)?.stringValue
                 ?? (view as? NSTextView)?.string
             if shown != rest { return retry("\(argument) shows \"\(shown ?? "nothing")\", not \"\(rest)\"") }
+        case "link":
+            guard let view = find(argument) as? NSTextView, let window = view.window,
+                  let storage = view.textStorage, let manager = view.layoutManager, let container = view.textContainer
+            else { return retry("no text view \(argument)") }
+            var found: NSRange?
+            storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                if value != nil, storage.attributedSubstring(from: range).string == rest {
+                    found = range
+                    stop.pointee = true
+                }
+            }
+            guard let found else { return retry("\(argument) has no link \"\(rest)\"") }
+            let glyphs = manager.glyphRange(forCharacterRange: found, actualCharacterRange: nil)
+            let box = manager.boundingRect(forGlyphRange: glyphs, in: container)
+            let origin = view.textContainerOrigin
+            let at = view.convert(NSPoint(x: box.midX + origin.x, y: box.midY + origin.y), to: nil)
+            if !view.visibleRect.contains(view.convert(at, from: nil)) {
+                return retry("the link \"\(rest)\" of \(argument) is not shown")
+            }
+            post([.leftMouseDown, .leftMouseUp], at: [at], in: window)
         case "help":
             let help = find(argument)?.toolTip ?? ""
             if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }

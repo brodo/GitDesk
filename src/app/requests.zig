@@ -142,6 +142,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.OpenExternal" => return external(a, op, app, openedBy(op, call.action), p),
         .@"Op.OpenConflictExternally" => return external(a, op, app, openedBy(op, call.action), .{ .path = p.path }),
         .@"Op.OpenHelp" => return helpRequest(p),
+        // The address of the link clicked of the commit the history shows.
+        .@"Op.OpenLink" => switch (Window.linkOf(a, app, p) orelse return invalid(op, "the message has no such link")) {
+            .web => |url| .{ .web = dupe(a, url) },
+            .issue => return invalid(op, "the link is of an issue"),
+        },
         .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
         .@"Op.ExportArchive" => return archiveExport(a, app, p),
         .@"Op.SavePatch" => return patchExport(a, app, p.sha orelse return invalid(op, "no commit is named")),
@@ -252,7 +257,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.SelectDiffText" => return textSelected(a, app, call),
         // What names an issue, a milestone or a label is one of the issues read
         // (docs/adr/0286-issues-are-an-area-of-the-window.md).
-        .@"Op.ShowIssues" => return app.issuesShowable(call),
+        .@"Op.ShowIssues" => return Window.issuesShowable(a, app, call),
         .@"Op.SelectIssue" => return app.issueSelectable(call),
         .@"Op.FilterIssues" => return app.issuesFilterable(call),
         .@"Op.CreateIssue" => Window.newIssue(a, app),
@@ -556,7 +561,8 @@ fn external(
     p: t.OpenExternalParams,
 ) Rt.Prepared(op) {
     switch (opened.target) {
-        // A page of the web is the help's, which `Op.OpenHelp` opens (`helpRequest`).
+        // A page of the web is the help's, which `Op.OpenHelp` opens (`helpRequest`), or a link's,
+        // which `Op.OpenLink` opens.
         .web => unreachable,
         // The editor and the terminal are those the settings name as the call starts
         // (docs/adr/index.md#0207).

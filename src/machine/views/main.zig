@@ -311,6 +311,10 @@ pub const views: []const uim.def.View = &.{
                 .when = .descriptionShown,
                 .payload = t.DescriptionMeasured,
             },
+            // A link of the summary or the description of the commit shown: an address opens in
+            // the browser, an issue of the area Issues is selected there (docs/decisions.md).
+            .{ .name = .@"commit.link.open", .do = .to(.@"Op.OpenLink"), .payload = t.MessageLinkChoice },
+            .{ .name = .@"commit.link.issue", .do = .to(.@"Op.ShowIssues"), .payload = t.MessageLinkChoice },
             // The list scrolled near the end of the loaded commits.
             .{ .name = .@"history.loadMore", .do = .to(.@"Op.LoadHistory"), .when = .historyHasMore },
             // The text of the search field, sent as it is typed: the list shows the commits of the

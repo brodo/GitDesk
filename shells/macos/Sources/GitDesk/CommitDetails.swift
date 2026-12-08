@@ -7,12 +7,14 @@ import CGitDesk
 /// it, with the initials of the author, the name and the email, when, its short sha and its tags.
 /// The description is in a box of a few lines that scrolls, with a disclosure button beside it
 /// that shows it whole and collapses it again, while the core offers it
-/// (docs/ux/macos-conventions.md, "Disclosure buttons").
+/// (docs/ux/macos-conventions.md, "Disclosure buttons"). The links the core finds in the summary
+/// and the description are drawn as links, and a click on one sends it
+/// (docs/ux/macos-conventions.md, "A link in text").
 @MainActor
 final class CommitDetailsView {
     let view: NSStackView
     private let core: Core
-    private let summary = label(size: 15)
+    private let summary = SummaryText()
     private let description = DescriptionBox()
     /// Shows the whole description, and collapses it again (`commitDescription.toggle`).
     private let toggle = ActionButton("", identifier: "history.descriptionToggle",
@@ -39,8 +41,8 @@ final class CommitDetailsView {
 
     init(core: Core) {
         self.core = core
-        summary.font = .systemFont(ofSize: 15, weight: .semibold)
-        summary.isSelectable = true
+        summary.base = [.font: NSFont.systemFont(ofSize: 15, weight: .semibold), .foregroundColor: NSColor.labelColor]
+        summary.setAccessibilityIdentifier("history.summary")
         author.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
         email.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         email.textColor = .secondaryLabelColor
@@ -53,8 +55,8 @@ final class CommitDetailsView {
         sha.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         sha.textColor = .secondaryLabelColor
         sha.isSelectable = true
-        for (text, id) in [(summary, "history.summary"), (author, "history.author"), (email, "history.email"),
-                           (date, "history.date"), (sha, "history.sha")] {
+        for (text, id) in [(author, "history.author"), (email, "history.email"), (date, "history.date"),
+                           (sha, "history.sha")] {
             text.setAccessibilityIdentifier(id)
         }
         toggle.bezelStyle = .pushDisclosure
@@ -88,6 +90,21 @@ final class CommitDetailsView {
             core.send(gd_send_commitDescription_toggle)
         }
         description.resized = { [weak self] in self?.fit() }
+        summary.clicked = { [weak self] part in self?.open(part, of: GD_MessageField_summary) }
+        description.text.clicked = { [weak self] part in self?.open(part, of: GD_MessageField_description) }
+    }
+
+    /// Sends the link `part` of `message` clicked: an address opens in the browser, an issue is
+    /// selected in the area Issues, where the event shown offers it.
+    private func open(_ part: MessagePart, of message: gd_MessageField) {
+        let action = part.kind == GD_LinkKind_issue ? GD_ACTION_commit_link_issue : GD_ACTION_commit_link_open
+        guard let shown, shown.can(action) else { return }
+        let choice = gd_MessageLinkChoice(message: message, part: UInt32(part.place))
+        if action == GD_ACTION_commit_link_issue {
+            core.send(choice, gd_send_commit_link_issue)
+        } else {
+            core.send(choice, gd_send_commit_link_open)
+        }
     }
 
     /// Shows `commit`, nil while not one commit is selected, as `shown` offers its actions.
@@ -99,9 +116,9 @@ final class CommitDetailsView {
         if selected != self.commit { reported = nil }
         self.commit = selected
         guard let commit else { return }
-        summary.stringValue = text(commit.summary)
+        summary.show(MessagePart.parts(commit.summaryParts, commit.summaryParts_len))
         let words = optional(commit.has_description, commit.description)
-        description.show(words ?? "")
+        description.show(MessagePart.parts(commit.descriptionParts, commit.descriptionParts_len))
         descriptionRow.isHidden = words == nil
         let button = optional(commit.has_toggle, commit.toggle)
         expanded = button?.expanded ?? 0 != 0
@@ -151,7 +168,7 @@ final class CommitDetailsView {
 final class DescriptionBox: NSScrollView {
     /// The lines the box shows collapsed.
     static let collapsedLines: CGFloat = 8
-    private let text = NSTextView()
+    let text = MessageText()
     /// How tall the box is. Expanded, a description taller than the room left gives way to the
     /// files and the diff, and to the window's size.
     private lazy var height: NSLayoutConstraint = {
@@ -167,14 +184,10 @@ final class DescriptionBox: NSScrollView {
 
     init() {
         super.init(frame: .zero)
-        text.isEditable = false
-        text.isSelectable = true
-        text.drawsBackground = false
-        text.font = .systemFont(ofSize: NSFont.systemFontSize)
-        text.textColor = .secondaryLabelColor
-        text.textContainerInset = .zero
-        text.textContainer?.lineFragmentPadding = 0
-        text.textContainer?.widthTracksTextView = true
+        text.base = [
+            .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor,
+        ]
         text.isVerticallyResizable = true
         text.isHorizontallyResizable = false
         text.autoresizingMask = [.width]
@@ -194,11 +207,9 @@ final class DescriptionBox: NSScrollView {
         fatalError("not used")
     }
 
-    /// Shows `words`, from its first line where they changed.
-    func show(_ words: String) {
-        guard text.string != words else { return }
-        text.string = words
-        scrollToTop()
+    /// Shows the description in `parts`, from its first line where it changed.
+    func show(_ parts: [MessagePart]) {
+        if text.show(parts) { scrollToTop() }
     }
 
     func scrollToTop() {
@@ -210,7 +221,7 @@ final class DescriptionBox: NSScrollView {
     /// box collapsed; nil while the box has no width to measure at.
     func fit(expanded: Bool) -> Bool? {
         let width = contentSize.width
-        guard width > 20, let font = text.font else { return nil }
+        guard width > 20, let font = text.base[.font] as? NSFont else { return nil }
         let whole = ceil(NSAttributedString(string: text.string, attributes: [.font: font])
             .boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude),
                           options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
@@ -228,5 +239,119 @@ final class DescriptionBox: NSScrollView {
         guard bounds.width != width else { return }
         width = bounds.width
         resized()
+    }
+}
+
+/// A part of a commit's summary or description as the shell keeps it (`gd_MessagePart`): its words,
+/// and for a link what it is and its help, with its place among the parts, which a click sends.
+struct MessagePart: Equatable {
+    let words: String
+    let kind: gd_LinkKind?
+    let help: String?
+    let place: Int
+
+    static func parts(_ pointer: UnsafePointer<gd_MessagePart>?, _ count: Int) -> [MessagePart] {
+        list(pointer, count).enumerated().map { place, part in
+            MessagePart(words: text(part.text), kind: optional(part.has_link, part.link),
+                        help: optional(part.has_help, part.help), place: place)
+        }
+    }
+}
+
+/// The text of a commit's message, which is read and selected, not edited, with the links the core
+/// found drawn as AppKit draws a link, in the link colour, underlined, the pointer a hand over it,
+/// the link's help its tooltip; a click on a link calls `clicked` with its part.
+@MainActor
+class MessageText: NSTextView, NSTextViewDelegate {
+    /// The font and the colour of the text.
+    var base: [NSAttributedString.Key: Any] = [:]
+    var clicked: (MessagePart) -> Void = { _ in }
+    private var parts: [MessagePart] = []
+
+    init() {
+        super.init(frame: .zero)
+        isEditable = false
+        isSelectable = true
+        drawsBackground = false
+        textContainerInset = .zero
+        textContainer?.lineFragmentPadding = 0
+        textContainer?.widthTracksTextView = true
+        delegate = self
+    }
+
+    override init(frame: NSRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows `parts`, and says whether they changed.
+    @discardableResult
+    func show(_ parts: [MessagePart]) -> Bool {
+        guard parts != self.parts else { return false }
+        self.parts = parts
+        let shown = NSMutableAttributedString()
+        for part in parts {
+            var attributes = base
+            if part.kind != nil {
+                attributes[.link] = NSNumber(value: part.place)
+                attributes[.toolTip] = part.help
+            }
+            shown.append(NSAttributedString(string: part.words, attributes: attributes))
+        }
+        textStorage?.setAttributedString(shown)
+        return true
+    }
+
+    func textView(_: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
+        guard let place = (link as? NSNumber)?.intValue, parts.indices.contains(place) else { return true }
+        clicked(parts[place])
+        return true
+    }
+}
+
+/// The summary: a `MessageText` as tall as its text, wrapped at the width it is given.
+@MainActor
+final class SummaryText: MessageText {
+    private var width: CGFloat = 0
+
+    override init() {
+        super.init()
+        translatesAutoresizingMaskIntoConstraints = false
+        isVerticallyResizable = false
+        isHorizontallyResizable = false
+        setContentHuggingPriority(.required, for: .vertical)
+    }
+
+    override init(frame: NSRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    override var intrinsicContentSize: NSSize {
+        guard let container = textContainer, let manager = layoutManager else { return super.intrinsicContentSize }
+        manager.ensureLayout(for: container)
+        return NSSize(width: NSView.noIntrinsicMetric, height: ceil(manager.usedRect(for: container).height))
+    }
+
+    @discardableResult
+    override func show(_ parts: [MessagePart]) -> Bool {
+        let changed = super.show(parts)
+        if changed { invalidateIntrinsicContentSize() }
+        return changed
+    }
+
+    override func layout() {
+        super.layout()
+        guard bounds.width != width else { return }
+        width = bounds.width
+        invalidateIntrinsicContentSize()
     }
 }

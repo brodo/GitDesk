@@ -11,6 +11,7 @@ const diffs = @import("diffs.zig");
 const image_diffs = @import("image_diffs.zig");
 const texts = @import("texts.zig");
 const dialogs = @import("dialogs.zig");
+const links = @import("links.zig");
 /// The model of the window a view is shown in (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -757,11 +758,14 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
 /// The details of the commit `sha`, if the history has loaded it or the comparison lists it.
 fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
     if (app.commitOf(sha)) |commit| {
+        const context = links.linkContext(a, app);
         return .{
             .sha = commit.sha,
             .shortSha = texts.shortSha(commit.sha),
             .summary = commit.summary,
             .description = commit.description,
+            .summaryParts = links.messageParts(a, commit.summary, context),
+            .descriptionParts = if (commit.description) |text| links.messageParts(a, text, context) else &.{},
             .toggle = if (app.describedCommit() != null and app.selection.description.toggles())
                 texts.descriptionToggle(app.selection.description.expanded)
             else
