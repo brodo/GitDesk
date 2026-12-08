@@ -176,6 +176,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.RevertCommit" => "Couldn't Revert the Commit",
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
+        .@"Op.ToggleSidebarSection",
         .@"Op.SelectTemplate",
         .@"Op.SelectCustomTool",
         .@"Op.EditTemplates",
@@ -599,6 +600,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         // An operation without effects ends in the message that starts it: it never waits for one.
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
+        .@"Op.ToggleSidebarSection",
         .@"Op.SelectTemplate",
         .@"Op.SelectCustomTool",
         .@"Op.EditTemplates",

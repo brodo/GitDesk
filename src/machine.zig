@@ -213,9 +213,16 @@ pub const machine: uim.Machine = .{
         .{ .name = .areaIsHistory, .reads = &.{.payload} },
         .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .window(.@"history.showsBranch") } },
         .{ .name = .areaIsStash, .reads = &.{.payload} },
-        .{ .name = .areaIsIssues, .reads = &.{.payload} },
-        // The Reflog is an area while the settings show it (docs/decisions.md).
+        // The Issues and the Reflog are areas while View shows them in the sidebar, and the group
+        // Milestones is listed while it shows both it and the Issues (docs/decisions.md).
+        .{ .name = .areaIsIssues, .reads = &.{ .payload, .state(.@"settings.showIssues") } },
         .{ .name = .areaIsReflog, .reads = &.{ .payload, .state(.@"settings.showReflog") } },
+        .{ .name = .issuesShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showIssues") } },
+        .{ .name = .milestonesShown, .reads = &.{
+            .window(.repositoryOpen),
+            .state(.@"settings.showIssues"),
+            .state(.@"settings.showMilestones"),
+        } },
         .{ .name = .reflogShown, .reads = &.{ .window(.repositoryOpen), .state(.@"settings.showReflog") } },
         // A condition of an action whose control is drawn dimmed while it is not offered names
         // the reasons it fails for, which the control's help says; `needs_no_reason` in
@@ -821,9 +828,16 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"milestone.select",
             .do = .to(.@"Op.ShowIssues"),
-            .when = .repositoryOpen,
+            .when = .milestonesShown,
             .payload = t.MilestoneChoice,
         },
+        // View › Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog in Sidebar,
+        // each checked while its part is shown: it hides the part, or shows it again, in every
+        // window, and the settings keep it. Milestones are shown or hidden while the Issues are
+        // shown, as the sidebar lists none while they are hidden (docs/decisions.md).
+        .{ .name = .@"sidebar.issues.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .repositoryOpen },
+        .{ .name = .@"sidebar.milestones.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .issuesShown },
+        .{ .name = .@"sidebar.reflog.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .repositoryOpen },
         // The comparison is of the history of the branch checked out, which it shows (ADR 0222).
         .{ .name = .@"branch.compare", .do = .to(.@"Op.ShowHistory"), .when = .repositoryOpen },
         // A row of the sidebar's branches: a click shows its history, and touches nothing of the

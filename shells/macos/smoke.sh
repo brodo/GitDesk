@@ -69,8 +69,8 @@
 #                        in the history by a click, the second past the first page by a search
 #   reflog               the reflog: a commit undone listed and selected with its files and a
 #                        file's diff, its menu, a branch made at it, the branch reset to another
-#                        entry once that is confirmed, and the Reflog hidden by the settings and
-#                        shown again
+#                        entry once that is confirmed, and the Reflog hidden by View's checked
+#                        item and shown again
 #   branches             the sidebar's branches in folders, their marks, their group closed and
 #                        opened, a branch's history, and checkouts by a double click, the row's
 #                        menu, ⇧⌘K and the Branch menu
@@ -94,7 +94,11 @@
 #                        `git issue`; the line of the issues not pushed to a local remote, Sync
 #                        Issues read back from a second clone, and a title changed in both that
 #                        can't be merged; and a repository with none, light and dark
-#   sidebar-size         the sidebar at the system's small and large sizes, its icons with it
+#   hidden-issues        View's checked items of the sidebar's parts: the Issues hidden over a
+#                        milestone's issues, with their count and milestones, the sidebar light
+#                        and dark, View › Issues dimmed, kept across a launch and shown again,
+#                        and the milestones hidden alone
+#   sidebar-size        the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, the counts of
 #                        the branches to compare with, its tabs, the strategies of the merge, and
 #                        the merge
@@ -239,7 +243,8 @@ set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
 under-popovers text-selection find diff-colors words images history history-search file-history commit-links
 issue-commits reflog branches pinned
-review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
+review-branches worktrees issues hidden-issues
+sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files
 diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
@@ -1802,31 +1807,26 @@ click dialog.submit
 gone dialog.title
 holds test "\$(git rev-parse parser)" = $spelled
 rows reflog.entries 6
-# The settings' box of the pane Appearance hides the Reflog: the sidebar lists it no more, View ›
-# Reflog is dimmed, and the window shows the History; ticked again, the row is back.
-key cmd+,
-toolbar settings.pane.appearance
-keytitle Appearance
-expect field:showReflog Show Reflog in the sidebar
-state field:showReflog on
-click field:showReflog
-state field:showReflog off
-holds grep -Eq '"showReflog": ?false' $tmp/state/state.json
-snapshot $out/reflog-5-settings
-key cmd+w
-gone field:showReflog
+# View › Show Reflog in Sidebar, checked, hides the Reflog: the sidebar lists it no more, View ›
+# Reflog is dimmed, and the window shows the History; chosen again, the row is back.
+menubarmenu View
+checked menubar.sidebar.reflog.toggle
+item menubar.sidebar.reflog.toggle Show Reflog in Sidebar
+closemenu
+menubar menubar.sidebar.reflog.toggle
 gone sidebar.reflog
 wait history.commits
+holds grep -Eq '"showReflog": ?false' $tmp/state/state.json
 menubardisabled menubar.area.select.reflog
+menubarmenu View
+unchecked menubar.sidebar.reflog.toggle
+checked menubar.sidebar.issues.toggle
+snapshot $out/reflog-5-view-menu
+closemenu
 snapshot $out/reflog-6-hidden
-key cmd+,
-keytitle Appearance
-click field:showReflog
-state field:showReflog on
-holds grep -Eq '"showReflog": ?true' $tmp/state/state.json
-key cmd+w
-gone field:showReflog
+menubar menubar.sidebar.reflog.toggle
 wait sidebar.reflog
+holds grep -Eq '"showReflog": ?true' $tmp/state/state.json
 menubar menubar.area.select.reflog
 wait reflog.entries
 quit
@@ -2708,6 +2708,76 @@ SCRIPT
 session
 }
 
+# ---- the Issues and the milestones hidden by View ----
+part_hidden_issues() {
+begin hidden-issues
+numbers_repo
+git issue milestone create "1 Reading" > /dev/null
+git issue create --milestone-id "1 Reading" "Read the issues" > /dev/null
+reading_id="$(git issue milestone show "1 Reading" --json | sed -n '1,3s/^  "id": "\(.*\)",$/\1/p')"
+test -n "$reading_id"
+open_repo
+# View's items of the sidebar's parts are checked while each is shown. Show Issues in Sidebar,
+# chosen over a milestone's issues, takes the row Issues, its count and the milestones out of the
+# sidebar, and the window shows the Changes; View › Issues and Show Milestones in Sidebar are
+# dimmed, and the setting is kept across a launch.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+is sidebar.issues.badge 1
+select sidebar.milestone:$reading_id
+is issues.title 1 Reading
+menubarmenu View
+item menubar.sidebar.issues.toggle Show Issues in Sidebar
+item menubar.sidebar.milestones.toggle Show Milestones in Sidebar
+item menubar.sidebar.reflog.toggle Show Reflog in Sidebar
+checked menubar.sidebar.issues.toggle
+checked menubar.sidebar.milestones.toggle
+checked menubar.sidebar.reflog.toggle
+snapshot $out/hidden-issues-1-view-menu
+closemenu
+menubar menubar.sidebar.issues.toggle
+gone sidebar.issues
+gone sidebar.milestones
+rows changes.files 1
+holds grep -Eq '"showIssues": ?false' $tmp/state/state.json
+menubardisabled menubar.area.select.issues
+menubardisabled menubar.sidebar.milestones.toggle
+menubarmenu View
+unchecked menubar.sidebar.issues.toggle
+checked menubar.sidebar.milestones.toggle
+snapshot $out/hidden-issues-2-view-menu
+closemenu
+$(light_and_dark $out/hidden-issues-3-sidebar-light $out/hidden-issues-3-sidebar-dark)
+quit
+SCRIPT
+session
+# Launched again, they stay hidden; shown again, the row and its milestones are back. The
+# milestones hidden alone leave the row Issues.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+gone sidebar.issues
+gone sidebar.milestones
+menubar menubar.sidebar.issues.toggle
+wait sidebar.issues
+is sidebar.issues.badge 1
+wait sidebar.milestone:$reading_id
+holds grep -Eq '"showIssues": ?true' $tmp/state/state.json
+menubar menubar.sidebar.milestones.toggle
+gone sidebar.milestones
+wait sidebar.issues
+holds grep -Eq '"showMilestones": ?false' $tmp/state/state.json
+menubarmenu View
+checked menubar.sidebar.issues.toggle
+unchecked menubar.sidebar.milestones.toggle
+closemenu
+snapshot $out/hidden-issues-4-milestones-hidden
+menubar menubar.sidebar.milestones.toggle
+wait sidebar.milestone:$reading_id
+quit
+SCRIPT
+session
+}
+
 # ---- the sidebar's size ----
 part_sidebar_size() {
 begin sidebar-size
@@ -2909,7 +2979,7 @@ rightclick file:numbers.txt
 pick menu.discard
 rows changes.files 1
 gone dialog.title
-# The settings: a pane each for Integrations, Git, Appearance, Prompts, Templates and Repositories, switched by
+# The settings: a pane each for Integrations, Git, Prompts, Templates and Repositories, switched by
 # the toolbar,
 # which marks the one shown and titles the window; a first start shows Integrations. Each change
 # applies at once, a text field's once it is left, and nothing saves or cancels (ADR 0260).

@@ -73,6 +73,9 @@ pub const operations: []const uim.def.Operation = &.{
     // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
     .{ .name = .@"Op.ApplySetting", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
     .{ .name = .@"Op.ShowSettingsPane", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
+    // A part of the sidebar shown or hidden by View: every window shows it so at once, and the
+    // settings are saved with it (docs/decisions.md).
+    .{ .name = .@"Op.ToggleSidebarSection", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
     // A commit template selected in the pane Templates, which is not saved
     // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     .{ .name = .@"Op.SelectTemplate", .then = .stay, .mode = .concurrent },

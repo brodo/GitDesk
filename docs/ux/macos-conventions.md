@@ -148,7 +148,8 @@ area shown is selected, and selecting a row shows its area. Under the areas, the
 "Milestones" lists the open milestones of the repository's issues, each with a signpost, its
 name and how many of its issues are done ("1/3") as its count; selecting one shows its issues
 alone, its row selected in place of Issues
-([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). Under it, the group "Pinned",
+([ADR 0286](../adr/0286-issues-are-an-area-of-the-window.md)). Issues, the group Milestones and
+Reflog are listed while View shows them ([The menu bar](#the-menu-bar)). Under it, the group "Pinned",
 shown while the repository has a branch pinned, lists the branches the person pinned, flat, each
 by its whole name, in the order of their names, as Finder's and Mail's Favorites are a group at
 the top the person fills, kept to the sidebar's two levels; a pinned branch's row is as a row of
@@ -1222,7 +1223,8 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 ⌥⌘F), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
 Stashed Changes ⌘4, Reflog ⌘5, in the order of the sidebar's rows, each its place as its key,
-as Tower gives its Reflog ⌘5; Show
+as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog
+in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
 Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Check Out Commit,
 Reorder Commit, Edit Commit Message…, Revert Changes in Commit, Cherry-pick Commit…; Create
@@ -1267,7 +1269,16 @@ item that
 sends an action sends it to the key window, and is disabled while that window's event doesn't
 offer it; with no window open, the app's items send to the app and the others are disabled.
 Every item shows so. An item of an area is enabled while the sidebar lists the area, and
-stays enabled on the area shown; Show Sidebar is disabled while no repository is
+stays enabled on the area shown. The items that show or hide a part of the sidebar, the Issues
+with their count, the group Milestones and the Reflog, keep one title, "Show Issues in Sidebar",
+and are checked while the part is shown, as the guidelines mark an attribute in effect and as
+Safari's Always Show Toolbar in Full Screen is: a title that turned to "Hide Issues" would stand
+beside the area's item Issues and read as a command of the area. Each acts on every window of a
+repository at once, as the core keeps it with its settings, and is enabled while a repository is
+open; Show Milestones in Sidebar is dimmed while the Issues are hidden, as the sidebar lists no
+milestone then. A part hidden takes its area's item out of reach, dimmed as the sidebar lists it
+no more, and a window that showed it shows the Changes, or the History for the Reflog. Show
+Sidebar is disabled while no repository is
 open; Show Toolbar while the key window has none, as the settings and About have none. Branch ›
 New Branch… ⇧⌘N and Merge into Current Branch… ⇧⌘M have no button in the window: the sidebar
 has none for them
@@ -1333,22 +1344,21 @@ nothing of tabs.
 GitDesk: App › Settings… ⌘, opens the settings in a window of their own, which comes forward
 where it is open, with its close button alone, minimize and zoom dimmed
 ([ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)). Its toolbar,
-in the system's style of a settings window, has a button per pane, Integrations, Git, Appearance,
-Prompts, Templates and Repositories, each with its symbol and its name, the one of the pane shown
+in the system's style of a settings window, has a button per pane, Integrations, Git, Prompts,
+Templates and Repositories, each with its symbol and its name, the one of the pane shown
 selected; it can't be customized or hidden. Integrations holds pop-up buttons of the External
 editor and the Terminal, each "Default" first, and of the Diff tool and the Merge tool, each
-"None" first, then the tools found installed, then those the person added. Under them the button Custom Tools…
-opens a sheet over the window, titled Custom Tools, of the tools the person adds: their list by
-name with + and − under it, beside the Name, the Diff command and the Merge command, in a
-monospaced font, and the box "The exit code says whether the merge succeeded" of the one selected
-([A list that people add to](#a-list-that-people-add-to);
+"None" first, then the tools found installed, then those the person added. Under them the button
+Custom Tools… opens a sheet over the window, titled Custom Tools, of the tools the person adds:
+their list by name with + and − under it, beside the Name, the Diff command and the Merge
+command, in a monospaced font, and the box "The exit code says whether the merge succeeded" of the
+one selected ([A list that people add to](#a-list-that-people-add-to);
 [ADR 0297](../adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)). Its fields apply
 as a pane's do, so it has no Cancel, which would have nothing to throw away: Done, its default
 button, closes it, after the field being edited is applied, and so does Escape. It is 640 points
-wide, as Templates. Appearance holds what the window shows: the box "Show Reflog in
-the sidebar", which, cleared, takes the Reflog out of the sidebar and View › Reflog, and moves a
-window that shows it to the History. Templates is a list of the commit templates beside the
-Name and the Message of the one selected, and Repositories a list of the groups of the
+wide, as Templates. What the sidebar shows is no setting of a pane: View's checked items show
+and hide its parts ([The menu bar](#the-menu-bar)). Templates is a list of the commit templates
+beside the Name and the Message of the one selected, and Repositories a list of the groups of the
 repositories beside the Name of the one selected and the repositories, each with its group
 ([A list that people add to](#a-list-that-people-add-to)), each 640 points wide where the other
 panes are 480, so that the fields keep a form's width beside the list. The window is titled by

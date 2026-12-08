@@ -178,13 +178,23 @@ pub const Sidebar = struct {
     /// repository open, by their names, once its issues were read; empty before, and while none is
     /// open (docs/adr/0286-issues-are-an-area-of-the-window.md).
     milestones: []const MilestoneItem = &.{},
+    /// The parts of the sidebar View shows or hides, each with whether it is shown, which checks
+    /// its item there; empty while no repository is open (docs/decisions.md).
+    sections: []const SidebarSectionItem = &.{},
     /// What the rows are, as a number: the same in two events of a window only where the
-    /// repository, each area and its badge, and every field of the rows of `pinnedBranches`, `branches`,
+    /// repository, each area and its badge, the sections shown, and every field of the rows of
+    /// `pinnedBranches`, `branches`,
     /// `remoteBranches`, `worktrees` and `milestones` but which is selected are the same, so a
     /// shell that holds the rows reads them again only where it differs. Which area or milestone
     /// is selected is not in it: a shell reads the areas and the milestones, which are few, in
     /// every event (`view_models.sidebarKey`).
     rowsKey: u64,
+};
+
+/// A part of the sidebar View shows or hides, and whether it is shown, which checks its item.
+pub const SidebarSectionItem = struct {
+    section: settings.SidebarSection,
+    shown: bool,
 };
 
 /// A milestone as a row of the sidebar shows it: a click sends `milestone.select` with its id.

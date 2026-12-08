@@ -247,6 +247,82 @@ test "a milestone shows its issues alone, and Issues every one" {
     try expect(!all.milestones[0].selected and issuesRow(all).selected);
 }
 
+/// Whether the sidebar of the changes checks the item of View that shows `section`.
+fn checked(sidebar: t.Sidebar, section: t.SidebarSection) bool {
+    for (sidebar.sections) |item| if (item.section == section) return item.shown;
+    unreachable;
+}
+
+fn listsIssues(sidebar: t.Sidebar) bool {
+    for (sidebar.areas) |item| if (item.area == .issues) return true;
+    return false;
+}
+
+test "View hides the Issues with their milestones: a window on them shows the Changes, and nothing leads there" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    try expectEqualStrings("Show Issues in Sidebar", t.SidebarSection.issues.text());
+    try expectEqualStrings("Show Milestones in Sidebar", t.SidebarSection.milestones.text());
+    j.send(.@"milestone.select", .{ .milestone = next_id });
+    try j.expectView(.IssuesView);
+    var sidebar = (try issues(j)).chrome.sidebar;
+    try expect(checked(sidebar, .issues) and checked(sidebar, .milestones) and checked(sidebar, .reflog));
+
+    // Hidden, at once: the row goes with its count and the milestones, and the window shows the
+    // Changes. The settings are saved with it.
+    j.send(.@"sidebar.issues.toggle", {});
+    try j.expectView(.ChangesView);
+    sidebar = (try j.modelOf(.ChangesView)).chrome.sidebar;
+    try expect(!listsIssues(sidebar));
+    try expectEqual(0, sidebar.milestones.len);
+    try expect(!checked(sidebar, .issues) and checked(sidebar, .milestones));
+    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?;
+    try expect(!saved.showIssues and saved.showMilestones and saved.showReflog);
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expect(!j.state().settings.showIssues);
+
+    // Nothing leads there: the area's item stays in the Changes, and a milestone and the item of
+    // the milestones are withheld.
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.expectView(.ChangesView);
+    try expect(!try j.can(.@"milestone.select"));
+    try expect(!try j.can(.@"sidebar.milestones.toggle"));
+    try expect(try j.can(.@"sidebar.issues.toggle"));
+
+    // Shown again, the row is back with its count and the milestones, and selects the area.
+    j.send(.@"sidebar.issues.toggle", {});
+    try j.finishEmpty(.@"Op.SaveSettings");
+    sidebar = (try j.modelOf(.ChangesView)).chrome.sidebar;
+    try expectEqualStrings("3", issuesRow(sidebar).badge.?);
+    try expectEqual(1, sidebar.milestones.len);
+    try expect(checked(sidebar, .issues));
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.expectView(.IssuesView);
+
+    // The milestones hidden alone: the Issues stay, with their count, and the group goes; a window
+    // on a milestone stays on its issues, the row Issues selected.
+    j.send(.@"milestone.select", .{ .milestone = next_id });
+    j.send(.@"sidebar.milestones.toggle", {});
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try j.expectView(.IssuesView);
+    sidebar = (try issues(j)).chrome.sidebar;
+    try expectEqual(0, sidebar.milestones.len);
+    try expect(issuesRow(sidebar).selected);
+    try expect(checked(sidebar, .issues) and !checked(sidebar, .milestones));
+    try expect(!try j.can(.@"milestone.select"));
+}
+
+test "a save of the sidebar's parts that fails shows them as they were saved, and says so" {
+    const j = try shownWith(example);
+    defer j.destroy();
+    j.send(.@"sidebar.issues.toggle", {});
+    try j.expectView(.ChangesView);
+    try j.fail(.@"Op.SaveSettings", .{ .name = .@"Git.Failed", .cause = "The disk is full." });
+    const sidebar = (try j.modelOf(.ChangesView)).chrome.sidebar;
+    try expect(listsIssues(sidebar) and checked(sidebar, .issues));
+    try expect(j.state().settings.showIssues);
+}
+
 test "Closed, a label and the search filter the list, and a sub-issue whose parent is hidden stands at the top" {
     const j = try shownWith(example);
     defer j.destroy();

@@ -618,6 +618,9 @@ enum MainMenu {
         let send: (Core) -> Void
         /// The area `area.select` goes to: the item is enabled while the model's sidebar lists it.
         var area: gd_Area?
+        /// The part of the sidebar the item shows or hides: it is checked while the model's sidebar
+        /// says it is shown.
+        var section: gd_SidebarSection?
         /// What the item does in the window in place of sending, where it only moves the focus: it is
         /// enabled while the event offers `action`, which the control it focuses sends.
         var focus: ((Shell) -> Void)?
@@ -668,6 +671,15 @@ enum MainMenu {
         guard let area = entry.area else { return true }
         guard let sidebar = RepositoryModel(shown.main)?.sidebar else { return false }
         return list(sidebar.areas, sidebar.areas_len).contains { $0.area == area }
+    }
+
+    /// Whether the item of `entry` is checked in `shown`: the sidebar of the model of the main view
+    /// shows its part. With no such model, none is.
+    static func checked(_ entry: Entry, in shown: Shown?) -> Bool {
+        guard let section = entry.section, let sidebar = shown.flatMap({ RepositoryModel($0.main)?.sidebar }) else {
+            return false
+        }
+        return list(sidebar.sections, sidebar.sections_len).contains { $0.section == section && $0.shown != 0 }
     }
 
     static func make(windows: Windows, quit: Selector, target: AnyObject) -> NSMenu {
@@ -829,6 +841,18 @@ enum MainMenu {
                                   (GD_Area_issues, "issues", "3"), (GD_Area_stash, "stash", "4"),
                                   (GD_Area_reflog, "reflog", "5")] {
             view.addItem(areaItem(text(gd_Area_text(area)), area, name: name, key: key))
+        }
+        view.addItem(.separator())
+        // The parts of the sidebar a person shows or hides, each with the same title, checked
+        // while it is shown, and no key.
+        for (section, action, send) in [
+            (GD_SidebarSection_issues, GD_ACTION_sidebar_issues_toggle, gd_send_sidebar_issues_toggle),
+            (GD_SidebarSection_milestones, GD_ACTION_sidebar_milestones_toggle, gd_send_sidebar_milestones_toggle),
+            (GD_SidebarSection_reflog, GD_ACTION_sidebar_reflog_toggle, gd_send_sidebar_reflog_toggle),
+        ] {
+            view.addItem(add(text(gd_SidebarSection_text(section)),
+                             Entry(action: action, send: { $0.send(send) }, section: section),
+                             id: text(gd_action_name(action)), key: "", modifiers: .command))
         }
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_show_repository_list, GD_ACTION_repositoryList_open, gd_send_repositoryList_open,

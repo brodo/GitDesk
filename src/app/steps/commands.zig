@@ -356,6 +356,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ToggleReviewPick",
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
+        .@"Op.ToggleSidebarSection",
         .@"Op.SelectTemplate",
         .@"Op.SelectCustomTool",
         .@"Op.EditTemplates",

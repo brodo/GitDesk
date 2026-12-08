@@ -52,7 +52,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 134 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 135 operations,
   93 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
@@ -519,8 +519,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   HEAD there over its commit's short sha, summary and when, the entry selected with its commit's
   details, its changed files and the diff of the one picked, as the history shows a commit, and
   a menu that makes a branch at the entry's commit or resets the current branch to
-  it, which asks first and keeps the changes, refusing where one is in the way; the settings'
-  pane Appearance hides it, and a window that shows it shows the History;
+  it, which asks first and keeps the changes, refusing where one is in the way; View's items
+  Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog in Sidebar, each checked
+  while its part is shown, hide and show the Issues with their count and milestones, the
+  milestones alone and the Reflog in every window, kept with the settings, and a window that
+  shows a part hidden shows the Changes, or the History for the Reflog;
   under the areas, in groups that open and close by their headers, the local branches as a tree
   of folders that open and close, the one checked out with a checkmark for its symbol, with
   their marks, the default one and those not published among them
@@ -580,8 +583,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
   the settings and About are windows of their own, the settings a pane each for Integrations,
-  Git, Appearance, Prompts, Templates, GitDesk's commit templates, and Repositories, the groups
-  of the repositories, under a toolbar, which open at the
+  Git, Prompts, Templates, GitDesk's commit templates, and Repositories, the groups of the
+  repositories, under a toolbar, which open at the
   pane shown last and apply each change at once, with no Save and no Cancel
   ([ADR 0260](docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)),
   About with the app's name and version and
@@ -757,7 +760,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 61 parts, each in sessions of its own on a repository and a state of its
+without a person in 62 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder, squash and fixup commits, the words the commit form completes, the branches,

@@ -529,13 +529,19 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expectEqualStrings("Docs", read_back.commitTemplates[1].name);
     _ = try std.json.parseFromSliceLeaky(Older, arena, templated, options);
 
-    // Whether the sidebar lists the Reflog: a file without it, an older GitDesk's, shows it; hidden,
-    // it is written and read back, and an older GitDesk skips it (docs/decisions.md).
-    try expect(older.settings.showReflog);
-    try expect(some.settings.showReflog);
-    const hidden = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = .{ .showReflog = false } }, .{});
-    try expect(!(try std.json.parseFromSliceLeaky(Saved, arena, hidden, read_options)).settings.showReflog);
-    _ = try std.json.parseFromSliceLeaky(Older, arena, hidden, options);
+    // Whether the sidebar lists the Issues, the milestones and the Reflog: a file without them, an
+    // older GitDesk's, shows them; hidden, they are written and read back, and an older GitDesk
+    // skips them (docs/decisions.md).
+    for (std.enums.values(t.SidebarSection)) |section| {
+        try expect(older.settings.shows(section));
+        try expect(some.settings.shows(section));
+        var settings: t.StateSettings = .{};
+        settings.setShows(section, false);
+        const hidden = try std.json.Stringify.valueAlloc(arena, Saved{ .settings = settings }, .{});
+        const parsed = (try std.json.parseFromSliceLeaky(Saved, arena, hidden, read_options)).settings;
+        for (std.enums.values(t.SidebarSection)) |other| try expectEqual(other != section, parsed.shows(other));
+        _ = try std.json.parseFromSliceLeaky(Older, arena, hidden, options);
+    }
 
     // The tools the person added: a file without the list has none, they are written and read back
     // in their order, a command not written is none, and an older GitDesk skips them

@@ -200,8 +200,12 @@ The library's rule, applied to GitDesk:
     Custom Tools selects is `Shared.custom_tool`, whose fields are the form `CustomToolsDialog`'s;
     a new tool takes no id the settings name, so one removed while chosen stays "Not found"
     ([ADR 0297](adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md)).
-    Whether the sidebar lists the Reflog is saved as `settings.showReflog`, which saved state
-    without the key reads as shown ([decisions](decisions.md)).
+    Whether the sidebar lists the Issues, the group Milestones and the Reflog, which View's
+    checked items show and hide (`SidebarSection`), is saved as `settings.showIssues`,
+    `settings.showMilestones` and `settings.showReflog`, which saved state without a key reads
+    as shown; what View shows now is `Shared.sections`, which the conditions read in the
+    settings of the live state, and `Shared.sections_wait` while it waits to be saved by
+    `Op.SaveSettings` ([decisions](decisions.md)).
     The diff settings are saved as `diff`, the layout Words as `unified` with `words: true`,
     which a GitDesk without Words reads as the unified layout, and the store reads back as Words
     ([ADR 0289](adr/0289-the-diff-compares-by-words.md)).
@@ -399,8 +403,8 @@ The library's rule, applied to GitDesk:
   - Why: The sidebar lists the areas, and the model of each of the five main views carries its
     rows beside the toolbar, in its `chrome`, a `Chrome`
     ([ADR 0213](adr/index.md#0213)):
-    `chrome.sidebar.areas`, Changes, History, Issues and, while the settings show it
-    (`settings.showReflog`), Reflog while a repository is open and
+    `chrome.sidebar.areas`, Changes, History, and Issues and Reflog each while View shows it
+    (`chrome.sidebar.sections`, which checks its item), while a repository is open and
     Stashed Changes before Reflog while the current branch has a stash (`repo.hasStash`), none
     while no
     repository is open, each an `Area` worded by `Area.text`, the one shown `selected`, Changes

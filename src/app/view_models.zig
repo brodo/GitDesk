@@ -172,7 +172,8 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
 /// Stashed Changes while the current branch has a stash
 /// (docs/adr/index.md#0213), and Issues, with the count of the open ones once they were read,
 /// and the open milestones under them (docs/adr/0286-issues-are-an-area-of-the-window.md), and the
-/// Reflog while the settings show it; then the local branches pinned, the others, and the
+/// Reflog: the Issues, the milestones and the Reflog each while View shows it, and which of them
+/// it shows (docs/decisions.md); then the local branches pinned, the others, and the
 /// worktrees (docs/adr/index.md#0225). The row selected is the area
 /// shown, or of the history the branch it shows, or of the issues the milestone they show, never
 /// two of them (docs/adr/index.md#0215).
@@ -192,6 +193,7 @@ fn sidebarKey(rows: t.Sidebar) u64 {
     uim.typed.hash(&h, .{ rows.repository, rows.pinnedBranches, rows.branches, rows.remoteBranches, rows.worktrees });
     uim.typed.hash(&h, rows.milestones.len);
     for (rows.milestones) |item| uim.typed.hash(&h, .{ item.id, item.name, item.done, item.total });
+    for (rows.sections) |item| uim.typed.hash(&h, .{ item.section, item.shown });
     return h.final();
 }
 
@@ -200,11 +202,14 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     if (app.workTree() == null) return .{ .areas = &.{}, .rowsKey = undefined };
     const s = app.st();
     const branch_shown: ?core.BranchOf = if (shown == .history) app.shownBranch() else null;
-    const milestone_shown = shown == .issues and app.shownMilestone() != null;
+    // A milestone shown while View hides the milestones has no row: the Issues' is selected.
+    const milestones_listed = app.shared.shows(.issues) and app.shared.shows(.milestones);
+    const milestone_shown = milestones_listed and shown == .issues and app.shownMilestone() != null;
     var areas: std.ArrayList(t.AreaItem) = .empty;
     for (std.enums.values(t.Area)) |area| {
         if (area == .stash and !s.stash) continue;
-        if (area == .reflog and !app.shared.settings.showReflog) continue;
+        if (area == .issues and !app.shared.shows(.issues)) continue;
+        if (area == .reflog and !app.shared.shows(.reflog)) continue;
         must(areas.append(a, .{
             .area = area,
             .selected = area == shown and branch_shown == null and !milestone_shown,
@@ -217,6 +222,9 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
     }
     // The worktrees, while the repository has more than the one it was opened in (ADR 0225).
     const more = s.worktrees.len > 1;
+    const values = std.enums.values(t.SidebarSection);
+    const sections = must(a.alloc(t.SidebarSectionItem, values.len));
+    for (sections, values) |*item, section| item.* = .{ .section = section, .shown = app.shared.shows(section) };
     return .{
         .areas = areas.items,
         .repository = app.current.get(),
@@ -224,7 +232,8 @@ fn sidebarRows(a: Allocator, app: *const Window, shown: t.Area) t.Sidebar {
         .branches = branchTree(a, app, branch_shown),
         .remoteBranches = remoteTree(a, app, branch_shown),
         .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},
-        .milestones = Window.milestoneItems(a, app, shown == .issues),
+        .milestones = if (milestones_listed) Window.milestoneItems(a, app, shown == .issues) else &.{},
+        .sections = sections,
         .rowsKey = undefined,
     };
 }

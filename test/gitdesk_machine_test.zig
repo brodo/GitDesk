@@ -54,11 +54,13 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .descriptionShown, "a measure the shell reports, with no control" },
     .{ .descriptionToggles, "the button shows only while it is offered" },
     .{ .imagesCompared, "the tabs over the images show only while two are compared" },
+    .{ .issuesShown, "View's Show Issues in Sidebar is unchecked above it, and a message links no issue then" },
     .{ .linesOfWorkingTree, "the gutter's menu leaves the item out" },
     .{ .moving, "keys of the history while commits are moved, with no control" },
     .{ .notMoving, "a gesture on a commit's row, which has no control" },
     .{ .nothingWaits, "the menu of an entry of the reflog leaves Reset out while something waits" },
     .{ .openRepositoryHasAlias, "Remove Alias is dimmed on a repository without an alias" },
+    .{ .milestonesShown, "a row of the sidebar, which lists no milestone while View hides them" },
     .{ .mergeToolChosen, "the conflicts dialog hides the button while the settings name no merge tool" },
     .{ .operationInProgress, "View Conflicts… is dimmed while nothing waits" },
     .{ .patchNotApplied, "the conflicts dialog hides Skip where no patch waits" },
@@ -735,7 +737,7 @@ test "the simulator makes values of every type of the machine" {
 
 test "the stacks a window of GitDesk can hold are within its max_depth, and one is that deep" {
     // A view left under others makes stacks of its own: more than a listing holds by default.
-    const sizes: uim.stacks.Sizes = .{ .states = 1 << 17 };
+    const sizes: uim.stacks.Sizes = .{ .states = 1 << 18 };
     // The library lists them from the tables, every condition and every error taken every way
     // and the slot of the window followed (ADR 0240).
     try uim.stacks.expectBoundedWith(g, sizes);

@@ -349,11 +349,12 @@ fn split(path: []const u8) ?Remote {
 // ---- of the window ----
 
 /// What the links of the window's commits are found against: the page of its repository on
-/// github.com, and the issues read of its working tree.
+/// github.com, and the issues read of its working tree, none while View hides the Issues.
 pub fn linkContext(a: Allocator, app: *const Window) Context {
+    const read = if (app.shared.shows(.issues)) app.issues.get() else null;
     return .{
         .page = repositoryPage(a, app.st().remotes),
-        .issues = if (app.issues.get()) |read| read.issues else &.{},
+        .issues = if (read) |issues| issues.issues else &.{},
     };
 }
 

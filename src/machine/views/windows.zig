@@ -5,9 +5,9 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 
 pub const views: []const uim.def.View = &.{
-    // The view of the window of the settings: a pane each for Integrations, Git, Appearance, Prompts,
-    // Templates and Repositories, the one shown picked by the window's toolbar. A change applies at
-    // once, and nothing saves or cancels: the window's close closes it
+    // The view of the window of the settings: a pane each for Integrations, Git, Prompts, Templates
+    // and Repositories, the one shown picked by the window's toolbar. A change applies at once, and
+    // nothing saves or cancels: the window's close closes it
     // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md). It asks for no
     // permission to notify, as GitDesk shows no notification (ADR 0257).
     .{

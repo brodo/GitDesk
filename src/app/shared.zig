@@ -51,6 +51,11 @@ pub const Shared = struct {
     pane: t.SettingsPane = .integrations,
     /// The pane shown waits to be saved.
     pane_waits: bool = false,
+    /// The parts of the sidebar View shows, which every window shows at once: the saved state's at
+    /// the start, and those saved after a save that failed (docs/decisions.md).
+    sections: std.EnumArray(t.SidebarSection, bool) = .initFill(true),
+    /// What `sections` holds waits to be saved.
+    sections_wait: bool = false,
     /// GitDesk's commit templates as the pane Templates changed them and they wait to be saved,
     /// the whole list; null while no change of them waits
     /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
@@ -202,7 +207,6 @@ pub const Shared = struct {
             .email = identity.email,
             .defaultBranch = shared.defaultBranch(),
             .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
-            .showReflog = shared.settings.showReflog,
         };
         inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
             @field(fields, name) = @field(shared.settings.prompts, name);
@@ -512,6 +516,30 @@ pub const Shared = struct {
         if (pane != shared.settings.pane) shared.pane_waits = true;
     }
 
+    /// Whether the sidebar lists `section`, as View last showed or hid it.
+    pub fn shows(shared: *const Shared, section: t.SidebarSection) bool {
+        return shared.sections.get(section);
+    }
+
+    /// View shows `section` where it was hidden, and hides it where it was shown; it waits to be
+    /// saved.
+    pub fn toggleSection(shared: *Shared, section: t.SidebarSection) void {
+        shared.sections.set(section, !shared.sections.get(section));
+        shared.sections_wait = true;
+    }
+
+    /// The parts of the sidebar shown are those `settings` saved.
+    pub fn showSections(shared: *Shared, settings: t.StateSettings) void {
+        for (std.enums.values(t.SidebarSection)) |section| shared.sections.set(section, settings.shows(section));
+    }
+
+    /// The settings the conditions read: those saved, with the parts of the sidebar shown now.
+    pub fn liveSettings(shared: *const Shared) t.StateSettings {
+        var settings = shared.settings;
+        for (std.enums.values(t.SidebarSection)) |section| settings.setShows(section, shared.shows(section));
+        return settings;
+    }
+
     /// git's global config holds what `written` set, as a call of the settings wrote it.
     pub fn configWritten(shared: *Shared, written: t.ConfigValue) void {
         const was: t.Identity = shared.identity.get() orelse .{ .name = "", .email = "" };
@@ -530,6 +558,10 @@ pub const Shared = struct {
         };
         if (request.settings) |written| {
             if (written.pane == shared.pane) shared.pane_waits = false;
+            const same = for (std.enums.values(t.SidebarSection)) |section| {
+                if (written.shows(section) != shared.shows(section)) break false;
+            } else true;
+            if (same) shared.sections_wait = false;
             if (shared.pending_templates.get()) |waiting| {
                 if (sameTemplates(written.commitTemplates, waiting)) shared.pending_templates.clear();
             }
@@ -548,11 +580,13 @@ pub const Shared = struct {
         if (left) shared.pending.set(shared.gpa, waiting) else shared.pending.clear();
     }
 
-    /// A change of the settings failed to save: nothing waits any more, and the settings show what
-    /// was saved.
+    /// A change of the settings failed to save: nothing waits any more, and the settings and the
+    /// sidebar show what was saved.
     pub fn settingsNotSaved(shared: *Shared) void {
         shared.pending.clear();
         shared.pane_waits = false;
+        shared.sections_wait = false;
+        shared.showSections(shared.settings);
         shared.pending_templates.clear();
         const saved = shared.settings.commitTemplates.len;
         if (shared.template) |place| if (place >= saved) {

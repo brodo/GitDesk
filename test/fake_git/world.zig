@@ -2216,8 +2216,8 @@ fn sameShas(x: []const []const u8, y: []const []const u8) bool {
     return true;
 }
 
-/// The sidebar: an area for the changes, counting them, for the history and the issues, for the
-/// Reflog while the settings show it, and one for the stash while there is one; a row for each
+/// The sidebar: an area for the changes, counting them, for the history, for the issues and the
+/// Reflog each while View shows it, and one for the stash while there is one; a row for each
 /// local branch, the one checked out marked current and the default one default, each published
 /// as git says; a row for each branch of a remote, as the last
 /// fetch saw them; and the worktrees, while there are more than one. Held to the status `fresh`,
@@ -2235,8 +2235,8 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
     var expected: std.EnumArray(t.Area, usize) = .initFill(0);
     expected.set(.changes, 1);
     expected.set(.history, 1);
-    expected.set(.issues, 1);
-    if (app.shared.settings.showReflog) expected.set(.reflog, 1);
+    if (app.shared.shows(.issues)) expected.set(.issues, 1);
+    if (app.shared.shows(.reflog)) expected.set(.reflog, 1);
     if (fresh.stash) expected.set(.stash, 1);
     if (!std.mem.eql(usize, &areas.values, &expected.values))
         try problems.add("the sidebar has {d} areas, and the stash is there: {}", .{ sidebar.areas.len, fresh.stash });
@@ -2251,8 +2251,10 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
         if (count != open_issues)
             try problems.add("the issues' area counts {?s}, and {d} issues are open", .{ row.badge, open_issues });
     };
+    // None while View hides the Issues or the milestones.
+    const listed = app.shared.shows(.issues) and app.shared.shows(.milestones);
     var milestones: usize = 0;
-    for (read.milestones) |milestone| if (milestone.status == .open) {
+    if (listed) for (read.milestones) |milestone| if (milestone.status == .open) {
         if (milestones >= sidebar.milestones.len or !eql(sidebar.milestones[milestones].id, milestone.id))
             try problems.add("the sidebar doesn't list the milestone {s} in its place", .{milestone.name});
         milestones += 1;

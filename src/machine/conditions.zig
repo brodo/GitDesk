@@ -47,16 +47,28 @@ pub fn Of(comptime M: type) type {
             return areaOf(payload) == .stash;
         }
 
-        pub fn areaIsIssues(payload: Payload) bool {
-            return areaOf(payload) == .issues;
+        pub fn areaIsIssues(payload: Payload, showIssues: bool) bool {
+            return showIssues and areaOf(payload) == .issues;
         }
 
         pub fn areaIsReflog(payload: Payload, showReflog: bool) bool {
             return showReflog and areaOf(payload) == .reflog;
         }
 
-        /// The Reflog shows a repository open while the settings show it; a window on it moves to
-        /// the History when they hide it.
+        /// The Issues show a repository open while View shows them in the sidebar; a window on
+        /// them moves to the Changes when it hides them.
+        pub fn issuesShown(open: bool, showIssues: bool) bool {
+            return open and showIssues;
+        }
+
+        /// The sidebar lists the milestones of a repository open while View shows them and the
+        /// Issues.
+        pub fn milestonesShown(open: bool, showIssues: bool, showMilestones: bool) bool {
+            return open and showIssues and showMilestones;
+        }
+
+        /// The Reflog shows a repository open while View shows it in the sidebar; a window on it
+        /// moves to the History when it hides it.
         pub fn reflogShown(open: bool, showReflog: bool) bool {
             return open and showReflog;
         }

@@ -786,10 +786,16 @@ The area Reflog, the last row of the sidebar (`Area.reflog`) and View › Reflog
 `ReflogView`, with a `ReflogModel`: where HEAD was, as Tower's Reflog shows it
 ([decisions](../decisions.md)). GitHub Desktop has none. `Op.ShowReflog` shows it as the call is
 made and reads the newest 500 entries (`Git.Reflog`); the list says "Loading…" (`count`) until
-the first read is in, and a read that fails says so in the notice. The box "Show Reflog in the
-sidebar" of the settings' pane Appearance (`settings.showReflog`) hides it: the sidebar lists it
-no more, View › Reflog is dimmed, and `ReflogView` requires `reflogShown`, so a window on it
-shows `HistoryView`.
+the first read is in, and a read that fails says so in the notice. View › Show Reflog in Sidebar
+(`sidebar.reflog.toggle`), checked while it is shown, hides it (`settings.showReflog`): the
+sidebar lists it no more, View › Reflog is dimmed, and `ReflogView` requires `reflogShown`, so a
+window on it shows `HistoryView`. View › Show Issues in Sidebar (`sidebar.issues.toggle`) hides
+the Issues so, with their count and the group Milestones, and `IssuesView` requires
+`issuesShown`, so a window on them shows `ChangesView`; while they are hidden a milestone
+(`milestone.select`), Show Milestones in Sidebar and a link of a commit's message to an issue
+(`commit.link.issue`) are withheld, and a message links no issue of the area. View › Show
+Milestones in Sidebar (`sidebar.milestones.toggle`) hides the group Milestones alone
+(`SidebarSection`, `Sidebar.sections`).
 
 - `ReflogRow`
   - Kind: row
@@ -1358,13 +1364,12 @@ The dialog has side tabs; Save writes all of them at once.
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
-GitDesk's settings are a window with a pane each for Integrations, Git, Appearance, Prompts,
-Templates and Repositories, the pane Appearance the box "Show Reflog in the sidebar"
-(`showReflog`), the pane Templates the list of GitDesk's commit templates with + and −, and the
+GitDesk's settings are a window with a pane each for Integrations, Git, Prompts, Templates and
+Repositories, the pane Templates the list of GitDesk's commit templates with + and −, and the
 name and the message of the one selected (ADR 0292), the pane Repositories the groups of the
 repositories with + and −, the name of the one selected, and each repository with a pop-up of
-its group, None or a group, and a row dragged onto a group moves it there (`settings.group.add`, `.remove`, `.select`,
-`settings.repository.group`; ADR 0296); the pane
+its group, None or a group, and a row dragged onto a group moves it there (`settings.group.add`,
+`.remove`, `.select`, `settings.repository.group`; ADR 0296); the pane
 shown picked by `settings.pane.select` with a `SettingsPane` and saved with the settings, so they
 open at it, after a restart too; the window is titled by it (`FormDialogModel.panes`, `.pane`,
 `.title`). There is no Save and no Cancel: each control applies its field at once with
@@ -1379,7 +1384,7 @@ saved
 The form, `AppSettingsFields`, holds the editor and the terminal, the Author's name and
 email, `defaultBranch` ("Default branch name for new repositories"), a box per setting key of
 section 8.4 (labelled by `Prompt.text`), `branchSwitchBehavior` (worded by
-`BranchSwitchBehavior.text`) and `showReflog`, and opens with what the core keeps.
+`BranchSwitchBehavior.text`), and opens with what the core keeps.
 `defaultBranch` opens with the branch `init.defaultBranch` of git's global config names, which
 `Git.Identity` reads, else `main`; a name git doesn't take has the hint "Will be saved as …",
 an empty one the error "Required", and it is written (`Git.SetGlobalConfig`,

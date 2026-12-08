@@ -43,6 +43,7 @@ pub fn fold(
             shared.keepSettings(saved.settings);
             // The settings open at the pane they showed last (ADR 0260).
             shared.pane = saved.settings.pane;
+            shared.showSections(saved.settings);
             shared.open_worktrees.set(app.gpa, saved.worktrees);
             shared.tags_to_push.set(app.gpa, saved.tagsToPush);
             shared.pinned_branches.set(app.gpa, saved.pinnedBranches);
@@ -273,6 +274,13 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         .@"Op.ShowSettingsPane" => switch (call.action) {
             .@"settings.pane.select" => |picked| app.shared.showPane(picked.pane),
         },
+        // View shows or hides a part of the sidebar in every window, and the save follows
+        // (docs/decisions.md).
+        .@"Op.ToggleSidebarSection" => app.shared.toggleSection(switch (call.action) {
+            .@"sidebar.issues.toggle" => .issues,
+            .@"sidebar.milestones.toggle" => .milestones,
+            .@"sidebar.reflog.toggle" => .reflog,
+        }),
         .@"Op.SelectTemplate" => app.showTemplate(.{ .select = call.action.@"settings.template.select".place }),
         .@"Op.SelectCustomTool" => app.showCustomTool(.{ .select = call.action.@"customTool.select".place }),
         .@"Op.EditTemplates" => app.shared.showPane(.templates),

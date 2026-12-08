@@ -385,19 +385,19 @@ test "the app settings show the branch git's global config names for new reposit
     try expect(!holds(j, .@"Op.SaveSettings"));
 }
 
-test "the settings have a pane each for Integrations, Git, Appearance, Prompts, Templates and Repositories" {
+test "the settings have a pane each for Integrations, Git, Prompts, Templates and Repositories" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
     var model = (try j.shown()).top().view_model.AppSettingsDialog;
-    const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates, .repositories };
+    const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts, .templates, .repositories };
     try std.testing.expectEqualSlices(t.SettingsPane, all, model.panes.?);
     // A first start shows Integrations.
     try expectEqual(.integrations, model.pane.?);
     try expectEqualStrings("Integrations", model.title);
     var first: ?u64 = null;
-    const titles = [_][]const u8{ "Git", "Appearance", "Prompts", "Integrations" };
-    for ([_]t.SettingsPane{ .git, .appearance, .prompts, .integrations }, titles) |
+    const titles = [_][]const u8{ "Git", "Prompts", "Integrations" };
+    for ([_]t.SettingsPane{ .git, .prompts, .integrations }, titles) |
         pane,
         title,
     | {
@@ -1335,7 +1335,7 @@ test "the settings have the same panes whatever the shell can do, and none asks 
         try j.openSettings(.{});
         try j.expectStack(&.{.AppSettingsDialog});
         const panes = (try j.shown()).top().view_model.AppSettingsDialog.panes.?;
-        const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates, .repositories };
+        const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts, .templates, .repositories };
         try std.testing.expectEqualSlices(t.SettingsPane, all, panes);
     }
 }

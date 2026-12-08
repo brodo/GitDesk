@@ -159,8 +159,6 @@ pub const AppSettingsFields = struct {
     removingWorktrees: ?bool = null,
     committingHiddenChanges: ?bool = null,
     branchSwitchBehavior: ?BranchSwitchBehavior = null,
-    /// The sidebar lists the Reflog (docs/decisions.md).
-    showReflog: ?bool = null,
     /// The commit template selected in the pane Templates, its name and its text, whose first line
     /// is the summary; empty while none is selected
     /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
@@ -191,7 +189,6 @@ pub const AppSettingsFields = struct {
             .email => "Email",
             .defaultBranch => "Default branch name for new repositories",
             .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
-            .showReflog => "Show Reflog in the sidebar",
             .templateName => "Name",
             .templateText => "Message",
             .groupName => "Name",
@@ -235,13 +232,51 @@ pub const StateSettings = struct {
     /// has no list of them, a first start's or an older GitDesk's, starts with the starter; a list
     /// saved, empty too, is kept as it is, so templates deleted stay deleted.
     commitTemplates: []const CommitTemplate = &.{CommitTemplate.starter},
-    /// The sidebar lists the Reflog, and View › Reflog shows it; saved state without the key, an
-    /// older GitDesk's, shows it (docs/decisions.md).
+    /// The sidebar lists the Issues, the group Milestones and the Reflog, each while View shows it
+    /// (`SidebarSection`); saved state without a key, an older GitDesk's, shows it
+    /// (docs/decisions.md).
+    showIssues: bool = true,
+    showMilestones: bool = true,
     showReflog: bool = true,
     /// The diff and merge tools the person added, in the order the sheet Custom Tools lists them;
     /// saved state without the key, an older GitDesk's, has none
     /// (docs/adr/0297-a-person-adds-a-diff-or-merge-tool-of-their-own.md).
     customTools: []const CustomTool = &.{},
+
+    /// Whether the sidebar lists `section`.
+    pub fn shows(settings: StateSettings, section: SidebarSection) bool {
+        return switch (section) {
+            .issues => settings.showIssues,
+            .milestones => settings.showMilestones,
+            .reflog => settings.showReflog,
+        };
+    }
+
+    pub fn setShows(settings: *StateSettings, section: SidebarSection, shown: bool) void {
+        switch (section) {
+            .issues => settings.showIssues = shown,
+            .milestones => settings.showMilestones = shown,
+            .reflog => settings.showReflog = shown,
+        }
+    }
+};
+
+/// A part of the sidebar that View shows or hides, each by an item checked while it is shown:
+/// the area Issues with its count, the group Milestones, which lists none while the Issues are
+/// hidden, and the area Reflog (docs/decisions.md).
+pub const SidebarSection = enum {
+    issues,
+    milestones,
+    reflog,
+
+    /// The title of its item of View, the same whether it is checked or not.
+    pub fn text(section: SidebarSection) []const u8 {
+        return switch (section) {
+            .issues => "Show Issues in Sidebar",
+            .milestones => "Show Milestones in Sidebar",
+            .reflog => "Show Reflog in Sidebar",
+        };
+    }
 };
 
 /// A diff or merge tool the person added: its name, which the pop-ups of the diff and the merge
@@ -450,8 +485,6 @@ pub const SettingsPane = enum {
     /// The identity of git's global config, the branch a new repository starts on, and the button
     /// that opens the file.
     git,
-    /// What the window shows: whether the sidebar lists the Reflog.
-    appearance,
     /// The confirmations, and what a branch switch does with the changes.
     prompts,
     /// GitDesk's commit templates, a list of them beside the name and the message of the one
@@ -466,7 +499,6 @@ pub const SettingsPane = enum {
         return switch (pane) {
             .integrations => "Integrations",
             .git => "Git",
-            .appearance => "Appearance",
             .prompts => "Prompts",
             .templates => "Templates",
             .repositories => "Repositories",
@@ -517,7 +549,6 @@ pub const SettingsField = enum {
     removingWorktrees,
     committingHiddenChanges,
     branchSwitchBehavior,
-    showReflog,
     templateName,
     templateText,
     groupName,

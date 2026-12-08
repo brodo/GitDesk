@@ -534,8 +534,9 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 /// What of the app's settings waits to be saved, each value as it was applied, checked and as git
 /// takes it: the identity and the branch a new repository starts on, each where it waits, and the
 /// settings the core keeps with what waits of them over those saved, the commit templates among
-/// them, and the pane shown, where any of them waits. A call that replaced one in flight writes
-/// what that one would have, as what waits waits until a call that wrote it is done
+/// them, the parts of the sidebar View shows and the pane shown, where any of them waits. A call
+/// that replaced one in flight writes what that one would have, as what waits waits until a call
+/// that wrote it is done
 /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
 fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     const shared = app.shared;
@@ -552,17 +553,16 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     };
     const commit_templates = shared.pending_templates.get();
     const custom_tools = shared.pending_tools.get();
-    var waits = shared.pane_waits or commit_templates != null or custom_tools != null or
-        v.branchSwitchBehavior != null or v.showReflog != null;
+    var waits = shared.pane_waits or shared.sections_wait or commit_templates != null or custom_tools != null or
+        v.branchSwitchBehavior != null;
     inline for (forms.ProgramKind.all) |kind| waits = waits or @field(v, @tagName(kind)) != null;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| waits = waits or @field(v, name) != null;
     if (!waits) return out;
-    var settings = uim.typed.clone(a, shared.settings);
+    var settings = uim.typed.clone(a, shared.liveSettings());
     settings.pane = shared.pane;
     if (commit_templates) |list| settings.commitTemplates = uim.typed.clone(a, list);
     if (custom_tools) |list| settings.customTools = uim.typed.clone(a, list);
     if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
-    if (v.showReflog) |shown| settings.showReflog = shown;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;
     }

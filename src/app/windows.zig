@@ -225,7 +225,7 @@ pub const App = struct {
                 .customToolSelected = shared.customToolSelected() != null,
                 .commandLineTool = shared.command_line_tool.get() != null,
             },
-            .settings = shared.settings,
+            .settings = shared.liveSettings(),
         };
     }
 

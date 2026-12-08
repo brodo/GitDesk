@@ -3522,23 +3522,37 @@ fn sidebarLists(j: *Journey, area: t.Area) !bool {
     return false;
 }
 
-/// The settings open, the box "Show Reflog in the sidebar" is set to `shown`, it is saved, and
-/// the settings close, which brings the repository's window forward again.
-fn showReflog(j: *Journey, shown: bool) !void {
-    try j.openSettings(.{});
-    j.edit(.{ .AppSettingsDialog = .{ .showReflog = shown } });
-    j.send(.@"settings.apply", .{ .field = .showReflog });
-    try j.finishEmpty(.@"Op.SaveSettings");
-    try expectEqual(shown, j.state().settings.showReflog);
-    j.send(.@"window.close", {});
+/// Whether the sidebar of the main view shown checks View › Show Reflog in Sidebar.
+fn reflogChecked(j: *Journey) !bool {
+    const chrome = switch ((try j.top()).view_model) {
+        inline .ChangesView, .HistoryView, .ReflogView => |model| model.chrome,
+        else => return error.TestExpectedView,
+    };
+    for (chrome.sidebar.sections) |item| if (item.section == .reflog) return item.shown;
+    return error.TestExpectedSection;
 }
 
-test "the settings hide the Reflog: the sidebar lists it no more, and a window on it shows the History" {
+/// View › Show Reflog in Sidebar is chosen, which shows the Reflog at once where it was hidden and
+/// hides it where it was shown, and the settings are saved with it.
+fn showReflog(j: *Journey, shown: bool) !void {
+    try expectEqual(!shown, try reflogChecked(j));
+    j.send(.@"sidebar.reflog.toggle", {});
+    try expectEqual(shown, j.state().settings.showReflog);
+    const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings".settings.?;
+    try expectEqual(shown, saved.showReflog);
+    try expect(saved.showIssues and saved.showMilestones);
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqual(shown, j.state().settings.showReflog);
+    try expectEqual(shown, try reflogChecked(j));
+}
+
+test "View hides the Reflog: the sidebar lists it no more, and a window on it shows the History" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    try expectEqualStrings("Show Reflog in the sidebar", M.labelOf(.AppSettingsDialog, .showReflog).?);
+    try expectEqualStrings("Show Reflog in Sidebar", t.SidebarSection.reflog.text());
     try expect(try sidebarLists(j, .reflog));
+    try expect(try reflogChecked(j));
     j.send(.@"area.select", .{ .area = .reflog });
     try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
     try j.expectStack(&.{.ReflogView});

@@ -174,6 +174,9 @@ keyboard.
   token
 - [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
   their menus an issue's state before its title
+- [ ] With VoiceOver on: View › Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog
+  in Sidebar say whether they are checked, and Show Milestones in Sidebar that it is dimmed
+  while the Issues are hidden; the smoke test reads the checkmarks of a copy of the menu
 - [ ] Sync Issues against a slow remote: the spinner in its place while it runs, the remote's
   button busy, and Cancel in the pill of the calls; the smoke test's local remote ends too soon to
   see the spinner

@@ -44,6 +44,7 @@
 //   item <id> [<text>]   until the open menu has an item with this identifier, whose title, subtitle
 //                        or badge contains the text, if one is given
 //   checked <id>         until the item of the open menu with this identifier is checked
+//   unchecked <id>       until the item of the open menu with this identifier is not checked
 //   pick <id>            chooses the item of the open menu with this identifier
 //   menubar <id>         until the item of the menu bar with this identifier is enabled, and chooses it
 //   menubartitle <id> <text>  until the item of the menu bar with this identifier is shown, and its
@@ -949,6 +950,11 @@ final class UIScript {
                 return retry("the menu has no item \(argument)")
             }
             if item.state != .on { return retry("\(argument) is not checked") }
+        case "unchecked":
+            guard let item = menu()?.items.first(where: { $0.identifier?.rawValue == argument }) else {
+                return retry("the menu has no item \(argument)")
+            }
+            if item.state != .off { return retry("\(argument) is checked") }
         case "closemenu":
             if closing == nil {
                 guard let open = menu() else { fail("no menu is open") }

@@ -357,9 +357,15 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.DescriptionMeasured,
             },
             // A link of the summary or the description of the commit shown: an address opens in
-            // the browser, an issue of the area Issues is selected there (docs/decisions.md).
+            // the browser, an issue of the area Issues is selected there (docs/decisions.md). While
+            // View hides the Issues, a message links none of them.
             .{ .name = .@"commit.link.open", .do = .to(.@"Op.OpenLink"), .payload = t.MessageLinkChoice },
-            .{ .name = .@"commit.link.issue", .do = .to(.@"Op.ShowIssues"), .payload = t.MessageLinkChoice },
+            .{
+                .name = .@"commit.link.issue",
+                .do = .to(.@"Op.ShowIssues"),
+                .when = .issuesShown,
+                .payload = t.MessageLinkChoice,
+            },
             // The list scrolled near the end of the loaded commits.
             .{ .name = .@"history.loadMore", .do = .to(.@"Op.LoadHistory"), .when = .historyHasMore },
             // The text of the search field, sent as it is typed: the list shows the commits of the
@@ -415,8 +421,8 @@ pub const views: []const uim.def.View = &.{
     },
     // The Reflog of the sidebar: where HEAD was, entry by entry, the newest first, each with its
     // commit, and the details of the entry selected, as Tower's Reflog lists them; an entry's menu
-    // makes a branch at it or resets the current branch to it (docs/decisions.md). The settings
-    // hide it, and a window on it shows the History.
+    // makes a branch at it or resets the current branch to it (docs/decisions.md). View hides it,
+    // and a window on it shows the History.
     .{
         .name = .ReflogView,
         .kind = .main,
@@ -456,11 +462,12 @@ pub const views: []const uim.def.View = &.{
     },
     // The Issues of the sidebar, or a milestone of it: the issues the filter shows, nested under
     // their parents, and the issue selected (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // View hides them, and a window on them shows the Changes (docs/decisions.md).
     .{
         .name = .IssuesView,
         .kind = .main,
         .global = true,
-        .requires = of_repository,
+        .requires = .{ .holds = .issuesShown, .otherwise = .to(.ChangesView) },
         .form = .IssueForm,
         .view_model = t.IssuesModel,
         .actions = &.{

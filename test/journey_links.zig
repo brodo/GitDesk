@@ -173,6 +173,27 @@ test "a link to an issue of the area Issues selects it there, the list showing i
     try expectEqualStrings(linked_id, model.rows.?[0].id);
 }
 
+test "while View hides the Issues, a message links none of them, and `#41` is the hosting service's" {
+    const j = try shownWith("https://github.com/ada/engine.git");
+    defer j.destroy();
+    j.send(.@"sidebar.issues.toggle", {});
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try j.expectStack(&.{.HistoryView});
+    try expectText((try details(j)).descriptionParts[0], "Builds 2c41cac. Thanks ");
+    try expect(!try j.can(.@"commit.link.issue"));
+
+    j.send(.@"commit.select", .{ .shas = &.{"c3d4e5f6a7"} });
+    const words = (try details(j)).summaryParts;
+    try expectLink(words[3], "#41", .web, "https://github.com/ada/engine/issues/41");
+    for (words) |part| try expect(part.link != .issue);
+
+    // Shown again, they link the issues again.
+    j.send(.@"sidebar.issues.toggle", {});
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectLink((try details(j)).summaryParts[3], "#41", .issue, "Numbered there too");
+    try expect(try j.can(.@"commit.link.issue"));
+}
+
 test "an issue's id on a forge selects it in the area Issues, `#41` of the default mirror's also on github.com" {
     const j = try shownWith("https://github.com/ada/engine.git");
     defer j.destroy();
