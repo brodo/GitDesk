@@ -276,7 +276,8 @@ The levels are the library's. GitDesk's tests at each level:
     sequence the two once parted at, which runs to its end or fails, and then through the
     sequences of the seeds 0x159, 2 and 7, 300 effects each, about a minute in all. It draws each
     effect a session asks of an open repository: the changes, commits, branches, merges and
-    rebases, what waits and its conflicts, the stash, tags, worktrees, the remote, fetch, pull
+    rebases, what waits and its conflicts, the stash, tags, worktrees, the remotes added, renamed
+    and removed under several names, fetch, pull
     and push, the repository's settings and git's global identity, the issues read, written,
     changed in each way the app changes one and synced with the remote, from the fake's example
     written into both, and a new repository, a clone
@@ -291,7 +292,8 @@ The levels are the library's. GitDesk's tests at each level:
     and those a write or a sync of them left, each by its title and every field but its id, and
     where a repository was made, cloned or found with that repository's status. The status it compares
     is the branch and the default one, the branches, which are published, the remote, ahead and
-    behind, whether a fetch was made, the remotes' branches with their HEAD and who tracks each,
+    behind, whether a fetch was made, the remotes with who tracks each, the remotes' branches
+    with their HEAD and who tracks each,
     the changes by kind, the stash and its files, what waits, at an `edit` or a patch not
     applied, the conflicts with what each side did and the conflicts their markers mark, the
     files resolved, the commits of the first

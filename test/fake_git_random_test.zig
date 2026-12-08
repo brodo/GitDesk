@@ -109,6 +109,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.WorktreeAdd", 1 },
     .{ .@"Git.WorktreeRemove", 1 },
     .{ .@"Git.SetRemote", 1 },
+    .{ .@"Git.RenameRemote", 1 },
     .{ .@"Git.RemoveRemote", 1 },
     .{ .@"Git.Fetch", 1 },
     .{ .@"Git.Pull", 1 },
@@ -127,15 +128,16 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.CreateIssue", 2 },
     .{ .@"Git.EditIssue", 4 },
     .{ .@"Git.SyncIssues", 1 },
-    // Taken by a case alone: drawn, the seeds part at differences of other effects first.
-    .{ .@"Git.Reword", 0 },
-    .{ .@"Git.SetLocalSigning", 0 },
+    .{ .@"Git.Reword", 1 },
+    .{ .@"Git.SetLocalSigning", 1 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
 const files = [_][]const u8{ "a.txt", "b.txt", "c.txt", "x.log", "a b \"c\".txt" };
 const branch_names = [_][]const u8{ "topic", "side", "main", "fix/one" };
 const tag_names = [_][]const u8{ "v1", "v2", "v1" };
+/// The names a sequence gives remotes, each of the one remote it has.
+const remote_names = [_][]const u8{ "origin", "upstream", "fork" };
 /// What a sequence names that the repository doesn't hold, now and then.
 const missing_path = "missing.txt";
 const missing_branch = "nope";
@@ -259,6 +261,14 @@ const View = struct {
         return view.branches[n % view.branches.len];
     }
 
+    /// A remote the repository has, as the app core names one; one of `remote_names`, which it
+    /// may not have, where it has none or where `step` says so.
+    fn remote(view: *const View, step: Step, n: u8) []const u8 {
+        const remotes = view.status.remotes;
+        if (step.other() or remotes.len == 0) return remote_names[n % remote_names.len];
+        return remotes[n % remotes.len].name;
+    }
+
     fn change(view: *const View, step: Step, n: u8) ?[]const u8 {
         if (step.other()) return missing_path;
         if (view.changes.len == 0) return null;
@@ -307,7 +317,8 @@ fn onlyId(a: Allocator, id: ?[]const u8) ![]const []const u8 {
 fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: Step, at: usize) !?M.RequestOf(effect) {
     const s = step;
     // git's rebase starts beside a cherry-pick or a revert that waits, and keeps it, and a squash
-    // step can't amend beside it: the fake models none of that (gap e53ee7b).
+    // step can't amend beside it: the fake models none of that, and the app core offers none of
+    // them while a pick waits.
     switch (effect) {
         .@"Git.Rebase", .@"Git.Reorder", .@"Git.Squash", .@"Git.Reword" => if (picking(view.status)) return null,
         // A merge that rebases.
@@ -425,8 +436,10 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             else
                 view.status.worktrees[s.a % view.status.worktrees.len].path,
         },
-        .@"Git.SetRemote" => .{ .remote = "origin", .remoteUrl = view.url },
-        .@"Git.RemoveRemote" => .{ .remote = "origin" },
+        // A remote added by one of the names, or its URL set again.
+        .@"Git.SetRemote" => .{ .remote = remote_names[s.a % remote_names.len], .remoteUrl = view.url },
+        .@"Git.RenameRemote" => .{ .remote = view.remote(s, s.a), .name = remote_names[s.b % remote_names.len] },
+        .@"Git.RemoveRemote" => .{ .remote = view.remote(s, s.a) },
         // The repository's own identity, or none, which leaves it none at all.
         .@"Git.SetLocalConfig" => .{
             .identity = if (s.a % 3 == 0) null else .{ .name = "Ada at work", .email = "ada@work.example.com" },
@@ -584,6 +597,14 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     for (s.remoteBranches) |b| try w.print(" {s}/{s}{s} by {?s},", .{
         b.remote, b.branch, if (b.head) " (HEAD)" else "", b.trackedBy,
     });
+    // The remotes, each with the last part of its URL, which is somewhere else on each side, and
+    // the branches that track it.
+    try w.writeAll("\nremotes:");
+    for (s.remotes) |r| {
+        try w.print(" {s} at {?s} by", .{ r.name, if (r.url) |url| std.fs.path.basename(url) else null });
+        for (r.trackedBy) |b| try w.print(" {s}", .{b});
+        try w.writeByte(',');
+    }
     try w.writeByte('\n');
     try w.writeAll("changes:");
     for (try sortedChanges(a, s.changes)) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
@@ -1739,6 +1760,95 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 1 },
         .{ .effect = .@"Git.SetLocalSigning", .a = 0, .b = 0, .c = 1 },
         .{ .effect = .@"Git.RepositorySettings", .a = 0, .b = 0, .c = 1 },
+    },
+    // A revert that brings nothing while a `git am` waits, with a file resolved: the index the
+    // revert wrote forgets it.
+    &.{
+        .{ .effect = .@"Git.StashPop", .a = 52, .b = 60, .c = 145, .fork = .merge },
+        .{ .effect = .@"Git.ResetMixed", .a = 28, .b = 255, .c = 165 },
+        .{ .effect = .@"Git.WorktreeAdd", .a = 152, .b = 206, .c = 116, .mail = .then_not_applied },
+        .{ .effect = .@"Git.Revert", .a = 17, .b = 224, .c = 62 },
+    },
+    // A squash merge while a rebase waits, whose message lists a commit with the word a hook
+    // refuses.
+    &.{
+        .{ .effect = .@"Git.Add", .a = 34, .b = 241, .c = 252, .fork = .reorder },
+        .{ .effect = .@"Git.Branch", .a = 167, .b = 214, .c = 120, .cause = .hook },
+        .{ .effect = .@"Git.ResetHard", .a = 250, .b = 213, .c = 198 },
+        .{ .effect = .@"Git.Merge", .a = 74, .b = 88, .c = 235 },
+    },
+    // A revert stopped beside a `git am`, which a continue of the `git am` commits: the revert
+    // waits then.
+    &.{
+        .{ .effect = .@"Git.Switch", .a = 189, .b = 51, .c = 129, .mail = .alone, .three_way = true },
+        .{ .effect = .@"Git.Add", .a = 118, .b = 226, .c = 95 },
+        .{ .effect = .@"Git.Commit", .a = 24, .b = 209, .c = 199 },
+        .{ .effect = .@"Git.EditIssue", .a = 36, .b = 12, .c = 137, .fork = .revert },
+        .{ .effect = .@"Git.SyncIssues", .a = 92, .b = 158, .c = 164, .fork = .revert },
+        .{ .effect = .@"Git.Add", .a = 133, .b = 81, .c = 196 },
+        .{ .effect = .@"Git.Continue", .a = 137, .b = 222, .c = 19 },
+    },
+    // Two remotes and no origin: the status names the first by name.
+    &.{
+        .{ .effect = .@"Git.SetRemote", .a = 124, .b = 87, .c = 154 },
+        .{ .effect = .@"Git.SetRemote", .a = 245, .b = 42, .c = 18 },
+    },
+    // A soft reset while a revert waits gives it up; a detached checkout then keeps the deletion
+    // added, which the commit checked out has.
+    &.{
+        .{ .effect = .@"Git.Commit", .a = 68, .b = 18, .c = 117 },
+        .{ .effect = .@"Git.StashPop", .a = 148, .b = 0, .c = 109, .fork = .revert },
+        .{ .effect = .@"Git.ResolveFile", .a = 101, .b = 133, .c = 33 },
+        .{ .effect = .@"Git.ResetSoft", .a = 48, .b = 192, .c = 84 },
+        .{ .effect = .@"Git.CheckoutDetached", .a = 10, .b = 67, .c = 193 },
+    },
+    // A continue of a rebase while a file it tracks has a change not added.
+    &.{
+        .{ .effect = .@"Git.ResolveFile", .a = 69, .b = 58, .c = 83, .fork = .reorder },
+        .{ .effect = .@"Git.ResolveFile", .a = 7, .b = 244, .c = 252 },
+        .{ .effect = .@"File.Write", .a = 245, .b = 105, .c = 150 },
+        .{ .effect = .@"Git.Continue", .a = 13, .b = 106, .c = 87 },
+    },
+    // A clone of the empty remote: its branch tracks the remote's.
+    &.{.{ .effect = .@"Git.Clone", .a = 66, .b = 192, .c = 184 }},
+    // A commit while a cherry-pick that brought nothing waits, by the picked commit's author.
+    &.{
+        .{ .effect = .@"Git.CherryPick", .a = 162, .b = 111, .c = 137 },
+        .{ .effect = .@"Git.SetLocalConfig", .a = 50, .b = 98, .c = 137 },
+        .{ .effect = .@"File.Write", .a = 160, .b = 41, .c = 208, .fork = .revert },
+    },
+    // A revert that stops at a conflict and deletes `.gitignore`, which an earlier commit added:
+    // the file it left out is untracked.
+    &.{
+        .{ .effect = .@"File.Write", .a = 153, .b = 35, .c = 254 },
+        .{ .effect = .@"File.Write", .a = 204, .b = 70, .c = 8 },
+        .{ .effect = .@"Git.CheckoutDetached", .a = 171, .b = 177, .c = 102, .cause = .lock },
+        .{ .effect = .@"Git.Reorder", .a = 118, .b = 5, .c = 194, .cause = .lock },
+        .{ .effect = .@"Git.Add", .a = 11, .b = 241, .c = 135 },
+        .{ .effect = .@"Git.TagDelete", .a = 147, .b = 186, .c = 34, .fork = .revert },
+    },
+    // A merge beside a `git am` and the `CHERRY_PICK_HEAD` of a pick that brought nothing.
+    &.{
+        .{ .effect = .@"Git.StashPop", .a = 61, .b = 189, .c = 196, .cause = .lock },
+        .{ .effect = .@"Git.Merge", .a = 181, .b = 49, .c = 81, .cause = .lock },
+        .{ .effect = .@"Git.StashPush", .a = 121, .b = 4, .c = 150, .mail = .alone },
+        .{ .effect = .@"Git.ResetMixed", .a = 49, .b = 156, .c = 99 },
+        .{ .effect = .@"Git.CherryPick", .a = 19, .b = 59, .c = 185 },
+        .{ .effect = .@"Git.Merge", .a = 242, .b = 168, .c = 198 },
+    },
+    // A stash with no change on a branch whose first commit was undone.
+    &.{
+        .{ .effect = .@"Git.UndoFirstCommit", .a = 12, .b = 154, .c = 189 },
+        .{ .effect = .@"Git.StashPush", .a = 37, .b = 156, .c = 111 },
+    },
+    // A revert of a revert, which reapplies the commit.
+    &.{
+        .{ .effect = .@"Git.Push", .a = 255, .b = 136, .c = 133, .mail = .then_applied, .three_way = true },
+        .{ .effect = .@"File.AppendLine", .a = 121, .b = 206, .c = 42 },
+        .{ .effect = .@"File.AppendLine", .a = 243, .b = 247, .c = 109 },
+        .{ .effect = .@"Git.Diff", .a = 99, .b = 141, .c = 166, .fork = .merge },
+        .{ .effect = .@"Git.ResetMixed", .a = 202, .b = 83, .c = 48, .fork = .revert },
+        .{ .effect = .@"Git.Commit", .a = 212, .b = 194, .c = 19, .fork = .revert },
     },
 };
 

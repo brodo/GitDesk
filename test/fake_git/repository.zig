@@ -173,6 +173,18 @@ pub const other_author: t.Author = .{
     .offset = -300,
 };
 
+/// What git keeps of a merge, a cherry-pick or a revert that stopped while a `git am` waited.
+pub const AfterAm = struct {
+    operation: t.Operation,
+    /// The commit a cherry-pick or a revert stopped at.
+    pick: ?Pick = null,
+    /// What a merge keeps: its other commit, none for a squash, and its message.
+    merge_head: ?[]const u8 = null,
+    merge_msg: []const u8 = "",
+    merge_log: []const u8 = "",
+    squashing: bool = false,
+};
+
 pub const Repo = struct {
     /// Where it is on disk: this identifies it.
     path: []const u8,
@@ -233,6 +245,13 @@ pub const Repo = struct {
     abort_safety: ?[]const u8 = null,
     /// The summary of the commit the merge in progress makes: git's message of it.
     merge_msg: []const u8 = "",
+    /// What git's message of the squash merge in progress holds after its summary, as far as its
+    /// `prepare-commit-msg` hook reads it (`squashLog`).
+    merge_log: []const u8 = "",
+    /// A merge, a cherry-pick or a revert that stopped at a conflict while a `git am` waited, whose
+    /// `MERGE_HEAD`, `CHERRY_PICK_HEAD` or `REVERT_HEAD` git keeps: it waits once the `git am` is
+    /// over.
+    after_am: ?AfterAm = null,
     /// The rebase in progress stopped at an `edit` step, with no conflicted file: it waits for
     /// the commit to be changed, and refuses to go on while a change git tracks is not added.
     editing: bool = false,
@@ -807,6 +826,10 @@ pub fn cloneOf(world: *World, path: []const u8, url: []const u8) !*Repo {
     if (refIn(remote.branches.items, remote.head)) |tip| {
         link.head = remote.head;
         try setRef(a, &git.branches, remote.head, tip);
+        try world.setUpstream(repo, remote.head, "origin", remote.head);
+    } else if (remote.branches.items.len == 0) {
+        // Of a remote with no branch, the branch of its HEAD, which has no commit, tracks the
+        // branch of that name, which git's config names as for any clone.
         try world.setUpstream(repo, remote.head, "origin", remote.head);
     }
     try world.repos.append(a, repo);
@@ -1528,12 +1551,16 @@ pub fn trackingTips(world: *const World, a: Allocator, git: *const GitDir) ![]co
 }
 
 /// The remote fetch, pull and push of `branch` use: the one its upstream is on, else
-/// `origin`, else the first there is.
+/// `origin`, else the first by name, as `git remote` lists them.
 pub fn remoteOf(world: *const World, git: *GitDir, branch: ?[]const u8) ?*Link {
     _ = world;
     if (branch) |b| if (upstreamIn(git, b)) |up| if (linkNamed(git, up.remote)) |link| return link;
     if (linkNamed(git, "origin")) |link| return link;
-    return if (git.remotes.items.len != 0) &git.remotes.items[0] else null;
+    var first: ?*Link = null;
+    for (git.remotes.items) |*link| {
+        if (first == null or std.mem.lessThan(u8, link.name, first.?.name)) first = link;
+    }
+    return first;
 }
 
 /// The upstream of `branch` is the branch `merge` of the remote `remote`.
@@ -1564,7 +1591,20 @@ pub fn moveTo(world: *World, a: Allocator, repo: *Repo, target: []const u8, comm
 pub fn checkout(world: *World, a: Allocator, repo: *Repo, target: []const u8, branch: ?[]const u8) Error!void {
     const to = world.commitOf(target).?;
     const differing = try diffTrees(a, world.headTree(repo), to.tree);
+    // A change added whole that makes the file what `target` has is kept, as git keeps an entry of
+    // the index that is the new commit's (`twoway_merge` of git's unpack-trees.c): it is no
+    // change after the switch.
+    var as_target: std.ArrayList([]const u8) = .empty;
     for (differing) |file| if (changeOf(repo, file.path)) |change| {
+        if (has(repo.staged.items, file.path)) {
+            const then = try world.treeText(a, to.tree, file.path);
+            if (sameText(try world.indexText(a, repo, file.path), then) and
+                sameText(try world.workingText(a, repo, file.path), then))
+            {
+                try as_target.append(a, change.path);
+                continue;
+            }
+        }
         const untracked = change.kind == .new and !world.inIndex(repo, file.path);
         if (untracked) return world.fail(
             "error: The following untracked working tree files would be overwritten by checkout:\n\t{s}\n" ++
@@ -1578,6 +1618,7 @@ pub fn checkout(world: *World, a: Allocator, repo: *Repo, target: []const u8, br
         );
     };
     try world.materialize(repo);
+    for (as_target.items) |path| unchange(repo, path);
     world.dropHidden(repo, to.tree);
     // The index git writes keeps no conflict resolved before.
     repo.resolved.clearRetainingCapacity();
@@ -1589,6 +1630,12 @@ pub fn checkout(world: *World, a: Allocator, repo: *Repo, target: []const u8, br
         repo.branch = detached;
         repo.detached_at = to.sha;
     }
+}
+
+/// Whether two texts of a file are the same, or both no file.
+fn sameText(x: ?[]const u8, y: ?[]const u8) bool {
+    if (x == null or y == null) return x == null and y == null;
+    return eql(x.?, y.?);
 }
 
 /// The files of `tree` take the place of the files of `repo` that `.gitignore` leaves out.
@@ -1676,23 +1723,34 @@ pub fn mergeIn(
     for (merged.conflicts) |s| try touched.append(a, s.path);
     // Neither overwrites a change of the working tree: git refuses first.
     try world.untouched(repo, touched.items, "merge");
+    const message = if (squash) squashed else try world.keep(summary);
+    const log = if (squash) try squashLog(world, merging, ours) else "";
     if (merged.conflicts.len != 0) {
         const stopped = world.stop(repo, .merge, head.tree, merged);
         repo.orig_head = ours;
         repo.squashing = squash;
         repo.merge_head = if (squash) null else theirs.sha;
-        repo.merge_msg = if (squash) "Squashed commit of the following:" else try world.keep(summary);
+        repo.merge_msg = message;
+        repo.merge_log = log;
+        waitsAfterAm(repo);
         return stopped;
     }
+    // A squash that brings no change is not committed: the executor resets the index, which holds
+    // what HEAD has.
+    if (squash and sameTree(tree, head.tree)) return;
     try world.identified(repo);
-    // The merge's commit runs `prepare-commit-msg`; refused, the merge waits with what it merged
-    // added and nothing conflicted, as one that stopped at a conflict resolved.
-    if (!squash and hookRefuses(repo, summary, "")) {
+    // The merge's commit runs `prepare-commit-msg`, and so does a squash's, whose message lists the
+    // commits it brings; refused, the merge waits with what it merged added and nothing conflicted,
+    // as one that stopped at a conflict resolved.
+    if (hookRefuses(repo, message, log)) {
         try world.stopWith(repo, .merge, head.tree, merged);
         repo.orig_head = ours;
-        repo.squashing = false;
-        repo.merge_head = theirs.sha;
-        repo.merge_msg = try world.keep(summary);
+        repo.squashing = squash;
+        repo.merge_head = if (squash) null else theirs.sha;
+        repo.merge_msg = message;
+        repo.merge_log = log;
+        waitsAfterAm(repo);
+        if (squash) return world.fail(hook_refused, .{});
         return world.fail("{s}\nNot committing merge; use 'git commit' to complete the merge.", .{hook_refused});
     }
     var parents: std.ArrayList([]const u8) = .empty;
@@ -1701,11 +1759,43 @@ pub fn mergeIn(
     const made = try world.makeCommit(.{
         .parents = parents.items,
         .tree = tree,
-        .summary = if (squash) "Squashed commit of the following:" else summary,
+        .summary = message,
         .author = world.madeBy(repo),
     });
     world.dropHidden(repo, tree);
     try world.setTip(repo, made.sha);
+}
+
+/// The merge `repo` stopped at waits once the `git am` that waits beside it is over, if one does.
+fn waitsAfterAm(repo: *Repo) void {
+    if (repo.operation != .am) return;
+    repo.after_am = .{
+        .operation = .merge,
+        .merge_head = repo.merge_head,
+        .merge_msg = repo.merge_msg,
+        .merge_log = repo.merge_log,
+        .squashing = repo.squashing,
+    };
+}
+
+/// The summary of git's message of a squash merge.
+const squashed = "Squashed commit of the following:";
+
+/// What git's message of a squash merge of the commit `merging` into `ours` holds after its
+/// summary, as far as a `prepare-commit-msg` hook that looks for a word reads it: the log of each
+/// commit `merging` reaches and `ours` doesn't, with `Merge:` for one that merges, and its message.
+/// The shas, authors and dates of the log are left out, which hold none of the words a sequence's
+/// hook looks for (`squash_message` of git's builtin/merge.c).
+fn squashLog(world: *World, merging: []const u8, ours: []const u8) ![]const u8 {
+    const a = world.w();
+    const theirs = try world.reach(a, &.{merging});
+    const head = try world.reach(a, &.{ours});
+    var out: std.ArrayList(u8) = .empty;
+    for (world.made.items) |c| if (theirs.has(c) and !head.has(c)) {
+        if (c.merge()) try out.appendSlice(a, "Merge:\n");
+        try out.print(a, "    {s}\n    {s}\n", .{ c.summary, c.description });
+    };
+    return out.items;
 }
 
 /// What a merge message calls the current branch of `repo`: nothing for `main` or `master`,

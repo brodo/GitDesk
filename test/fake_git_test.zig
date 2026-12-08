@@ -403,30 +403,7 @@ test "a merge, a pick and a revert run while a rebase or a `git am` waits, and a
                 try expectEqual(0, out.code);
                 try b.f.world.stopToEdit(b.f.repo, 0);
             },
-            .am => {
-                try s.write("mail.mbox",
-                    \\From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-                    \\From: Grace Hopper <grace@example.com>
-                    \\Date: Mon, 1 Jan 2024 00:00:00 +0000
-                    \\Subject: [PATCH] Change absent.txt
-                    \\
-                    \\---
-                    \\
-                    \\diff --git a/absent.txt b/absent.txt
-                    \\index 1111111..2222222 100644
-                    \\--- a/absent.txt
-                    \\+++ b/absent.txt
-                    \\@@ -1 +1 @@
-                    \\-old
-                    \\+new
-                    \\--
-                    \\2.54.0
-                    \\
-                    \\
-                );
-                try s.gitFails("work", &.{ "am", "--quiet", try s.path("mail.mbox") });
-                try b.f.world.stopNotApplied(b.f.repo, .am, "Change absent.txt", &.{});
-            },
+            .am => try amNotApplied(&b),
         }
         try b.agree();
         const side = try b.shas("side");
@@ -443,6 +420,317 @@ test "a merge, a pick and a revert run while a rebase or a `git am` waits, and a
         };
         try b.agree();
     };
+}
+
+/// A `git am` of one patch, which changes a file no repository has, run on git's side, and the
+/// fake's stopped where git's does: at the patch, not applied.
+fn amNotApplied(b: *Both) !void {
+    try b.s.write("mail.mbox",
+        \\From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+        \\From: Grace Hopper <grace@example.com>
+        \\Date: Mon, 1 Jan 2024 00:00:00 +0000
+        \\Subject: [PATCH] Change absent.txt
+        \\
+        \\---
+        \\
+        \\diff --git a/absent.txt b/absent.txt
+        \\index 1111111..2222222 100644
+        \\--- a/absent.txt
+        \\+++ b/absent.txt
+        \\@@ -1 +1 @@
+        \\-old
+        \\+new
+        \\--
+        \\2.54.0
+        \\
+        \\
+    );
+    try b.s.gitFails("work", &.{ "am", "--quiet", try b.s.path("mail.mbox") });
+    try b.f.world.stopNotApplied(b.f.repo, .am, "Change absent.txt", &.{});
+}
+
+test "a revert or a pick that brings nothing forgets the conflicts resolved, beside a `git am` too" {
+    // Surprising: git's revert and cherry-pick merge, and write the index, before they find
+    // nothing to commit, which they refuse: the index written holds no conflict resolved before,
+    // also where a `git am` waits beside them.
+    const Command = enum { revert, cherry_pick };
+    for (std.enums.values(Command)) |command| for ([_]bool{ false, true }) |beside_am| {
+        errdefer std.debug.print("{t}, beside a git am: {}\n", .{ command, beside_am });
+        const s = try Sandbox.create();
+        defer s.destroy();
+        var b = try Both.init(s);
+        defer b.deinit();
+        const a = s.arena();
+        try b.commit("f.txt", try twelve(a, "2"), "Base");
+        try b.commit("g.txt", "g\n", "Add g");
+        const added = try b.shas("main");
+        try b.commit("g.txt", "g, changed\n", "Change g");
+        const changed = try b.shas("main");
+        try b.commit("g.txt", "g\n", "Change g back");
+        // A stash pop that conflicts in `f.txt`, resolved as HEAD has it.
+        try expect(try b.run(.@"File.Write", .{ .path = "f.txt", .text = try twelve(a, "stashed") }));
+        _ = try b.run(.@"Git.StashPush", {});
+        try b.commit("f.txt", try twelve(a, "ours"), "Ours");
+        try expect(!try b.run(.@"Git.StashPop", {}));
+        try expect(try b.run(.@"Git.ResolveFile", .{ .path = "f.txt", .choice = .head }));
+        if (beside_am) try amNotApplied(&b);
+        try b.agree();
+        // The change of `g.txt` undone since, or its adding, which HEAD has.
+        try expect(!switch (command) {
+            .revert => try b.runEach(.@"Git.Revert", .{ .sha = changed[0] }, .{ .sha = changed[1] }),
+            .cherry_pick => try b.runEach(
+                .@"Git.CherryPick",
+                .{ .shas = &.{added[0]}, .branch = "main" },
+                .{ .shas = &.{added[1]}, .branch = "main" },
+            ),
+        });
+        try b.agree();
+    };
+}
+
+test "a checkout keeps a change added that makes a file what the commit has, and refuses one that doesn't" {
+    // git takes the index's entry where it is the new commit's, whatever the commit before had.
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var b = try Both.init(s);
+    defer b.deinit();
+    const a = s.arena();
+    try b.commit("f.txt", try twelve(a, "base"), "Base");
+    const base = try b.shas("main");
+    try b.commit("f.txt", try twelve(a, "second"), "Second");
+    try expect(try b.run(.@"File.Write", .{ .path = "f.txt", .text = try twelve(a, "other") }));
+    try expect(try b.run(.@"Git.Add", .{ .paths = &.{"f.txt"} }));
+    try expect(!try b.runEach(.@"Git.CheckoutDetached", .{ .sha = base[0] }, .{ .sha = base[1] }));
+    try b.agree();
+    try expect(try b.run(.@"File.Write", .{ .path = "f.txt", .text = try twelve(a, "base") }));
+    try expect(try b.run(.@"Git.Add", .{ .paths = &.{"f.txt"} }));
+    try b.agree();
+    try expect(try b.runEach(.@"Git.CheckoutDetached", .{ .sha = base[0] }, .{ .sha = base[1] }));
+    try b.agree();
+}
+
+test "a rebase is not continued while a file it tracks has a change not added" {
+    // git refuses in words of a conflict, though none is there, whatever stopped the rebase.
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var b = try Both.init(s);
+    defer b.deinit();
+    const a = s.arena();
+    try b.commit("f.txt", try twelve(a, "2"), "Base");
+    try b.commit("f.txt", try twelve(a, "first"), "First");
+    const first = try b.shas("main");
+    try b.commit("f.txt", try twelve(a, "second"), "Second");
+    const second = try b.shas("main");
+    try expect(!try b.runEach(
+        .@"Git.Reorder",
+        .{ .shas = &.{second[0]}, .before = first[0] },
+        .{ .shas = &.{second[1]}, .before = first[1] },
+    ));
+    try expect(try b.run(.@"Git.Add", .{ .paths = &.{"f.txt"} }));
+    try expect(try b.run(.@"File.Write", .{ .path = "f.txt", .text = try twelve(a, "edited") }));
+    try b.agree();
+    try expect(!try b.run(.@"Git.Continue", {}));
+    try b.agree();
+    // Added, it is continued.
+    try expect(try b.run(.@"Git.Add", .{ .paths = &.{"f.txt"} }));
+    _ = try b.run(.@"Git.Continue", {});
+    try b.agree();
+}
+
+test "a revert that deletes `.gitignore` leaves nothing out, whether it commits or stops at a conflict" {
+    for ([_]bool{ false, true }) |conflicts| {
+        errdefer std.debug.print("conflicts: {}\n", .{conflicts});
+        const s = try Sandbox.create();
+        defer s.destroy();
+        var b = try Both.init(s);
+        defer b.deinit();
+        const a = s.arena();
+        try b.commit("f.txt", try twelve(a, "2"), "Base");
+        try expect(try b.run(.@"File.Write", .{ .path = ".gitignore", .text = "*.log\n" }));
+        try expect(try b.run(.@"File.Write", .{ .path = "f.txt", .text = try twelve(a, "first") }));
+        try expect(try b.run(.@"Git.Add", .{ .paths = &.{ ".gitignore", "f.txt" } }));
+        try expect(try b.run(.@"Git.Commit", message("Ignore logs")));
+        const ignoring = try b.shas("main");
+        if (conflicts) try b.commit("f.txt", try twelve(a, "second"), "Second");
+        try expect(try b.run(.@"File.Write", .{ .path = "x.log", .text = "log\n" }));
+        try b.agree();
+        try expectEqual(!conflicts, try b.runEach(.@"Git.Revert", .{ .sha = ignoring[0] }, .{ .sha = ignoring[1] }));
+        try b.agree();
+    }
+}
+
+test "a stash on a branch without a commit fails, with no change too" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var b = try Both.init(s);
+    defer b.deinit();
+    const head = try b.shas("main");
+    try expect(try b.runEach(.@"Git.UndoFirstCommit", .{ .sha = head[0] }, .{ .sha = head[1] }));
+    try expect(!try b.run(.@"Git.StashPush", {}));
+    try b.agree();
+}
+
+test "a revert of a revert reapplies the commit, but of one reverted twice" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var b = try Both.init(s);
+    defer b.deinit();
+    try b.commit("f.txt", "f\n", "Change f");
+    for (0..2) |_| {
+        const head = try b.shas("main");
+        try expect(try b.runEach(.@"Git.Revert", .{ .sha = head[0] }, .{ .sha = head[1] }));
+        try b.agree();
+    }
+    try b.commit("g.txt", "g\n", "Revert \"Revert \"Add g\"\"");
+    const head = try b.shas("main");
+    try expect(try b.runEach(.@"Git.Revert", .{ .sha = head[0] }, .{ .sha = head[1] }));
+    try b.agree();
+}
+
+test "a commit while a cherry-pick waits at a commit is by that commit's author" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var b = try Both.init(s);
+    defer b.deinit();
+    try b.commit("f.txt", "f\n", "Base");
+    try expect(try b.run(.@"Git.Branch", .{ .name = "topic", .from = null }));
+    try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+    try b.commit("g.txt", "g\n", "Add g");
+    const topic = try b.shas("topic");
+    try expect(try b.run(.@"Git.Switch", .{ .branch = "main" }));
+    try b.commit("g.txt", "g\n", "Add g too");
+    // The pick brings nothing, and waits at the commit.
+    try expect(!try b.runEach(
+        .@"Git.CherryPick",
+        .{ .shas = &.{topic[0]}, .branch = "main" },
+        .{ .shas = &.{topic[1]}, .branch = "main" },
+    ));
+    try b.agree();
+    const who: t.Identity = .{ .name = "Ada at work", .email = "ada@work.example" };
+    try expect(try b.run(.@"Git.SetLocalConfig", .{ .identity = who }));
+    try b.commit("h.txt", "h\n", "Add h");
+    try b.agree();
+    const real = (try b.s.status(b.repo)).commits[0].author.?;
+    const faked = (try b.f.status()).commits[0].author.?;
+    try std.testing.expectEqualStrings(real.name, faked.name);
+    try std.testing.expect(!std.mem.eql(u8, real.name, who.name));
+}
+
+test "a soft reset gives up a pick or a revert that waits, as every reset of no path does" {
+    const Command = enum { cherry_pick, revert };
+    for (std.enums.values(Command)) |command| {
+        errdefer std.debug.print("{t}\n", .{command});
+        const s = try Sandbox.create();
+        defer s.destroy();
+        var b = try Both.init(s);
+        defer b.deinit();
+        const a = s.arena();
+        try b.commit("f.txt", try twelve(a, "2"), "Base");
+        try expect(try b.run(.@"Git.Branch", .{ .name = "topic", .from = null }));
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+        try b.commit("f.txt", try twelve(a, "theirs"), "Theirs");
+        const topic = try b.shas("topic");
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "main" }));
+        try b.commit("f.txt", try twelve(a, "first"), "First");
+        const first = try b.shas("main");
+        try b.commit("f.txt", try twelve(a, "second"), "Second");
+        try expect(!switch (command) {
+            .cherry_pick => try b.runEach(
+                .@"Git.CherryPick",
+                .{ .shas = &.{topic[0]}, .branch = "main" },
+                .{ .shas = &.{topic[1]}, .branch = "main" },
+            ),
+            .revert => try b.runEach(.@"Git.Revert", .{ .sha = first[0] }, .{ .sha = first[1] }),
+        });
+        try expect(try b.run(.@"Git.ResolveFile", .{ .path = "f.txt", .choice = .head }));
+        try b.agree();
+        try expect(try b.run(.@"Git.ResetSoft", {}));
+        try b.agree();
+    }
+}
+
+test "a merge, a pick and a revert stopped beside a `git am` wait once it is continued" {
+    // Surprising: git keeps the `MERGE_HEAD`, `CHERRY_PICK_HEAD` or `REVERT_HEAD` of a command that
+    // stopped at a conflict while a `git am` waited, and the status names the `git am` first; once
+    // that is over by a continue that commits what was added, the command waits, and is continued;
+    // a skip or an abort, which reset the index, give it up with the `git am`.
+    const Command = enum { merge, cherry_pick, revert };
+    const End = enum { commit, skip, abort };
+    for (std.enums.values(Command)) |command| for (std.enums.values(End)) |end| {
+        errdefer std.debug.print("{t}, the git am ended by {t}\n", .{ command, end });
+        const s = try Sandbox.create();
+        defer s.destroy();
+        // git's commits are of one second, as the fake's are: the log lists those after a merge
+        // in the order it reached them, on both sides, whatever the clock.
+        for ([_]*std.process.Environ.Map{ &s.executors.shared.git.env, &s.harness_env }) |env| {
+            try env.put("GIT_AUTHOR_DATE", "1794920580 +0100");
+            try env.put("GIT_COMMITTER_DATE", "1794920580 +0100");
+        }
+        var b = try Both.init(s);
+        defer b.deinit();
+        const a = s.arena();
+        try b.commit("f.txt", try twelve(a, "2"), "Base");
+        try expect(try b.run(.@"Git.Branch", .{ .name = "topic", .from = null }));
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+        try b.commit("f.txt", try twelve(a, "theirs"), "Theirs");
+        const topic = try b.shas("topic");
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "main" }));
+        try b.commit("f.txt", try twelve(a, "first"), "First");
+        const first = try b.shas("main");
+        try b.commit("f.txt", try twelve(a, "second"), "Second");
+        try amNotApplied(&b);
+        try expect(!switch (command) {
+            .merge => try b.run(.@"Git.Merge", .{ .branch = "topic", .strategy = .merge }),
+            .cherry_pick => try b.runEach(
+                .@"Git.CherryPick",
+                .{ .shas = &.{topic[0]}, .branch = "main" },
+                .{ .shas = &.{topic[1]}, .branch = "main" },
+            ),
+            .revert => try b.runEach(.@"Git.Revert", .{ .sha = first[0] }, .{ .sha = first[1] }),
+        });
+        try b.agree();
+        // Added as it is, for the continue to commit; or resolved as HEAD has it, so that the index
+        // holds what HEAD has, as a skip asks.
+        if (end == .commit)
+            try expect(try b.run(.@"Git.Add", .{ .paths = &.{"f.txt"} }))
+        else
+            try expect(try b.run(.@"Git.ResolveFile", .{ .path = "f.txt", .choice = .head }));
+        try b.agree();
+        _ = switch (end) {
+            .commit => try b.run(.@"Git.Continue", {}),
+            .skip => try b.run(.@"Git.Skip", {}),
+            .abort => try b.run(.@"Git.Abort", {}),
+        };
+        try b.agree();
+        _ = try b.run(.@"Git.Continue", {});
+        try b.agree();
+    };
+}
+
+test "a pick that brings nothing beside a `git am` keeps its commit, and a merge is refused then" {
+    // git writes `CHERRY_PICK_HEAD` before it finds nothing to commit, beside a `git am` too, and a
+    // merge refuses to start beside it.
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var b = try Both.init(s);
+    defer b.deinit();
+    try b.commit("f.txt", "f\n", "Base");
+    try expect(try b.run(.@"Git.Branch", .{ .name = "topic", .from = null }));
+    try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+    try b.commit("g.txt", "g\n", "Add g");
+    const topic = try b.shas("topic");
+    try b.commit("h.txt", "h\n", "Add h");
+    try expect(try b.run(.@"Git.Switch", .{ .branch = "main" }));
+    try b.commit("g.txt", "g\n", "Add g too");
+    try amNotApplied(&b);
+    try expect(!try b.runEach(
+        .@"Git.CherryPick",
+        .{ .shas = &.{topic[0]}, .branch = "main" },
+        .{ .shas = &.{topic[1]}, .branch = "main" },
+    ));
+    try b.agree();
+    try expect(!try b.run(.@"Git.Merge", .{ .branch = "topic", .strategy = .merge }));
+    try b.agree();
 }
 
 test "a merge, a pick, a revert, a rebase, a reorder and a stash pop stop at a conflict as git does" {
@@ -606,6 +894,36 @@ test "a commit a hook refuses: of a commit, a merge, a pick, a rebase and a reve
             }
             try expect(try b.run(.@"Git.Commit", message("Add t")));
         }
+        try expect(try b.run(.@"Git.Continue", {}));
+        try b.agree();
+    }
+}
+
+test "a squash merge's message lists the commits it brings, which a hook refuses, and one without a change makes none" {
+    // git's message of a squash merge is its log of the commits squashed, which `prepare-commit-msg`
+    // reads: refused for a word of one, the squash waits with its changes added, and a continue
+    // commits it once the hook lets it. A squash whose changes HEAD has commits nothing, and waits
+    // for nothing.
+    for ([_]bool{ false, true }) |brings_nothing| {
+        errdefer std.debug.print("brings nothing: {}\n", .{brings_nothing});
+        const s = try Sandbox.create();
+        defer s.destroy();
+        var b = try Both.init(s);
+        defer b.deinit();
+        try b.commit("f.txt", "f\n", "Base");
+        try expect(try b.run(.@"Git.Branch", .{ .name = "topic", .from = null }));
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "topic" }));
+        try b.commit("g.txt", "g\n", "Change g");
+        try expect(try b.run(.@"Git.Switch", .{ .branch = "main" }));
+        if (brings_nothing) try b.commit("g.txt", "g\n", "Add g") else try b.commit("m.txt", "m\n", "Main");
+        try hookOf(&b, "Change");
+        const merged = try b.run(.@"Git.Merge", .{ .branch = "topic", .strategy = .squash });
+        try expectEqual(brings_nothing, merged);
+        try b.agree();
+        if (brings_nothing) continue;
+        try expect(!try b.run(.@"Git.Continue", {}));
+        try b.agree();
+        try hookOf(&b, null);
         try expect(try b.run(.@"Git.Continue", {}));
         try b.agree();
     }
@@ -952,6 +1270,16 @@ test "the repository settings read back what they set, and origin removed is no 
     try expect(!(try s.status(repo)).remote and !(try f.status()).remote);
     _ = try s.expectFailure(.@"Git.RemoveRemote", repo, .{ .remote = "origin" });
     try f.fails(.@"Git.RemoveRemote", .{ .remote = "origin" });
+
+    // Without origin, a branch that tracks none has the first remote by name, whichever was added
+    // first.
+    for ([_][]const u8{ "upstream", "fork" }) |name| {
+        try s.call(.@"Git.SetRemote", repo, .{ .remote = name, .remoteUrl = url });
+        try f.call(.@"Git.SetRemote", .{ .remote = name, .remoteUrl = url });
+    }
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try std.testing.expectEqualStrings("fork", st.remoteName.?);
+    }
 }
 
 test "the issues a repository keeps read the same, none and the example, with those not pushed" {
@@ -1862,6 +2190,9 @@ test "a new repository and a clone are made in the folder of a repository in the
             try std.testing.expectEqualStrings("main", made.branch);
             try expectEqual(0, made.totalCommits);
             try expectEqual(i == 1, made.remote);
+            // The clone's branch without a commit tracks the remote's of its name, as git's config
+            // says of any clone.
+            if (i == 1) try std.testing.expectEqualStrings("main", made.remotes[0].trackedBy[0]);
         }
     }
 }
