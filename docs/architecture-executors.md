@@ -142,9 +142,9 @@ How an executor works:
     state, a patch read into the machine's types, git's stack of
     stashes read into the entries that name a branch, what the status reads, each by what it
     reads, into the machine's types (the refs and the counts of the branches against HEAD, what
-    git's config says of the branches, what waits and where it stands, the history and its
-    count), and the status snapshot, which reads the working tree, its worktrees and the stash
-    and puts those together;
+    git's config says of the branches, the parent each is stacked on and what it lacks of it
+    among it, what waits and where it stands, the history and its count), and the status
+    snapshot, which reads the working tree, its worktrees and the stash and puts those together;
   - `diff_syntax.zig`: the colours of a diff's lines, its two files read and tokenised, on the
     tokeniser (`gitdesk_syntax`), whose grammars (`gitdesk_grammars`) `shared.zig` holds;
   - `images.zig`: the versions of an image a diff shows, its format by its extension, its bytes
@@ -157,11 +157,14 @@ How an executor works:
   - `work.zig`: `Work`, one effect on its way through its executor;
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
     others that need no other, and those that build on them, such as `changes.zig` and
-    `remote.zig`; `tools.zig` finds the diff and merge tools GitDesk knows, and has git start
-    one, `git difftool` beside GitDesk and `git mergetool` waited for, GitDesk's definition of
-    the tool on their command line; `signing.zig` lists the keys that can sign, GPG's by `gpg
-    --list-secret-keys --with-colons` and SSH's from `~/.ssh/*.pub` and `ssh-add -L`, reads and
-    writes what a config says of signing, and reads a commit's signature, its kind from the
+    `remote.zig`; `stack.zig` writes the parent of a branch and its base in git's config as a
+    branch is made, renamed and deleted
+    ([ADR 0299](adr/0299-a-branch-is-stacked-on-its-parent.md)); `tools.zig` finds the diff and
+    merge tools GitDesk knows, and has git start one, `git difftool` beside GitDesk and `git
+    mergetool` waited for, GitDesk's definition of the tool on their command line;
+    `signing.zig` lists the keys that can sign, GPG's by `gpg --list-secret-keys
+    --with-colons` and SSH's from `~/.ssh/*.pub` and `ssh-add -L`, reads and writes what a
+    config says of signing, and reads a commit's signature, its kind from the
     header of the raw commit and git's verdict from `%G?`, `%GS` and `%GK`, which `changes.zig`
     adds to the diff of one commit without a file; `issues.zig` alone imports git-native-issuez,
     and the module `gitdesk_issues` (`src/issues.zig`), which turns the library's issues into the machine's types;

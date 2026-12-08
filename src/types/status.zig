@@ -449,6 +449,13 @@ pub const BranchTip = struct {
     /// is fully merged into it, as `git branch --merged` says. The default branch is not, nor is a
     /// branch at its tip, as one just made is.
     merged: bool = false,
+    /// The local branch it is stacked on, as git's config names it (`branch.<name>.gitdeskParent`),
+    /// where the repository has that branch; null for none
+    /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    parent: ?[]const u8 = null,
+    /// The commits of `parent` it lacks, which mark its row "Behind parent": counted where the
+    /// parent is another branch than the default one, 0 otherwise.
+    behindParent: u32 = 0,
 };
 
 /// The counts against the commit `head` the app core holds, by the tips of the branches, which a

@@ -1253,7 +1253,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     defer j.destroy();
     j.send(.@"branch.new.open", {});
     var model = (try j.shown()).top().view_model.CreateBranchDialog;
-    const based = "Your new branch will be based on your currently checked out branch (main).";
+    const based = "Your new branch will be based on your currently checked out branch (main), and stacked on it.";
     try expectEqualStrings(based, model.explanation.?);
     j.send(.@"dialog.cancel", {});
 

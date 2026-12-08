@@ -45,6 +45,7 @@ const remote = @import("remote.zig");
 const conflicts = @import("conflicts.zig");
 const integrate = @import("integrate.zig");
 const branches = @import("branches.zig");
+const stack = @import("stack.zig");
 const stash = @import("stash.zig");
 const stash_entries = @import("stash_entries.zig");
 const tags = @import("tags.zig");
@@ -541,6 +542,7 @@ test {
     _ = conflicts;
     _ = integrate;
     _ = branches;
+    _ = stack;
     _ = stash;
     _ = stash_entries;
     _ = tags;

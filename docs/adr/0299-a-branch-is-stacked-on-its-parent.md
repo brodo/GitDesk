@@ -89,7 +89,7 @@ well (`gitflow.branch.<name>.base`), and which every worktree of the repository 
   the parent the branch lacks (`git rev-list --count <branch>..<parent>`), counted where the
   parent is another branch than the default one. The keys are read with the config the status
   reads now (`branch_config.zig`, `branch\..*\.gitdesk(parent|base)`); git lists them in lower
-  case. `src/exec/stack.zig` reads and writes them.
+  case. `src/exec/stack.zig` writes them.
 - **Making a branch.** `CreateBranchRequest` gets `parent: ?[]const u8`, set by the app core
   where the new branch is based on the branch checked out; `Git.Branch` writes the two keys after
   the branch is made, the base its tip.

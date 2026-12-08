@@ -1057,7 +1057,8 @@ shell doesn't draw says *This view is not built yet.* (`GD_TEXT_view_not_built`)
 The core gives each dialog its words in a model of its kind
 ([ADR 0075](../adr/index.md#0075)). A dialog with a
 form has a `FormDialogModel`: the title, the text of the primary button and an explanation
-beside the fields ("Your new branch will be based on your currently checked out branch (main).",
+beside the fields ("Your new branch will be based on your currently checked out branch (main), and
+stacked on it.",
 "main is on the remote. Renaming it here doesn't rename the branch on the remote."). `MergeDialog`,
 `RebaseDialog` and `CherryPickDialog` have a `BranchPickModel`: the title and the primary button
 with what they name, the branches to pick from (all but the current one), and a status line once
@@ -1166,7 +1167,8 @@ the model section 8.4 names.
 - `CreateBranchDialog`
   - Title: Create a Branch
   - Fields / widgets: Name. Live sanitizing warning "⚠ Will be created as feature-x". Help text
-    "Your new branch will be based on your currently checked out branch (main). main is the *default
+    "Your new branch will be based on your currently checked out branch (main), and stacked on it.
+    main is the *default
     branch*…". When opened from a commit, the help text names the commit instead
   - Primary: Create Branch
 - `SwitchBranchDialog`

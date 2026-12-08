@@ -187,6 +187,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.CreateBranch" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
             .from = if (p.startPoint) |start| dupe(a, start) else null,
+            .parent = stackedOn(a, app, p.startPoint),
         },
         // A remote's branch checks out the local branch that tracks it, or makes one (ADR 0215).
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => uim.typed.clone(a, app.checkoutOf(p)),
@@ -222,7 +223,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse "");
             const sha = p.sha orelse return invalid(op, "no commit to pick is named");
             const shas = must(a.dupe([]const u8, &.{dupe(a, sha)}));
-            break :made .{ .create = .{ .name = name }, .pick = .{ .shas = shas, .branch = name } };
+            const create: t.CreateBranchRequest = .{ .name = name, .parent = stackedOn(a, app, null) };
+            break :made .{ .create = create, .pick = .{ .shas = shas, .branch = name } };
         },
         .@"Op.ResolveConflictedFile" => .{
             .path = dupe(a, p.path),
@@ -555,6 +557,15 @@ fn cannot(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
 
 /// Whether the last commit has the file at `path`, as the status the model
 /// holds says: a new file, untracked or added, is in none.
+/// The parent of a branch made at `start`, or at HEAD without one: the branch checked out, where
+/// the new branch is based on it; none for a commit, a detached HEAD or a branch without a commit
+/// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+fn stackedOn(a: Allocator, app: *const Window, start: ?[]const u8) ?[]const u8 {
+    const s = app.st();
+    if (start != null or s.tip != .branch or s.branch.len == 0) return null;
+    return dupe(a, s.branch);
+}
+
 fn committed(app: *const Window, path: []const u8) bool {
     const s = app.st();
     if (s.totalCommits == 0) return false;

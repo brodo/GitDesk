@@ -234,6 +234,11 @@ pub fn snapshot(
     const default = refs.default orelse refs_of.localDefault(branches, current);
     const merges = refs.branches.len > 1 and contains(refs.branches, default);
     var merged_into_read = if (merges) io.async(git.besideOf(refs_of.mergedInto), .{ r.*, .{default} }) else null;
+    // The commits of its parent each stacked branch lacks, which mark its row "Behind parent"
+    // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    const stacked = try branch_config.presentOf(a, try branch_config.stackedOf(a, branch_remotes), refs.branches);
+    const behind_args = .{ r.*, .{ stacked, default } };
+    var behind_read = if (stacked.len != 0) io.async(git.besideOf(branch_config.countBehind), behind_args) else null;
     // The history of the commit the status names, so that its count is of that commit whatever
     // HEAD is by the time git counts it.
     const head: ?[]const u8 = if (tree.unborn) null else tree.oid;
@@ -246,10 +251,12 @@ pub fn snapshot(
     const marked_out: ?git.Beside([]const t.Conflict) = if (marked_read) |*f| f.await(io) else null;
     const counts_out: ?git.Beside([]const t.BranchCount) = if (counts_read) |*f| f.await(io) else null;
     const merged_into_out: ?git.Beside([]const u8) = if (merged_into_read) |*f| f.await(io) else null;
+    const behind_out: ?git.Beside([]const u32) = if (behind_read) |*f| f.await(io) else null;
     const history = try history_read;
     if (head) |sha| if (known == null) try totals.put(io, repository, sha, cut_at, history.total);
     const branch_counts = if (counts_out) |out| try out.take(r) else &.{};
     const merged_into = if (merged_into_out) |out| try out.take(r) else "";
+    const behind = if (behind_out) |out| try out.take(r) else &.{};
     const not_applied = if (index_out) |answer| try answer.take(r) else false;
     const patch = if (patches_wait) try what_waits.patchSubject(r, paths) else null;
     const merged = if (merged_out) |out| what_waits.onlyBranch(try out.take(r)) else null;
@@ -298,7 +305,12 @@ pub fn snapshot(
         .remoteBranches = try refs_of.remoteBranchesOf(a, refs, remotes, current),
         .remotes = try branch_config.remotesOf(a, branch_remotes, remotes),
         .branchCounts = branch_counts,
-        .branchTips = try refs_of.branchTipsOf(a, refs, default, merged_into),
+        .branchTips = try branch_config.markTips(
+            a,
+            try refs_of.branchTipsOf(a, refs, default, merged_into),
+            stacked,
+            behind,
+        ),
         .commitTemplate = commit_template,
         .lfsPatterns = try lfs_patterns.read(io, a, r.cwd),
     };

@@ -283,8 +283,8 @@ fn pinnedRows(a: Allocator, app: *const Window, selected: ?core.BranchOf) []cons
 const local_prefix = "refs/heads/";
 
 /// The row of the local branch `name`, titled `title`, under the row `parent`, with its marks: the
-/// branch checked out, the default one, one not published, one fully merged, one stale, one another
-/// worktree has checked out, and the one the history shows, `selected`.
+/// branch checked out, the default one, one not published, one fully merged, one stale, one behind
+/// its parent, one another worktree has checked out, and the one the history shows, `selected`.
 fn localRow(
     a: Allocator,
     app: *const Window,
@@ -307,6 +307,7 @@ fn localRow(
         .published = app.isPublished(name),
         .merged = if (tip) |known| known.merged else false,
         .stale = if (tip) |known| app.isStale(known) else false,
+        .behindParent = if (tip) |known| known.behindParent != 0 else false,
         .worktree = if (worktree) |folder| texts.inWorktree(a, folder.name()) else null,
         .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
     };

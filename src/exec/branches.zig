@@ -14,6 +14,7 @@ const history_of = @import("history.zig");
 const changes = @import("changes.zig");
 const stash = @import("stash.zig");
 const stash_entries = @import("stash_entries.zig");
+const stack = @import("stack.zig");
 const conflicts = @import("conflicts.zig");
 const submodules = @import("submodules.zig");
 const Work = @import("work.zig").Work;
@@ -35,6 +36,13 @@ pub fn create(work: *Work, request: t.CreateBranchRequest) !void {
     try args.appendSlice(work.arena, &.{ "branch", "--end-of-options", request.name });
     if (request.from) |from| try args.append(work.arena, from);
     _ = try work.run.out(args.items);
+    // Stacked on the branch it is based on, at the commit it starts at
+    // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    if (request.parent) |parent| {
+        const ref = try work.arena.print("refs/heads/{s}", .{request.name});
+        const tip = std.mem.trimEnd(u8, try work.run.out(&.{ "rev-parse", "--verify", ref }), "\r\n");
+        try stack.keep(work, request.name, parent, tip);
+    }
 }
 
 /// Checks out the branch `request.branch`; with `request.track`, makes it first from that branch of
@@ -215,6 +223,7 @@ pub fn rename(work: *Work, request: t.RenameBranchRequest) !void {
         _ = try r.out(&.{ "branch", "--unset-upstream", "--end-of-options", request.name });
     }
     if (!std.mem.eql(u8, request.branch, request.name)) try stash.move(work, request.branch, request.name);
+    try stack.followRename(work, request.branch, request.name);
 }
 
 /// Deletes the branch `request.branch`, merged or not, and with
@@ -260,6 +269,9 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
             }
         }
     }
+    // The branches stacked on it are stacked on its parent
+    // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    try stack.beforeDelete(work, branch);
     _ = try r.out(&.{ "branch", "--delete", "--force", "--end-of-options", branch });
 }
 

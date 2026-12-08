@@ -376,6 +376,8 @@ pub fn disturbAs(world: *World, a: Allocator, change: Change) !S.Disturbed {
             } else return .unchanged;
             dropRef(&repo.git.branches, branch);
             dropUpstream(repo.git, branch);
+            // git drops its section, its parent with it; those stacked on it keep its name.
+            try repo_file.keepParent(world, repo.git, branch, null, "");
             world.changes += 1;
             return watched(world, a, repo);
         },
@@ -606,6 +608,7 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             const branch = branches[random.uintLessThan(usize, branches.len)].name;
             dropRef(&repo.git.branches, branch);
             dropUpstream(repo.git, branch);
+            try repo_file.keepParent(world, repo.git, branch, null, "");
         },
         // A branch is renamed, the one checked out too, which HEAD follows; its upstream stays.
         18 => if (repo.git.branches.items.len != 0) {
@@ -618,6 +621,8 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             for (repo.git.upstreams.items) |*up| if (eql(up.branch, was)) {
                 up.branch = name;
             };
+            // git moves its section, its parent with it; those stacked on it keep its old name.
+            if (repo_file.stackedOf(repo.git, was)) |s| s.branch = name;
             const main = mainOf(repo);
             if (eql(main.branch, was)) main.branch = name;
             for (main.worktrees.items) |path| if (world.find(path)) |linked| {

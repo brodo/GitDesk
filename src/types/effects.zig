@@ -372,6 +372,9 @@ pub const ChangesPatchExport = struct {
 pub const CreateBranchRequest = struct {
     name: []const u8,
     from: ?[]const u8 = null,
+    /// The branch checked out, which a branch based on it is stacked on: kept in git's config with
+    /// the commit the new branch starts at (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    parent: ?[]const u8 = null,
 };
 
 pub const MergeRequest = struct {

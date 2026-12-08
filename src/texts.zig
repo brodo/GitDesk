@@ -276,6 +276,9 @@ pub const not_published = "Not published";
 // (docs/decisions.md).
 pub const fully_merged = "Fully merged";
 pub const stale = "Stale";
+// The mark of a local branch's row whose parent, not the default branch, has commits it lacks
+// (`BranchRow.behindParent`) (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub const behind_parent = "Behind parent";
 // Branch › Review Branches… (`branch.review.open`): the dialog that lists the branches fully merged
 // and stale, and deletes those picked, as Tower's Branches Review (docs/decisions.md).
 pub const review_branches_ellipsis = "Review Branches\u{2026}";

@@ -1,21 +1,23 @@
 //! What git's config says of the branches and the remotes: the remote each branch's fetch, pull and
-//! push use, how a pull of it brings the commits it fetched, and the URL of each remote
-//! (docs/architecture-executors.md).
+//! push use, how a pull of it brings the commits it fetched, the URL of each remote, and the parent
+//! each branch is stacked on, with the commits of it the branch lacks
+//! (docs/architecture-executors.md, docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const t = @import("gitdesk_machine").types;
+const git = @import("git.zig");
 
 /// The remote each branch names in git's config, with a branch to merge or without one, and how a
 /// pull of each brings the commits it fetched, with the keys a pull falls back on, and the URLs of
-/// the remotes: a key and its value after a line end, which NUL ends; a key set without a value has
-/// no line end. git matches keys whose section and name it writes in lower case, and says that none
-/// is set with exit code 1.
+/// the remotes, and the parent each branch is stacked on with its base (`stack.zig`): a key and its
+/// value after a line end, which NUL ends; a key set without a value has no line end. git matches
+/// keys whose section and name it writes in lower case, and says that none is set with exit code 1.
 pub const branch_remotes_args = [_][]const u8{
     "config",
     "--null",
     "--get-regexp",
-    "^(branch\\..*\\.(remote|rebase)|remote\\..*\\.url|pull\\.rebase|rebase\\.autostash)$",
+    "^(branch\\..*\\.(remote|rebase|gitdeskparent|gitdeskbase)|remote\\..*\\.url|pull\\.rebase|rebase\\.autostash)$",
 };
 
 /// The remotes `remotes` lists, as `git remote` printed them, each with its first URL and the
@@ -155,9 +157,121 @@ pub fn pullConfigOf(configured: []const u8, branch: []const u8) PullConfig {
 
 // ---- tests ----
 
+// ---- the branches stacked on one another ----
+
+/// A branch whose config names a parent (`branch.<name>.gitdeskParent`), with the base it names
+/// (`branch.<name>.gitdeskBase`), if any.
+pub const Stacked = struct {
+    branch: []const u8,
+    parent: []const u8,
+    base: ?[]const u8 = null,
+};
+
+/// The branches `configured` names a parent of, git's config as `branch_remotes_args` prints it,
+/// each once, in the order git lists them, with the last value of each key, as git reads a key set
+/// more than once. A parent the same as its branch is none.
+pub fn stackedOf(a: Allocator, configured: []const u8) Allocator.Error![]const Stacked {
+    var out: std.ArrayList(Stacked) = .empty;
+    var bases: std.ArrayList(Stacked) = .empty;
+    var entries = std.mem.splitScalar(u8, configured, 0);
+    while (entries.next()) |entry| {
+        const end = std.mem.findScalar(u8, entry, '\n') orelse continue;
+        const subsection = std.mem.cutPrefix(u8, entry[0..end], "branch.") orelse continue;
+        const value = entry[end + 1 ..];
+        if (std.mem.cutSuffix(u8, subsection, ".gitdeskparent")) |branch| {
+            if (value.len == 0 or std.mem.eql(u8, value, branch)) continue;
+            for (out.items) |*known| {
+                if (std.mem.eql(u8, known.branch, branch)) {
+                    known.parent = value;
+                    break;
+                }
+            } else try out.append(a, .{ .branch = branch, .parent = value });
+        } else if (std.mem.cutSuffix(u8, subsection, ".gitdeskbase")) |branch| {
+            try bases.append(a, .{ .branch = branch, .parent = "", .base = value });
+        }
+    }
+    for (out.items) |*stacked| for (bases.items) |base| {
+        if (std.mem.eql(u8, base.branch, stacked.branch)) stacked.base = base.base;
+    };
+    return out.items;
+}
+
+/// Of `stacked`, those whose branch and parent are both among `branches`, the local branches of a
+/// status: a parent deleted or renamed outside GitDesk leaves its branch with none.
+pub fn presentOf(a: Allocator, stacked: []const Stacked, branches: []const []const u8) Allocator.Error![]const Stacked {
+    var out: std.ArrayList(Stacked) = .empty;
+    for (stacked) |s| if (has(branches, s.branch) and has(branches, s.parent)) try out.append(a, s);
+    return out.items;
+}
+
+/// For each of `stacked`, the commits of its parent it lacks; 0 where the parent is `default`, the
+/// default branch, whose newest commits a branch lacks most of the time.
+pub fn countBehind(r: *git.Run, stacked: []const Stacked, default: []const u8) git.Error![]const u32 {
+    const a = r.arena;
+    const counts = try a.alloc(u32, stacked.len);
+    for (stacked, counts) |s, *count| {
+        count.* = 0;
+        if (std.mem.eql(u8, s.parent, default)) continue;
+        const range = try a.print("refs/heads/{s}..refs/heads/{s}", .{ s.branch, s.parent });
+        const text = try r.out(&.{ "rev-list", "--count", range });
+        count.* = std.fmt.parseInt(u32, std.mem.trim(u8, text, " \r\n"), 10) catch 0;
+    }
+    return counts;
+}
+
+/// `tips` with the parent of each branch `stacked` names, and the commits of it the branch lacks,
+/// `behind`, in the order of `stacked`.
+pub fn markTips(
+    a: Allocator,
+    tips: []const t.BranchTip,
+    stacked: []const Stacked,
+    behind: []const u32,
+) Allocator.Error![]const t.BranchTip {
+    const out = try a.dupe(t.BranchTip, tips);
+    for (out) |*tip| for (stacked, 0..) |s, i| if (std.mem.eql(u8, s.branch, tip.branch)) {
+        tip.parent = s.parent;
+        tip.behindParent = if (i < behind.len) behind[i] else 0;
+    };
+    return out;
+}
+
+fn has(names: []const []const u8, name: []const u8) bool {
+    for (names) |known| if (std.mem.eql(u8, known, name)) return true;
+    return false;
+}
+
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
+
+test "the parents and bases of the branches are read from git's config, the last value of each key" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const configured = "branch.main.remote\norigin\x00" ++
+        "branch.feature/ui.gitdeskparent\nfeature/api\x00" ++
+        "branch.feature/ui.gitdeskbase\nb1\x00" ++
+        "branch.feature/api.gitdeskparent\nmain\x00" ++
+        "branch.self.gitdeskparent\nself\x00" ++
+        "branch.feature/api.gitdeskparent\nmaster\x00";
+    const stacked = try stackedOf(a, configured);
+    try expectEqual(2, stacked.len);
+    try expectEqualStrings("feature/ui", stacked[0].branch);
+    try expectEqualStrings("feature/api", stacked[0].parent);
+    try expectEqualStrings("b1", stacked[0].base.?);
+    try expectEqualStrings("master", stacked[1].parent);
+    try expectEqual(null, stacked[1].base);
+    // A parent the repository lacks is none.
+    const present = try presentOf(a, stacked, &.{ "main", "feature/api", "feature/ui" });
+    try expectEqual(1, present.len);
+    const tips = try markTips(a, &.{
+        .{ .branch = "feature/api", .committed = 1 },
+        .{ .branch = "feature/ui", .committed = 2 },
+    }, present, &.{3});
+    try expectEqual(null, tips[0].parent);
+    try expectEqualStrings("feature/api", tips[1].parent.?);
+    try expectEqual(3, tips[1].behindParent);
+}
 
 test "the remote of a branch is the one its config names, the last if it names several, else origin" {
     const configured = "branch.old.remote\nup\x00branch.old.remote\nfork\x00branch.local.remote\n.\x00" ++

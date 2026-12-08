@@ -90,6 +90,9 @@
 #   pinned               a branch pinned from its row's menu to the group Pinned over Branches,
 #                        light and dark, its history, its pin kept across a launch and through a
 #                        rename, and Unpin
+#   stacked              New Branch… stacking the new branch on the one checked out, in git's
+#                        config, the mark Behind parent, light and dark, and the stack kept
+#                        through a rename
 #   review-branches      the marks Fully merged and Stale, light and dark; Branch › Review
 #                        Branches… with the merged branch picked, the warning of a branch not
 #                        fully merged, nothing picked, both deleted, and a review that lists none
@@ -269,7 +272,7 @@ set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
-issue-commits reflog files blame files-at-commit branches pinned
+issue-commits reflog files blame files-at-commit branches pinned stacked
 review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files lfs
@@ -2355,6 +2358,58 @@ SCRIPT
 session
 test "$(git branch --list 'release/*')" = "  release/2027-01"
 ! grep -q '"release/' "$tmp/state/state.json"
+}
+
+# ---- a branch stacked on the branch it is made from ----
+part_stacked() {
+begin stacked
+history_repo
+git checkout -q -b feature/api
+git config branch.feature/api.gitdeskParent main
+git commit -q --allow-empty -m "Api"
+open_repo
+# New Branch… on feature/api says the new branch is stacked on it, and git's config keeps it.
+# Commits on feature/api mark feature/ui "Behind parent"; feature/api, stacked on main, the
+# default branch, has no mark. A rename of feature/api in GitDesk keeps the stack.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/feature/api.current
+menubar menubar.branch.new.open
+expect dialog.title Create a Branch
+expect dialog.explanation checked out branch (feature/api), and stacked on it.
+type field:name feature/ui
+snapshot $out/60a-new-branch-stacked
+click dialog.submit
+expect dialog.title Switch Branch
+click dialog.submit
+wait sidebar.refs/heads/feature/ui.current
+gone sidebar.refs/heads/feature/ui.behindParent
+quit
+SCRIPT
+session
+test "$(git config branch.feature/ui.gitdeskParent)" = "feature/api"
+test "$(git config branch.feature/ui.gitdeskBase)" = "$(git rev-parse feature/api)"
+git checkout -q feature/api
+git commit -q --allow-empty -m "Review fixes"
+git checkout -q feature/ui
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/feature/ui.current
+sidebarwidth 320
+expect sidebar.refs/heads/feature/ui.behindParent Behind parent
+gone sidebar.refs/heads/feature/api.behindParent
+$(light_and_dark $out/60b-behind-parent-light $out/60b-behind-parent-dark)
+rightclick sidebar.refs/heads/feature/api
+pick menu.renameBranch
+expect dialog.title Rename
+type field:name feature/server
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/feature/server
+expect sidebar.refs/heads/feature/ui.behindParent Behind parent
+quit
+SCRIPT
+session
+test "$(git config branch.feature/ui.gitdeskParent)" = "feature/server"
+test "$(git config branch.feature/server.gitdeskParent)" = "main"
 }
 
 # ---- the branches marked fully merged or stale, and their review ----

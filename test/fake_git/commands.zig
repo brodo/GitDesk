@@ -2642,6 +2642,8 @@ fn perform(
             const at_ = if (request.from) |from| if (world.commitOf(from)) |c| c.sha else null else tipOf(repo);
             if (at_ == null) return world.fail("fatal: not a valid object name: '{s}'", .{named});
             try setRef(world.w(), &repo.git.branches, try world.keep(request.name), at_.?);
+            // Stacked on the branch it is based on, at its first commit (ADR 0299).
+            if (request.parent) |parent| try repo_file.keepParent(world, repo.git, request.name, parent, at_.?);
         },
         // `git switch` refuses while a file is conflicted or an operation waits. Where git refuses
         // to carry a change, the executor stashes, switches and restores (`switchBringing`).
@@ -2674,6 +2676,12 @@ fn perform(
                 if (eql(linked.branch, from)) linked.branch = to;
             };
             dropUpstream(repo.git, from);
+            // Its parent goes with it, as git moves its section, and the branches stacked on it
+            // are stacked on its new name (ADR 0299).
+            for (repo.git.parents.items) |*s| {
+                if (eql(s.branch, from)) s.branch = to;
+                if (eql(s.parent, from)) s.parent = to;
+            }
             // Its stash, the newest of its name, is stored again with the new name, on top of the
             // stack (ADR 0247).
             if (stashOfBranch(repo, from)) |i| {
@@ -2718,6 +2726,20 @@ fn perform(
                     dropRef(&link.tracking, up.merge);
                 };
             };
+            // The branches stacked on it are stacked on its parent, or on none, each with the commit
+            // it and the branch deleted last shared as its base; its own entry goes (ADR 0299).
+            const deleted_tip = refIn(repo.git.branches.items, branch).?;
+            const grandparent: ?[]const u8 = if (repo_file.stackedOf(repo.git, branch)) |s| s.parent else null;
+            var children: std.ArrayList([]const u8) = .empty;
+            for (repo.git.parents.items) |s| if (eql(s.parent, branch)) try children.append(a, s.branch);
+            for (children.items) |child| {
+                const stacked = repo_file.stackedOf(repo.git, child).?;
+                const child_tip = refIn(repo.git.branches.items, child) orelse stacked.base;
+                const shared = try world.mergeBase(a, deleted_tip, child_tip);
+                const base = if (shared) |c| c.sha else stacked.base;
+                try repo_file.keepParent(world, repo.git, child, grandparent, base);
+            }
+            try repo_file.keepParent(world, repo.git, branch, null, "");
             dropRef(&repo.git.branches, branch);
             dropUpstream(repo.git, branch);
         },

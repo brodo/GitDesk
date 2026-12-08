@@ -256,6 +256,10 @@ pub const BranchRow = struct {
     /// Marked "Stale" (`texts.stale`): the local branch's tip was committed six months or more
     /// before the model's time, as Tower marks a branch stale (docs/decisions.md).
     stale: bool = false,
+    /// Marked "Behind parent" (`texts.behind_parent`): the branch the local branch is stacked on, if
+    /// not the default one, has commits it lacks (`BranchTip.behindParent`)
+    /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    behindParent: bool = false,
     /// Another worktree of the repository has the local branch checked out, in words: "In wt-1",
     /// the last part of its folder, as the worktree list names it.
     worktree: ?[]const u8 = null,

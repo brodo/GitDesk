@@ -84,6 +84,36 @@ pub const Upstream = struct {
     merge: []const u8,
 };
 
+/// The parent a branch is stacked on, and the commit it was last on it at.
+pub const Stacked = struct {
+    branch: []const u8,
+    parent: []const u8,
+    base: []const u8,
+};
+
+/// The entry of `branch` among the parents of `git`, if it has one.
+pub fn stackedOf(git: *GitDir, branch: []const u8) ?*Stacked {
+    for (git.parents.items) |*s| if (eql(s.branch, branch)) return s;
+    return null;
+}
+
+/// Keeps `parent` as the parent of `branch`, at `base`, or with none drops its entry, as the
+/// executors write and unset the keys.
+pub fn keepParent(world: *World, git: *GitDir, branch: []const u8, parent: ?[]const u8, base: []const u8) !void {
+    if (parent) |name| {
+        if (stackedOf(git, branch)) |s| {
+            s.* = .{ .branch = s.branch, .parent = try world.keep(name), .base = try world.keep(base) };
+        } else try git.parents.append(world.w(), .{
+            .branch = try world.keep(branch),
+            .parent = try world.keep(name),
+            .base = try world.keep(base),
+        });
+    } else for (git.parents.items, 0..) |s, i| if (eql(s.branch, branch)) {
+        _ = git.parents.orderedRemove(i);
+        break;
+    };
+}
+
 /// A remote as the config of a repository names it, with what the last fetch saw of its branches.
 pub const Link = struct {
     name: []const u8,
@@ -119,6 +149,10 @@ pub const GitDir = struct {
     stashes: std.ArrayList(Stash) = .empty,
     remotes: std.ArrayList(Link) = .empty,
     upstreams: std.ArrayList(Upstream) = .empty,
+    /// The parent each branch is stacked on, with the commit it was last on it at, as the config
+    /// keeps them in `branch.<name>.gitdeskParent` and `gitdeskBase`
+    /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    parents: std.ArrayList(Stacked) = .empty,
     /// The word for which a `prepare-commit-msg` hook refuses a message, where the repository has
     /// such a hook (`hookRefuses`): it reads the message without git's comments.
     hook_refuses: ?[]const u8 = null,
@@ -944,7 +978,24 @@ fn branchTipsOf(world: *World, a: Allocator, repo: *const Repo) ![]const t.Branc
             !eql(ref.name, default) and !eql(ref.sha, target.?) and reached.has(commit)
         else
             false;
-        try out.append(a, .{ .branch = ref.name, .committed = commit.time, .merged = merged });
+        // Its parent, where the repository has that branch, and the commits of it the branch
+        // lacks, counted where it is not the default branch (ADR 0299).
+        var parent: ?[]const u8 = null;
+        var behind: u32 = 0;
+        for (repo.git.parents.items) |s| if (eql(s.branch, ref.name)) {
+            const parent_tip = refIn(repo.git.branches.items, s.parent) orelse break;
+            parent = s.parent;
+            if (!eql(s.parent, default))
+                behind = countNotIn(try world.reach(a, &.{parent_tip}), try world.reach(a, &.{ref.sha}));
+            break;
+        };
+        try out.append(a, .{
+            .branch = ref.name,
+            .committed = commit.time,
+            .merged = merged,
+            .parent = parent,
+            .behindParent = behind,
+        });
     }
     return out.items;
 }

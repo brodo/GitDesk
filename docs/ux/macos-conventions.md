@@ -254,7 +254,8 @@ target and the pointer showing a copy; a remote's branch, a remote and a folder 
 A branch's row has a symbol, or a checkmark in its place where the branch is checked out, as
 GitHub Desktop marks the current branch ([decisions](../decisions.md)); its title, the last part
 of its name, with the whole name as its help; and the marks of the core, "Default", "Not
-published", "Fully merged", "Stale" and the worktree that has it, as Tower marks a branch at the
+published", "Fully merged", "Stale", "Behind parent" and the worktree that has it, as Tower marks a
+branch at the
 end of its sidebar row ([decisions](../decisions.md)), or on a remote's branch "Default" and
 "Tracked by" the
 local branch, in secondary text at its trailing end, as Mail has a mailbox's count. The title

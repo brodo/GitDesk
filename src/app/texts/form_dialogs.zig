@@ -55,10 +55,14 @@ pub fn renameBranch(a: Allocator, branch: []const u8) []const u8 {
     return must(a.print("Rename {s}", .{branch}));
 }
 
-/// Where a new branch starts: at `commit`, by its name, or at the current branch.
+/// Where a new branch starts: at `commit`, by its name, or at the current branch, which it is
+/// stacked on (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
 pub fn newBranchBase(a: Allocator, branch: []const u8, commit: ?[]const u8) []const u8 {
     if (commit) |name| return must(a.print("Your new branch will be based on the commit {s}.", .{name}));
-    return must(a.print("Your new branch will be based on your currently checked out branch ({s}).", .{branch}));
+    return must(a.print(
+        "Your new branch will be based on your currently checked out branch ({s}), and stacked on it.",
+        .{branch},
+    ));
 }
 
 /// That renaming the published `branch` leaves the branch of the remote as it is.

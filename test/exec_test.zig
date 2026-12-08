@@ -8716,6 +8716,64 @@ fn isAncestor(s: *Sandbox, sub: []const u8, ancestor: []const u8, of: []const u8
     return out.code == 0;
 }
 
+/// The branch tip the status names of `branch`.
+fn tipIn(status: t.Status, branch: []const u8) !t.BranchTip {
+    for (status.branchTips) |tip| if (std.mem.eql(u8, tip.branch, branch)) return tip;
+    return error.TestExpectedBranch;
+}
+
+test "stacked branches: a branch made on another is stacked on it, and the status counts what it lacks of it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.call(.@"Git.Branch", repo, .{ .name = "feature/api", .parent = "main" });
+    try expectEqualStrings("main", (try configValue(s, "work", "branch.feature/api.gitdeskParent")).?);
+    const first = try s.revParse("work", "main");
+    try expectEqualStrings(first, (try configValue(s, "work", "branch.feature/api.gitdeskBase")).?);
+    _ = try s.git("work", &.{ "switch", "--quiet", "feature/api" });
+    try s.commitFile("work", "b.txt", "b\n", "Api");
+    try s.call(.@"Git.Branch", repo, .{ .name = "feature/ui", .parent = "feature/api" });
+    // One made from a commit is stacked on none.
+    try s.call(.@"Git.Branch", repo, .{ .name = "loose", .from = try s.revParse("work", "main") });
+    try expectEqual(null, try configValue(s, "work", "branch.loose.gitdeskParent"));
+    try s.commitFile("work", "c.txt", "c\n", "Api again");
+    try s.commitFile("work", "d.txt", "d\n", "Api once more");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "m.txt", "m\n", "Main");
+
+    const status = try s.status(repo);
+    // The parent names the branch; what it lacks is counted of a parent not the default branch.
+    const api = try tipIn(status, "feature/api");
+    try expectEqualStrings("main", api.parent.?);
+    try expectEqual(0, api.behindParent);
+    const ui = try tipIn(status, "feature/ui");
+    try expectEqualStrings("feature/api", ui.parent.?);
+    try expectEqual(2, ui.behindParent);
+    try expectEqual(null, (try tipIn(status, "loose")).parent);
+
+    // A rename keeps the stack: the branch's own parent moves with it, those stacked on it follow.
+    try s.call(.@"Git.BranchRename", repo, .{ .branch = "feature/api", .name = "feature/server" });
+    try expectEqualStrings("feature/server", (try configValue(s, "work", "branch.feature/ui.gitdeskParent")).?);
+    try expectEqualStrings("main", (try configValue(s, "work", "branch.feature/server.gitdeskParent")).?);
+    // A deletion stacks those on it on its parent, based where they last shared a commit with it.
+    const shared = try s.revParse("work", "feature/ui");
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "feature/server", .deleteRemote = false });
+    try expectEqualStrings("main", (try configValue(s, "work", "branch.feature/ui.gitdeskParent")).?);
+    try expectEqualStrings(shared, (try configValue(s, "work", "branch.feature/ui.gitdeskBase")).?);
+    // A branch whose parent has no parent is stacked on none once its parent goes.
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "feature/ui", .deleteRemote = false });
+    try s.call(.@"Git.Branch", repo, .{ .name = "child", .parent = "loose", .from = try s.revParse("work", "loose") });
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "loose", .deleteRemote = false });
+    try expectEqual(null, try configValue(s, "work", "branch.child.gitdeskParent"));
+    try expectEqual(null, try configValue(s, "work", "branch.child.gitdeskBase"));
+    // A parent deleted outside GitDesk leaves the branch with none in the status.
+    try s.call(.@"Git.Branch", repo, .{ .name = "outside", .parent = "child" });
+    _ = try s.git("work", &.{ "branch", "--quiet", "-D", "child" });
+    try expectEqual(null, (try tipIn(try s.status(repo), "outside")).parent);
+}
+
 test "stacked branches: a key of a branch's own in git's config goes with it as git renames, copies and deletes it" {
     const s = try Sandbox.create();
     defer s.destroy();

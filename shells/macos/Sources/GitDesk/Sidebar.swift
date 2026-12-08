@@ -216,6 +216,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let published: Bool
         let merged: Bool
         let stale: Bool
+        let behindParent: Bool
         let worktree: String?
         let trackedBy: String?
         let selected: Bool
@@ -232,6 +233,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             published = row.published != 0
             merged = row.merged != 0
             stale = row.stale != 0
+            behindParent = row.behindParent != 0
             worktree = optional(row.has_worktree, row.worktree)
             trackedBy = optional(row.has_trackedBy, row.trackedBy)
             selected = row.selected != 0
@@ -651,6 +653,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                               entry.published ? nil : ("notPublished", GD_TEXT_not_published),
                               entry.merged ? ("merged", GD_TEXT_fully_merged) : nil,
                               entry.stale ? ("stale", GD_TEXT_stale) : nil,
+                              entry.behindParent ? ("behindParent", GD_TEXT_behind_parent) : nil,
                               entry.worktree.map { ("worktree", $0) },
                               entry.trackedBy.map { ("trackedBy", $0) }].compactMap { $0 },
                       identifier: "sidebar.\(entry.id)")

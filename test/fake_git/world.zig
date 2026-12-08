@@ -2346,6 +2346,11 @@ fn checkSidebar(app: *const Window, sidebar: t.Sidebar, fresh: t.Status, problem
             false;
         if (row.merged != merged) try problems.add("the branch {s} is marked fully merged: {}", .{ name, row.merged });
         if (row.stale != stale) try problems.add("the branch {s} is marked stale: {}", .{ name, row.stale });
+        // Behind its parent where the parent, not the default branch, has commits it lacks
+        // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+        const behind = if (tip) |known| known.behindParent != 0 else false;
+        if (row.behindParent != behind)
+            try problems.add("the branch {s} is marked behind its parent: {}", .{ name, row.behindParent });
     };
 
     // The rows of the remotes' branches are those the last fetch saw, each once.
