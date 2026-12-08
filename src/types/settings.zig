@@ -135,13 +135,17 @@ pub const BranchSwitchBehavior = enum {
     }
 };
 
-/// The fields of the app's settings: the editor and the terminal, the identity of git's global
-/// config, a checkbox per prompt, what a branch switch does with the changes, and the name and the
-/// message of the commit template selected. The form opens with what the core keeps.
+/// The fields of the app's settings: the editor, the terminal and the diff and merge tools, the
+/// identity of git's global config, a checkbox per prompt, what a branch switch does with the
+/// changes, and the name and the message of the commit template selected. The form opens with what
+/// the core keeps.
 pub const AppSettingsFields = struct {
-    /// What things open in, of the choices `FormDialogModel.editors` and `.terminals` list.
+    /// What things open in, of the choices `FormDialogModel.editors`, `.terminals`, `.diffTools`
+    /// and `.mergeTools` list; `default` of a tool is none.
     editor: ?ProgramChoice = null,
     terminal: ?ProgramChoice = null,
+    diffTool: ?ProgramChoice = null,
+    mergeTool: ?ProgramChoice = null,
     name: ?[]const u8 = null,
     email: ?[]const u8 = null,
     /// The branch a new repository starts on, `init.defaultBranch` of git's global config.
@@ -177,6 +181,8 @@ pub const AppSettingsFields = struct {
         return switch (field) {
             .editor => "External editor",
             .terminal => "Terminal",
+            .diffTool => "Diff tool",
+            .mergeTool => "Merge tool",
             .name => "Name",
             .email => "Email",
             .defaultBranch => "Default branch name for new repositories",
@@ -211,6 +217,11 @@ pub const StateSettings = struct {
     /// (docs/adr/index.md#0207).
     editor: ?Program = null,
     terminal: ?Program = null,
+    /// The diff tool a file opens in and the merge tool a conflicted file opens in, each with the
+    /// name it had when it was chosen; null for none, which saved state without the key, an older
+    /// GitDesk's, has (docs/decisions.md).
+    diffTool: ?Program = null,
+    mergeTool: ?Program = null,
     /// The pane the settings showed last, which they open at
     /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
     pane: SettingsPane = .integrations,
@@ -263,10 +274,12 @@ pub const TemplateChoice = struct {
     place: u32,
 };
 
-/// A program of the platform that a folder opens with, as the shell lists it.
+/// A program of the platform that a folder opens with, as the shell lists it, or a diff or merge
+/// tool, as the executor of the tools lists it.
 pub const Program = struct {
-    /// The platform's own identifier of it, such as a bundle identifier on macOS. The core keeps
-    /// it, hands it back in a request and compares it with those listed, and never reads into it.
+    /// The platform's own identifier of it, such as a bundle identifier on macOS, or the name the
+    /// executor of the tools knows a tool by. The core keeps it, hands it back in a request and
+    /// compares it with those listed, and never reads into it.
     id: []const u8,
     /// What the system calls it.
     name: []const u8,
@@ -277,6 +290,13 @@ pub const Program = struct {
 pub const Programs = struct {
     editors: []const Program = &.{},
     terminals: []const Program = &.{},
+};
+
+/// The diff tools and the merge tools of those GitDesk knows that are installed, which git can
+/// start (`src/exec/tools.zig`, docs/decisions.md).
+pub const CompareTools = struct {
+    diffTools: []const Program = &.{},
+    mergeTools: []const Program = &.{},
 };
 
 /// What the settings open something with: the system's default, or a program by its id.
@@ -306,7 +326,7 @@ pub const AppSettingsRequest = struct {
 /// A pane of the app's settings, with its name, which titles the window while it shows
 /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
 pub const SettingsPane = enum {
-    /// The editor and the terminal things open in.
+    /// The editor and the terminal things open in, and the diff and merge tools.
     integrations,
     /// The identity of git's global config, the branch a new repository starts on, and the button
     /// that opens the file.
@@ -359,6 +379,8 @@ pub const SettingsPanePick = struct {
 pub const SettingsField = enum {
     editor,
     terminal,
+    diffTool,
+    mergeTool,
     name,
     email,
     defaultBranch,

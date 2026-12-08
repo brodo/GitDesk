@@ -93,20 +93,20 @@ pub fn resolveFile(work: *Work, request: t.ResolveConflictRequest) !void {
 
 /// The stages of a file the index holds while it is conflicted: of 1 the base, 2 the head side
 /// (git's ours), 3 the incoming side (git's theirs).
-const Stages = struct {
+pub const Stages = struct {
     held: [4]bool = @splat(false),
 
-    fn has(s: Stages, stage: u2) bool {
+    pub fn has(s: Stages, stage: u2) bool {
         return s.held[stage];
     }
 
-    fn conflicted(s: Stages) bool {
+    pub fn conflicted(s: Stages) bool {
         return s.held[1] or s.held[2] or s.held[3];
     }
 };
 
 /// The stages the index holds of the file `path` while it is conflicted; none of a file that is not.
-fn stagesOf(r: *git.Run, path: []const u8) !Stages {
+pub fn stagesOf(r: *git.Run, path: []const u8) !Stages {
     // `<mode> <object> <stage>\t<path>`, each ended by a NUL.
     const unmerged = try r.out(&.{ literal, "ls-files", "--unmerged", "-z", "--", path });
     var stages: Stages = .{};

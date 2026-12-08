@@ -140,6 +140,8 @@ pub fn lasting(
             true,
         // An undo of a file git holds no conflict of changes nothing, and takes no lock.
         .@"Git.ResolveFile" => request.choice != .undo,
+        // git adds the file the tool saved.
+        .@"Git.MergeTool" => true,
         else => false,
     };
     if (writes_index) if (repo) |r| if (r.locked) return try locked(a, r);
@@ -148,6 +150,7 @@ pub fn lasting(
         .@"Git.Issues", .@"Git.IssueCommits" => false,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => false,
         .@"External.SaveAs" => false,
+        .@"Git.CompareTools", .@"Git.DiffTool" => false,
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,
         .@"Git.Locate" => false,
         // It writes the objects of its merge, and a disk that is full makes it foresee nothing, as

@@ -366,7 +366,7 @@ test "the app settings set the branch a new repository starts on, writing it onl
     try expectEqual(.initDefaultBranch, written.key);
     try expectEqualStrings("my-trunk", written.value);
     try j.finishEmpty(.@"Op.SaveSettings");
-    try j.expectSteps(&.{ .@"External.Programs", .@"Git.SetGlobalConfig" });
+    try j.expectSteps(&.{ .@"Git.CompareTools", .@"External.Programs", .@"Git.SetGlobalConfig" });
 
     // The settings open with what was written.
     j.send(.@"window.close", {});
@@ -1741,7 +1741,7 @@ test "the app settings hold the prompts and the branch switch, each saved with t
     try expect(saved.settings.?.prompts.undoCommit and saved.settings.?.prompts.forcePushing);
     try expectEqual(null, saved.name);
     try j.answer(.@"Op.SaveSettings", .{ .@"State.Settings" = {} });
-    try j.expectSteps(&.{ .@"External.Programs", .@"State.Settings" });
+    try j.expectSteps(&.{ .@"Git.CompareTools", .@"External.Programs", .@"State.Settings" });
     try expect(j.state().settings.prompts.undoCommit);
     // So does a radio button.
     applySetting(j, .{ .branchSwitchBehavior = .bring }, .branchSwitchBehavior);
@@ -1791,6 +1791,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
     const reading = j.last.?.blocking(j.window.?).?;
     try expectEqual(.@"Op.ListPrograms", reading.op);
     try expectEqualStrings("Opening the settings\u{2026}", reading.doing);
+    try j.answer(.@"Op.ListPrograms", .{ .@"Git.CompareTools" = .{} });
     try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = installed });
     try j.expectStack(&.{.AppSettingsDialog});
     var model = (try j.shown()).top().view_model.AppSettingsDialog;
@@ -1874,6 +1875,8 @@ test "a read of the programs that fails opens the settings all the same, with no
     try j.openSettings(installed);
     j.send(.@"window.close", {});
     j.send(.@"app.settings.open", {});
+    // The tools that fail are left out, and the programs are read all the same.
+    try j.fail(.@"Op.ListPrograms", .{ .name = .@"Git.Failed", .cause = "No tools." });
     try j.fail(.@"Op.ListPrograms", .{ .name = .@"Shell.Refused", .cause = "No list." });
     try j.expectStack(&.{.AppSettingsDialog});
     try expectEqual(null, (try j.shown()).@"error");
@@ -1904,6 +1907,136 @@ test "a shell that lists no program offers the default, and the program the sett
     try expectEqualStrings("Shell", saved.settings.?.terminal.?.name);
     try expectEqual(null, saved.settings.?.editor);
     try j.finishEmpty(.@"Op.SaveSettings");
+}
+
+const filemerge: t.Program = .{ .id = "filemerge", .name = "FileMerge" };
+const vscode: t.Program = .{ .id = "vscode", .name = "Visual Studio Code" };
+const tools: t.CompareTools = .{ .diffTools = &.{ filemerge, vscode }, .mergeTools = &.{ filemerge, vscode } };
+
+test "the settings list the diff and merge tools installed, none chosen at first" {
+    const j = try Journey.start(.{ .settings = .{ .mergeTool = .{ .id = "kaleidoscope", .name = "Kaleidoscope" } } });
+    defer j.destroy();
+    try j.openSettingsWith(tools, .{});
+    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    try expectEqualStrings("None*, FileMerge, Visual Studio Code", try itemNames(j, model.diffTools.?));
+    // A tool the settings name that is gone is listed, marked, and chosen, as a program is.
+    try expectEqualStrings(
+        "None, FileMerge, Visual Studio Code, Kaleidoscope/Not found*",
+        try itemNames(j, model.mergeTools.?),
+    );
+    try expectEqualStrings("Diff tool", M.labelOf(.AppSettingsDialog, .diffTool).?);
+    try expectEqualStrings("Merge tool", M.labelOf(.AppSettingsDialog, .mergeTool).?);
+    // Chosen, it is saved with its name; None saves none.
+    applySetting(j, .{ .diffTool = .{ .program = vscode.id } }, .diffTool);
+    var saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    try expectEqualStrings("Visual Studio Code", saved.settings.?.diffTool.?.name);
+    try expectEqualStrings("Kaleidoscope", saved.settings.?.mergeTool.?.name);
+    try j.finishEmpty(.@"Op.SaveSettings");
+    applySetting(j, .{ .mergeTool = .default }, .mergeTool);
+    saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
+    try expectEqual(null, saved.settings.?.mergeTool);
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqualStrings("vscode", j.state().settings.diffTool.?.id);
+    try expectEqual(null, j.state().settings.mergeTool);
+    // A tool nobody found is refused.
+    j.edit(.{ .AppSettingsDialog = .{ .diffTool = .{ .program = "ghost" } } });
+    try expect((try j.form(.AppSettingsDialog)).errors.diffTool != null);
+}
+
+test "with no diff tool chosen, no file offers one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    try expect(!try j.can(.@"file.openInDiffTool"));
+}
+
+test "Open in Diff Tool compares a changed file, and a file of the commits selected, in the tool chosen" {
+    const j = try Journey.start(.{ .settings = .{ .diffTool = vscode } });
+    defer j.destroy();
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    try expect(try j.can(.@"file.openInDiffTool"));
+    j.send(.@"file.openInDiffTool", {});
+    var call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+    try expectEqualStrings("vscode", call.tool);
+    try expectEqualStrings("notes.txt", call.of.working.path);
+    try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
+    try j.expectStack(&.{.ChangesView});
+
+    // File in the menu bar: the file selected.
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{}));
+    j.send(.@"file.openInDiffTool", {});
+    call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+    try expectEqualStrings("app.js", call.of.working.path);
+    // The tool that can't start says why.
+    try j.fail(.@"Op.OpenInDiffTool", .{ .name = .@"Git.Failed", .cause = "app.js has no change to compare" });
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqualStrings("Couldn't Open the Diff Tool", (try j.shown()).top().view_model.ErrorDialog.title);
+    j.send(.@"dialog.cancel", {});
+
+    // In the history, the file of the commits selected, from before the oldest to the newest.
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, j.status(.{}));
+    j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
+    try j.expectStack(&.{ .HistoryView, .CommittedFileContextMenu });
+    j.send(.@"file.openInDiffTool", {});
+    call = (try j.request(.@"Op.OpenInDiffTool")).request.@"Op.OpenInDiffTool";
+    try expectEqualStrings("app.js", call.of.commit.path);
+    try expectEqualStrings("b2", call.of.commit.shas[0]);
+    try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
+}
+
+const two_conflicts: []const t.Conflict = &.{
+    .{ .path = "app.js", .head = .modified, .incoming = .modified },
+    .{ .path = "gone.js", .head = .deleted, .incoming = .modified },
+};
+
+test "with no merge tool chosen, no conflicted file offers one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = two_conflicts }) });
+    j.send(.@"conflicts.view", {});
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    const model = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqual(null, model.conflicts[0].openInMergeTool);
+    try expect(!try j.can(.@"conflict.openInMergeTool"));
+}
+
+test "a conflicted file opens in the merge tool chosen, and its conflict is read again as it closes" {
+    const j = try Journey.start(.{ .settings = .{ .mergeTool = vscode } });
+    defer j.destroy();
+    const conflicts = two_conflicts;
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = conflicts }) });
+    j.send(.@"conflicts.view", {});
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    var model = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqualStrings("Open in Merge Tool\u{2026}", model.conflicts[0].openInMergeTool.?);
+    // A file a side deleted has nothing to merge.
+    try expectEqual(null, model.conflicts[1].openInMergeTool);
+
+    j.send(.@"conflict.openInMergeTool", .{ .path = "app.js" });
+    const call = (try j.request(.@"Op.OpenInMergeTool")).request.@"Op.OpenInMergeTool";
+    try expectEqualStrings("vscode", call.tool);
+    try expectEqualStrings("app.js", call.path);
+    // The window waits while the tool is open, and the wait can be cancelled.
+    const waiting = j.last.?.blocking(j.window.?).?;
+    try expectEqualStrings("Waiting for the merge tool to close\u{2026}", waiting.doing);
+    try expect(waiting.cancellable);
+    try j.finishWith(.@"Op.OpenInMergeTool", j.status(.{
+        .operation = .merge,
+        .conflicts = conflicts[1..],
+        .resolved = &.{"app.js"},
+    }));
+    try j.expectSteps(&.{ .@"Git.MergeTool", .@"Git.Status" });
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    model = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqual(1, model.conflicts.len);
+
+    // One a side deleted is refused before git is asked.
+    j.send(.@"conflict.openInMergeTool", .{ .path = "gone.js" });
+    try expectEqual(0, j.unresolved());
+    try expectEqualStrings("a side deleted the file", (try j.shown()).@"error".?.cause);
 }
 
 test "a confirmation ticked not to show again turns its prompt off once it is confirmed" {

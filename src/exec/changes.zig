@@ -311,7 +311,7 @@ const show_one = [_][]const u8{ "show", "--format=", "--no-show-signature", "--d
 
 /// What the commits `shas`, newest first, are diffed from: the parent of the oldest, or the empty
 /// tree where that is the first commit of the repository.
-fn beforeOldest(r: *git.Run, shas: []const []const u8) ![]const u8 {
+pub fn beforeOldest(r: *git.Run, shas: []const []const u8) ![]const u8 {
     const parent = try r.arena.print("{s}~1", .{shas[shas.len - 1]});
     const has_parent = try r.succeeds(&.{
         "rev-parse", "--verify", "--quiet", "--end-of-options", try r.arena.print("{s}^{{commit}}", .{parent}),
@@ -326,7 +326,7 @@ pub fn hasHead(r: *git.Run) !bool {
 
 /// The id of the tree with nothing in it, in the hash of the repository. git knows that tree
 /// without its being stored, and hashing it writes nothing.
-fn emptyTree(r: *git.Run) ![]const u8 {
+pub fn emptyTree(r: *git.Run) ![]const u8 {
     return std.mem.trim(u8, try r.out(&.{ "hash-object", "-t", "tree", "/dev/null" }), " \r\n");
 }
 

@@ -5466,6 +5466,114 @@ test "a stash of one file leaves the others, and one file of a stash is brought 
     try expectEqual(1, try stashCount(s, "work"));
 }
 
+/// Waits, some ten seconds at most, until the tool of the test noted `line`: a diff tool starts
+/// beside the call, which ends first.
+fn toolNoted(s: *Sandbox, line: []const u8) !void {
+    for (0..1000) |_| {
+        const noted = s.read("code.log") catch "";
+        if (std.mem.find(u8, noted, line) != null) return;
+        try s.io.sleep(.fromMilliseconds(10), .awake);
+    }
+    std.debug.print("the tool noted: {s}\n", .{s.read("code.log") catch ""});
+    return error.TestToolNotedNothing;
+}
+
+test "a diff tool is handed the change and a merge tool the conflict" {
+    // docs/decisions.md: Tower's diff and merge tools, which git starts.
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    // A Visual Studio Code of the test's own, first on the search path: it notes the files it
+    // compares, and as a merge tool saves the file merged, unless the file `keep` is there. It
+    // saves a second after it starts: git's `test "$MERGED" -nt "$BACKUP"` compares whole seconds
+    // in macOS's sh, and takes a file saved in the second of its backup for one left unsaved.
+    const log = try s.path("code.log");
+    const keep = try s.path("keep");
+    try s.writeScript("bin/code", try s.arena().print(
+        \\if [ "$2" = --diff ]; then echo "diff [$(cat "$3")] [$(cat "$4")]" >> '{s}'; fi
+        \\if [ "$2" = --merge ]; then
+        \\    echo "merge $6" >> '{s}'
+        \\    [ -f '{s}' ] || {{ sleep 1; echo merged > "$6"; }}
+        \\fi
+    , .{ log, log, keep }));
+    const search = s.git_environment.searchPath.?;
+    s.git_environment.searchPath = try s.arena().print("{s}:{s}", .{ try s.path("bin"), search });
+    try s.restart();
+    const tools = try s.call(.@"Git.CompareTools", null, {});
+    const vscode = for (tools.diffTools) |tool| {
+        if (std.mem.eql(u8, tool.id, "vscode")) break tool;
+    } else return error.TestVscodeNotListed;
+    try expectEqualStrings("Visual Studio Code", vscode.name);
+    try expectEqual(tools.diffTools.len, tools.mergeTools.len);
+
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\n", "Add a");
+    try s.commitFile("work", "same.txt", "same\n", "Add same");
+    try s.write("work/a.txt", "two\n");
+    try s.write("work/new file.txt", "new\n");
+    // A change against the last commit, and a file git doesn't track against nothing.
+    try s.call(.@"Git.DiffTool", repo, .{ .tool = "vscode", .of = .{ .working = .{ .path = "a.txt" } } });
+    try toolNoted(s, "diff [one] [two]");
+    try s.call(.@"Git.DiffTool", repo, .{ .tool = "vscode", .of = .{ .working = .{ .path = "new file.txt" } } });
+    try toolNoted(s, "diff [] [new]");
+    // A file of no change opens nothing.
+    const same = try s.expectFailure(.@"Git.DiffTool", repo, .{
+        .tool = "vscode",
+        .of = .{ .working = .{ .path = "same.txt" } },
+    });
+    try expectEqualStrings("same.txt has no change to compare", same);
+    // The file of the commits selected, from before the oldest to the newest.
+    try s.commitFile("work", "a.txt", "two\n", "Change a");
+    const older = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "three\n", "Change a again");
+    const newer = try revParse(s, "work", "HEAD");
+    try s.call(.@"Git.DiffTool", repo, .{
+        .tool = "vscode",
+        .of = .{ .commit = .{ .shas = &.{ newer, older }, .path = "a.txt" } },
+    });
+    try toolNoted(s, "diff [one] [three]");
+    // A tool GitDesk doesn't know is refused.
+    const unknown = try s.expectFailure(.@"Git.DiffTool", repo, .{
+        .tool = "ghost",
+        .of = .{ .working = .{ .path = "new file.txt" } },
+    });
+    try expectEqualStrings("GitDesk knows no tool ghost", unknown);
+
+    // A conflict merged in the tool: git adds the file it saved, and leaves nothing beside it.
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try commitOn(s, "work", "topic", "m.txt", "theirs\n", "Add m on topic");
+    try s.commitFile("work", "m.txt", "ours\n", "Add m on main");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    try s.call(.@"Git.MergeTool", repo, .{ .tool = "vscode", .path = "m.txt" });
+    try toolNoted(s, "merge m.txt");
+    try expectEqualStrings("merged\n", try s.read("work/m.txt"));
+    const merged = try s.status(repo);
+    try expectEqual(0, merged.conflicts.len);
+    try expectChanges(&.{
+        .{ .path = "m.txt", .kind = .modified },
+        .{ .path = "new file.txt", .kind = .untracked },
+    }, merged.changes);
+    // Closed with the file unsaved: git leaves it conflicted, as it was, and the call succeeds.
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "m.txt", .choice = .undo });
+    const marked = try s.read("work/m.txt");
+    try s.write("keep", "");
+    try s.call(.@"Git.MergeTool", repo, .{ .tool = "vscode", .path = "m.txt" });
+    try expectEqual(1, (try s.status(repo)).conflicts.len);
+    try expectEqualStrings(marked, try s.read("work/m.txt"));
+    try s.call(.@"Git.Abort", repo, {});
+    try expect(!try s.exists("work/m.txt.orig"));
+
+    // A file a side deleted: git would ask on a terminal, and no tool opens.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--force-create", "topic" });
+    _ = try s.git("work", &.{ "rm", "--quiet", "same.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Delete same" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "same.txt", "changed\n", "Change same");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    const deleted = try s.expectFailure(.@"Git.MergeTool", repo, .{ .tool = "vscode", .path = "same.txt" });
+    try expectEqualStrings("same.txt was deleted on one side, and has nothing to merge", deleted);
+}
+
 test "the diff of an image holds its versions, in the changes, a commit and the stash" {
     const s = try Sandbox.create();
     defer s.destroy();

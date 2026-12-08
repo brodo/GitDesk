@@ -566,10 +566,17 @@ pub const Journey = struct {
         j.collect();
     }
 
-    /// Opens the app's settings, which read the programs the shell finds first: `programs`
-    /// (docs/adr/index.md#0207).
+    /// Opens the app's settings, which read the diff and merge tools installed and the programs the
+    /// shell finds first: none, and `programs` (docs/adr/index.md#0207).
     pub fn openSettings(j: *Journey, programs: t.Programs) !void {
+        try j.openSettingsWith(.{}, programs);
+    }
+
+    /// Opens the app's settings, which find the diff and merge tools `tools` and the programs
+    /// `programs` (docs/decisions.md).
+    pub fn openSettingsWith(j: *Journey, tools: t.CompareTools, programs: t.Programs) !void {
         j.send(.@"app.settings.open", {});
+        try j.answer(.@"Op.ListPrograms", .{ .@"Git.CompareTools" = tools });
         try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = programs });
     }
 

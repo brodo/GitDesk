@@ -386,6 +386,13 @@ pub const ignore_extension_of_selected = "Ignore All Files of Its Extension (Add
 // in Editor, which opens the repository's folder. Its neighbours that reveal the file and open it
 // with the default program name the platform's file manager, and are the shell's words.
 pub const open_file_in_editor = "Open File in Editor";
+// A file's menu and File: the items that compare the file in the diff tool the settings name
+// (`file.openInDiffTool`); the button of a conflicted file of the conflicts dialog that merges it
+// in the merge tool they name, which opens another app (`conflict.openInMergeTool`), in Tower's
+// words (docs/decisions.md).
+pub const open_in_diff_tool = "Open in Diff Tool";
+pub const open_file_in_diff_tool = "Open File in Diff Tool";
+pub const open_in_merge_tool_ellipsis = "Open in Merge Tool\u{2026}";
 // Commit › the item that deletes the tags of the commit selected, while it has none or none is
 // selected: `HistoryModel.deleteTag` names them otherwise.
 pub const delete_tag = "Delete Tag";

@@ -148,6 +148,9 @@
 #   stash-files          a changed file stashed alone from its menu and from Branch › Stash File,
 #                        over the branch's stash, and a file of the stash restored from its menu
 #                        and from Branch › Restore File, the stash kept, and refused once changed
+#   diff-tools           a diff and a merge tool chosen in the settings among those installed, a
+#                        changed file opened in the diff tool from its menu and from File, and a
+#                        conflicted file merged in the merge tool, which the window waits for
 #   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
 #                        which git refuses
@@ -219,8 +222,8 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search file-history commit-links
 issue-commits reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
-tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files remote-branches remotes
-copying
+tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files diff-tools remote-branches
+remotes copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
@@ -4507,6 +4510,84 @@ session
 test "$(git stash list | wc -l | tr -d ' ')" = 1
 test "$(git stash show --include-untracked --name-only)" = numbers.txt
 test "$(git status --porcelain)" = " M numbers.txt"
+}
+
+# ---- the diff and merge tools ----
+part_diff_tools() {
+begin diff-tools
+numbers_repo
+echo more >> numbers.txt
+# c.txt conflicted by a merge of other, which changed it as main did.
+echo base > c.txt
+git add c.txt
+git commit -qm "Add c"
+git checkout -qb other
+echo other > c.txt
+git commit -qam "Other c"
+git checkout -q main
+echo main > c.txt
+git commit -qam "Main c"
+git merge -q other > /dev/null 2>&1 || true
+test "$(git diff --name-only --diff-filter=U)" = c.txt
+# A Visual Studio Code of the part's own, first on the search path, which notes what git hands it.
+# As a merge tool it waits for the script to close it, and saves the file merged.
+mkdir "$tmp/bin"
+cat > "$tmp/bin/code" <<CODE
+#!/bin/sh
+echo "\$*" >> "$tmp/code.log"
+if [ "\$2" = --merge ]; then
+    touch "$tmp/merging"
+    while [ ! -f "$tmp/close" ]; do sleep 0.1; done
+    echo merged > "\$6"
+fi
+CODE
+chmod +x "$tmp/bin/code"
+export PATH="$tmp/bin:$PATH"
+open_repo
+# The settings' Integrations list the tools installed after None, and name the tool chosen. A
+# changed file's menu and File › Open File in Diff Tool hand git the change, which starts the tool
+# beside the app; the conflicts dialog's Open in Merge Tool… waits while the tool is open, and git
+# adds the file it saved (docs/decisions.md).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 3
+appearance light
+key cmd+,
+keytitle Integrations
+expect field:diffTool None
+expect field:mergeTool None
+option field:diffTool Visual Studio Code
+option field:mergeTool Visual Studio Code
+choose field:diffTool Visual Studio Code
+choose field:mergeTool Visual Studio Code
+holds grep -q '"vscode"' $tmp/state/state.json
+snapshot $out/26a-settings-tools
+key cmd+w
+wait changes.filesLabel
+rightclick file:numbers.txt
+item menu.openInDiffTool Open in Diff Tool
+snapshot $out/26b-diff-tool-menu
+pick menu.openInDiffTool
+holds grep -qs -- '--wait --diff .*numbers.txt' $tmp/code.log
+click file:new.txt
+menubartitle menubar.file.openInDiffTool Open File in Diff Tool
+menubar menubar.file.openInDiffTool
+holds grep -qs -- '--wait --diff /dev/null new.txt' $tmp/code.log
+click banner.conflicts
+expect dialog.title Resolve conflicts before Merge
+expect conflict.mergeTool:c.txt Open in Merge Tool…
+snapshot $out/26c-conflicts-merge-tool
+click conflict.mergeTool:c.txt
+holds test -f $tmp/merging
+snapshot $out/26d-waiting-for-merge-tool
+run touch $tmp/close
+wait resolved:c.txt
+expect resolved.state:c.txt Resolved
+snapshot $out/26e-merged
+quit
+SCRIPT
+session
+test "$(cat c.txt)" = merged
+test -z "$(git diff --name-only --diff-filter=U)"
 }
 
 # ---- the remote's branches of the sidebar ----

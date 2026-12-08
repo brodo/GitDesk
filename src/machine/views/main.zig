@@ -99,6 +99,12 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
             .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
             .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{
+                .name = .@"file.openInDiffTool",
+                .do = .to(.@"Op.OpenInDiffTool"),
+                .when = .fileForDiffTool,
+                .given = file,
+            },
             .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
             .{
                 .name = .@"file.copyRelativePath",
@@ -211,6 +217,12 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
             .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
             .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath, .given = file },
+            .{
+                .name = .@"file.openInDiffTool",
+                .do = .to(.@"Op.OpenInDiffTool"),
+                .when = .fileForDiffTool,
+                .given = file,
+            },
             .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath, .given = file },
             .{
                 .name = .@"file.copyRelativePath",

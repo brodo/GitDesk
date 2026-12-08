@@ -598,6 +598,12 @@ pub const Window = struct {
         return false;
     }
 
+    /// The conflict of the file at `path`; null where it is not conflicted.
+    pub fn conflictOf(app: *const Window, path: []const u8) ?t.Conflict {
+        for (app.st().conflicts) |conflict| if (eql(conflict.path, path)) return conflict;
+        return null;
+    }
+
     /// Whether the file at `path` is conflicted.
     pub fn isConflicted(app: *const Window, path: []const u8) bool {
         return app.status_index.conflicted.contains(path);
@@ -872,6 +878,7 @@ pub const Window = struct {
                 .@"file.reveal",
                 .@"file.openInEditor",
                 .@"file.openDefault",
+                .@"file.openInDiffTool",
                 .@"file.copyPath",
                 .@"file.copyRelativePath",
                 .@"file.history",

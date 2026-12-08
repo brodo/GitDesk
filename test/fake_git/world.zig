@@ -68,12 +68,21 @@ pub const installed_editors = [_]t.Program{
 };
 pub const installed_terminals = [_]t.Program{.{ .id = "org.example.Shell", .name = "Shell" }};
 pub const gone_editor: t.Program = .{ .id = "org.example.Gone", .name = "Gone" };
-/// The ids of the programs a user could pick, of either kind.
+/// The diff and merge tools installed, each both, and one the settings may name that is no longer.
+pub const installed_tools = [_]t.Program{
+    .{ .id = "filemerge", .name = "FileMerge" },
+    .{ .id = "vscode", .name = "Visual Studio Code" },
+};
+pub const gone_tool: t.Program = .{ .id = "kaleidoscope", .name = "Kaleidoscope" };
+/// The ids of the programs a user could pick, of any kind.
 const program_ids = [_][]const u8{
     gone_editor.id,
     installed_editors[0].id,
     installed_editors[1].id,
     installed_terminals[0].id,
+    installed_tools[0].id,
+    installed_tools[1].id,
+    gone_tool.id,
 };
 
 /// The tag of the release of the ordinary state, a few commits back.
@@ -233,6 +242,8 @@ pub const World = struct {
     pinned_branches: std.ArrayList(t.RepositoryBranches) = .empty,
     /// The editors and the terminals the platform has installed, as the shell lists them.
     programs: t.Programs = .{ .editors = &installed_editors, .terminals = &installed_terminals },
+    /// The diff and merge tools installed, as the executor of the tools finds them.
+    compare_tools: t.CompareTools = .{ .diffTools = &installed_tools, .mergeTools = &installed_tools },
     welcome_completed: bool = true,
     /// The name and email of git's global config, if it has them.
     identity: ?t.Identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" },
@@ -828,6 +839,15 @@ pub const World = struct {
             else => {},
         }
         if (one(p, 3)) world.settings.terminal = installed_terminals[0];
+        // The diff and merge tools installed, or none; the settings name one of them, or one that
+        // is gone since (docs/decisions.md).
+        if (one(p, 6)) world.compare_tools = .{};
+        if (one(p, 3)) world.settings.diffTool = installed_tools[p.uintLessThan(usize, installed_tools.len)];
+        switch (p.uintLessThan(u8, 4)) {
+            0 => world.settings.mergeTool = installed_tools[1],
+            1 => world.settings.mergeTool = gone_tool,
+            else => {},
+        }
         // The repository's own name and email.
         if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
         // A pull that rebases, as one in three repositories' config asks: drawn apart, as the

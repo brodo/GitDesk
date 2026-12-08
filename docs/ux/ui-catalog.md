@@ -395,7 +395,7 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
   - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`;
     and, from the menu bar, the items of its menu for the changed file selected: `file.copyPath`,
     `file.copyRelativePath`, `file.reveal`, `file.openInEditor`, `file.openDefault`,
-    `changes.file.discard`, `changes.file.ignore` and `changes.file.ignoreExtension`, offered
+    `file.openInDiffTool`, `changes.file.discard`, `changes.file.ignore` and `changes.file.ignoreExtension`, offered
     while one is selected and acting on it, as its menu acts on its file
     ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - `StashedChangesButton`
@@ -474,8 +474,9 @@ model is `CommitTemplatesModel` ([ADR 0292](../adr/0292-gitdesk-keeps-commit-tem
 (`changes.file.ignoreExtension`, only for a file with an extension, which the view model's
 `ignoreExtension` names), *Copy File Path* (`file.copyPath`), *Copy Relative File Path*
 (`file.copyRelativePath`), *Reveal in Finder* (`file.reveal`), *Open in {Editor}*
-(`file.openInEditor`), *Open with Default Program* (`file.openDefault`). With several files
-selected the labels become plural†.
+(`file.openInEditor`), *Open with Default Program* (`file.openDefault`), *Open in Diff Tool*
+(`file.openInDiffTool`, only while the settings name a diff tool, as the menu of a file of a
+commit has it too). With several files selected the labels become plural†.
 
 ### 5.2 Main pane on the Changes tab
 
@@ -739,7 +740,7 @@ history and opens no view
   - Notes: path as its `folder` and `name`, and `FileStatusIcon`
   - Actions: `commitFile.select`, `commitFile.contextMenu`; and, from the menu bar, the items of
     its menu for the file of a commit selected: `file.copyPath`, `file.copyRelativePath`,
-    `file.reveal`, `file.openInEditor` and `file.openDefault`
+    `file.reveal`, `file.openInEditor`, `file.openDefault` and `file.openInDiffTool`
     ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - `CommitDiff`
   - Kind: diff
@@ -1366,7 +1367,8 @@ section 8.4 (labelled by `Prompt.text`), `branchSwitchBehavior` (worded by
 `Git.Identity` reads, else `main`; a name git doesn't take has the hint "Will be saved as …",
 an empty one the error "Required", and it is written (`Git.SetGlobalConfig`,
 `initDefaultBranch`) only where it changed, as GitHub Desktop does (docs/decisions.md).
-`app.settings.open` first runs `Op.ListPrograms`, which asks the shell for the editors and the
+`app.settings.open` first runs `Op.ListPrograms`, which reads the diff and merge tools installed
+(`Git.CompareTools`, which leaves none where it fails) and asks the shell for the editors and the
 terminals installed (`External.Programs`; "Opening the settings…" while it runs), and the dialog
 opens once they are read. A read that fails opens it all the same, with no error: each choice
 shows "Default", and a program the settings name is listed and chosen without a mark.
@@ -1377,7 +1379,9 @@ names, and a program the settings name that the shell didn't find, by the name k
 marked "Not found". A choice of none of them says "GitDesk didn't find this program". An open in
 an editor or a terminal, and git's config, open with the program chosen; one that is gone fails
 with `Program.Missing`, which says to choose another in the settings
-([ADR 0207](../adr/index.md#0207)).
+([ADR 0207](../adr/index.md#0207)). It goes on with "Diff tool" and "Merge tool", each a choice of
+`FormDialogModel.diffTools` or `.mergeTools` worded the same, "None" first; `Op.OpenInDiffTool`
+and `Op.OpenInMergeTool` open a file in the tool chosen (docs/decisions.md).
 "Git" with the name, the email, the default branch and "Edit Your Global Git Config File…"
 (`git.config.edit`), and "Prompts" with the boxes, under the label
 `GD_TEXT_show_confirmation_before`, and the branch switch. The settings have no pane of
@@ -1459,7 +1463,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   makes the branch and picks the commit onto it
 - `ConflictsDialog`: `conflict.useHead`, `conflict.useIncoming`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
-  `operation.abort`, `operation.continue`, `operation.skip`
+  `conflict.openInMergeTool` (where `ConflictedFile.openInMergeTool` words it: a merge tool named
+  in the settings, and a file both sides have), `operation.abort`, `operation.continue`, `operation.skip`
 - `AppSettingsDialog`: `settings.pane.select`, `settings.apply`, `git.config.edit`,
   `settings.template.add`, `settings.template.remove` and `settings.template.select`, in place of
   `dialog.submit` and `dialog.cancel`, which it hasn't: `window.close` closes it (ADR 0260)
@@ -1508,7 +1513,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   (`repository.addLocal.open`), Clone Repository… (`repository.clone.open`); and, GitDesk's own,
   for the changed file or the file of a commit selected, Open File in Editor
   (`file.openInEditor`, `GD_TEXT_open_file_in_editor`), Open File with Default Program
-  (`file.openDefault`), Reveal File in Finder (`file.reveal`), Copy File Path (`file.copyPath`)
+  (`file.openDefault`), Open File in Diff Tool (`file.openInDiffTool`,
+  `GD_TEXT_open_file_in_diff_tool`), Reveal File in Finder (`file.reveal`), Copy File Path (`file.copyPath`)
   and Copy Relative File Path (`file.copyRelativePath`)
   ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
 - Edit: Standard text editing items (no app-specific actions)

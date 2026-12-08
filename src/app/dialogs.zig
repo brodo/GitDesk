@@ -323,7 +323,8 @@ pub fn formDialog(
 
 /// The settings: their panes, the one shown, which titles the window, and no primary button, as a
 /// change applies at once (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
-/// The editor and the terminal list the programs the shell found (ADR 0207).
+/// The editor and the terminal list the programs the shell found (ADR 0207), and the diff and the
+/// merge tool those the executor of the tools found (docs/decisions.md).
 fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
     const pane = app.shared.pane;
     const templates = app.shared.templates();
@@ -336,6 +337,8 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
         .pane = pane,
         .editors = programItems(a, app, .editor),
         .terminals = programItems(a, app, .terminal),
+        .diffTools = programItems(a, app, .diffTool),
+        .mergeTools = programItems(a, app, .mergeTool),
         .templates = names,
         .selectedTemplate = if (app.shared.template) |place| (if (place < templates.len) place else null) else null,
     };
@@ -512,22 +515,28 @@ fn publishes(params: t.RepositorySettingsParams, app: *const Window) bool {
         !forms.contains(s.published, s.branch);
 }
 
-/// The choices of the settings for the program of `kind`: "Default", the programs the shell found,
-/// and the one the settings name where it found none of that id, by the name kept with it, and
-/// marked where the shell's list was read; the one the form holds is chosen
-/// (docs/adr/index.md#0207).
+/// The choices of the settings for the program of `kind`: "Default", or "None" of a tool, the
+/// programs that were found, and the one the settings name where none of that id was, by the name
+/// kept with it, and marked where the list was read; the one the form holds is chosen
+/// (docs/adr/index.md#0207, docs/decisions.md).
 fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []const t.ProgramItem {
     const values = app.forms.get(.AppSettingsDialog) orelse uim.FormStore(M).initial(.AppSettingsDialog);
     const held: ?t.ProgramChoice = switch (kind) {
-        .editor => values.editor,
-        .terminal => values.terminal,
+        inline else => |k| @field(values, @tagName(k)),
     };
-    // Null where the read of the programs failed: nothing says a program is gone.
-    const read = app.shared.programs.get();
-    const found = forms.listed(read orelse t.Programs{}, kind);
+    // False where the read of the list failed: nothing says a program is gone.
+    const read = switch (kind) {
+        .editor, .terminal => app.shared.programs.get() != null,
+        .diffTool, .mergeTool => app.shared.compare_tools.get() != null,
+    };
+    const found = forms.listed(app.shared.found(), kind);
     var items: std.ArrayList(t.ProgramItem) = .empty;
     const default_held = if (held) |choice| choice == .default else false;
-    must(items.append(a, .{ .choice = .default, .name = texts.default_program, .chosen = default_held }));
+    const first = switch (kind) {
+        .editor, .terminal => texts.default_program,
+        .diffTool, .mergeTool => texts.no_tool,
+    };
+    must(items.append(a, .{ .choice = .default, .name = first, .chosen = default_held }));
     for (found) |program| must(items.append(a, .{
         .choice = .{ .program = program.id },
         .name = program.name,
@@ -538,7 +547,7 @@ fn programItems(a: Allocator, app: *const Window, kind: forms.ProgramKind) []con
         must(items.append(a, .{
             .choice = .{ .program = kept.id },
             .name = kept.name,
-            .mark = if (read != null) texts.program_not_found else null,
+            .mark = if (read) texts.program_not_found else null,
             .chosen = chosen(held, kept.id),
         }));
     }

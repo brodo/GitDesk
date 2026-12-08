@@ -69,13 +69,14 @@ pub const RemoteMenuModel = struct {
     forcePush: MenuItem,
 };
 
-/// A choice of the editor or the terminal, as the settings list it: "Default" first, then the
-/// programs the shell found, and a program the settings name that it didn't find.
+/// A choice of the editor, the terminal or a diff or merge tool, as the settings list it: "Default",
+/// or "None" of a tool, first, then the programs the shell or the executor of the tools found, and
+/// a program the settings name that it didn't find.
 pub const ProgramItem = struct {
     /// What picking it sets the field to.
     choice: ProgramChoice,
-    /// "Default", or what the system calls the program; for one the shell didn't find, the name
-    /// the settings kept with it.
+    /// "Default", "None", or what the system calls the program; for one that wasn't found, the
+    /// name the settings kept with it.
     name: []const u8,
     /// The mark of a program the settings name that the shell didn't find, "Not found"; null for
     /// the others.
@@ -958,6 +959,10 @@ pub const FormDialogModel = struct {
     /// (docs/adr/index.md#0207).
     editors: ?[]const ProgramItem = null,
     terminals: ?[]const ProgramItem = null,
+    /// The choices of the diff tool and of the merge tool, "None" first; null for another dialog
+    /// (docs/decisions.md).
+    diffTools: ?[]const ProgramItem = null,
+    mergeTools: ?[]const ProgramItem = null,
     /// The names of GitDesk's commit templates, a row each of the pane Templates in their order;
     /// null for another dialog (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     templates: ?[]const []const u8 = null,
@@ -1180,6 +1185,10 @@ pub const ConflictedFile = struct {
     /// The choice that takes the incoming side (`conflict.useIncoming`), worded as `useHead`;
     /// null where both sides deleted the file, and `useHead` is the one choice.
     useIncoming: ?[]const u8 = null,
+    /// The button that opens it in the merge tool the settings name (`conflict.openInMergeTool`),
+    /// "Open in Merge Tool…"; null where they name none, or a side deleted the file, which git
+    /// asks about on a terminal and hands no tool (docs/decisions.md).
+    openInMergeTool: ?[]const u8 = null,
 };
 
 /// A file whose conflict was resolved, as a row of the conflicts dialog shows it under the

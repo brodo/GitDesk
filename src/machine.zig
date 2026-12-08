@@ -316,6 +316,14 @@ pub const machine: uim.Machine = .{
         // selected in the changes, the file of a commit in the history
         // (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
         .{ .name = .hasPath, .reads = &.{ .param(.path), .window(.repositoryOpen) } },
+        // That file, and a diff tool the settings name; the merge tool they name, which opens a
+        // conflicted file (docs/decisions.md).
+        .{ .name = .fileForDiffTool, .reads = &.{
+            .param(.path),
+            .window(.repositoryOpen),
+            .state(.@"settings.diffTool"),
+        } },
+        .{ .name = .mergeToolChosen, .reads = &.{.state(.@"settings.mergeTool")} },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
         // The commit of the menu, or the one commit the history has selected, which the menu bar's
         // item is given, null while none or several are (ADR 0267): not while commits are moved by
@@ -868,6 +876,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
+        .{ .name = .@"file.openInDiffTool", .do = .to(.@"Op.OpenInDiffTool"), .when = .fileForDiffTool },
         .{ .name = .@"repository.copyName", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
         .{ .name = .@"repository.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
         .{ .name = .@"branch.copyName", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
@@ -1270,6 +1279,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Continue" },
         .{ .name = .@"Git.Skip" },
         .{ .name = .@"Git.Abort" },
+        // ---- the diff and merge tools GitDesk knows, which git starts (docs/decisions.md): those
+        // installed, a file compared in one, which outlives the call, and a conflicted file merged
+        // in one, which ends as the tool closes ----
+        .{ .name = .@"Git.CompareTools", .result = t.CompareTools },
+        .{ .name = .@"Git.DiffTool", .request = t.DiffToolRequest, .ends_call = true },
+        .{ .name = .@"Git.MergeTool", .request = t.MergeToolRequest },
         // ---- branches, and a commit checked out without one ----
         .{ .name = .@"Git.Branch", .request = t.CreateBranchRequest },
         .{ .name = .@"Git.Switch", .request = t.SwitchRequest },

@@ -41,6 +41,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .diffTextShown, "no diff is shown" },
     .{ .dragsCommits, "a gesture on a commit's row, which has no control" },
     .{ .failedInGit, "the error dialog hides Open in Terminal" },
+    .{ .fileForDiffTool, "a file's menu leaves the item out while the settings name no diff tool" },
     .{ .fileStashable, "a menu's own, or of the changed file selected, beside Stash All Changes, which says why" },
     .{ .filterHidesEveryFile, "Clear Filter is hidden while the filter hides nothing" },
     .{ .filterOptionOn, "the popover's Clear is hidden while no option is on" },
@@ -57,6 +58,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .notMoving, "a gesture on a commit's row, which has no control" },
     .{ .nothingWaits, "the menu of an entry of the reflog leaves Reset out while something waits" },
     .{ .openRepositoryHasAlias, "Remove Alias is dimmed on a repository without an alias" },
+    .{ .mergeToolChosen, "the conflicts dialog hides the button while the settings name no merge tool" },
     .{ .operationInProgress, "View Conflicts… is dimmed while nothing waits" },
     .{ .patchNotApplied, "the conflicts dialog hides Skip where no patch waits" },
     .{ .pathHasExtension, "the menu of a changed file leaves the item out; the menu bar's says there is none" },
@@ -291,7 +293,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(92, with_subject);
+    try std.testing.expectEqual(94, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

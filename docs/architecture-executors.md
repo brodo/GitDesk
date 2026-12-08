@@ -134,7 +134,9 @@ How an executor works:
   - `work.zig`: `Work`, one effect on its way through its executor;
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
     others that need no other, and those that build on them, such as `changes.zig` and
-    `remote.zig`; `issues.zig` alone imports git-native-issuez, and the module `gitdesk_issues`
+    `remote.zig`; `tools.zig` finds the diff and merge tools GitDesk knows, and has git start
+    one, `git difftool` beside GitDesk and `git mergetool` waited for, GitDesk's definition of
+    the tool on their command line; `issues.zig` alone imports git-native-issuez, and the module `gitdesk_issues`
     (`src/issues.zig`), which turns the library's issues into the machine's types;
   - `executors.zig`: `Executors`, which names the function of each effect (`perform`).
 

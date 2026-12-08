@@ -70,7 +70,9 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
                 null,
             if (r.settings) |settings| .{ .@"State.Settings" = settings } else null,
         },
-        .@"Op.ListPrograms" => &.{.@"External.Programs"},
+        // The tools first: the shell's read of the programs ends the call.
+        .@"Op.ListPrograms" => &.{ .@"Git.CompareTools", .@"External.Programs" },
+        .@"Op.OpenInDiffTool" => &.{.{ .@"Git.DiffTool" = r }},
         .@"Op.OpenExternal", .@"Op.OpenConflictExternally", .@"Op.OpenHelp", .@"Op.OpenLink" => &.{.{
             .@"External.Open" = r,
         }},
@@ -225,6 +227,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.CherryPick" => &.{.{ .@"Git.CherryPick" = r }},
         .@"Op.CreateBranchAndCherryPick" => &.{ .{ .@"Git.Branch" = r.create }, .{ .@"Git.CherryPick" = r.pick } },
         .@"Op.ResolveConflictedFile" => &.{.{ .@"Git.ResolveFile" = r }},
+        .@"Op.OpenInMergeTool" => &.{.{ .@"Git.MergeTool" = r }},
         .@"Op.ContinueOperation" => &.{.@"Git.Continue"},
         .@"Op.SkipPatch" => &.{.@"Git.Skip"},
         .@"Op.AbortOperation" => &.{.@"Git.Abort"},

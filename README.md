@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 122 operations,
-  85 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 124 operations,
+  88 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -348,6 +348,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   exporting the files of a commit, a branch or a tag as a ZIP, as `git archive` writes it, and
   saving commits as a patch, as `git format-patch` writes them, each to a file picked in the
   platform's save panel, as Tower does,
+  a changed file and a file of a commit opened in the diff tool the settings name, and a
+  conflicted file merged in their merge tool, chosen among FileMerge, Kaleidoscope and Visual
+  Studio Code where they are installed, which git starts, as Tower does
+  ([decisions](docs/decisions.md)),
   and resolving, continuing and giving up the conflicts
   these leave, but for a stash pop's, which are resolved and have nothing to abort, as in GitHub
   Desktop
@@ -459,7 +463,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0190](docs/adr/index.md#0190)), the stashed
   changes, the worktrees with switching, adding and removing, a comparison of branches with a
   merge from it, the settings with the editor and the terminal chosen among those installed
-  ([ADR 0207](docs/adr/index.md#0207)) and the default branch name for new repositories, a
+  ([ADR 0207](docs/adr/index.md#0207)), and the diff and the merge tool, and the default branch
+  name for new repositories, a
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, of which a destructive one has no default button, forms, the pick of a branch,
@@ -733,7 +738,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 55 parts, each in sessions of its own on a repository and a state of its
+without a person in 56 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

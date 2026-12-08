@@ -54,6 +54,7 @@ const rewrite = @import("rewrite.zig");
 const watcher = @import("watcher.zig");
 const askpass = @import("askpass.zig");
 const issues = @import("issues.zig");
+const tools = @import("tools.zig");
 
 pub const M = shared.M;
 pub const t = shared.t;
@@ -111,6 +112,10 @@ pub const routed = [_]M.Effect{
     .@"Git.Continue",
     .@"Git.Skip",
     .@"Git.Abort",
+    // The diff and merge tools installed, and a file opened in one.
+    .@"Git.CompareTools",
+    .@"Git.DiffTool",
+    .@"Git.MergeTool",
     // Bringing commits from one place to another, and setting a branch back.
     .@"Git.Merge",
     .@"Git.Rebase",
@@ -368,6 +373,11 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.SyncIssues",
         // The answer the command of a fetch, a pull, a push or a clone goes on with.
         .@"Git.Answer",
+        // The tools are read; a diff tool is started beside GitDesk, after a read; a merge tool is
+        // waited for, and git, ended, has the file as it was (`tools.zig`).
+        .@"Git.CompareTools",
+        .@"Git.DiffTool",
+        .@"Git.MergeTool",
         => .killed,
         else => .shielded,
     };
@@ -419,6 +429,9 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Continue" => conflicts.continueWaiting(work),
         .@"Git.Skip" => conflicts.skipPatch(work),
         .@"Git.Abort" => conflicts.abortWaiting(work),
+        .@"Git.CompareTools" => tools.list(work),
+        .@"Git.DiffTool" => tools.diff(work, request),
+        .@"Git.MergeTool" => tools.merge(work, request),
         .@"Git.Merge" => integrate.merge(work, request),
         .@"Git.Rebase" => integrate.rebase(work, request.branch),
         .@"Git.CherryPick" => integrate.cherryPick(work, request),
@@ -492,4 +505,5 @@ test {
     _ = watcher;
     _ = askpass;
     _ = issues;
+    _ = tools;
 }

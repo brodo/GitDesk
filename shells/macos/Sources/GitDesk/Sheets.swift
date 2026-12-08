@@ -670,7 +670,8 @@ final class ConflictsSheet: DialogFrame {
 
     /// A conflicted file: its folder and its name, at the trailing end of their line how many
     /// conflicts its markers mark where the model counts them, what each side did to it, and under
-    /// them the sides to take, one where the row offers one, and the editor.
+    /// them the sides to take, one where the row offers one, and the apps it opens in: the merge tool
+    /// where the row offers it, and the editor.
     private func fileRow(_ file: gd_ConflictedFile) -> NSView {
         let path = text(file.path)
         let name = FileName(weight: .medium)
@@ -718,8 +719,17 @@ final class ConflictsSheet: DialogFrame {
                                   stands: GD_ACTION_conflict_reveal) {
             core.send(path, gd_send_conflict_reveal)
         }
-        for button in sides + [editor, program, reveal] { button.controlSize = .small }
-        let file = column([title, conflict, row(sides, spacing: 6), row([editor, program, reveal], spacing: 6)],
+        var others = [editor, program, reveal]
+        // The merge tool the settings name, first, where the row offers it (docs/decisions.md).
+        if let words = optional(file.has_openInMergeTool, file.openInMergeTool) {
+            let merge = ActionButton(words, identifier: "conflict.mergeTool:\(path)",
+                                     stands: GD_ACTION_conflict_openInMergeTool) {
+                core.send(path, gd_send_conflict_openInMergeTool)
+            }
+            others.insert(merge, at: 0)
+        }
+        for button in sides + others { button.controlSize = .small }
+        let file = column([title, conflict, row(sides, spacing: 6), row(others, spacing: 6)],
                           spacing: 8, insets: 12)
         // The first line is as wide as the row, so the count is at its trailing end.
         title.widthAnchor.constraint(equalTo: file.widthAnchor, constant: -24).isActive = true

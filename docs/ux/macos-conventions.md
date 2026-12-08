@@ -1077,7 +1077,10 @@ as Tower's menu of a file of the working copy does. Export as ZIP… and Save as
 Patch… open the platform's save panel, a sheet of the window, titled by the item and with the
 name the core proposes. The items of the menu of a diff's text are in
 Edit and View, and a branch's Check Out, Rename…, Copy Branch Name and Delete… in Branch, where
-Check Out acts on the branch shown and the others on the current branch. The items of the menus
+Check Out acts on the branch shown and the others on the current branch. The menus of a changed
+file and a file of a commit end their group that opens the file with Open in Diff Tool, absent
+while the settings name no diff tool; File has it as Open File in Diff Tool, dimmed then. The
+items of the menus
 of a changed file and a file of a commit are in File and Branch, a file of the stash's Restore
 File in Branch, and a commit's in Commit, where
 they act on what is selected (see [The menu bar](#the-menu-bar)); a worktree's and the gutter's,
@@ -1257,7 +1260,9 @@ where it is open, with its close button alone, minimize and zoom dimmed
 ([ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)). Its toolbar,
 in the system's style of a settings window, has a button per pane, Integrations, Git, Appearance,
 Prompts and Templates, each with its symbol and its name, the one of the pane shown selected; it
-can't be customized or hidden. Appearance holds what the window shows: the box "Show Reflog in
+can't be customized or hidden. Integrations holds pop-up buttons of the External editor and the
+Terminal, each "Default" first, and of the Diff tool and the Merge tool, each "None" first, then
+the tools found installed. Appearance holds what the window shows: the box "Show Reflog in
 the sidebar", which, cleared, takes the Reflog out of the sidebar and View › Reflog, and moves a
 window that shows it to the History. Templates is a list of the commit templates beside the Name and the Message
 of the one selected
@@ -1355,7 +1360,10 @@ GitHub Desktop's Switch Branch dialog does over a stash. A row of the conflicts 
 file's name after an orange warning symbol, and at the trailing end of that line, in secondary
 text, the core's count of the conflicts its markers mark, "2 conflicts", as Mail has a
 mailbox's count, where GitHub Desktop has it under the path; under them, in secondary text, what
-each side did, then the choices. A resolved row, under the conflicted ones, has the file's name
+each side did, then the choices, and under them the apps the file opens in: Open in Merge Tool…
+first, where the settings name a merge tool and both sides have the file, then the editor, the
+default program and Finder; while the merge tool is open the window waits under its overlay,
+"Waiting for the merge tool to close…", with Cancel. A resolved row, under the conflicted ones, has the file's name
 after a green checkmark, what it is under it in secondary text, and Undo where the core offers
 it: a file whose markers were edited out has none, as GitHub Desktop's. The status line of the
 merge and the rebase dialog, under the list of branches, and that of a comparison, above its

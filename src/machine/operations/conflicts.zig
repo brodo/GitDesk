@@ -29,6 +29,19 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .reads = true,
     },
+    // Merge a conflicted file in the merge tool the settings name: the window waits until the tool
+    // closes, and the cancel stops waiting, the file as it was. git adds the file where the tool
+    // saved it, and its conflict is read again (docs/decisions.md).
+    .{
+        .name = .@"Op.OpenInMergeTool",
+        .effects = &.{ .@"Git.MergeTool", .@"Git.Status", .@"Git.Diff" },
+        .then = .stay,
+        .cancellable = true,
+        .params = t.Path,
+        .request = t.MergeToolRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // Commit the merge / continue the rebase, cherry-pick or revert; one that stops at the
     // next step has done what it was asked (ADR 0187).
     .{

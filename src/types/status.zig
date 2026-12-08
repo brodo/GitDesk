@@ -296,6 +296,12 @@ pub const Conflict = struct {
     pub fn resolvedByHand(c: Conflict) bool {
         return c.marked == 0;
     }
+
+    /// Both sides have the file, which a merge tool merges: of one a side deleted, `git mergetool`
+    /// asks on a terminal whether to keep it, and starts no tool (docs/decisions.md).
+    pub fn mergeable(c: Conflict) bool {
+        return c.head != .deleted and c.incoming != .deleted;
+    }
 };
 
 /// A working tree of a repository, as git keeps it: the main one, whose folder holds the

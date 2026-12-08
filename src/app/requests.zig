@@ -144,6 +144,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.OpenExternal" => return external(a, op, app, openedBy(op, call.action), p),
         .@"Op.OpenConflictExternally" => return external(a, op, app, openedBy(op, call.action), .{ .path = p.path }),
         .@"Op.OpenHelp" => return helpRequest(p),
+        .@"Op.OpenInDiffTool" => return diffTool(a, app, call),
         // The address of the link clicked of the commit the history shows.
         .@"Op.OpenLink" => switch (Window.linkOf(a, app, p) orelse return invalid(op, "the message has no such link")) {
             .web => |url| .{ .web = dupe(a, url) },
@@ -223,6 +224,14 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .@"conflict.useIncoming" => .incoming,
                 .@"conflict.undo" => .undo,
             },
+        },
+        // A file both sides changed or added: git asks on a terminal of one a side deleted, and
+        // hands no tool (docs/decisions.md).
+        .@"Op.OpenInMergeTool" => merge: {
+            const tool = app.shared.settings.mergeTool orelse return invalid(op, "the settings name no merge tool");
+            const conflict = app.conflictOf(p.path) orelse return invalid(op, "the file is not conflicted");
+            if (!conflict.mergeable()) return invalid(op, "a side deleted the file");
+            break :merge .{ .tool = dupe(a, tool.id), .path = dupe(a, p.path) };
         },
 
         // ---- the working tree and commits ----
@@ -506,8 +515,9 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
         .defaultBranch = if (v.defaultBranch) |branch| dupe(a, branch) else null,
     };
     const commit_templates = shared.pending_templates.get();
-    var waits = shared.pane_waits or commit_templates != null or v.branchSwitchBehavior != null or v.editor != null or
-        v.terminal != null or v.showReflog != null;
+    var waits = shared.pane_waits or commit_templates != null or v.branchSwitchBehavior != null or
+        v.showReflog != null;
+    inline for (forms.ProgramKind.all) |kind| waits = waits or @field(v, @tagName(kind)) != null;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| waits = waits or @field(v, name) != null;
     if (!waits) return out;
     var settings = uim.typed.clone(a, shared.settings);
@@ -518,13 +528,13 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;
     }
-    // A program chosen is kept with its name: the one the shell found, else the one the settings
+    // A program chosen is kept with its name: the one that was found, else the one the settings
     // name (docs/adr/index.md#0207).
-    const programs: t.Programs = shared.programs.get() orelse .{};
-    inline for (.{ forms.ProgramKind.editor, forms.ProgramKind.terminal }) |kind| {
+    const found = shared.found();
+    inline for (forms.ProgramKind.all) |kind| {
         if (@field(v, @tagName(kind))) |choice| @field(settings, @tagName(kind)) = switch (choice) {
             .default => null,
-            .program => |id| if (forms.programOf(programs, shared.settings, kind, id)) |program|
+            .program => |id| if (forms.programOf(found, shared.settings, kind, id)) |program|
                 uim.typed.clone(a, program)
             else
                 @field(settings, @tagName(kind)),
@@ -620,6 +630,28 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
         },
         else => comptime unreachable,
     };
+}
+
+/// The file of the call compared in the diff tool the settings name: of the changes, a change of
+/// the working tree, and of the history, a file of the commits selected, as the diff of each shows
+/// it; one the view no longer lists is refused (docs/decisions.md).
+fn diffTool(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.OpenInDiffTool")) Rt.Prepared(.@"Op.OpenInDiffTool") {
+    const op = .@"Op.OpenInDiffTool";
+    const tool = app.shared.settings.diffTool orelse return invalid(op, "the settings name no diff tool");
+    const path = call.params.path orelse return invalid(op, "no file is named");
+    const of: t.DiffToolOf = switch (call.view orelse return invalid(op, "no view names the file")) {
+        .ChangesView, .ChangedFileContextMenu => working: {
+            if (!app.isChanged(path)) return invalid(op, "the file is no change");
+            break :working .{ .working = .{ .path = dupe(a, path) } };
+        },
+        .HistoryView, .CommittedFileContextMenu => commit: {
+            if (!app.listsCommitFile(path)) return invalid(op, "the history lists no such file");
+            const shas = app.selection.commits.get() orelse return invalid(op, "no commit is selected");
+            break :commit .{ .commit = .{ .shas = uim.typed.clone(a, shas), .path = dupe(a, path) } };
+        },
+        else => return invalid(op, "the view shows no file to compare"),
+    };
+    return .{ .request = .{ .tool = dupe(a, tool.id), .of = of } };
 }
 
 /// The request that opens `opened`. It names what is opened and carries

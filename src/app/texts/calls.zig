@@ -133,6 +133,8 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.ForcePush" => "Couldn't Force Push",
         .@"Op.IgnorePath" => "Couldn't Ignore the File",
         .@"Op.ListPrograms" => "Couldn't List the Editors and Terminals",
+        .@"Op.OpenInDiffTool" => "Couldn't Open the Diff Tool",
+        .@"Op.OpenInMergeTool" => "Couldn't Open the Merge Tool",
         .@"Op.LoadCompare", .@"Op.ShowCompareTab" => "Couldn't Compare the Branches",
         .@"Op.ShowDescription" => "Couldn't Show the Description",
         .@"Op.CompareImages" => "Couldn't Compare the Images",
@@ -532,6 +534,12 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.SaveSettings", .@"Op.BeginRewrite", .@"Op.ConfirmAmend" => "Saving the settings\u{2026}",
         .@"Op.ListPrograms" => "Opening the settings\u{2026}",
         .@"Op.OpenExternal", .@"Op.OpenConflictExternally" => "Opening\u{2026}",
+        .@"Op.OpenInDiffTool" => "Opening the diff tool\u{2026}",
+        // The window waits while the tool is open, until it closes or the wait is cancelled.
+        .@"Op.OpenInMergeTool" => if (waits_for == .@"Git.MergeTool")
+            "Waiting for the merge tool to close\u{2026}"
+        else
+            "Reading the changes\u{2026}",
         .@"Op.OpenHelp" => "Opening the help\u{2026}",
         .@"Op.OpenLink" => "Opening the link\u{2026}",
         .@"Op.CopyToClipboard" => "Copying\u{2026}",

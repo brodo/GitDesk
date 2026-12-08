@@ -324,6 +324,12 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"conflict.useIncoming", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
             .{ .name = .@"conflict.undo", .do = .to(.@"Op.ResolveConflictedFile"), .payload = t.Path },
             .{ .name = .@"conflict.openInEditor", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
+            .{
+                .name = .@"conflict.openInMergeTool",
+                .do = .to(.@"Op.OpenInMergeTool"),
+                .when = .mergeToolChosen,
+                .payload = t.Path,
+            },
             .{ .name = .@"conflict.openDefault", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
             .{ .name = .@"conflict.reveal", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
             .{ .name = .@"conflict.openCommandLine", .do = .to(.@"Op.OpenConflictExternally") },

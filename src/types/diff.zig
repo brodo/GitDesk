@@ -560,6 +560,27 @@ pub const DiffOf = union(enum) {
     }
 };
 
+/// A file compared in the diff tool the settings name, by its id (`CompareTools`): a change of the
+/// working tree, against the last commit, or a file of the commits selected, from before the
+/// oldest to the newest, as the diff of each shows it (docs/decisions.md).
+pub const DiffToolRequest = struct {
+    tool: []const u8,
+    of: DiffToolOf,
+};
+
+/// What a diff tool compares: the cases of `DiffOf` that are of one file and of no stash.
+pub const DiffToolOf = union(enum) {
+    working: Path,
+    commit: CommitsFile,
+
+    pub fn path(of: DiffToolOf) []const u8 {
+        return switch (of) {
+            .working => |file| file.path,
+            .commit => |file| file.path,
+        };
+    }
+};
+
 /// A diff that shows more of its file than the context around its changes.
 pub const ExpandedDiff = struct {
     of: DiffOf,

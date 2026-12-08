@@ -702,6 +702,14 @@ enum FormFields {
             guard let model = model(shown), model.has_terminals != 0 else { return [] }
             return Array(list(model.terminals, model.terminals_len))
         }
+        let diffTools: (Shown) -> [gd_ProgramItem] = { shown in
+            guard let model = model(shown), model.has_diffTools != 0 else { return [] }
+            return Array(list(model.diffTools, model.diffTools_len))
+        }
+        let mergeTools: (Shown) -> [gd_ProgramItem] = { shown in
+            guard let model = model(shown), model.has_mergeTools != 0 else { return [] }
+            return Array(list(model.mergeTools, model.mergeTools_len))
+        }
         // The label of the boxes, as a field's label is drawn.
         let before = GitDesk.label(GD_TEXT_show_confirmation_before)
         before.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
@@ -734,6 +742,10 @@ enum FormFields {
                           edit: gd_edit_AppSettingsDialog_editor),
                 f.program("terminal", GD_AppSettingsDialog_terminal, items: terminals,
                           applies: GD_SettingsField_terminal, edit: gd_edit_AppSettingsDialog_terminal),
+                f.program("diffTool", GD_AppSettingsDialog_diffTool, items: diffTools,
+                          applies: GD_SettingsField_diffTool, edit: gd_edit_AppSettingsDialog_diffTool),
+                f.program("mergeTool", GD_AppSettingsDialog_mergeTool, items: mergeTools,
+                          applies: GD_SettingsField_mergeTool, edit: gd_edit_AppSettingsDialog_mergeTool),
             ],
             GD_SettingsPane_git: [
                 f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,

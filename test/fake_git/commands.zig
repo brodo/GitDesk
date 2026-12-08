@@ -973,6 +973,8 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
         .@"State.TagsToPush", .@"State.PinnedBranches" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => true,
+        // A diff tool reads the versions it compares.
+        .@"Git.CompareTools", .@"Git.DiffTool" => true,
         // The file a commit is written to is one the save panel picked outside the world's
         // repositories.
         .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => true,
@@ -1100,6 +1102,9 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Pull",
         .@"Git.SyncIssues",
         .@"Git.Answer",
+        .@"Git.CompareTools",
+        .@"Git.DiffTool",
+        .@"Git.MergeTool",
         => true,
         else => false,
     };
@@ -1349,6 +1354,9 @@ pub fn leaveWork(
             else => try world.allOf(a, effect, request, subject),
         },
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => {},
+        // git, ended while the merge tool is open, puts the file back as the conflict left it, and
+        // adds nothing.
+        .@"Git.CompareTools", .@"Git.DiffTool", .@"Git.MergeTool" => {},
         // A file written halfway is outside the world.
         .@"External.SaveAs", .@"Git.Archive", .@"Git.FormatPatch" => {},
         // The saved state takes the place of the old one only once it is written whole, as
@@ -3028,6 +3036,30 @@ fn perform(
         // The editors and the terminals installed; an editor or a terminal that is not opens
         // nothing (docs/adr/index.md#0207).
         .@"External.Programs" => return world.programs,
+        // The diff and merge tools installed; one that is not opens nothing (docs/decisions.md).
+        .@"Git.CompareTools" => return world.compare_tools,
+        // The tool opens beside the app on a file that changed, and git ends with it.
+        .@"Git.DiffTool" => {
+            const repo = try world.subjectRepo(subject);
+            try toolInstalled(world, world.compare_tools.diffTools, request.tool);
+            const path = request.of.path();
+            switch (request.of) {
+                .working => if (!changed(repo, path)) return world.fail("{s} has no change to compare", .{path}),
+                .commit => |commits| if (commits.shas.len == 0) return world.fail("no commit is named", .{}),
+            }
+        },
+        // The person merges the file in the tool and saves it with the head side's text, and git
+        // adds it, as Use the head side does; of a file a side deleted, no tool opens.
+        .@"Git.MergeTool" => {
+            const repo = try world.subjectRepo(subject);
+            try toolInstalled(world, world.compare_tools.mergeTools, request.tool);
+            const i = conflictAt(repo.conflicts.items, request.path) orelse
+                return world.fail("{s} is not conflicted", .{request.path});
+            const sides = repo.conflicts.items[i];
+            if (sides.head == .deleted or sides.incoming == .deleted)
+                return world.fail("{s} was deleted on one side, and has nothing to merge", .{request.path});
+            return perform(world, a, .@"Git.ResolveFile", .{ .path = request.path, .choice = .head }, subject);
+        },
         .@"External.Open" => {
             const installed: []const t.Program, const id = switch (request) {
                 .editor => |in| .{ world.programs.editors, in.program orelse return },
@@ -3044,6 +3076,12 @@ fn perform(
     }
     // A command that talks to a remote ended, and asked nothing.
     if (comptime M.ResultOf(effect) == t.RemoteEnd) return .{};
+}
+
+/// Fails as the executor of the tools does where `id` is no tool of `installed`.
+fn toolInstalled(world: *World, installed: []const t.Program, id: []const u8) Error!void {
+    for (installed) |tool| if (eql(tool.id, id)) return;
+    return world.fail("{s} was not found: its program is not installed", .{id});
 }
 
 /// The diff `request` asks for of `repo`, as the executor reads git's patch of it

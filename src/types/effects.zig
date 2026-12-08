@@ -350,6 +350,14 @@ pub const ResolveConflictRequest = struct {
     choice: ConflictChoice,
 };
 
+/// A conflicted file merged in the merge tool the settings name, by its id (`CompareTools`): git
+/// hands it the two sides and their base, and adds the file where the tool saved it
+/// (docs/decisions.md).
+pub const MergeToolRequest = struct {
+    tool: []const u8,
+    path: []const u8,
+};
+
 pub const CommitFlag = enum { bypassHooks, signedOffBy };
 
 pub const CommitRequest = struct {

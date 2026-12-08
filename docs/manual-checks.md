@@ -238,6 +238,11 @@ Not run by anyone:
 - [ ] An editor or a terminal the settings list, opened with: whether kitty, WezTerm and Warp
   open a folder handed to them is not known, and no program that is gone was met. Alacritty is
   not among the terminals the shell knows: its bundle identifier is not known for sure
+- [ ] Each diff and merge tool the settings list, with the real app: FileMerge, Kaleidoscope and
+  Visual Studio Code, a changed file, a file of a commit and an untracked file opened in each as
+  a diff, and a conflicted file merged and saved, and closed unsaved, which stays conflicted;
+  the smoke test hands git a `code` of its own, and none of the apps opens
+  ([decisions](decisions.md))
 
 ## What the app ships
 

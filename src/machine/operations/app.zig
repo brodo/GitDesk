@@ -60,11 +60,11 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Read the editors and the terminals the shell finds installed, which the settings list
-    // (docs/adr/index.md#0207).
+    // Read the diff and merge tools installed, then the editors and the terminals the shell finds
+    // installed, which the settings list (docs/adr/index.md#0207, docs/decisions.md).
     .{
         .name = .@"Op.ListPrograms",
-        .effects = &.{.@"External.Programs"},
+        .effects = &.{ .@"Git.CompareTools", .@"External.Programs" },
         .then = .to(.AppSettingsDialog),
         .keeps_of = kept.Of,
     },
@@ -99,6 +99,19 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .back,
         .params = t.OpenExternalParams,
         .request = t.OpenRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+    },
+    // Open a file in the diff tool the settings name: a change against the last commit, or a file of
+    // the commits selected. git starts the tool beside GitDesk, and the call ends once it started,
+    // as an open in the editor does (docs/decisions.md).
+    .{
+        .name = .@"Op.OpenInDiffTool",
+        .effects = &.{.@"Git.DiffTool"},
+        .then = .back,
+        .params = t.MaybePath,
+        .request = t.DiffToolRequest,
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,

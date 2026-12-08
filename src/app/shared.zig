@@ -61,6 +61,9 @@ pub const Shared = struct {
     /// settings opened
     /// (docs/adr/index.md#0207).
     programs: Held(t.Programs) = .{},
+    /// The diff and merge tools installed, as `Op.ListPrograms` read them before the settings
+    /// opened (docs/decisions.md).
+    compare_tools: Held(t.CompareTools) = .{},
     /// How diffs are shown, as the saved state keeps it.
     layout: t.Layout = .unified,
     hide_whitespace: bool = false,
@@ -161,6 +164,11 @@ pub const Shared = struct {
         }
     }
 
+    /// What was found installed as the settings opened, none where a read failed or none ran.
+    pub fn found(shared: *const Shared) forms.Found {
+        return .{ .programs = shared.programs.get() orelse .{}, .tools = shared.compare_tools.get() orelse .{} };
+    }
+
     /// The fields of the settings as they were saved: the settings the core keeps, the identity of
     /// git's global config, and the branch a new repository starts on (ADR 0119).
     pub fn savedFields(shared: *const Shared) t.AppSettingsFields {
@@ -168,6 +176,8 @@ pub const Shared = struct {
         var fields: t.AppSettingsFields = .{
             .editor = forms.choiceOf(shared.settings.editor),
             .terminal = forms.choiceOf(shared.settings.terminal),
+            .diffTool = forms.choiceOf(shared.settings.diffTool),
+            .mergeTool = forms.choiceOf(shared.settings.mergeTool),
             .name = identity.name,
             .email = identity.email,
             .defaultBranch = shared.defaultBranch(),
@@ -359,6 +369,7 @@ pub const Shared = struct {
         shared.identity.clear();
         shared.default_branch.clear();
         shared.programs.clear();
+        shared.compare_tools.clear();
         shared.settings_held.clear();
         shared.pending.clear();
         shared.pending_templates.clear();

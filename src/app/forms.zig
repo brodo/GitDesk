@@ -45,9 +45,9 @@ pub const Facts = struct {
     remotes: []const t.RemoteInfo = &.{},
     /// The remote the dialog open renames or edits the URL of; null for none.
     editedRemote: ?[]const u8 = null,
-    /// The editors and the terminals the shell found as the settings opened, and the settings the
-    /// core keeps.
-    programs: t.Programs = .{},
+    /// The editors, the terminals and the diff and merge tools found as the settings opened, and
+    /// the settings the core keeps.
+    found: Found = .{},
     settings: t.StateSettings = .{},
     /// The local branches the status counted against HEAD (`Status.branchCounts`).
     counts: []const t.BranchCount = &.{},
@@ -90,23 +90,39 @@ pub fn quietBringsNothing(comptime form: M.Form, facts: Facts, checked: *Rt.Chec
     if (bringsNothing(facts, branch) or (form == .MergeDialog and unrelated(facts, branch))) checked.quieten(.branch);
 }
 
-/// The two choices of a program the settings have
-/// (docs/adr/index.md#0207).
-pub const ProgramKind = enum { editor, terminal };
+/// The choices of a program the settings have: the editor and the terminal
+/// (docs/adr/index.md#0207), and the diff and the merge tool (docs/decisions.md), each a field of
+/// `AppSettingsFields` and of `StateSettings` by its name.
+pub const ProgramKind = enum {
+    editor,
+    terminal,
+    diffTool,
+    mergeTool,
 
-/// The programs of `kind` the shell found.
-pub fn listed(programs: t.Programs, kind: ProgramKind) []const t.Program {
+    pub const all = std.enums.values(ProgramKind);
+};
+
+/// What was found installed as the settings opened: the editors and the terminals the shell found,
+/// and the diff and merge tools the executor of the tools did.
+pub const Found = struct {
+    programs: t.Programs = .{},
+    tools: t.CompareTools = .{},
+};
+
+/// The programs of `kind` that were found.
+pub fn listed(found: Found, kind: ProgramKind) []const t.Program {
     return switch (kind) {
-        .editor => programs.editors,
-        .terminal => programs.terminals,
+        .editor => found.programs.editors,
+        .terminal => found.programs.terminals,
+        .diffTool => found.tools.diffTools,
+        .mergeTool => found.tools.mergeTools,
     };
 }
 
-/// The program of `kind` the settings name; null for the default.
+/// The program of `kind` the settings name; null for the default, or none of a tool.
 pub fn named(settings: t.StateSettings, kind: ProgramKind) ?t.Program {
     return switch (kind) {
-        .editor => settings.editor,
-        .terminal => settings.terminal,
+        inline else => |k| @field(settings, @tagName(k)),
     };
 }
 
@@ -115,10 +131,10 @@ pub fn choiceOf(program: ?t.Program) t.ProgramChoice {
     return if (program) |p| .{ .program = p.id } else .default;
 }
 
-/// The program of `kind` whose id is `id`: one the shell found, else the one the settings name;
+/// The program of `kind` whose id is `id`: one that was found, else the one the settings name;
 /// null where it is neither.
-pub fn programOf(programs: t.Programs, settings: t.StateSettings, kind: ProgramKind, id: []const u8) ?t.Program {
-    for (listed(programs, kind)) |program| if (std.mem.eql(u8, program.id, id)) return program;
+pub fn programOf(found: Found, settings: t.StateSettings, kind: ProgramKind, id: []const u8) ?t.Program {
+    for (listed(found, kind)) |program| if (std.mem.eql(u8, program.id, id)) return program;
     const kept = named(settings, kind) orelse return null;
     return if (std.mem.eql(u8, kept.id, id)) kept else null;
 }
@@ -306,11 +322,11 @@ fn check(
             // taken out, and the placeholders of the starter are the person's to fill.
             if (form == .AppSettingsDialog) hints.templateText = "The first line is the summary. Lines that start " ++
                 "with # are left out. Text in <angle brackets> is yours to replace.";
-            // A program is one the shell found, or the one the settings name (ADR 0207).
-            if (form == .AppSettingsDialog) inline for (.{ ProgramKind.editor, ProgramKind.terminal }) |kind| {
+            // A program is one that was found, or the one the settings name (ADR 0207).
+            if (form == .AppSettingsDialog) inline for (ProgramKind.all) |kind| {
                 if (@field(v, @tagName(kind))) |choice| switch (choice) {
                     .default => {},
-                    .program => |id| if (programOf(facts.programs, facts.settings, kind, id) == null) {
+                    .program => |id| if (programOf(facts.found, facts.settings, kind, id) == null) {
                         @field(errors, @tagName(kind)) = "GitDesk didn't find this program";
                     },
                 };

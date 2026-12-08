@@ -160,12 +160,20 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                     return succeeded(app, op, call, effect, result);
                 },
                 .failure => |err| {
-                    // A read of the programs that fails opens the settings all the same, which
-                    // then know of no program found (ADR 0207).
-                    if (op == .@"Op.ListPrograms" and err.name != .Cancelled) {
-                        app.shared.programs.clear();
-                        return .done;
-                    }
+                    // A read of the programs or of the tools that fails opens the settings all the
+                    // same, which then know of none found (ADR 0207); the editors and the
+                    // terminals are read after tools that failed.
+                    if (comptime op == .@"Op.ListPrograms") if (err.name != .Cancelled) switch (effect) {
+                        .@"Git.CompareTools" => {
+                            app.shared.compare_tools.clear();
+                            call.kept.taken += 1;
+                            return .@"External.Programs";
+                        },
+                        else => {
+                            app.shared.programs.clear();
+                            return .done;
+                        },
+                    };
                     // A read of the issues as the window opens that fails says nothing: the area
                     // says why once it is shown (`Op.ShowIssues`).
                     if (op == .@"Op.ReadIssues") return .done;
@@ -969,8 +977,7 @@ fn programName(app: *const Window, request: M.Request) ?[]const u8 {
         .gitConfig => |in| .{ .editor, in.program orelse return null },
         else => return null,
     };
-    const programs: t.Programs = app.shared.programs.get() orelse .{};
-    const program = forms.programOf(programs, app.shared.settings, kind, id) orelse return null;
+    const program = forms.programOf(app.shared.found(), app.shared.settings, kind, id) orelse return null;
     return program.name;
 }
 

@@ -97,7 +97,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.ChangesModel => changes(a, app, running),
         t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
-        t.ConflictsModel => texts.conflictsDialog(a, app.st()),
+        t.ConflictsModel => conflicts(a, app),
         t.BranchesReviewModel => dialogs.branchesReview(a, app),
         t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
         t.KeyboardShortcutsModel => .{ .title = M.texts.keyboard_shortcuts },
@@ -116,6 +116,20 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         },
         else => .{},
     };
+}
+
+/// The conflicts dialog, a conflicted file that both sides have with the button that opens it in
+/// the merge tool the settings name, where they name one (docs/decisions.md).
+fn conflicts(a: Allocator, app: *const Window) t.ConflictsModel {
+    var model = texts.conflictsDialog(a, app.st());
+    if (app.shared.settings.mergeTool == null) return model;
+    const rows = must(a.dupe(t.ConflictedFile, model.conflicts));
+    for (rows) |*row| {
+        const conflict = app.conflictOf(row.path) orelse continue;
+        if (conflict.mergeable()) row.openInMergeTool = M.texts.open_in_merge_tool_ellipsis;
+    }
+    model.conflicts = rows;
+    return model;
 }
 
 /// What frames the main view of the area `shown`: its sidebar, the toolbar and the items of the

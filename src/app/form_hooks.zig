@@ -35,7 +35,7 @@ fn facts(app: *const Window) forms.Facts {
         .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
         .remotes = s.remotes,
         .editedRemote = app.edited_remote.get(),
-        .programs = app.shared.programs.get() orelse t.Programs{},
+        .found = app.shared.found(),
         .settings = app.shared.settings,
         .counts = s.branchCounts,
         .issues = app.issues.get() orelse .{},

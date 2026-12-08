@@ -349,6 +349,17 @@ pub fn Of(comptime M: type) type {
             return open;
         }
 
+        /// That file opens in the diff tool the settings name: with none named, no file's menu
+        /// offers it, and the menu bar's item is off (docs/decisions.md).
+        pub fn fileForDiffTool(_: []const u8, open: bool, tool: ?t.Program) bool {
+            return open and tool != null;
+        }
+
+        /// The settings name a merge tool, which a conflicted file opens in.
+        pub fn mergeToolChosen(tool: ?t.Program) bool {
+            return tool != null;
+        }
+
         /// The file of the menu of a changed file has an extension to ignore.
         pub fn pathHasExtension(path: []const u8) bool {
             const named: t.Path = .{ .path = path };
