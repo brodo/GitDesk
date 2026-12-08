@@ -1,10 +1,18 @@
 // A script that drives the app from inside, for checking it without a person: it clicks by
 // posting mouse events to the app's own queue, types through the delegate of a field, and
-// has the window captured from the screen as a PNG. It runs when GITDESK_UI_SCRIPT names a file, one
-// command per line; a command that fails ends the app with exit code 1. The clicks reach the app
-// while another app is active too, but a popover or a menu closes as another app takes the
-// activation, as a person's choice of another app closes it: a command that fails after that says
-// which app took it, and at which command, and ends the app with exit code 86.
+// has the window captured from the screen as a PNG. It runs when GITDESK_UI_SCRIPT names a file,
+// one command per line, in UTF-8; a script that can't be read as that, or a command that fails,
+// ends the app with exit code 1. The clicks reach the app while another app is active too, but a
+// popover or a menu closes as another app takes the activation, as a person's choice of another
+// app closes it: a command that fails after that says which app took it, and at which command,
+// and ends the app with exit code 86.
+//
+// Where GITDESK_UI_TRACE is set and not empty, the script writes each command it starts to
+// stderr, once, with the seconds since the app started: `ui trace: 1.52 s: click welcome.finish`.
+// A command it has been at for 30 seconds, and again every 30, it names with what is to run its
+// next step, from a timer of its own off the main thread: a step after a delay, one once the main
+// run loop is about to wait, one that observer queued, or none, and whether what a command that
+// acts caused is settling.
 //
 // A check, such as `wait` or `expect`, tries again until what it checks holds, for 15 seconds at
 // most, and a command that acts on a view until the view is there, enabled and not covered. Each
@@ -169,6 +177,7 @@
 
 import AppKit
 import CGitDesk
+import Synchronization
 
 @MainActor
 final class UIScript {
@@ -217,9 +226,87 @@ final class UIScript {
     /// starts as the one before did.
     static let drives = path != nil
 
+    /// Whether the script writes the commands it starts, and where it stays, to stderr:
+    /// `GITDESK_UI_TRACE` is set and not empty.
+    private nonisolated static let tracing = !(ProcessInfo.processInfo.environment["GITDESK_UI_TRACE"] ?? "").isEmpty
+
+    /// What is to run the next step, as the trace names it.
+    private enum Next: String {
+        case running = "none, a step runs or the script has ended"
+        case delay = "a step after a delay"
+        case still = "a step once the main run loop is about to wait, which it has not been since"
+        case queued = "a step the main run loop queued as it was about to wait, not run yet"
+    }
+
+    /// Where the script is, which the timer of the trace reads off the main thread.
+    private struct Watched {
+        var command = ""
+        var since = 0.0
+        var stepped = 0.0
+        var next = Next.running
+        var settling = false
+        /// How many times the trace named the command as one the script stays at.
+        var named = 0
+    }
+
+    private nonisolated static let watched = Mutex(Watched())
+
+    /// Changes what the trace's timer reads, where the script traces.
+    private nonisolated static func watch(_ change: (inout Watched) -> Void) {
+        guard tracing else { return }
+        watched.withLock { change(&$0) }
+    }
+
+    /// The seconds since the process started, by the kernel's time of its start.
+    private nonisolated static func sinceLaunch() -> Double {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else { return -1 }
+        let start = info.kp_proc.p_un.__p_starttime
+        return Date().timeIntervalSince1970 - (Double(start.tv_sec) + Double(start.tv_usec) / 1e6)
+    }
+
+    private nonisolated static func trace(_ line: String) {
+        let at = String(format: "%.2f", sinceLaunch())
+        FileHandle.standardError.write("ui trace: \(at) s: \(line)\n".data(using: .utf8)!)
+    }
+
+    /// The timer of the trace, on a queue of its own: it names a command the script has been at
+    /// for 30 seconds, and again every 30, with what is to run its next step.
+    private var watcher: DispatchSourceTimer?
+
+    private static func startWatching() -> DispatchSourceTimer {
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "org.gitdesk.uiscript.trace"))
+        timer.schedule(deadline: .now() + 5, repeating: 5)
+        timer.setEventHandler {
+            let line: String? = watched.withLock { watched in
+                let at = ProcessInfo.processInfo.systemUptime
+                guard at - watched.since >= Double(30 * (watched.named + 1)) else { return nil }
+                watched.named += 1
+                return String(format: "at `%@` for %.0f s, its last step %.1f s ago; next: %@; settling: %@",
+                              watched.command, at - watched.since, at - watched.stepped, watched.next.rawValue,
+                              watched.settling ? "yes" : "no")
+            }
+            if let line { trace(line) }
+        }
+        timer.resume()
+        return timer
+    }
+
+    /// How many commands the script has done, and the one of them it traced last.
+    private var done = 0
+    private var traced = -1
+
     init?(windows: Windows) {
-        guard let path = Self.path,
-              let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        guard let path = Self.path else { return nil }
+        // A session no script drives would wait for nobody, until it is ended from outside.
+        let text: String
+        do { text = try String(contentsOfFile: path, encoding: .utf8) } catch {
+            let why = "ui script: \(path) is not read as UTF-8: \(error.localizedDescription)\n"
+            FileHandle.standardError.write(why.data(using: .utf8)!)
+            exit(1)
+        }
         commands = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
             .filter { !$0.isEmpty && !$0[0].hasPrefix("#") }
         self.windows = windows
@@ -380,18 +467,25 @@ final class UIScript {
                 self.activated.append((name, self.commands.first?.joined(separator: " ") ?? ""))
             }
         }
+        if Self.tracing {
+            Self.watch { $0.since = Self.now }
+            watcher = Self.startWatching()
+        }
         after(0.5) { self.step() }
     }
 
     private func after(_ seconds: Double, _ run: @escaping @MainActor @Sendable () -> Void) {
+        Self.watch { $0.next = .delay }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { run() }
     }
 
     /// Runs `run` once the main run loop has nothing left to do and is about to wait: what came
     /// before it is handled, laid out and drawn, as Core Animation commits before it waits.
     private func whenStill(_ run: @escaping @MainActor @Sendable () -> Void) {
+        Self.watch { $0.next = .still }
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false,
                                                           3_000_000) { _, _ in
+            Self.watch { $0.next = .queued }
             DispatchQueue.main.async { run() }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
@@ -630,12 +724,33 @@ final class UIScript {
     }
 
     private func step() {
+        Self.watch { watched in
+            watched.next = .running
+            watched.stepped = Self.now
+            watched.settling = settling != nil
+        }
         if let settling, !settled(settling) { return after(0.01) { self.step() } }
         settling = nil
-        guard let command = commands.first, run(command) == .done else { return }
+        guard let command = commands.first else { return }
+        if Self.tracing, traced != done {
+            traced = done
+            let line = command.joined(separator: " ")
+            Self.watch { watched in
+                watched.command = line
+                watched.since = Self.now
+                watched.settling = false
+                watched.named = 0
+            }
+            Self.trace(line)
+        }
+        guard run(command) == .done else { return }
         retrying = nil
         commands.removeFirst()
-        if Self.acting.contains(command[0]) { settling = (heard, Self.now) }
+        done += 1
+        if Self.acting.contains(command[0]) {
+            settling = (heard, Self.now)
+            Self.watch { $0.settling = true }
+        }
         whenStill { self.step() }
     }
 

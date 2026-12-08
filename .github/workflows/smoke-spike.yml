@@ -128,6 +128,8 @@ jobs:
       - name: Run the smoke test, a part at a time
         env:
           PARTS: ${{ inputs.parts }}
+          # The UI script writes each command it starts, and one it stays at, into the part's log.
+          GITDESK_UI_TRACE: 1
         run: |
           all=$(shells/macos/smoke.sh --list)
           chosen=${PARTS:-$all}

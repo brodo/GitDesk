@@ -4701,7 +4701,9 @@ esac
 exec sh -c "git ${command#git-}"
 SSH
 chmod +x "$tmp/fakessh/ssh"
-# The key's path as ssh names it, cut at 100 bytes, which the dialog ends with an ellipsis.
+# The key's path as ssh names it, cut at 100 bytes, which the dialog ends with an ellipsis. The
+# script names it in braces: in a locale of UTF-8, the bash of macOS reads the first byte of the
+# ellipsis after it as a letter of the variable's name.
 cut_key="$(printf %.100s "$tmp/keys/a-folder-with-a-name-long-enough-that-the-path-of-the-key-is-longer/id_ed25519")"
 cat > "$tmp/script" <<SCRIPT
 # A state of its own starts with the onboarding, filled from git's global config.
@@ -4757,7 +4759,7 @@ gone dialog.title
 run git -C $tmp/asked/r remote set-url origin ssh://git@key.example$tmp/http/r.git
 menubar menubar.remote.fetch
 expect dialog.title SSH Key Passphrase
-expect dialog.message Enter the passphrase for the key $cut_key…
+expect dialog.message Enter the passphrase for the key ${cut_key}…
 expect dialog.submit Unlock
 focused field:passphrase
 disabled dialog.submit

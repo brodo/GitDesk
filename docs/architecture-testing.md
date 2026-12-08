@@ -220,7 +220,15 @@ The levels are the library's. GitDesk's tests at each level:
     window that is not key may only make it key. A session that runs for 300 seconds, which none
     does, hangs where no check of its UI script runs: the script leaves what is in front, the
     app's processes and those it started (`hung.log`), the stacks of its threads
-    (`hung.sample.log`) and the screen (`hung-screen.png`) in the part's folder, and ends it
+    (`hung.sample.log`) and the screen (`hung-screen.png`) in the part's folder, and ends it.
+    A UI script the app can't read as UTF-8 ends it at once with exit code 1, and says so: the
+    script names a variable in braces where a character outside ASCII follows it, which the
+    bash of macOS reads as part of the name in a locale of UTF-8, as a hosted runner's is
+  - Trace: with `GITDESK_UI_TRACE=1`, which the spike of `.github/workflows/smoke-spike.yml`
+    sets, the UI script writes each command it starts to stderr, once, with the seconds since
+    the app started (`ui trace: 1.52 s: click welcome.finish`), and a timer of its own, off the
+    main thread, names a command it has been at for 30 seconds, and again every 30, with what
+    is to run its next step and whether what a command that acts caused is settling
   - Size: the parts hold on a display of 1024 by 768 points with the Dock shown, as a hosted
     runner of GitHub has, where the window is 677 points tall: a part scrolls the diff to a row
     near its end before it clicks it
