@@ -105,14 +105,14 @@ enum SharedItems {
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a file of the
     /// stash, a file of the area Files, a commit, a branch, a remote, a remote's branch, a worktree,
-    /// an entry of the reflog and the gutter and the text of a diff, the remote's menu, the
+    /// a submodule, an entry of the reflog and the gutter and the text of a diff, the remote's menu, the
     /// strategies of the merge of a comparison, the options of the next commit, the commit
     /// templates, and the list of repositories.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_StashFileContextMenu,
          GD_VIEW_TreeFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_RemoteContextMenu, GD_VIEW_RemoteBranchContextMenu,
-         GD_VIEW_WorktreeContextMenu, GD_VIEW_ReflogEntryContextMenu,
+         GD_VIEW_WorktreeContextMenu, GD_VIEW_SubmoduleContextMenu, GD_VIEW_ReflogEntryContextMenu,
          GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
          GD_VIEW_CommitTemplatesMenu, GD_VIEW_RepositoryListFoldout].contains(view)
@@ -343,6 +343,13 @@ enum Menus {
             open.add("Show in Finder", id: "menu.showInFinder", action: GD_ACTION_worktree_showInFinder, in: shown) {
                 core.send(gd_send_worktree_showInFinder)
             }
+        } else if shown.view == GD_VIEW_SubmoduleContextMenu {
+            // Opening it in a window of its own, absent on one not initialized; updating it.
+            open.add(GD_TEXT_open_in_new_window, id: "menu.openSubmodule", action: GD_ACTION_submodule_open,
+                     in: shown) { core.send(gd_send_submodule_open) }
+            open.separate()
+            open.add(GD_TEXT_update_submodule, id: "menu.updateSubmodule", action: GD_ACTION_submodule_update,
+                     in: shown) { core.send(gd_send_submodule_update) }
         } else if shown.view == GD_VIEW_ReflogEntryContextMenu {
             // A branch made at the entry's commit; the current branch reset to it, absent while
             // something waits.

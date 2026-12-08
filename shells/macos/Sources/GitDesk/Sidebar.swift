@@ -27,7 +27,9 @@ import CGitDesk
 /// and which are closed is the sidebar's own too, kept by the group's name.
 /// A worktree's row is not selected: a double click sends `worktree.select`, a right click
 /// `worktree.contextMenu`, each with its folder, and the button of the group's header
-/// `worktree.new.open` (docs/adr/index.md#0225).
+/// `worktree.new.open` (docs/adr/index.md#0225). A submodule's row is not selected either: a
+/// double click sends `submodule.select`, a right click `submodule.contextMenu`, each with its path
+/// and its folder.
 final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     private let core: Core
     private let outline = Outline()
@@ -729,12 +731,21 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// A double click on a branch checks it out; on a worktree it switches to it.
+    /// A double click on a branch checks it out; on a worktree it switches to it; on a submodule it
+    /// opens it in a window of its own.
     @objc private func doubleClicked() {
         let item = outline.clickedRow >= 0 ? outline.item(atRow: outline.clickedRow) : nil
         if let picked = worktree(of: item) {
             if shown?.can(GD_ACTION_worktree_select) == true {
                 core.send(picked.path, gd_send_worktree_select)
+            }
+            return
+        }
+        if let picked = submodule(of: item) {
+            if shown?.can(GD_ACTION_submodule_select) == true {
+                core.send(gd_send_submodule_select) {
+                    gd_Submodule(submodule: $0(picked.path), repository: $0(picked.folder))
+                }
             }
             return
         }
@@ -748,14 +759,22 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
     }
 
-    /// A right click on a branch, a remote or a worktree asks for its menu, which opens where the
-    /// pointer is.
+    /// A right click on a branch, a remote, a worktree or a submodule asks for its menu, which opens
+    /// where the pointer is.
     private func contextMenu(_ row: Int) {
         guard row >= 0 else { return }
         let item = outline.item(atRow: row)
         if let picked = worktree(of: item) {
             if shown?.can(GD_ACTION_worktree_contextMenu) == true {
                 core.send(picked.path, gd_send_worktree_contextMenu)
+            }
+            return
+        }
+        if let picked = submodule(of: item) {
+            if shown?.can(GD_ACTION_submodule_contextMenu) == true {
+                core.send(gd_send_submodule_contextMenu) {
+                    gd_Submodule(submodule: $0(picked.path), repository: $0(picked.folder))
+                }
             }
             return
         }

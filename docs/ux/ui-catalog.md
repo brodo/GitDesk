@@ -121,7 +121,9 @@ Under them, `sidebar.submodules` holds the submodules of the working tree open u
 submodule, the path as its title, its folder as its help, and its marks in secondary text: the
 commit, then "Not initialized" (`GD_TEXT_not_initialized`), "New commits" (`GD_TEXT_new_commits`)
 or "Conflicted" (`GD_TEXT_submodule_conflicted`) where it is not at the commit recorded; a
-submodule's row is never selected ([decisions](../decisions.md)).
+submodule's row is never selected ([decisions](../decisions.md)). A double click sends
+`submodule.select`, which opens one initialized in a window of its own, and a right click
+`submodule.contextMenu`, each with its path and its folder.
 
 ## 3. Toolbar
 
@@ -365,6 +367,10 @@ Worktrees lists the worktrees, with no filter and no groups, and its header's bu
 changes nothing), then *Remove…* (`worktree.remove`), which leads to
 `ConfirmRemoveWorktreeDialog`, and *Show in Finder* (`worktree.showInFinder`, the platform's
 words), which opens the worktree's folder.
+`SubmoduleContextMenu`, of a row of the group Submodules, holds *Open in New Window*
+(`submodule.open`, `GD_TEXT_open_in_new_window`, absent on one not initialized), then *Update*
+(`submodule.update`, `GD_TEXT_update_submodule`, Tower's word), which clones one not initialized
+and checks out the commit recorded, asking as a fetch does ([decisions](../decisions.md)).
 
 `worktree.select` opens the worktree in place of the repository's folder: the calls act on it,
 the views show it, and the repository keeps it open across a switch and a restart; the main

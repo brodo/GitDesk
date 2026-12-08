@@ -171,6 +171,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         },
         .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
         .@"Op.RemoveWorktree" => &.{ off, .{ .@"Git.WorktreeRemove" = r } },
+        .@"Op.UpdateSubmodule" => &.{.{ .@"Git.SubmoduleUpdate" = .{ .path = r.path, .mayAsk = may_ask } }},
 
         // ---- the remote ----
         // A fetch that went through syncs the issues with its remote too.

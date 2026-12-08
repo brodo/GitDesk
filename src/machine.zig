@@ -182,6 +182,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
         // The worktree is the one open (docs/adr/index.md#0225).
         .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
+        // The submodule is one the status of the working tree open lists as initialized: its folder
+        // holds a repository (docs/decisions.md).
+        .{ .name = .submoduleIsInitialized, .of = .param(.submodule), .type = bool },
         // The local branch is pinned to the top of the sidebar of the repository open (ADR 0293).
         .{ .name = .branchIsPinned, .of = .param(.branch), .type = bool },
         // The repository is open in another window than the one the route is reached in.
@@ -497,6 +500,8 @@ pub const machine: uim.Machine = .{
         // The worktree of a row's menu is not the one open; the one `worktree.select` names is (ADR 0225).
         .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
+        // The submodule of a row or its menu is initialized: it opens in a window of its own.
+        .{ .name = .submoduleInitialized, .reads = &.{.projection(.submoduleIsInitialized)} },
         // The branch of a row's menu is pinned, or not: Unpin or Pin is offered (ADR 0293).
         .{ .name = .branchPinned, .reads = &.{.projection(.branchIsPinned)} },
         .{ .name = .branchNotPinned, .reads = &.{.projection(.branchIsPinned)} },
@@ -904,6 +909,21 @@ pub const machine: uim.Machine = .{
             .when = .repositoryOpen,
             .payload = t.Worktree,
         },
+        // A row of the sidebar's submodules: a double click opens it in a window of its own, one
+        // not initialized staying, and a right click opens its menu, as Tower's sidebar does
+        // (docs/decisions.md).
+        .{
+            .name = .@"submodule.select",
+            .do = .to(.@"Submodule.Route"),
+            .when = .repositoryOpen,
+            .payload = t.Submodule,
+        },
+        .{
+            .name = .@"submodule.contextMenu",
+            .do = .to(.SubmoduleContextMenu),
+            .when = .repositoryOpen,
+            .payload = t.Submodule,
+        },
         .{ .name = .@"repositoryList.toggle", .do = .to(.RepositoryListFoldout) },
         // View › Show Repository List
         .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout) },
@@ -1029,6 +1049,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Worktree.Route", .cases = &.{
             .{ .when = .worktreeShown, .do = .stay },
         }, .otherwise = .to(.@"Op.SwitchWorktree") },
+        // The submodule of `submodule.select`: one initialized opens in a window of its own, as a
+        // repository of the list does; one not initialized holds none, and stays.
+        .{ .name = .@"Submodule.Route", .cases = &.{
+            .{ .when = .submoduleInitialized, .do = .open(.Repository) },
+        }, .otherwise = .stay },
         // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
         // stash, and shows the changes without one
         // (docs/adr/index.md#0213).
@@ -1476,6 +1501,13 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.SetLocalSigning", .request = t.LocalSigning },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
+        // `git submodule update --init --recursive` of one submodule, which may clone it.
+        .{
+            .name = .@"Git.SubmoduleUpdate",
+            .request = t.SubmoduleUpdateRequest,
+            .result = t.RemoteEnd,
+            .progress = t.Progress,
+        },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
         // What a merge of the branch into HEAD would do, worked out without writing a file or a ref.
         .{ .name = .@"Git.MergeTree", .request = t.Branch, .result = t.Mergeability, .ends_call = true },

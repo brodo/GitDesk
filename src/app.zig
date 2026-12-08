@@ -577,6 +577,13 @@ pub const Window = struct {
         return false;
     }
 
+    /// Whether the submodule at `path`, relative to the top of the working tree, is one the status
+    /// lists as initialized: its folder holds a repository.
+    pub fn submoduleInitialized(app: *const Window, path: []const u8) bool {
+        for (app.st().submodules) |listed| if (eql(listed.path, path)) return listed.state != .notInitialized;
+        return false;
+    }
+
     // ---- commits moved by the keyboard (app/move.zig) ----
 
     pub const moved = keyboard_move.moved;
@@ -891,6 +898,7 @@ pub const Window = struct {
             .messageEditRewritesPushed => app.messageEditRewritesPushed(argument),
             .worktreeRemovable => app.worktreeRemovable(argument),
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
+            .submoduleIsInitialized => app.submoduleInitialized(argument),
             .branchIsPinned => forms.contains(app.pinnedBranches(), argument),
             .pathIsChanged => app.isChanged(argument),
             .pathIsOfCommits => app.listsCommitFile(argument),

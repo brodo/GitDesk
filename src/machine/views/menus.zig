@@ -113,6 +113,23 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
+    // Right-click on a row of the sidebar's submodules (params: submodule, repository): Update
+    // clones it where it is not initialized and checks out the commit recorded, and Open in New
+    // Window, offered where it is initialized, opens its folder as a repository of its own, as
+    // Tower's menu of a submodule does (docs/decisions.md).
+    .{
+        .name = .SubmoduleContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = over_repository,
+        .params = t.Submodule,
+        .actions = &.{
+            .{ .name = .@"submodule.update", .do = .to(.@"Op.UpdateSubmodule") },
+            // The menu closes, and the window of the submodule opens or comes to the front.
+            .{ .name = .@"submodule.open", .do = .replace(.@"Submodule.Route"), .when = .submoduleInitialized },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
     // Right-click on a ChangedFileRow (params: path). It is of a change the status holds: a
     // click on a row that is gone opens none, and it closes as its file is no change any more.
     .{

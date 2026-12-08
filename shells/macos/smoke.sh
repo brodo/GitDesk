@@ -96,7 +96,8 @@
 #   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
 #                        to it and back, and one added by the group's button and removed
 #   submodules           the sidebar's submodules with their commits and states, light and dark,
-#                        their group closed and opened
+#                        their group closed and opened; Update of a row's menu, and a double
+#                        click that opens one in a window of its own
 #   issues               the issues `git issue` wrote: the sidebar's count and milestones, the
 #                        list with a parent closed and opened, a blocked sub-issue and the links of
 #                        its detail, light and dark, the parent's fields, description and comment,
@@ -2547,6 +2548,8 @@ git -c protocol.file.allow=always submodule add -q "$tmp/core" vendor/ui
 git commit -q -m "Add submodules"
 git -C libs/core switch -q --detach "$one"
 git submodule deinit -q -f vendor/ui
+# The app's git clones from a folder, as Update does.
+git config --global protocol.file.allow always
 open_repo
 cat > "$tmp/script" <<SCRIPT
 expect sidebar.submodules Submodules
@@ -2569,9 +2572,27 @@ disclose sidebar.submodules
 gone sidebar.submodule:libs/core
 disclose sidebar.submodules
 wait sidebar.submodule:libs/core
+# The menu of one not initialized offers Update alone, which clones it at the commit recorded.
+rightclick sidebar.submodule:vendor/ui
+item menu.updateSubmodule Update
+gone menu.openSubmodule
+menu 1
+pick menu.updateSubmodule
+gone sidebar.submodule:vendor/ui.notInitialized
+expect sidebar.submodule:vendor/ui.commit $two
+# The menu of one initialized opens it too; a double click opens it in a window of its own.
+rightclick sidebar.submodule:libs/core
+item menu.openSubmodule Open in New Window
+item menu.updateSubmodule Update
+menu 3
+snapshot $out/9e-submodule-menu
+closemenu
+doubleclick sidebar.submodule:libs/core
+expect toolbar.repository core
 quit
 SCRIPT
 session
+test -e vendor/ui/.git
 }
 
 # ---- the issues ----

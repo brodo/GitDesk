@@ -8519,3 +8519,32 @@ test "the status lists the submodules with their state, and a clone, a switch an
     try expectEqual(.newCommits, other_commit[0].state);
     try expectEqualStrings(first, other_commit[0].sha);
 }
+
+test "a submodule update clones one not initialized, and checks out the commit recorded" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try allowLocalSubmodules(s);
+    _ = try s.init("core");
+    try s.commitFile("core", "core.txt", "one\n", "Core one");
+    const first = try headOf(s, "core");
+    const repo = try s.originAndClones(&.{.{ .file = "a.txt", .data = "a\n", .summary = "First" }});
+    _ = try s.git("work", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add core" });
+    _ = try s.git("work", &.{ "submodule", "deinit", "--quiet", "--", "libs/core" });
+    try expectEqual(.notInitialized, (try s.status(repo)).submodules[0].state);
+
+    try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "libs/core" });
+    try expectEqual(.current, (try s.status(repo)).submodules[0].state);
+    try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
+
+    // Another commit checked out in it goes back to the one recorded.
+    try s.commitFile("work/libs/core", "core.txt", "two\n", "Core two");
+    try expectEqual(.newCommits, (try s.status(repo)).submodules[0].state);
+    try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "libs/core" });
+    try expectEqual(.current, (try s.status(repo)).submodules[0].state);
+    try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+
+    // A path that is no submodule, as one removed meanwhile, updates nothing, and git says nothing.
+    try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "a.txt" });
+    try expectEqual(.current, (try s.status(repo)).submodules[0].state);
+}

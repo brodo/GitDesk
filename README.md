@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 83 views, 138 operations,
-  99 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 84 views, 139 operations,
+  100 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -567,7 +567,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   of one listed through a link too
   ([ADR 0244](docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md));
   under them the submodules of the working tree, each with its commit and whether it is at the
-  one recorded, not initialized, or at another; a clone, a pull and a checkout bring them along
+  one recorded, not initialized, or at another, where Update of a row's menu clones one or
+  brings it back to the commit recorded, and a double click or Open in New Window opens one in a
+  window of its own; a clone, a pull and a checkout bring them along
   to the commits recorded, as GitHub Desktop does ([decisions](docs/decisions.md)); a
   toolbar of one section beside the sidebar's
   ([ADR 0219](docs/adr/index.md#0219)), whose items

@@ -134,6 +134,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             break :worktree .{ .repository = dupe(a, repository), .worktree = if (own) null else dupe(a, p.worktree) };
         },
         .@"Op.RemoveWorktree" => .{ .worktree = dupe(a, p.worktree) },
+        .@"Op.UpdateSubmodule" => .{ .path = dupe(a, p.submodule) },
         .@"Op.AddWorktree" => worktree: {
             const v = formValues(.AddWorktreeDialog, app);
             break :worktree .{

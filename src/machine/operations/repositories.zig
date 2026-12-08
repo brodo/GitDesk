@@ -150,6 +150,19 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // git submodule update --init --recursive of one submodule, which may clone it and ask as a
+    // fetch does (docs/decisions.md).
+    .{
+        .name = .@"Op.UpdateSubmodule",
+        .effects = &.{ .@"Git.SubmoduleUpdate", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status" },
+        .asks = asked_by_git,
+        .then = .back,
+        .cancellable = true,
+        .params = t.Submodule,
+        .request = t.SubmoduleUpdateRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // git worktree remove.
     .{
         .name = .@"Op.RemoveWorktree",

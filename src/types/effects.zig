@@ -729,6 +729,14 @@ pub const RemoveRepositoryRequest = struct {
     moveToTrash: bool,
 };
 
+/// What `Git.SubmoduleUpdate` updates: the submodule at `path`, relative to the top of the working
+/// tree, cloned where it is not initialized, then at the commit recorded, and those within it.
+pub const SubmoduleUpdateRequest = struct {
+    path: []const u8,
+    /// git may ask the person (`FetchRequest.mayAsk`).
+    mayAsk: bool = false,
+};
+
 pub const AddWorktreeRequest = struct {
     /// Where the worktree is created: the folder of the form and the name in it.
     path: []const u8,

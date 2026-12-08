@@ -702,6 +702,11 @@ pub fn Of(comptime M: type) type {
             return removable;
         }
 
+        /// The submodule of a row or of its menu is initialized: Open in New Window is offered.
+        pub fn submoduleInitialized(initialized: bool) bool {
+            return initialized;
+        }
+
         /// The worktree of a row's menu is not the one open: Switch to Worktree is offered (ADR 0225).
         pub fn worktreeNotOpen(open: bool) bool {
             return !open;

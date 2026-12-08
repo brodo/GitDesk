@@ -1,12 +1,16 @@
-//! The submodules a checkout and a pull bring along to the commits the repository records for them,
-//! as GitHub Desktop and `git pull --recurse-submodules` do (docs/decisions.md). Each runs in the
-//! working tree of its call, and does nothing where the working tree has no `.gitmodules`. git
-//! may fetch a submodule's commits from its remote on the way, so a failure is the remote's
-//! (`Run.talk`).
+//! The executors of submodules: one updated from its row's menu, and those a checkout and a pull
+//! bring along to the commits the repository records for them, as GitHub Desktop and
+//! `git pull --recurse-submodules` do (docs/decisions.md). Each runs in the working tree of its
+//! call; what a checkout and a pull run does nothing where the working tree has no `.gitmodules`.
+//! git may clone a submodule or fetch its commits from its remote on the way, so a failure is the
+//! remote's (`Run.talk`).
 
 const std = @import("std");
 const Io = std.Io;
 const git = @import("git.zig");
+const shared = @import("shared.zig");
+const Work = @import("work.zig").Work;
+const t = shared.t;
 const Run = git.Run;
 
 /// How the submodules are brought to the commits recorded, and those within them so too.
@@ -31,6 +35,16 @@ pub fn bringAlong(r: *Run, how: Update) git.Error!void {
         .rebase => "--rebase",
     };
     _ = try r.talk(&.{ "submodule", "update", "--recursive", mode });
+}
+
+/// Updates the submodule at `request.path` of the working tree of the call's subject: cloned where
+/// it is not initialized, then at the commit recorded, and so those within it. A path is given to
+/// git after `--`, so none is read as an option; one that is no submodule, as one removed since
+/// the menu opened, updates nothing, as git does.
+pub fn update(work: *Work, request: t.SubmoduleUpdateRequest) !void {
+    try work.inSubject();
+    work.watch();
+    _ = try work.run.talk(&.{ "submodule", "update", "--init", "--recursive", "--progress", "--", request.path });
 }
 
 /// Whether the working tree `r` runs in has a `.gitmodules` at its top.

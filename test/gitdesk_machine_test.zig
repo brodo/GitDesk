@@ -76,6 +76,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .showsFileHistory, "Show All Commits shows only over the history of a file" },
     .{ .showsFilesAtCommit, "Show Current Files shows only over the files of a commit" },
     .{ .statusUnread, "the error dialog hides Read Again" },
+    .{ .submoduleInitialized, "the menu of a submodule leaves Open in New Window out" },
     .{ .templateSelected, "the settings' − is dimmed while the list selects no template" },
     .{ .groupSelected, "the settings' − is dimmed while the list selects no group" },
     .{ .worktreeNotOpen, "the menu of a worktree leaves the item out" },
@@ -298,7 +299,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(102, with_subject);
+    try std.testing.expectEqual(103, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

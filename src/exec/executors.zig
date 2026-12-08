@@ -51,6 +51,7 @@ const tags = @import("tags.zig");
 const exports = @import("exports.zig");
 const patch_files = @import("patch_files.zig");
 const worktrees = @import("worktrees.zig");
+const submodules = @import("submodules.zig");
 const rewrite = @import("rewrite.zig");
 const watcher = @import("watcher.zig");
 const askpass = @import("askpass.zig");
@@ -159,6 +160,8 @@ pub const routed = [_]M.Effect{
     // Worktrees.
     .@"Git.WorktreeAdd",
     .@"Git.WorktreeRemove",
+    // Submodules.
+    .@"Git.SubmoduleUpdate",
     // The remotes, their URLs, and the rest of the repository settings.
     .@"Git.SetRemote",
     .@"Git.RenameRemote",
@@ -388,6 +391,8 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Fetch",
         .@"Git.Push",
         .@"Git.Pull",
+        // It clones and fetches as a fetch does, and git checks out a commit whole or not at all.
+        .@"Git.SubmoduleUpdate",
         // The library writes each change of its refs in one transaction, which a kill leaves whole.
         .@"Git.SyncIssues",
         // The answer the command of a fetch, a pull, a push or a clone goes on with.
@@ -483,6 +488,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.ApplyPatch" => patch_files.apply(work, request.path),
         .@"Git.WorktreeAdd" => worktrees.add(work, request),
         .@"Git.WorktreeRemove" => worktrees.remove(work, request),
+        .@"Git.SubmoduleUpdate" => ended(submodules.update(work, request)),
         .@"Git.SetRemote" => remote.setRemote(work, request),
         .@"Git.RenameRemote" => remote.renameRemote(work, request),
         .@"Git.RemoveRemote" => remote.removeRemote(work, request),

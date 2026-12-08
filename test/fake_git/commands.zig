@@ -1168,6 +1168,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Fetch",
         .@"Git.Push",
         .@"Git.Pull",
+        .@"Git.SubmoduleUpdate",
         .@"Git.SyncIssues",
         .@"Git.Answer",
         .@"Git.CompareTools",
@@ -2182,6 +2183,15 @@ fn perform(
             if (!has(main.worktrees.items, request.worktree))
                 return world.fail("fatal: '{s}' is not a working tree", .{request.worktree});
             world.dropWorktree(main, request.worktree);
+        },
+        // A submodule the working tree records is cloned where it is not, and checks out the
+        // commit recorded; a path that is none updates nothing, as git does.
+        .@"Git.SubmoduleUpdate" => {
+            const repo = try world.subjectRepo(subject);
+            for (repo.submodules.items) |*submodule| if (eql(submodule.path, request.path)) {
+                submodule.state = .current;
+            };
+            return .{};
         },
 
         // ---- the working tree and commits ----

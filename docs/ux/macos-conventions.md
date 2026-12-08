@@ -170,7 +170,8 @@ the worktrees of the repository while it has more than the one it was opened in;
 row is a place the whole window changes to, so it is never selected, and a double click switches
 to it ([ADR 0225](../adr/index.md#0225)). Under it, the group "Submodules" lists the
 submodules of the working tree while it has any, as Tower's sidebar lists them; a submodule's
-row is a repository of its own, not a place of this window, so it is never selected
+row is a repository of its own, not a place of this window, so it is never selected, and a
+double click opens one initialized in a window of its own, as Tower's does
 ([decisions](../decisions.md)). Each group opens and closes by AppKit's disclosure
 control at the trailing end of its header, shown while the pointer is over the header, as
 Finder's and Mail's are; a group is open until the user closes it, and the group of a branch

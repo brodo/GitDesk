@@ -303,6 +303,11 @@ pub const submodules = "Submodules";
 pub const not_initialized = "Not initialized";
 pub const new_commits = "New commits";
 pub const submodule_conflicted = "Conflicted";
+// The items of a submodule's menu: Update, as Tower's menu words it, which clones one not
+// initialized and checks out the commit recorded (`submodule.update`), and the item that opens it
+// in a window of its own (`submodule.open`).
+pub const update_submodule = "Update";
+pub const open_in_new_window = "Open in New Window";
 
 // Items of the menus that act at once.
 // Repository › … (`remote.push`, `remote.pull`, `remote.fetch`).

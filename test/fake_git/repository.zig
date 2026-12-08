@@ -294,6 +294,9 @@ pub const Repo = struct {
     /// The linked worktrees, by their paths: of a main worktree, each a repository of the world
     /// whose `main` is this one; empty for a linked one.
     worktrees: std.ArrayList([]const u8) = .empty,
+    /// The submodules its working tree records, as `git submodule status` lists them; none in a
+    /// world the simulator makes, and those a test gives it.
+    submodules: std.ArrayList(t.SubmoduleInfo) = .empty,
     /// The main worktree a linked one belongs to; null for a main one. A linked worktree has a
     /// working tree, an index, a HEAD and what waits of its own.
     main: ?*Repo = null,
@@ -896,6 +899,7 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .commits = commits,
         .totalCommits = mine.count(),
         .worktrees = try world.worktreesOf(a, repo),
+        .submodules = try a.dupe(t.SubmoduleInfo, repo.submodules.items),
         .remoteBranches = try remoteBranchesOf(a, repo),
         .remotes = try remotesOf(a, repo.git),
         .branchCounts = if (tip) |head| try branchCountsOf(world, a, repo, head, mine) else &.{},
