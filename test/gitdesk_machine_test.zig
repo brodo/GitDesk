@@ -67,6 +67,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .reviewHasPicks, "the review's Delete is dimmed while no branch is picked" },
     .{ .selectedNotCheckedOut, "Check Out names the branch, which is checked out already" },
     .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },
+    .{ .showsFileHistory, "Show All Commits shows only over the history of a file" },
     .{ .statusUnread, "the error dialog hides Read Again" },
     .{ .templateSelected, "the settings' − is dimmed while the list selects no template" },
     .{ .worktreeNotOpen, "the menu of a worktree leaves the item out" },
@@ -289,7 +290,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(88, with_subject);
+    try std.testing.expectEqual(89, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

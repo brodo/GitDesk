@@ -57,7 +57,10 @@
 #   history-search     the history's search field: a message's text found past the first page,
 #                        a prefix of a sha, a text nothing holds, and Escape that lists the
 #                        history again
-#   commit-links         the links of a commit's message, light and dark: an issue's number of a
+#   file-history         a changed file's history from its menu, its rename followed, a commit
+#                        with the file's diff under its old name, searched, Show All Commits,
+#                        and a file of a commit's history from the File menu, light and dark
+#   commit-links        the links of a commit's message, light and dark: an issue's number of a
 #                        remote on github.com, a person and an address, which the UI script
 #                        answers in place of a browser, as opened and as refused, and the id of
 #                        an issue of `git issue`, which selects it in the area Issues
@@ -206,8 +209,8 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
-under-popovers text-selection find diff-colors words images history history-search commit-links reflog branches
-pinned
+under-popovers text-selection find diff-colors words images history history-search file-history commit-links
+reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files remote-branches remotes
 copying
@@ -1797,6 +1800,55 @@ gone field:showReflog
 wait sidebar.reflog
 menubar menubar.area.select.reflog
 wait reflog.entries
+quit
+SCRIPT
+session
+}
+
+# ---- the history of a file ----
+part_file_history() {
+begin file-history
+lines_repo
+# lines.txt renamed to counted.txt, changed in a commit, and changed again in the working tree.
+git mv lines.txt counted.txt
+git commit -qm "Rename lines"
+seq 1 31 | sed '5d' > counted.txt
+git commit -qam "Count to 31"
+added="$(git rev-parse HEAD~3)"
+newest="$(git rev-parse HEAD)"
+echo 32 >> counted.txt
+open_repo
+# A changed file's menu shows its history: the commits that changed it, the rename followed, and
+# one selected shows the file's diff under the name it had there; the search field searches them,
+# and Show All Commits lists every commit again. A file of a commit shows it from the menu bar.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+rightclick file:counted.txt
+item menu.fileHistory Show File History
+pick menu.fileHistory
+expect history.fileHistory History of counted.txt
+rows history.commits 4
+expect history.count 4 commits
+expect commit:$added Add lines
+click commit:$added
+expect diff.name:lines.txt lines.txt
+gone history.filesLabel
+snapshot $out/file-history-1-renamed
+type history.search remove
+rows history.commits 1
+expect history.count 1 commit found
+click history.search
+key escape
+rows history.commits 4
+click fileHistory.end
+gone history.fileHistory
+rows history.commits 6
+click commit:$newest
+click commitFile:counted.txt
+menubar menubar.file.history
+expect history.fileHistory History of counted.txt
+rows history.commits 4
+$(light_and_dark $out/file-history-2-light $out/file-history-2-dark)
 quit
 SCRIPT
 session
@@ -4176,10 +4228,10 @@ sidebarwidth 280
 expect sidebar.refs/heads/main.default Default
 gone sidebar.refs/heads/main.notPublished
 sidebarwidth 200
-# Check Out and Check Out in New Worktree…, Rename…, Copy Branch Name and Pin: no Delete… for the
-# default branch.
+# Check Out and Check Out in New Worktree…, Rename…, Copy Branch Name, Pin and Export as ZIP…: no
+# Delete… for the default branch.
 rightclick sidebar.refs/heads/main
-menu 6
+menu 7
 item menu.checkOut Check Out
 item menu.renameBranch Rename
 closemenu
@@ -4224,11 +4276,12 @@ click commitFile:moved.txt
 rows diff.lines 2
 expect diff.name:moved.txt moved.txt
 snapshot $out/24-commit
-# A committed file's menu: copying its path and opening it.
+# A committed file's menu: copying its path, opening it and showing its history.
 rightclick commitFile:moved.txt
-menu 6
+menu 7
 item menu.copyRelativePath
 item menu.openInEditor
+item menu.fileHistory Show File History
 closemenu
 # The menu of the gutter of the commit's diff copies the commit's sha (onto the user's clipboard).
 run printf nothing | pbcopy

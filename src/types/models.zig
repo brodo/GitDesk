@@ -391,6 +391,11 @@ pub const HistoryModel = struct {
     /// The text of the search field, which `history.search` sets: while it holds one, the list
     /// shows the commits the search found, of the whole history listed; empty for none.
     search: []const u8 = "",
+    /// While the list shows the commits that changed a file, its renames followed (`file.history`),
+    /// what it is the history of: "History of src/app.zig", over the button that ends it
+    /// (`fileHistory.end`); null while it shows every commit. One commit selected shows the diff of
+    /// that file alone, and no list of its files.
+    fileHistory: ?[]const u8 = null,
     compare: ?Compare = null,
     /// The commit selected, when it is one and the list shows it.
     commit: ?CommitDetails = null,

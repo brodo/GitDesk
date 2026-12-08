@@ -436,8 +436,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the next commit by the commit button, whose button counts those on
   ([ADR 0171](docs/adr/index.md#0171)), the
   history with its commits, which its search field searches by a message's text or a sha's
-  prefix, the whole history and not the pages loaded alone, which a drag reorders and
-  squashes, a squash with the message its dialog edits, which starts as GitHub Desktop's from
+  prefix, the whole history and not the pages loaded alone, and which a drag reorders and
+  squashes, the history of a file from its menu in the changes and in a commit, or File › Show
+  File History, the commits that changed it, its renames followed, each with the file's diff,
+  until Show All Commits, a squash with the message its dialog edits, which starts as GitHub Desktop's from
   the commits squashed, a commit's message edited from its menu, which writes it and the
   commits after it again, and the keys move: the arrows
   take the place of the commits a commit's menu moves, drawn as the table's drop line with their
@@ -718,7 +720,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 52 parts, each in sessions of its own on a repository and a state of its
+without a person in 53 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

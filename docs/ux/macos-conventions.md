@@ -378,6 +378,17 @@ model's text while it isn't typed into, as the search of the issues does. The he
 counts what the search found, "3 commits found", or says "No commits found". It is dimmed while
 a comparison is shown, whose tabs are lists of their own, and while commits are moved.
 
+GitDesk: a file's history narrows the list of the history to the commits that changed the file,
+as a scope narrows a search. The pages name a scope bar or tokens in the field for that; a token
+of an `NSSearchField` is no control AppKit has, and Tower narrows its list by the field's
+category File. Under the search field and over the count, a bar of the height of a pane's header,
+as the hint of a move of commits is, names the scope: the symbol of a document (`doc.text`), the
+core's "History of src/app.zig" in the label's colour, its middle truncated so the file's name
+stays, and at its trailing side the small button "Show All Commits", the core's words, which
+ends it. The search field stays: its text searches the file's commits, and its clear button and
+Escape list them all again. One commit selected shows the file's diff alone, without the list of
+its files, as Tower's list of a file shows its changeset.
+
 ## A status line under a list
 
 [Windows](https://developer.apple.com/design/human-interface-guidelines/windows),
@@ -1055,7 +1066,10 @@ an item is there while the event offers its action, and absent otherwise, but fo
 menu of a diff's text, which is dimmed while nothing is selected. The menu shows no keys. A
 commit's menu has three groups: what writes a branch with the commit, Cherry-pick Commit… among
 them; making a branch or a tag of it; and what takes it out of GitDesk, Export as ZIP…, Save as
-Patch…, absent on a merge, an Export … as ZIP… per tag, and copying. Export as ZIP… and Save as
+Patch…, absent on a merge, an Export … as ZIP… per tag, and copying. The menus of a changed file
+and of a file of a commit end with the group that opens the file, Reveal in Finder, Open in
+Editor, Open with Default Program and Show File History, which shows its history in the history,
+as Tower's menu of a file of the working copy does. Export as ZIP… and Save as
 Patch… open the platform's save panel, a sheet of the window, titled by the item and with the
 name the core proposes. The items of the menu of a diff's text are in
 Edit and View, and a branch's Check Out, Rename…, Copy Branch Name and Delete… in Branch, where
@@ -1123,8 +1137,8 @@ rows have no menu
 GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitDesk, Settings…
 ⌘,, Services, Hide GitDesk ⌘H, Hide Others ⌥⌘H, Show All and Quit GitDesk ⌘Q), File (New
 Window ⌥⌘N, New Repository…, Add Local Repository…, Clone Repository…, Close ⌘W; Open File in
-Editor, Open File with Default Program, Reveal File in Finder; Copy File Path, Copy Relative
-File Path), Edit (Undo,
+Editor, Open File with Default Program, Reveal File in Finder, Show File History; Copy File
+Path, Copy Relative File Path), Edit (Undo,
 Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Next ⌘G, Find Previous
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J, and after a separator Search Issues
 ⌥⌘F), View (Show Toolbar or Hide Toolbar

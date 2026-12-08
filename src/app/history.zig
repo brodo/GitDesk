@@ -52,21 +52,28 @@ pub const HistoryModel = struct {
     /// while its first page loads.
     branch_commits: CommitList = .{},
     branch_total: u32 = 0,
-    /// The search of the history listed, while its field holds a text.
+    /// The search of the history listed, while its field holds a text or a file's history is
+    /// shown.
     search: Search = .{},
 
-    /// A search of the history: the text asked for last, the history it searches, and the
-    /// commits it found so far, a page at a time, as `HistoryPage.search` lists them.
+    /// A search of the history: the text asked for last, the file whose history is shown, the
+    /// history it searches, and the commits it found so far, a page at a time, as
+    /// `HistoryPage.search` and `HistoryPage.file` list them.
     pub const Search = struct {
         /// The text of the search field, without the white space around it; none while no
-        /// search is.
+        /// search by a text is.
         text: Held([]const u8) = .{},
+        /// The file whose history is shown, by its path in the history listed; none while the
+        /// history of every file is.
+        file: Held([]const u8) = .{},
         /// What the pages are read of: the sha of the newest commit of the history listed as the
         /// search started, or the full ref of a branch whose first page had not arrived; null for
         /// a history without a commit, which has nothing to find.
         from: Held([]const u8) = .{},
         /// The commits found so far; none while the first page loads.
         found: CommitList = .{},
+        /// Of a file's history, the path the file has in each commit found, beside it.
+        paths: Held([]const []const u8) = .{},
         total: u32 = 0,
     };
 
@@ -74,12 +81,20 @@ pub const HistoryModel = struct {
     /// both its sides, and none shown has neither; a remote is that of a branch shown, and no
     /// branch shown has no commits of its own; the commits moved are some, their place under none
     /// of the commits loaded or one that can be written again, and no move has no place; no search
-    /// has no history it searches nor commits found, and none is shown with a comparison.
+    /// has no history it searches nor commits found, and none is shown with a comparison; a file's
+    /// history has a path for each commit found, and no other search has paths.
     pub fn consistent(h: *const HistoryModel) void {
-        if (h.search.text.get() == null) {
+        if (h.search.text.get() == null and h.search.file.get() == null) {
             Always.at(.search_with_its_text, h.search.from.get() == null and h.search.found.get() == null);
             Always.at(.search_with_its_text, h.search.total == 0);
         } else Always.at(.search_not_beside_a_comparison, !h.comparing);
+        if (h.search.file.get() == null) {
+            Always.at(.paths_of_a_file_history_only, h.search.paths.get() == null);
+        } else {
+            const found = if (h.search.found.get()) |commits| commits.len else 0;
+            const paths = if (h.search.paths.get()) |each| each.len else 0;
+            Always.at(.paths_of_a_file_history_only, found == paths);
+        }
         Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.compare_branch.get() != null));
         Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.ahead.get() != null));
         Always.at(.comparison_with_its_branch_and_sides, h.comparing == (h.behind.get() != null));
@@ -185,9 +200,30 @@ pub fn searchText(app: *const Window) ?[]const u8 {
     return app.history.search.text.get();
 }
 
-/// The history lists the commits a search found.
+/// The history lists the commits a search found: by a text, or those that changed a file.
 pub fn searching(app: *const Window) bool {
-    return app.searchText() != null;
+    return app.searchText() != null or app.fileHistory() != null;
+}
+
+/// The file whose history is shown, by its path in the history listed; null while the history of
+/// every file is.
+pub fn fileHistory(app: *const Window) ?[]const u8 {
+    return app.history.search.file.get();
+}
+
+/// Whether a call whose views were `stack` was made in the history, whose list it acts on: a
+/// file's history asked for there is of the history listed, and in the changes of HEAD's.
+pub fn madeInHistory(stack: []const M.View) bool {
+    return std.mem.findScalar(M.View, stack, .HistoryView) != null;
+}
+
+/// The path of the file whose history is shown in the commit `sha` it lists, which a rename
+/// before may have given it another; null for a commit it doesn't list, or no file's history.
+pub fn fileAt(app: *const Window, sha: []const u8) ?[]const u8 {
+    if (app.fileHistory() == null) return null;
+    const place = app.history.search.found.placeOf(sha) orelse return null;
+    const paths = app.history.search.paths.get() orelse return null;
+    return if (place < paths.len) paths[place] else null;
 }
 
 /// What a search starts from: the sha of the newest commit of the history listed, or the full
@@ -205,24 +241,32 @@ pub fn searchedBy(typed: []const u8) ?[]const u8 {
     return if (text.len == 0) null else text;
 }
 
-/// The history is searched by `text`, from `from`: the commits found so far are none, and
-/// those of a history without a commit, `from` null, are all there are. No text ends the search.
-pub fn startSearch(app: *Window, text: ?[]const u8, from: ?[]const u8) void {
-    const searched = text orelse return app.clearSearch();
+/// The history is searched by `text` and of `file`, from `from`: the commits found so far are
+/// none, and those of a history without a commit, `from` null, are all there are. Neither a text
+/// nor a file ends the search.
+pub fn startSearch(app: *Window, text: ?[]const u8, file: ?[]const u8, from: ?[]const u8) void {
+    if (text == null and file == null) return app.clearSearch();
     const search = &app.history.search;
-    search.text.set(app.gpa, searched);
+    search.text.setMaybe(app.gpa, text);
+    search.file.setMaybe(app.gpa, file);
     search.from.setMaybe(app.gpa, from);
     search.found.clear();
+    search.paths.clear();
     search.total = 0;
-    if (from == null) search.found.set(app.gpa, &.{});
+    if (from == null) {
+        search.found.set(app.gpa, &.{});
+        if (file != null) search.paths.set(app.gpa, &.{});
+    }
 }
 
-/// No search is: the history lists its commits again.
+/// No search is, nor a file's history: the history lists its commits again.
 pub fn clearSearch(app: *Window) void {
     const search = &app.history.search;
     search.text.clear();
+    search.file.clear();
     search.from.clear();
     search.found.clear();
+    search.paths.clear();
     search.total = 0;
 }
 

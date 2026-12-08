@@ -132,6 +132,8 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
         if (op == .@"Op.ShowBranch" and !app.showsOther()) return .done;
         // No text searches nothing, and a history without a commit has nothing to find.
         if (op == .@"Op.SearchHistory" and app.history.search.from.get() == null) return .done;
+        // Nor does a file's history, nor Show All Commits without a text.
+        if (op == .@"Op.ShowFileHistory" and app.history.search.from.get() == null) return .done;
         // The window of no repository reads nothing, nor one handed what a call read for it.
         if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
         // Nor does it read issues; showing the area reads them only where none were read
@@ -197,10 +199,35 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         // The search is of the text typed last, from the history as it is now; its first page
         // is asked for. A comparison still loading, asked for before, is shown no more: the
         // search is offered while none is shown.
+        // Of a file's history, of its commits, or all of them as the text is emptied.
         .@"Op.SearchHistory" => {
             const r = call.request;
-            app.startSearch(r.search, if (r.search != null and r.from.len != 0) r.from else null);
-            if (r.search != null) app.clearComparison();
+            const searches = r.search != null or r.file != null;
+            app.startSearch(r.search, r.file, if (searches and r.from.len != 0) r.from else null);
+            if (searches) app.clearComparison();
+        },
+        // A file's history, asked for in the changes, is of HEAD's: History is selected. It takes
+        // the place of a comparison, a move and a search, as one by a text does. Show All Commits
+        // lists the commits of the search's text, or every commit, and leaves none selected: the
+        // file's diff of one was shown without the others of the commit.
+        .@"Op.ShowFileHistory" => {
+            const r = call.request;
+            switch (call.action) {
+                .@"file.history" => {
+                    if (!core.Window.madeInHistory(call.stack)) app.showHistory();
+                    app.clearComparison();
+                    app.endMove();
+                },
+                .@"fileHistory.end" => {
+                    app.clearFileSelection();
+                    app.selection.commits.clear();
+                    app.selection.commit_files.clear();
+                    app.selection.description = .{};
+                },
+            }
+            const searches = r.search != null or r.file != null;
+            app.startSearch(r.search, r.file, if (searches and r.from.len != 0) r.from else null);
+            app.history.consistent();
         },
         // The dialog checks for conflicts until the read of the branch picked last arrives.
         .@"Op.PreviewMerge" => app.merge_preview.set(app.gpa, .{ .branch = call.request.branch }),
@@ -424,6 +451,12 @@ fn selectDiff(app: *Window, call: Rt.StepCall(.@"Op.LoadDiff")) void {
             selection.commit_files.clear();
             // The window has one selection: the entry of the reflog selected is so no more.
             app.reflog_selected = null;
+            // Of a file's history, one commit is shown with the diff of that file alone
+            // (requests.zig).
+            if (call.request.of().path()) |path| {
+                selection.file.set(app.gpa, path);
+                selection.file_of = .commit;
+            }
             return;
         },
         // An entry of the reflog selects its commit, whose files come with its diff; the request
@@ -864,10 +897,10 @@ fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Wind
 }
 
 /// Whether a call of `op` reads the first page of the branch the history shows again after its
-/// status. Loading a page reads its own, and so does a search.
+/// status. Loading a page reads its own, and so do a search and a file's history.
 fn readsBranchAgain(comptime op: M.Operation) bool {
     return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and op != .@"Op.SearchHistory" and
-        @hasField(M.Next(op), "Git.Log");
+        op != .@"Op.ShowFileHistory" and @hasField(M.Next(op), "Git.Log");
 }
 
 /// The comparison asked for, read again after the status of a call that can have changed the

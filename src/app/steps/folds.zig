@@ -276,7 +276,7 @@ pub fn wanted(app: *const Window, comptime op: M.Operation, request: M.OpRequest
     return switch (op) {
         .@"Op.LoadHistory" => continues(app, request),
         .@"Op.ShowBranch" => branchAsked(app, request),
-        .@"Op.SearchHistory" => searchAsked(app, request),
+        .@"Op.SearchHistory", .@"Op.ShowFileHistory" => searchAsked(app, request),
         .@"Op.LoadCompare" => if (request.branch) |branch|
             eql(app.history.compare_asked.get() orelse return false, branch)
         else
@@ -301,19 +301,38 @@ fn continues(app: *const Window, asked: t.HistoryPage) bool {
     return app.searching() or eql(loaded[0].sha, asked.from);
 }
 
-/// Whether the page `asked` is of the search the history shows, from where it started, or of no
-/// search while none is.
+/// Whether the page `asked` is of the search the history shows, by its text and of its file, from
+/// where it started, or of no search while none is.
 fn sameSearch(app: *const Window, asked: t.HistoryPage) bool {
-    const text = app.searchText() orelse return asked.search == null;
+    if (!app.searching()) return asked.search == null and asked.file == null;
     const from = app.history.search.from.get() orelse return false;
-    return eql(asked.search orelse return false, text) and eql(asked.from, from);
+    return core.optionalEql(asked.search, app.searchText()) and core.optionalEql(asked.file, app.fileHistory()) and
+        eql(asked.from, from);
 }
 
 /// Whether the page `asked` is the first of the search the history shows, whose first page has
-/// not arrived: one asked for before another text was typed is not shown.
+/// not arrived: one asked for before another text was typed, or of another file, is not shown.
 fn searchAsked(app: *const Window, asked: t.HistoryPage) bool {
-    return asked.search != null and asked.offset == 0 and sameSearch(app, asked) and
+    return (asked.search != null or asked.file != null) and asked.offset == 0 and sameSearch(app, asked) and
         app.history.search.found.get() == null;
+}
+
+/// The paths of a file's history beside its commits `loaded`, then those of the commits of `page`
+/// they don't hold, in `gpa`, as `commit_list.joined` joins the commits: the path the page names
+/// of each, or the file's own where it names none.
+fn pathsJoined(
+    gpa: std.mem.Allocator,
+    loaded: *const commit_list.CommitList,
+    paths: []const []const u8,
+    page: t.HistoryResult,
+    file: []const u8,
+) []const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    must(out.appendSlice(gpa, paths));
+    for (page.commits, 0..) |commit, i| {
+        if (loaded.placeOf(commit.sha) == null) must(out.append(gpa, if (i < page.paths.len) page.paths[i] else file));
+    }
+    return must(out.toOwnedSlice(gpa));
 }
 
 /// Whether the page `asked` is the first of the branch the history shows, which is not checked
@@ -341,12 +360,18 @@ fn branchAsked(app: *const Window, asked: t.HistoryPage) bool {
 fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void {
     const h = &app.history;
     if (searchAsked(app, asked)) {
+        if (asked.file) |file| {
+            const paths = pathsJoined(app.gpa, &h.search.found, &.{}, page, file);
+            defer app.gpa.free(paths);
+            h.search.paths.set(app.gpa, paths);
+        }
         h.search.found.set(app.gpa, page.commits);
         h.search.total = page.total;
+        h.consistent();
         return;
     }
     // A page of a branch read again after a call is of its history, whatever a search shows.
-    if (asked.search == null and branchAsked(app, asked)) {
+    if (asked.search == null and asked.file == null and branchAsked(app, asked)) {
         const loaded = h.branch_commits.get() orelse &.{};
         if (core.startsWith(loaded, page.commits)) {
             const merged = commit_list.joined(app.gpa, page.commits, loaded[page.commits.len..]);
@@ -361,6 +386,12 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
     const list = if (searched) &h.search.found else if (app.showsOther()) &h.branch_commits else &h.commits;
     const loaded = list.get().?;
     const before = loaded.len;
+    // Of a file's history, the path of each commit the page adds, after those loaded.
+    if (asked.file) |file| {
+        const paths = pathsJoined(app.gpa, list, h.search.paths.get() orelse &.{}, page, file);
+        defer app.gpa.free(paths);
+        h.search.paths.set(app.gpa, paths);
+    }
     const more = commit_list.joined(app.gpa, loaded, page.commits);
     defer app.gpa.free(more);
     list.set(app.gpa, more);

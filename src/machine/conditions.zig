@@ -403,6 +403,7 @@ pub fn Of(comptime M: type) type {
             rewritable: bool,
             isComparing: bool,
             isSearching: bool,
+            ofFile: bool,
             showsOther: bool,
             isMoving: bool,
             operation: ?t.Operation,
@@ -411,6 +412,7 @@ pub fn Of(comptime M: type) type {
             if (rewriteRefused(operation)) return .{ .no = .waiting };
             if (showsOther) return .{ .no = .otherBranch };
             if (isComparing) return .{ .no = .comparing };
+            if (ofFile) return .{ .no = .fileHistory };
             if (isSearching) return .{ .no = .searching };
             if (commits == 0) return .{ .no = .noneSelected };
             if (!rewritable) return .{ .no = .notRewritable };
@@ -455,6 +457,7 @@ pub fn Of(comptime M: type) type {
             rewritable: ?bool,
             isComparing: bool,
             isSearching: bool,
+            ofFile: bool,
             showsOther: bool,
             isMoving: bool,
             operation: ?t.Operation,
@@ -463,6 +466,7 @@ pub fn Of(comptime M: type) type {
             if (rewriteRefused(operation)) return .{ .no = .waiting };
             if (showsOther) return .{ .no = .otherBranch };
             if (isComparing) return .{ .no = .comparing };
+            if (ofFile) return .{ .no = .fileHistory };
             if (isSearching) return .{ .no = .searching };
             if (sha == null) return .{ .no = .notOne };
             if (rewritable != true) return .{ .no = .afterMerge };
@@ -978,6 +982,11 @@ pub fn Of(comptime M: type) type {
         /// and no commits are moved, whose place is among the rows of the whole history.
         pub fn canSearchHistory(isComparing: bool, isMoving: bool) bool {
             return !isComparing and !isMoving;
+        }
+
+        /// The history lists the commits that changed a file, its renames followed.
+        pub fn showsFileHistory(ofFile: bool) bool {
+            return ofFile;
         }
 
         pub fn moving(value: bool) bool {

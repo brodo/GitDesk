@@ -457,16 +457,24 @@ pub const CommitsBefore = struct {
 /// summary or description, holds it whatever the case of its letters, newest first; `total`
 /// counts them. Such a page is asked for by the sha of the history's newest commit, or a branch's
 /// full ref, whichever page it is.
+///
+/// With `file`, the page is of the commits of that history that changed the file at that path, as
+/// `from` has it, its renames followed as `git log --follow` follows them; with `search` too, of
+/// those of them it finds, the commit its sha names first.
 pub const HistoryPage = struct {
     from: []const u8,
     offset: u32,
     limit: u32,
     search: ?[]const u8 = null,
+    file: ?[]const u8 = null,
 };
 
 pub const HistoryResult = struct {
     commits: []const CommitInfo,
     total: u32,
+    /// Of a page of a file's history, the path the file has in each commit, beside it; none
+    /// otherwise.
+    paths: []const []const u8 = &.{},
 };
 
 /// The newest entries of HEAD's reflog, newest first: where HEAD was, each a commit and what moved

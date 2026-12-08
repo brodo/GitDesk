@@ -5,6 +5,8 @@
 // whose text lists the commits of the whole history it finds, and the field that compares the
 // branch with another: while a comparison is shown, its tabs, the commits of the
 // tab shown, and under them a bar of glass with the button that merges the compared branch.
+// While the list holds the commits that changed a file, a bar names the file, with the button
+// Show All Commits; one commit selected shows that file's diff alone.
 // While commits are moved by the keyboard, the hint over the commits with its buttons, the place
 // they would go as the line a drop there shows, and under it their rows, lifted; the arrows,
 // Return and Escape are the move's while the list has the focus.
@@ -47,6 +49,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var searchSent = ""
     /// The text of the search the last event drawn has.
     private var searchShown = ""
+    /// What file the list is the history of, with the button that lists every commit again, which
+    /// shows while the list holds the commits that changed a file.
+    private let fileLabel = headerLabel("history.fileHistory")
+    private let fileEnd: ActionButton
+    private lazy var fileBar = paneHeader([symbol("doc.text"), fileLabel, fileEnd])
     /// What commits moved by the keyboard are, with the buttons that drop them and end the move,
     /// which shows while a move goes on.
     private let moveHint = headerLabel("reorder.hint")
@@ -114,13 +121,21 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         moveCancel = ActionButton(GD_TEXT_cancel, identifier: "reorder.cancel", stands: GD_ACTION_reorder_cancel) {
             core.send(gd_send_reorder_cancel)
         }
-        for button in [moveCancel, moveDrop] {
+        fileEnd = ActionButton(GD_TEXT_show_all_commits, identifier: "fileHistory.end",
+                               stands: GD_ACTION_fileHistory_end) {
+            core.send(gd_send_fileHistory_end)
+        }
+        for button in [moveCancel, moveDrop, fileEnd] {
             button.controlSize = .small
             button.setContentHuggingPriority(.required, for: .horizontal)
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
         moveHint.textColor = .labelColor
         moveHint.setContentHuggingPriority(.init(1), for: .horizontal)
+        // The path keeps its file's name in sight: its middle gives way.
+        fileLabel.textColor = .labelColor
+        fileLabel.lineBreakMode = .byTruncatingMiddle
+        fileLabel.setContentHuggingPriority(.init(1), for: .horizontal)
         super.init()
         files.contextMenu = { [weak self] path in
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
@@ -157,14 +172,16 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.files.scroll.automaticallyAdjustsContentInsets = false
         files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        // The list: the search, the field that compares, the count of the commits or the tabs of a
-        // comparison, the hint of a move, over the commits, which run under the bar of the merge
-        // while a comparison is shown.
+        // The list: the search, the field that compares, the file whose history it is, the count of
+        // the commits or the tabs of a comparison, the hint of a move, over the commits, which run
+        // under the bar of the merge while a comparison is shown.
         let left = listPane
         let searchBar = row([search], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        let stack = column([searchBar, comparison.field, countHeader, comparison.tabs, moveBar, scroll], spacing: 0)
+        let stack = column([searchBar, comparison.field, fileBar, countHeader, comparison.tabs, moveBar, scroll],
+                           spacing: 0)
         moveBar.isHidden = true
+        fileBar.isHidden = true
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
@@ -265,6 +282,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         searchShown = text(model.search)
         searchSent = searchShown
         search.enable(GD_ACTION_history_search, in: shown)
+        // The file whose history the list holds, and the button that ends it.
+        let fileHistory = optional(model.has_fileHistory, model.fileHistory).map { text($0) }
+        fileBar.isHidden = fileHistory == nil
+        fileLabel.stringValue = fileHistory ?? ""
+        fileEnd.enable(shown)
         let comparing = comparison.render(optional(model.has_compare, model.compare), of: shown)
         countHeader.isHidden = comparing
         inset()

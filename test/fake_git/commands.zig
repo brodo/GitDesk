@@ -1733,13 +1733,16 @@ fn perform(
             const from = world.commitOf(fullRefIn(git, request.from) orelse request.from) orelse
                 return world.fail("fatal: bad revision '{s}'", .{request.from});
             const pushed = try world.reach(a, try world.trackingTips(a, git));
-            if (request.search) |text| {
-                const found = try world.searched(a, from, text);
+            if (request.search != null or request.file != null) {
+                const found = try world.searched(a, from, request.search, request.file);
                 const start = @min(request.offset, found.len);
                 const page = found[start..@min(found.len, start +| request.limit)];
                 const commits = try a.alloc(t.CommitInfo, page.len);
                 for (commits, page) |*info, c| info.* = try infoOf(a, git, c, pushed.has(c));
-                return .{ .commits = commits, .total = @intCast(found.len) };
+                // The fake renames no file: it has its one path in each commit.
+                const paths = try a.alloc([]const u8, if (request.file != null) page.len else 0);
+                for (paths) |*path| path.* = request.file.?;
+                return .{ .commits = commits, .total = @intCast(found.len), .paths = paths };
             }
             const page = try world.walk(a, &.{from.sha}, request.offset, request.limit);
             const commits = try a.alloc(t.CommitInfo, page.len);

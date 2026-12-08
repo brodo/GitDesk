@@ -403,6 +403,10 @@ pub const end_comparison = "End the comparison";
 pub const merge_options = "Merge options";
 // The placeholder of the history's search field (`history.search`), which says what it searches.
 pub const search_history = "Search by message or SHA";
+// The item of a file's menu that lists the commits that changed it (`file.history`), and the
+// button over that list that lists every commit again (`fileHistory.end`).
+pub const show_file_history = "Show File History";
+pub const show_all_commits = "Show All Commits";
 pub const ignore_file = "Ignore File (Add to .gitignore)";
 pub const open_in_editor = "Open in Editor";
 /// The button of a conflicted file of the conflicts dialog, which opens another app.

@@ -676,11 +676,12 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
         },
         .commitsLabel = if (loading)
             texts.loading
-        else if (app.searching())
+        else if (app.searchText() != null)
             texts.commitsFound(a, total)
         else
             texts.commitCount(a, total),
         .search = app.searchText() orelse "",
+        .fileHistory = if (app.fileHistory()) |path| texts.fileHistory(a, path) else null,
         .compare = comparison(a, app),
         .commit = if (shows_picked and picked.len == 1) details(a, app, picked[0]) else null,
         .files = if (files) |changed| committedFiles(a, app, .commit, changed) else null,

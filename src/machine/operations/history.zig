@@ -228,6 +228,21 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.Log"},
     },
+    // Show the history of a file, of its menu in the changes, in the history or in the menu bar:
+    // the first page of the commits of the history listed that changed it, its renames followed,
+    // whose next pages `Op.LoadHistory` loads; of the changes, the history of HEAD. Show All Commits
+    // ends it, and reads the search's text again over the whole history, or nothing without one.
+    .{
+        .name = .@"Op.ShowFileHistory",
+        .then = .to(.HistoryView),
+        .mode = .concurrent,
+        .params = t.MaybePath,
+        .request = t.HistoryPage,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Log"},
+    },
     // Show the history of the branch checked out: no branch is shown, and the list is HEAD's,
     // which the app core holds
     // (docs/adr/index.md#0222).

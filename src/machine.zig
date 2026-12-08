@@ -336,6 +336,7 @@ pub const machine: uim.Machine = .{
             .window(.@"selection.commitsRewritable"),
             .window(.@"history.comparing"),
             .window(.@"history.searching"),
+            .window(.@"history.ofFile"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
             .window(.@"repo.operation"),
@@ -367,6 +368,7 @@ pub const machine: uim.Machine = .{
             .projection(.commitRewritable),
             .window(.@"history.comparing"),
             .window(.@"history.searching"),
+            .window(.@"history.ofFile"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
             .window(.@"repo.operation"),
@@ -470,6 +472,8 @@ pub const machine: uim.Machine = .{
         } },
         .{ .name = .historyHasMore, .reads = &.{.window(.@"history.hasMore")} },
         .{ .name = .canSearchHistory, .reads = &.{ .window(.@"history.comparing"), .window(.@"history.moving") } },
+        // The history lists the commits that changed a file: Show All Commits ends it.
+        .{ .name = .showsFileHistory, .reads = &.{.window(.@"history.ofFile")} },
         // The description of the commit the history shows, and its button.
         .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },
         .{ .name = .descriptionToggles, .reads = &.{.window(.@"selection.descriptionToggles")} },
@@ -850,6 +854,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"commit.copySha", .do = .to(.@"Op.CopyToClipboard"), .when = .hasSha },
         .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath },
         .{ .name = .@"file.copyRelativePath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath },
+        .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath },
         // The text selected of the diff shown, and all of it, by Edit › Copy and Select All and the
         // menu over the text; Select All selects the lines of the side its payload names.
         .{ .name = .@"diff.copy", .do = .to(.@"Op.CopyToClipboard"), .when = .diffTextSelected },

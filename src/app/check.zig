@@ -16,7 +16,7 @@ const texts = [_][]const u8{
 };
 /// Lists of text whose items must not be empty.
 const text_lists = [_][]const u8{
-    "shas", "branches", "published", "repositories", "tags",
+    "shas", "branches", "published", "repositories", "tags", "paths",
 };
 /// Lists that must hold at least one item.
 const filled_lists = [_][]const u8{"shas"};

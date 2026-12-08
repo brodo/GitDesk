@@ -128,11 +128,29 @@ pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
 
 /// The condition `selectedCommitsReorderable`: a merge commit is among those selected or after
 /// them up to HEAD.
-pub const ReorderWithheld = enum { moving, waiting, otherBranch, comparing, searching, noneSelected, notRewritable };
+pub const ReorderWithheld = enum {
+    moving,
+    waiting,
+    otherBranch,
+    comparing,
+    fileHistory,
+    searching,
+    noneSelected,
+    notRewritable,
+};
 
 /// The condition `canEditMessage`: the one commit named can't be written again, as a reorder
 /// can't, or none is named.
-pub const EditMessageWithheld = enum { moving, waiting, otherBranch, comparing, searching, notOne, afterMerge };
+pub const EditMessageWithheld = enum {
+    moving,
+    waiting,
+    otherBranch,
+    comparing,
+    fileHistory,
+    searching,
+    notOne,
+    afterMerge,
+};
 
 /// The condition `commitHasTag`.
 pub const TagWithheld = enum { moving, notOne, untagged };
@@ -323,6 +341,9 @@ pub const History = struct {
     /// The history lists the commits a search found: they are not reordered, which takes the
     /// whole history.
     searching: bool = false,
+    /// The history lists the commits that changed a file, which its button Show All Commits ends;
+    /// a search of them is `searching` too.
+    ofFile: bool = false,
     /// The history shows a branch the sidebar selected that is not checked out: its commits are
     /// offered what leaves the current branch as it is
     /// (docs/adr/index.md#0215).

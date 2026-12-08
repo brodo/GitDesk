@@ -362,6 +362,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .offset = @intCast(loaded.len),
                 .limit = t.page_size,
                 .search = if (search.text.get()) |searched| dupe(a, searched) else null,
+                .file = if (search.file.get()) |path| dupe(a, path) else null,
             };
             // The page asked for is one the model takes, should nothing change before it arrives.
             Always.at(.page_asked_is_one_taken, folds.wanted(app, op, page));
@@ -380,7 +381,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The first page of the commits found by the text typed, of the history listed: from the
         // newest commit loaded of it, or the full ref of a branch whose first page loads; from
-        // nothing for a history without a commit, or without a text, which read nothing.
+        // nothing for a history without a commit, or without a text, which read nothing. Of the
+        // file whose history is shown, its commits the text finds, or all of them without one.
         .@"Op.SearchHistory" => .{
             .from = if (app.searchFrom(a)) |from| dupe(a, from) else "",
             .offset = 0,
@@ -389,13 +391,50 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 dupe(a, searched)
             else
                 null,
+            .file = if (app.fileHistory()) |path| dupe(a, path) else null,
         },
+        .@"Op.ShowFileHistory" => return fileHistoryPage(a, app, call),
         // The app core builds it of every window (`App.prepare`).
         .@"Op.SaveWindows" => comptime unreachable,
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
         else => {},
     };
     return .{ .request = request };
+}
+
+/// The first page of a file's history: of the file `file.history` is given, from the newest commit
+/// of the history listed where the history asks, of HEAD's where the changes do, from nothing for a
+/// history without a commit, which reads nothing. Show All Commits asks for the search's text over
+/// the whole history listed again, or for nothing without one: the history lists its commits.
+fn fileHistoryPage(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.ShowFileHistory"),
+) Rt.Prepared(.@"Op.ShowFileHistory") {
+    const op = .@"Op.ShowFileHistory";
+    switch (call.action) {
+        .@"fileHistory.end" => {
+            const typed = app.searchText();
+            const from = if (typed != null) app.searchFrom(a) else null;
+            return .{ .request = .{
+                .from = if (from) |sha| dupe(a, sha) else "",
+                .offset = 0,
+                .limit = t.page_size,
+                .search = if (typed) |searched| dupe(a, searched) else null,
+            } };
+        },
+        .@"file.history" => {},
+    }
+    const path = call.params.path orelse return invalid(op, "no file is named");
+    const head = app.loadedCommits();
+    const in_history = core.Window.madeInHistory(call.stack);
+    const from = if (in_history) app.searchFrom(a) else if (head.len != 0) head[0].sha else null;
+    return .{ .request = .{
+        .from = if (from) |sha| dupe(a, sha) else "",
+        .offset = 0,
+        .limit = t.page_size,
+        .file = dupe(a, path),
+    } };
 }
 
 /// The call can't be made into a request: what it names is not there.
@@ -819,6 +858,14 @@ fn loadDiff(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.LoadDiff")) Rt
         .@"commit.select" => |picked| {
             // A row of the history is selected once.
             if (core.namesTwice(picked.shas)) return invalid(op, "a commit is selected twice");
+            // Of a file's history, one commit is shown with the diff of the file, by the path it
+            // has in that commit; several with their files, as in the history.
+            if (picked.shas.len == 1) if (app.fileAt(picked.shas[0])) |path| {
+                return .{ .request = app.diffRequest(.{ .plain = .{ .commit = .{
+                    .shas = uim.typed.clone(a, picked.shas),
+                    .path = dupe(a, path),
+                } } }) };
+            };
             return .{ .request = app.diffRequest(.{ .plain = .{ .commits = .{
                 .shas = uim.typed.clone(a, picked.shas),
             } } }) };

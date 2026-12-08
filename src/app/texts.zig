@@ -132,6 +132,7 @@ pub const commitsFound = history.commitsFound;
 pub const reflogCount = history.reflogCount;
 pub const reflogByline = history.reflogByline;
 pub const reflogMoved = history.reflogMoved;
+pub const fileHistory = history.fileHistory;
 pub const descriptionToggle = history.descriptionToggle;
 pub const select_branch_to_compare = history.select_branch_to_compare;
 pub const no_branches_to_compare = history.no_branches_to_compare;

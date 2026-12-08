@@ -198,33 +198,58 @@ fn movedAt(selector: []const u8) ?t.Author {
     return authorOf("", "", selector[open + 1 .. selector.len - 1]);
 }
 
-/// The commits of the history of a commit a search finds, as `HistoryPage.search` lists them: the
-/// commit whose sha starts with the text first, then those whose message holds it, newest first.
+/// The commits of the history of a commit a search finds, as `HistoryPage.search` and
+/// `HistoryPage.file` list them: of a file, those that changed it, its renames followed; of a
+/// text, the commit whose sha starts with the text first, then those whose message holds it;
+/// newest first.
 pub const Search = struct {
-    /// `limit` of the commits of the history of `from` found by `text`, after the first `offset`,
-    /// and how many there are. git lists the shas of those whose message holds the text, the
-    /// whole history walked, and writes the page of them in that order.
+    /// A page of the commits found, how many there are, and of a file its path in each commit of
+    /// the page.
+    pub const Page = struct {
+        total: u32,
+        commits: []const t.CommitInfo,
+        paths: []const []const u8 = &.{},
+    };
+
+    /// `limit` of the commits of the history of `from` found by `text` and of `file`, after the
+    /// first `offset`, and how many there are. git lists the shas of those that changed the file,
+    /// and of those whose message holds the text, the whole history walked, and writes the page of
+    /// them in that order.
     pub fn read(
         r: *Run,
         from: []const u8,
-        text: []const u8,
+        text: ?[]const u8,
+        file: ?[]const u8,
         has_remote_refs: bool,
         offset: u32,
         limit: u32,
-    ) git.Error!History {
-        const named = try namedBy(r, from, text);
-        const grep = try grepArgs(r.arena, from, text);
-        const found = try listed(r.arena, named, try r.out(grep));
-        const start = @min(offset, found.len);
-        const shas = found[start..@min(found.len, start +| limit)];
-        const total: u32 = @intCast(found.len);
+    ) git.Error!Page {
+        const found = try foundBy(r, from, text, file);
+        const start = @min(offset, found.shas.len);
+        const end = @min(found.shas.len, start +| limit);
+        const shas = found.shas[start..end];
+        const total: u32 = @intCast(found.shas.len);
+        const paths = if (file != null) found.paths[start..end] else &.{};
         if (shas.len == 0) return .{ .total = total, .commits = &.{} };
         const page = try parseLog(r.arena, try r.out(try pageArgs(r.arena, shas)));
         if (has_remote_refs) {
             const unpushed_args = unpushedArgs(from);
             try markPushed(r.arena, page, try r.out(&unpushed_args));
         }
-        return .{ .total = total, .commits = page };
+        return .{ .total = total, .commits = page, .paths = paths };
+    }
+
+    /// The shas of the commits found, in their order, and of a file its path in each.
+    fn foundBy(r: *Run, from: []const u8, text: ?[]const u8, file: ?[]const u8) git.Error!Followed {
+        const followed: ?Followed = if (file) |path|
+            try parseFollowed(r.arena, path, try r.out(try followArgs(r.arena, from, path)))
+        else
+            null;
+        const searched = text orelse return followed.?;
+        const named = try namedBy(r, from, searched);
+        const grep = try r.out(try grepArgs(r.arena, from, searched));
+        if (followed) |changed| return narrowed(r.arena, changed, named, grep);
+        return .{ .shas = try listed(r.arena, named, grep) };
     }
 
     /// The commit of the history of `from` whose sha starts with `text`, as git finds a commit by
@@ -268,6 +293,63 @@ pub fn listed(a: Allocator, named: ?[]const u8, grep: []const u8) Allocator.Erro
     var lines = std.mem.tokenizeAny(u8, grep, "\r\n");
     while (lines.next()) |sha| if (named == null or !std.mem.eql(u8, sha, named.?)) try out.append(a, sha);
     return out.items;
+}
+
+/// The commits of the history of a file, newest first, and its path in each: the shas, and the
+/// paths beside them; no paths for a search by a text alone.
+pub const Followed = struct {
+    shas: []const []const u8,
+    paths: []const []const u8 = &.{},
+};
+
+/// The arguments that list the commits of the history of `from` that changed the file at `path`,
+/// its renames followed, each with the path the file has in it: a record `commit <sha>`, then the
+/// path after a newline, each ended by NUL.
+pub fn followArgs(a: Allocator, from: []const u8, path: []const u8) Allocator.Error![]const []const u8 {
+    const args = [_][]const u8{
+        "log",              "-z", "--follow", "--format=commit %H", "--name-only", "--no-color",
+        "--end-of-options", from, "--",       path,
+    };
+    return a.dupe([]const u8, &args);
+}
+
+/// Reads what `followArgs` printed. A merge git lists names no path: it has the path of the commit
+/// listed before it, newer, or `path` where none is, which is the file's as the history starts.
+pub fn parseFollowed(a: Allocator, path: []const u8, text: []const u8) Allocator.Error!Followed {
+    var shas: std.ArrayList([]const u8) = .empty;
+    var paths: std.ArrayList([]const u8) = .empty;
+    var records = std.mem.splitScalar(u8, text, 0);
+    while (records.next()) |record| {
+        if (cut(record, "commit ")) |sha| {
+            if (sha.len == 0) continue;
+            try shas.append(a, sha);
+            try paths.append(a, if (paths.items.len != 0) paths.items[paths.items.len - 1] else path);
+        } else if (record.len > 1 and record[0] == '\n' and paths.items.len != 0) {
+            paths.items[paths.items.len - 1] = record[1..];
+        }
+    }
+    return .{ .shas = shas.items, .paths = paths.items };
+}
+
+/// The commits of a file's history `followed` whose message holds a text, the shas `grep`
+/// printed: `named`, where the file's history has it, first, then the others in their order.
+pub fn narrowed(a: Allocator, followed: Followed, named: ?[]const u8, grep: []const u8) Allocator.Error!Followed {
+    var said: std.StringHashMapUnmanaged(void) = .empty;
+    var lines = std.mem.tokenizeAny(u8, grep, "\r\n");
+    while (lines.next()) |sha| try said.put(a, sha, {});
+    var shas: std.ArrayList([]const u8) = .empty;
+    var paths: std.ArrayList([]const u8) = .empty;
+    if (named) |sha| for (followed.shas, followed.paths) |changed, path| if (std.mem.eql(u8, changed, sha)) {
+        try shas.append(a, changed);
+        try paths.append(a, path);
+    };
+    for (followed.shas, followed.paths) |sha, path| {
+        if (named != null and std.mem.eql(u8, sha, named.?)) continue;
+        if (!said.contains(sha)) continue;
+        try shas.append(a, sha);
+        try paths.append(a, path);
+    }
+    return .{ .shas = shas.items, .paths = paths.items };
 }
 
 /// The arguments of the log of the commits `shas`, each alone and in the order given.
@@ -475,6 +557,34 @@ test "a search lists the commit its sha names first, and the others found once e
     for ([_][]const u8{ "bbb", "aaa", "ccc" }, both) |sha, got| try expectEqualStrings(sha, got);
     try expectEqual(2, (try listed(a, null, "aaa\nccc\n")).len);
     try expectEqual(1, (try listed(a, "ddd", "")).len);
+}
+
+test "a file's history has its path in each commit, and a merge the path of the commit before it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = "commit m1\x00commit c3\x00\nb c.txt\x00commit c2\x00\nb c.txt\x00" ++
+        "commit m0\x00commit c1\x00\na.txt\x00";
+    const followed = try parseFollowed(a, "b c.txt", text);
+    try expectEqual(5, followed.shas.len);
+    for ([_][]const u8{ "m1", "c3", "c2", "m0", "c1" }, followed.shas) |sha, got| try expectEqualStrings(sha, got);
+    const paths = [_][]const u8{ "b c.txt", "b c.txt", "b c.txt", "b c.txt", "a.txt" };
+    for (paths, followed.paths) |path, got| try expectEqualStrings(path, got);
+    try expectEqual(0, (try parseFollowed(a, "x", "")).shas.len);
+}
+
+test "a search of a file's history keeps its commits the text finds, the one its sha names first" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const followed: Followed = .{ .shas = &.{ "aaa", "bbb", "ccc" }, .paths = &.{ "new", "new", "old" } };
+    const found = try narrowed(a, followed, "ccc", "aaa\nddd\n");
+    try expectEqual(2, found.shas.len);
+    try expectEqualStrings("ccc", found.shas[0]);
+    try expectEqualStrings("old", found.paths[0]);
+    try expectEqualStrings("aaa", found.shas[1]);
+    // A sha named that the file's history lacks is not found.
+    try expectEqual(1, (try narrowed(a, followed, "ddd", "bbb\n")).shas.len);
 }
 
 test "a date that is not raw has no author" {

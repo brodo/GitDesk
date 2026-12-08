@@ -318,6 +318,13 @@ How an executor works:
   them is written by `git log --no-walk=unsorted` with the fields of a page of the history, in
   that order, and marked pushed as a page is. Each page walks the history again; the count is
   that of the list.
+- **A file's history** is a `Git.Log` with `file` (`Search.read` of `src/exec/history.zig`):
+  `git log -z --follow --format="commit %H" --name-only from -- <path>` lists the commits of the
+  history of `from` that changed the file, newest first, its renames followed, each with the path
+  the file has in it, which `HistoryResult.paths` carries beside the page; a merge git lists with
+  no path has that of the commit before it. With `search` too, the commits of it the grep of a
+  search lists are kept in their order, the one a sha's prefix names first where the file's
+  history has it. The page is written as a search's is.
 - **git's config** is the person's, but for the keys that change what a command the executors
   read prints (`test/user_config_test.zig`). Every command runs with `Git.fixed` of
   `src/exec/git.zig`, which hands git config through `GIT_CONFIG_COUNT`, as a `-c` would, over

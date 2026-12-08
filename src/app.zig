@@ -383,8 +383,10 @@ pub const Window = struct {
         app.history.remote.clear();
         app.history.branch_commits.deinit(app.gpa);
         app.history.search.text.clear();
+        app.history.search.file.clear();
         app.history.search.from.clear();
         app.history.search.found.deinit(app.gpa);
+        app.history.search.paths.clear();
         app.created_branch.clear();
         app.review_picks.clear();
         app.pull_in_the_way.clear();
@@ -431,6 +433,9 @@ pub const Window = struct {
     pub const clearComparison = commit_history.clearComparison;
     pub const searchText = commit_history.searchText;
     pub const searching = commit_history.searching;
+    pub const fileHistory = commit_history.fileHistory;
+    pub const fileAt = commit_history.fileAt;
+    pub const madeInHistory = commit_history.madeInHistory;
     pub const searchFrom = commit_history.searchFrom;
     pub const searchedBy = commit_history.searchedBy;
     pub const startSearch = commit_history.startSearch;
@@ -779,6 +784,7 @@ pub const Window = struct {
                 .hasMore = !app.history.comparing and app.pagedList().get() != null and
                     app.pagedList().get().?.len < app.pagedTotal(),
                 .searching = app.searching(),
+                .ofFile = app.fileHistory() != null,
                 .showsOther = app.showsOther(),
                 .hasOtherBranch = for (s.branches) |name| {
                     if (!eql(name, s.branch)) break true;
@@ -860,6 +866,7 @@ pub const Window = struct {
                 .@"file.openDefault",
                 .@"file.copyPath",
                 .@"file.copyRelativePath",
+                .@"file.history",
                 => .{ .path = app.selectedCommitFile() },
                 .@"commit.createBranch" => .{ .sha = app.selectedCommit(), .startPoint = app.selectedCommit() },
                 else => .{ .sha = app.selectedCommit() },

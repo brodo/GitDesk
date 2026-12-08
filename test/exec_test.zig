@@ -835,6 +835,61 @@ test "a search of the history finds the commit a sha starts with, then those who
     try expect(!marked.commits[0].pushed and marked.commits[1].pushed);
 }
 
+test "a file's history lists the commits that changed it, its renames followed, with its path in each" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\ntwo\nthree\nfour\nfive\n", "Add a");
+    const added = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "other.txt", "x\n", "Fix other");
+    try s.commitFile("work", "a.txt", "one\ntwo\nthree\nfour\nfive\nsix\n", "Fix a");
+    _ = try s.git("work", &.{ "mv", "a.txt", "b c.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Rename a" });
+    try s.commitFile("work", "b c.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n", "Change b");
+    const head = try revParse(s, "work", "HEAD");
+
+    // Newest first, under the name the file has in each commit, the commit that changed another
+    // file left out; in pages.
+    const file = "b c.txt";
+    const all = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .file = file });
+    try expectEqual(4, all.total);
+    try expectEqual(4, all.commits.len);
+    try expectEqual(4, all.paths.len);
+    const changed = [_][]const u8{ "Change b", "Rename a", "Fix a", "Add a" };
+    for (changed, all.commits) |summary, commit| try expectEqualStrings(summary, commit.summary);
+    const paths = [_][]const u8{ "b c.txt", "b c.txt", "a.txt", "a.txt" };
+    for (paths, all.paths) |path, got| try expectEqualStrings(path, got);
+    const last = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 3, .limit = 1, .file = file });
+    try expectEqual(4, last.total);
+    try expectEqualStrings(added, last.commits[0].sha);
+    try expectEqualStrings("a.txt", last.paths[0]);
+
+    // A text searches the file's commits alone, the one its sha names first.
+    const fixes = try s.call(.@"Git.Log", repo, .{
+        .from = head,
+        .offset = 0,
+        .limit = 50,
+        .file = file,
+        .search = "fix",
+    });
+    try expectEqual(1, fixes.total);
+    try expectEqualStrings("Fix a", fixes.commits[0].summary);
+    try expectEqualStrings("a.txt", fixes.paths[0]);
+    const by_sha = try s.call(.@"Git.Log", repo, .{
+        .from = head,
+        .offset = 0,
+        .limit = 50,
+        .file = file,
+        .search = added[0..8],
+    });
+    try expectEqual(1, by_sha.total);
+    try expectEqualStrings(added, by_sha.commits[0].sha);
+
+    // A file no commit changed has no history.
+    const none = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .file = "new.txt" });
+    try expectEqual(0, none.total);
+}
+
 test "a commit of the history has its author, with the time zone, and its description" {
     const s = try Sandbox.create();
     defer s.destroy();

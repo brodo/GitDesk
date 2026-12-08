@@ -21,6 +21,12 @@ pub fn commitCount(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
 }
 
+/// What the history lists while it lists the commits that changed a file: "History of
+/// src/app.zig".
+pub fn fileHistory(a: Allocator, path: []const u8) []const u8 {
+    return must(a.print("History of {s}", .{path}));
+}
+
 /// How many commits a search of the history found: "No commits found", "1 commit found",
 /// "12 commits found".
 pub fn commitsFound(a: Allocator, count: usize) []const u8 {

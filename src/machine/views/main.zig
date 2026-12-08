@@ -106,6 +106,9 @@ pub const views: []const uim.def.View = &.{
                 .when = .hasPath,
                 .given = file,
             },
+            // The commits of HEAD's history that changed the file, as Tower's menu of a file of the
+            // working copy shows them (docs/decisions.md).
+            .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
             .{ .name = .@"changesFilter.open", .do = .to(.ChangesFilterPopover), .when = .hasChanges },
             // The text of the filter of the changed files, its param: an action sent for a view
             // stack that is gone is stale, as an edit of a form is
@@ -215,6 +218,10 @@ pub const views: []const uim.def.View = &.{
                 .when = .hasPath,
                 .given = file,
             },
+            // The commits of the history listed that changed the file, its renames followed; Show
+            // All Commits lists every commit again (docs/decisions.md).
+            .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
+            .{ .name = .@"fileHistory.end", .do = .to(.@"Op.ShowFileHistory"), .when = .showsFileHistory },
             // The items of the menu of a commit, in the menu bar: they are given the one commit
             // selected, with the conditions of the menu; Reorder acts on the commits selected
             // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md, ADR 0267).

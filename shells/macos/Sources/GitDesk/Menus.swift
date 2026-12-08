@@ -391,6 +391,9 @@ enum Menus {
         }
         open.add("Open with Default Program", id: "menu.openDefault", action: GD_ACTION_file_openDefault,
                  in: shown) { core.send(gd_send_file_openDefault) }
+        open.add(GD_TEXT_show_file_history, id: "menu.fileHistory", action: GD_ACTION_file_history, in: shown) {
+            core.send(gd_send_file_history)
+        }
     }
 
     /// The items of a commit's menu, in three groups, as the guidelines have about three: those that
@@ -589,6 +592,7 @@ enum MainMenu {
         file.addItem(item(GD_TEXT_open_file_in_editor, GD_ACTION_file_openInEditor, gd_send_file_openInEditor))
         file.addItem(item("Open File with Default Program", GD_ACTION_file_openDefault, gd_send_file_openDefault))
         file.addItem(item("Reveal File in Finder", GD_ACTION_file_reveal, gd_send_file_reveal))
+        file.addItem(item(GD_TEXT_show_file_history, GD_ACTION_file_history, gd_send_file_history))
         file.addItem(.separator())
         addShared(SharedItems.filePath, to: file)
 

@@ -1337,7 +1337,7 @@ pub const World = struct {
         const tree = (subject orelse return).repository orelse return;
         if (effect == .@"Git.Diff") return world.heardDiff(tree, request, result);
         const asked: Asked, const answer: ?Answer = switch (effect) {
-            .@"Git.Log" => if (request.offset == 0 and request.search == null and
+            .@"Git.Log" => if (request.offset == 0 and request.search == null and request.file == null and
                 std.mem.startsWith(u8, request.from, "refs/")) .{
                 .{ .log = request.from },
                 if (result) |page| .{
@@ -2488,7 +2488,8 @@ fn checkHistoryView(
 }
 
 /// The commits a search of the history found, as a shell reads the rows, are those git finds by
-/// its text in the history of the commit it started from, in git's order, as many as are loaded,
+/// its text and of its file in the history of the commit it started from, in git's order, as many
+/// as are loaded,
 /// and it counts them as git does: a commit never changes, so neither does what a search from it
 /// finds. A search from a branch's ref, whose first page had not arrived, is of the branch as it
 /// was read.
@@ -2501,12 +2502,16 @@ fn checkSearch(
 ) !void {
     const a = problems.arena;
     const search = world.app.history.search;
-    const text = search.text.get().?;
-    if (!eql(model.search, text))
-        try problems.add("the search field says {s}, and the search {s}", .{ model.search, text });
+    const text = search.text.get();
+    if (!eql(model.search, text orelse ""))
+        try problems.add("the search field says {s}, and the search {s}", .{ model.search, text orelse "" });
+    // A file's history names its file over the list.
+    const file = search.file.get();
+    if ((model.fileHistory != null) != (file != null))
+        try problems.add("the history names a file's history while it shows none, or none while it does", .{});
     const list = model.commits orelse return;
     const from = world.commitOf(search.from.get() orelse return) orelse return;
-    const found = try world.searched(a, from, text);
+    const found = try world.searched(a, from, text, file);
     if (search.total != found.len)
         try problems.add("the search counts {d} commits, and git finds {d}", .{ search.total, found.len });
     const items = rt.slice(a, window, .commits, 0, list.loaded, null) orelse return;

@@ -1,5 +1,6 @@
 //! Journeys: the search of the history. A text typed lists the commits of the whole history
-//! listed that it finds, in pages; the last text typed is the one shown, and no text ends it.
+//! listed that it finds, in pages; the last text typed is the one shown, and no text ends it. A
+//! file's history lists the commits that changed it, which a text searches too.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -132,6 +133,89 @@ test "a search typed over another shows the last one's commits, and none found s
     try expectEqual(0, model.commits.?.loaded);
     try expectEqualStrings("No commits found", model.commitsLabel);
     try expectEqualStrings("fix", model.search);
+}
+
+test "a file's history lists the commits that changed it, each with the file's diff, until Show All Commits" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    // From the menu of a changed file, while the history shows another branch: HEAD's history.
+    j.send(.@"branch.show", .{ .branch = "feature-x" });
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = named(j, "x", 1, 2), .total = 2 } });
+    j.send(.@"area.select", .{ .area = .changes });
+    try expect(!try j.can(.@"fileHistory.end"));
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"file.history", {});
+    const asked = try j.step(.@"Op.ShowFileHistory", .@"Git.Log");
+    try j.expectStack(&.{.HistoryView});
+    try expectEqualStrings("c70", asked.from);
+    try expectEqualStrings("app.js", asked.file.?);
+    try expectEqual(null, asked.search);
+    try expectEqual(null, j.app.shownBranch());
+    var model = try j.modelOf(.HistoryView);
+    try expectEqualStrings("History of app.js", model.fileHistory.?);
+    try expectEqualStrings("Loading\u{2026}", model.commitsLabel);
+
+    // Each commit has the path the file had in it, the oldest another before a rename.
+    const paths = [_][]const u8{ "app.js", "app.js", "src/app.js" };
+    const changed: t.HistoryResult = .{ .commits = found(j, 1, 3), .total = 3, .paths = &paths };
+    try j.answer(.@"Op.ShowFileHistory", .{ .@"Git.Log" = changed });
+    model = try j.modelOf(.HistoryView);
+    try expectEqual(3, model.commits.?.loaded);
+    try expectEqualStrings("3 commits", model.commitsLabel);
+    try expect(j.state().history.ofFile and !j.state().history.hasMore);
+    try expectEqualStrings(
+        "Show all commits to change the history's commits",
+        (try j.withheld(.@"commit.editMessage")).?.why,
+    );
+
+    // One commit selected shows the diff of the file, by its path in that commit, and no files.
+    j.send(.@"commit.select", .{ .shas = &.{"f3"} });
+    const diff = try j.step(.@"Op.LoadDiff", .@"Git.Diff");
+    try expectEqualStrings("src/app.js", diff.of().commit.path);
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "src/app.js" } }, longStatus(j));
+    model = try j.modelOf(.HistoryView);
+    try expectEqualStrings("f3", model.commit.?.sha);
+    try expectEqual(null, model.files);
+    try expectEqualStrings("src/app.js", j.app.selectedCommitFile().?);
+
+    // A text searches the file's commits.
+    j.send(.@"history.search", .{ .search = "fix" });
+    const searched = try j.step(.@"Op.SearchHistory", .@"Git.Log");
+    try expectEqualStrings("app.js", searched.file.?);
+    try expectEqualStrings("fix", searched.search.?);
+    const fixes: t.HistoryResult = .{ .commits = found(j, 2, 1), .total = 1, .paths = paths[1..2] };
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = fixes });
+    model = try j.modelOf(.HistoryView);
+    try expectEqualStrings("1 commit found", model.commitsLabel);
+    try expect(model.fileHistory != null);
+
+    // Show All Commits searches the whole history by the text, and selects nothing.
+    j.send(.@"fileHistory.end", {});
+    const whole = try j.step(.@"Op.ShowFileHistory", .@"Git.Log");
+    try expectEqual(null, whole.file);
+    try expectEqualStrings("fix", whole.search.?);
+    try expectEqual(null, j.app.selection.commits.get());
+    try j.answer(.@"Op.ShowFileHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 2), .total = 2 } });
+    model = try j.modelOf(.HistoryView);
+    try expectEqual(null, model.fileHistory);
+    try expectEqualStrings("2 commits found", model.commitsLabel);
+    try expect(!j.state().history.ofFile);
+
+    // Without a text, it reads nothing: the history lists its commits again.
+    j.send(.@"history.search", .{ .search = "" });
+    j.send(.@"commit.select", .{ .shas = &.{"c70"} });
+    const files: t.LoadedDiff = .{ .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, longStatus(j));
+    try expect(!try j.can(.@"file.history")); // no file of the commit is selected
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, longStatus(j));
+    j.send(.@"file.history", {});
+    try j.answer(.@"Op.ShowFileHistory", .{ .@"Git.Log" = changed });
+    try expect(j.state().history.ofFile);
+    j.send(.@"fileHistory.end", {});
+    try j.expectRunning(&.{});
+    try expectEqual(50, (try j.modelOf(.HistoryView)).commits.?.loaded);
+    try expect(!j.state().history.searching);
 }
 
 test "a search ends as a comparison is asked for or another branch shown, and is not offered over a comparison" {

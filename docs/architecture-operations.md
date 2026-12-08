@@ -435,6 +435,21 @@ none crosses as JSON text.
   opened end it. The commits found are not reordered or squashed, whose place is among the rows
   of the whole history (`ReorderWithheld.searching`). The search is of the history as it was
   when it started: a call that moves the branch reads none of it again.
+- **The history of a file.** `file.history`, of the menu of a changed file, of a file of a commit
+  and of File in the menu bar, is given the file (`MaybePath`) and runs `Op.ShowFileHistory`:
+  concurrent, to the history, its one effect `Git.Log` with `file`, from the newest commit of the
+  history listed where the history asks, and of HEAD's where the changes do, which selects
+  History. It is a search of the history (`HistoryModel.Search.file`): it ends a comparison, a
+  move and a search by a text, `Op.LoadHistory` reads its next pages, and the search field's text
+  searches its commits (`HistoryPage` with both). Each page has the file's path in each commit
+  (`HistoryResult.paths`), which the app core keeps beside the commits found, so one commit
+  selected reads the diff of the file under the name it had there (`DiffOf.commit`), with no list
+  of the commit's files. The window says it (`history.ofFile`): a reorder and a message's edit
+  are withheld (`ReorderWithheld.fileHistory`), and `fileHistory.end`, Show All Commits, runs the
+  same operation without the file, of the search's text where there is one, or reads nothing; it
+  leaves no commit selected. A comparison asked for, another branch shown and History selected end
+  it as they end a search. The executor follows renames (`git log --follow`); the fake renames no
+  file.
 - **The menu bar acts on what is selected.** Why:
   [ADR 0259](adr/0259-the-menu-bar-acts-on-what-is-selected.md), and how:
   [ADR 0267](adr/0267-an-action-takes-what-the-app-core-gives-it.md). The items of the menus of

@@ -1282,24 +1282,49 @@ pub fn walk(world: *const World, a: Allocator, tips: []const []const u8, skip: u
 /// them: the one whose sha starts with the text, where four hex digits or more name one commit of
 /// the world and no other, first; then, in the order of the log, those whose summary or
 /// description holds the text, whatever the case of its letters.
-pub fn searched(world: *const World, a: Allocator, from: *const Commit, text: []const u8) ![]const *Commit {
-    const history = try world.walk(a, &.{from.sha}, 0, std.math.maxInt(usize));
+/// Of a file, `file`, the commits of that history that changed it are those searched, and
+/// without a text all of them: those that are no merge whose change against their parent names
+/// the file. The fake renames no file, so it has one path in each.
+pub fn searched(
+    world: *const World,
+    a: Allocator,
+    from: *const Commit,
+    text: ?[]const u8,
+    file: ?[]const u8,
+) ![]const *Commit {
+    const walked = try world.walk(a, &.{from.sha}, 0, std.math.maxInt(usize));
+    const history = if (file) |path| of_file: {
+        var out: std.ArrayList(*Commit) = .empty;
+        for (walked) |c| {
+            if (c.merge()) continue;
+            for (c.files) |one| if (std.mem.eql(u8, one.path, path)) {
+                try out.append(a, c);
+                break;
+            };
+        }
+        break :of_file out.items;
+    } else walked;
+    const searched_text = text orelse return history;
     const reached = try world.reach(a, &.{from.sha});
     var named: ?*Commit = null;
-    if (shaPrefix(text)) {
+    if (shaPrefix(searched_text)) {
         var count: usize = 0;
-        for (world.made.items) |c| if (std.ascii.startsWithIgnoreCase(c.sha, text)) {
+        for (world.made.items) |c| if (std.ascii.startsWithIgnoreCase(c.sha, searched_text)) {
             count += 1;
             named = c;
         };
         if (count != 1 or !reached.has(named.?)) named = null;
+        // Of a file's history, one that changed the file.
+        if (named) |c| if (file != null and std.mem.findScalar(*Commit, history, c) == null) {
+            named = null;
+        };
     }
     var out: std.ArrayList(*Commit) = .empty;
     if (named) |c| try out.append(a, c);
     for (history) |c| {
         if (c == named) continue;
-        const said = std.ascii.findIgnoreCase(c.summary, text) != null or
-            std.ascii.findIgnoreCase(c.description, text) != null;
+        const said = std.ascii.findIgnoreCase(c.summary, searched_text) != null or
+            std.ascii.findIgnoreCase(c.description, searched_text) != null;
         if (said) try out.append(a, c);
     }
     return out.items;

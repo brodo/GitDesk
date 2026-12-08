@@ -244,6 +244,7 @@ fn selectedCommitsWords(comptime name: []const u8) []const u8 {
         .{ "otherBranch", "Check out the branch shown to change its commits" },
         .{ "comparing", "Clear the comparison to change the history's commits" },
         .{ "searching", "Clear the search to change the history's commits" },
+        .{ "fileHistory", "Show all commits to change the history's commits" },
         .{ "notOne", "Select one commit" },
         .{ "noneSelected", "Select the commits to reorder" },
         .{ "notHead", "Only the latest commit of the branch can be amended" },
