@@ -10,6 +10,7 @@ const must = uim.must;
 const Always = uim.Always;
 const t = @import("gitdesk_machine").types;
 const Held = @import("held.zig").Held;
+const graph = @import("graph.zig");
 
 pub const CommitList = struct {
     commits: Held([]const t.CommitInfo) = .{},
@@ -22,9 +23,14 @@ pub const CommitList = struct {
     /// (`keyOf`): the same for lists that hold the same, and for lists that differ only by a
     /// collision of a 64-bit hash.
     key: u64 = keyOf(null),
+    /// The row of the graph of each of `commits`, in their order (`graph.draw`), and the most lanes
+    /// a row reaches; none and 0 where no commits are held.
+    graph: Held([]const t.GraphRow) = .{},
+    lanes: u32 = 0,
 
     pub fn deinit(list: *CommitList, gpa: Allocator) void {
         list.commits.clear();
+        list.graph.clear();
         list.places.deinit(gpa);
         list.* = undefined;
     }
@@ -50,6 +56,10 @@ pub const CommitList = struct {
             if (commit.merge and i < list.before_merge) list.before_merge = @intCast(i);
         }
         list.key = keyOf(held);
+        var scratch: std.heap.ArenaAllocator = .init(gpa);
+        defer scratch.deinit();
+        const rows, list.lanes = graph.draw(scratch.allocator(), held, &list.places);
+        list.graph.set(gpa, rows);
     }
 
     /// Holds no commits, and keeps the memory of the places for the next ones.
@@ -57,7 +67,14 @@ pub const CommitList = struct {
         list.places.clearRetainingCapacity();
         list.before_merge = 0;
         list.commits.clear();
+        list.graph.clear();
+        list.lanes = 0;
         list.key = keyOf(null);
+    }
+
+    /// The row of the graph of the commit at `place`.
+    pub fn rowAt(list: *const CommitList, place: usize) t.GraphRow {
+        return list.graph.get().?[place];
     }
 
     /// `commits`, every field of each one, or none, as a number.
@@ -90,6 +107,8 @@ pub const CommitList = struct {
             break;
         };
         if (list.before_merge != before_merge) return false;
+        const rows = list.graph.get() orelse &.{};
+        if (rows.len != commits.len or (list.lanes == 0) != (commits.len == 0)) return false;
         for (commits, 0..) |commit, i| if (list.placeOf(commit.sha) != i) return false;
         return list.places.count() == commits.len and list.key == keyOf(list.get());
     }

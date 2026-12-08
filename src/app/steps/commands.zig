@@ -121,6 +121,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         // Saved with no alias, the repository is named by the last part of its path (ADR 0172).
         .@"Op.RemoveAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository } }},
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
+        .@"Op.SaveHistoryOptions" => &.{.{ .@"State.HistoryOptions" = r }},
         .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
         .@"Op.ReadIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
         .@"Op.ShowReflog" => &.{.@"Git.Reflog"},

@@ -377,6 +377,11 @@ pub const views: []const uim.def.View = &.{
                 .when = .canSearchHistory,
                 .payload = t.HistorySearch,
             },
+            // The options of the list, in View of the menu bar: the graph beside the commits shown
+            // or hidden, and the order of the commits (docs/decisions.md, "The graph of the
+            // history").
+            .{ .name = .@"history.graph.toggle", .do = .to(.@"Op.SaveHistoryOptions") },
+            .{ .name = .@"history.order.set", .do = .to(.@"Op.SaveHistoryOptions"), .payload = t.HistoryOrder },
             // Commits moved by the keyboard: the place goes one row towards the newest commit or
             // the oldest, the commits are dropped there as a drag drops them, or the move ends
             // (docs/adr/index.md#0184).

@@ -104,7 +104,7 @@ pub const History = struct {
     /// they are shown whatever `log.excludeDecoration` of git's config leaves out.
     pub const decorations = [_][]const u8{ "--decorate=full", "--decorate-refs=refs/tags/" };
 
-    /// `limit` commits of the history of `tip` after its first `offset`:
+    /// `limit` commits of the history of `tip` after its first `offset`, in the order `order`:
     /// `HEAD`, or the sha of a commit, which git reads as itself whatever HEAD
     /// is. Null for a branch without a commit, which has none. Without a
     /// branch of a remote, every commit is unpushed. The count, the page and
@@ -115,13 +115,13 @@ pub const History = struct {
         r: *Run,
         tip: ?[]const u8,
         has_remote_refs: bool,
-        offset: u32,
-        limit: u32,
+        span: Span,
         known: ?u32,
     ) git.Error!History {
         const from = tip orelse return .{ .total = 0, .commits = &.{} };
         const io = r.io;
-        const log_args = try logArgs(r.arena, from, offset, limit);
+        const limit = span.limit;
+        const log_args = try logArgs(r.arena, from, span);
         const count_args = countArgs(from);
         const unpushed_args = unpushedArgs(from);
         const marks = has_remote_refs and limit != 0;
@@ -398,15 +398,30 @@ fn pageArgs(a: Allocator, shas: []const []const u8) Allocator.Error![]const []co
     return args.items;
 }
 
-/// The arguments of the log of `limit` commits of the history of `from` after its first `offset`.
-pub fn logArgs(a: Allocator, from: []const u8, offset: u32, limit: u32) Allocator.Error![]const []const u8 {
-    const args = [_][]const u8{ "log", "-z", History.format, "--date=raw" } ++ History.decorations ++ [_][]const u8{
-        "--no-color",                         "--no-show-signature",
-        try a.print("--skip={d}", .{offset}), try a.print("--max-count={d}", .{limit}),
-        "--end-of-options",                   from,
-        "--",
-    };
-    return a.dupe([]const u8, &args);
+/// Which commits of a history a log reads: `limit` of them after its first `offset`, in the order
+/// `order`.
+pub const Span = struct {
+    offset: u32 = 0,
+    limit: u32,
+    order: t.CommitOrder = .date,
+};
+
+/// The arguments of the log of the commits `page` names of the history of `from`. The order by
+/// date is git's own, and the order of the branches `--topo-order`, which lists the commits a
+/// merge brought right after it.
+pub fn logArgs(a: Allocator, from: []const u8, page: Span) Allocator.Error![]const []const u8 {
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &.{ "log", "-z", History.format, "--date=raw" });
+    try args.appendSlice(a, &History.decorations);
+    try args.appendSlice(a, &.{
+        "--no-color",
+        "--no-show-signature",
+        try a.print("--skip={d}", .{page.offset}),
+        try a.print("--max-count={d}", .{page.limit}),
+    });
+    if (page.order == .topology) try args.append(a, "--topo-order");
+    try args.appendSlice(a, &.{ "--end-of-options", from, "--" });
+    return args.items;
 }
 
 /// The arguments of the count of the commits of the history of `from`.
@@ -461,6 +476,9 @@ fn commitOf(a: Allocator, record: [History.fields][]const u8) Allocator.Error!t.
     while (names.next()) |ref| if (cut(ref, "tag: refs/tags/")) |tag| try tags.append(a, tag);
     std.mem.sort([]const u8, tags.items, {}, before);
     const description = std.mem.trimEnd(u8, body, "\r\n");
+    var shas: std.ArrayList([]const u8) = .empty;
+    var each = std.mem.tokenizeScalar(u8, parents, ' ');
+    while (each.next()) |parent| try shas.append(a, parent);
     return .{
         .sha = sha,
         .summary = summary,
@@ -468,7 +486,8 @@ fn commitOf(a: Allocator, record: [History.fields][]const u8) Allocator.Error!t.
         .tags = tags.items,
         .author = authorOf(name, email, date),
         .description = if (description.len != 0) description else null,
-        .merge = std.mem.findScalar(u8, std.mem.trim(u8, parents, " "), ' ') != null,
+        .merge = shas.items.len > 1,
+        .parents = shas.items,
     };
 }
 

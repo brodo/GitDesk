@@ -9,6 +9,7 @@ const state = @import("state.zig");
 const issues = @import("issues.zig");
 const IssueState = issues.IssueState;
 const CommitInfo = status.CommitInfo;
+const CommitOrder = status.CommitOrder;
 const ChangeKind = status.ChangeKind;
 const Inclusion = diff.Inclusion;
 const DiffArea = diff.DiffArea;
@@ -424,6 +425,14 @@ pub const HistoryModel = struct {
     /// selected, or while a comparison is shown the commits of its tab, or those a search found.
     /// Null while the first page of the branch selected loads, or of a search.
     commits: ?CommitList = null,
+    /// How many lanes the graph of the commits listed has, the most a row of it reaches: the
+    /// width of the column a shell draws it in. 0 while no graph is drawn: the graph is off, or
+    /// the list is no whole history, a search's, a file's or a comparison's.
+    graphLanes: u32 = 0,
+    /// The graph is on (View › Show Commit Graph), and the commits' order, as View has them
+    /// (docs/decisions.md, "The graph of the history").
+    showsGraph: bool = true,
+    order: CommitOrder = .date,
     /// How many commits the list shows, in words: "70 commits" of the history, or of the tab of the
     /// comparison shown (docs/adr/index.md#0144);
     /// "Loading…" while the first page of the branch selected loads; of a search, how many commits

@@ -230,6 +230,8 @@ pub const World = struct {
     windows: std.ArrayList([]const u8) = .empty,
     aliases: std.ArrayList(t.RepositoryAlias) = .empty,
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
+    /// How the history lists its commits, as the saved state keeps it.
+    history_options: t.HistoryOptions = .{},
     /// The repositories that have another of their worktrees open, as the saved state keeps them.
     open_worktrees: std.ArrayList(t.RepositoryWorktree) = .empty,
     /// The app's settings, as the saved state keeps them.
@@ -426,6 +428,7 @@ pub const World = struct {
     pub const reach = repo_file.reach;
     pub const holds = repo_file.holds;
     pub const walk = repo_file.walk;
+    pub const walkIn = repo_file.walkIn;
     pub const searched = repo_file.searched;
     pub const related = repo_file.related;
     pub const firstParents = repo_file.firstParents;
@@ -1298,9 +1301,15 @@ pub const World = struct {
     /// The newest `count` commits of the history of HEAD of `repo` as a status reads them, in `a`:
     /// each with its tags, and pushed where a branch of a remote reaches it, as the last fetch saw
     /// them (`StatusRead.commits`).
-    pub fn headCommits(world: *const World, a: Allocator, repo: *const Repo, count: u32) ![]const t.CommitInfo {
+    pub fn headCommits(
+        world: *const World,
+        a: Allocator,
+        repo: *const Repo,
+        count: u32,
+        order: t.CommitOrder,
+    ) ![]const t.CommitInfo {
         const tips: []const []const u8 = if (tipOf(repo)) |sha| try a.dupe([]const u8, &.{sha}) else &.{};
-        const log = try world.walk(a, tips, 0, count);
+        const log = try world.walkIn(a, tips, 0, count, order);
         const pushed = try world.reach(a, try world.trackingTips(a, repo.git));
         const commits = try a.alloc(t.CommitInfo, log.len);
         for (commits, log) |*info, c| info.* = try repo_file.infoOf(a, repo.git, c, pushed.has(c));
@@ -1867,7 +1876,13 @@ pub const World = struct {
             return;
         }
         const seen = try world.seenStatus(theirs);
-        const fresh = seen.status;
+        var fresh = seen.status;
+        // A status lists HEAD's first page in the order it was read in, which the window's history
+        // took from the options of its last read.
+        if (mine.order != fresh.order) {
+            fresh.order = mine.order;
+            fresh.commits = try world.headCommits(world.seen_arena.allocator(), theirs, t.page_size, mine.order);
+        }
         // Every field of the status but its number: one read is all of it.
         inline for (@typeInfo(t.Status).@"struct".field_names) |field| {
             if (comptime eql(field, "version")) continue;
@@ -2490,7 +2505,8 @@ fn checkHistoryView(
     if (rows.len != list.loaded)
         try problems.add("the history loaded {d} commits, and a shell reads {d}", .{ list.loaded, rows.len });
     const tips: []const []const u8 = if (tipOf(repo)) |sha| try a.dupe([]const u8, &.{sha}) else &.{};
-    const log = try world.walk(a, tips, 0, rows.len);
+    // In the order the commits loaded were read in.
+    const log = try world.walkIn(a, tips, 0, rows.len, app.history.order);
     if (rows.len != log.len)
         try problems.add("the history lists {d} commits, and git's log has {d}", .{ rows.len, log.len });
     const has_remote = repo.git.remotes.items.len != 0;
@@ -2581,7 +2597,7 @@ fn checkOtherBranch(world: *const World, repo: *const Repo, problems: *uim.sim.P
     if (list.len == 0) return;
     const from = world.commitOf(list[0].sha) orelse
         return problems.add("the history of {s} lists {s}, which git hasn't", .{ ref, list[0].sha });
-    const log = try world.walk(a, &.{from.sha}, 0, list.len);
+    const log = try world.walkIn(a, &.{from.sha}, 0, list.len, h.branch_order);
     if (log.len != list.len)
         try problems.add("the history of {s} lists {d} commits, and git's log {d}", .{ ref, list.len, log.len });
     for (list[0..@min(list.len, log.len)], log) |row, c| {

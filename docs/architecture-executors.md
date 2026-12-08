@@ -7,7 +7,8 @@ Why: [ADR 0042](adr/index.md#0042).
 - core
   - Effects with an executor (`routed` in `src/exec/executors.zig`):
     - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
-      `State.Rename`, `State.ShowDiffs`, `State.Windows`, the settings, `State.Settings` and
+      `State.Rename`, `State.ShowDiffs`, the history's options, `State.HistoryOptions`,
+      `State.Windows`, the settings, `State.Settings` and
       `State.PromptOff`, the tags that wait for a push, `State.TagsToPush`, and the branches
       pinned to the top of the sidebar, `State.PinnedBranches`
     - git itself: `Git.Version`, which runs `git --version` and reads its first three numbers

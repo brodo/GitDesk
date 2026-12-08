@@ -683,6 +683,18 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     `rewritable` that a reorder or a squash can write it
     again: a row without it starts no reorder or squash, and takes no squash
     ([ADR 0108](../adr/index.md#0108))
+- `CommitGraph`
+  - Kind: drawing at the leading side of each `CommitRow`
+  - Notes: The graph of the history's branches and merges, as Tower draws it
+    ([decisions](../decisions.md), "The graph of the history"). The core lays it out:
+    `CommitInfo.graph` is the row's lane of the dot, its colour, and the lines of its upper and
+    lower halves, each from a lane to a lane in a colour numbered up to `graph_colors`;
+    `HistoryModel.graphLanes` is the width of the column, 0 while no graph is drawn: the graph
+    is off, or the list is a search's, a file's history or a comparison. A shell draws the
+    numbers in colours of its own
+  - Actions: from View in the menu bar, `history.graph.toggle` (Show Commit Graph, checked while
+    `HistoryModel.showsGraph`) and `history.order.set` with `CommitOrder` (Sort Commits by Date,
+    Sort Commits by Topology, the one of `HistoryModel.order` checked)
 - `CompareMergeButton`
   - Kind: split button
   - Notes: Footer while comparing: "Create a merge commit ▾", the strategy picked

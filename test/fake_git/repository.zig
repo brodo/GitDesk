@@ -1104,6 +1104,7 @@ pub fn infoOf(a: Allocator, git: *const GitDir, commit: *const Commit, pushed: b
         .author = commit.author,
         .description = if (commit.description.len != 0) commit.description else null,
         .merge = commit.merge(),
+        .parents = commit.parents,
     };
 }
 
@@ -1303,6 +1304,46 @@ pub fn walk(world: *const World, a: Allocator, tips: []const []const u8, skip: u
             seen.set(p);
             try byTime(a, &queue, world.made.items[p]);
         };
+    }
+    return out.items[@min(skip, out.items.len)..];
+}
+
+/// The commits reachable from `tips` in the order `order`, after the first `skip` and at most
+/// `limit` of them: by date as `walk` lists them, or as `git log --topo-order` does. git sorts the
+/// commits `walk` lists all of: those no other of them has as a parent wait on a stack, the first
+/// of them on top, and each taken from the top is listed, and its parents, the first first, put
+/// on the stack once every commit listed that has them as a parent is: a merge's last parent is
+/// listed right after it.
+pub fn walkIn(
+    world: *const World,
+    a: Allocator,
+    tips: []const []const u8,
+    skip: usize,
+    limit: usize,
+    order: t.CommitOrder,
+) ![]const *Commit {
+    if (order == .date) return world.walk(a, tips, skip, limit);
+    const all = try world.walk(a, tips, 0, std.math.maxInt(usize));
+    // 1 for each commit listed, and one more for each commit listed it is a parent of; 0 for
+    // the others.
+    const indegree = try a.alloc(u32, world.made.items.len);
+    @memset(indegree, 0);
+    for (all) |c| indegree[c.id] = 1;
+    for (all) |c| for (c.parent_ids) |p| if (indegree[p] != 0) {
+        indegree[p] += 1;
+    };
+    var stack: std.ArrayList(*Commit) = .empty;
+    for (all) |c| if (indegree[c.id] == 1) try stack.append(a, c);
+    std.mem.reverse(*Commit, stack.items);
+    var out: std.ArrayList(*Commit) = .empty;
+    const wanted = skip +| limit;
+    while (out.items.len < wanted) {
+        const c = stack.pop() orelse break;
+        for (c.parent_ids) |p| if (indegree[p] != 0) {
+            indegree[p] -= 1;
+            if (indegree[p] == 1) try stack.append(a, world.made.items[p]);
+        };
+        try out.append(a, c);
     }
     return out.items[@min(skip, out.items.len)..];
 }

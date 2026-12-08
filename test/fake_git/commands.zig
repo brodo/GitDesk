@@ -991,6 +991,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.IssueCommits" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
+        .@"State.HistoryOptions" => true,
         .@"State.TagsToPush", .@"State.PinnedBranches", .@"State.RepositoryGroups" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => true,
         // A diff tool reads the versions it compares.
@@ -1390,6 +1391,7 @@ pub fn leaveWork(
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => {},
+        .@"State.HistoryOptions" => {},
         .@"State.TagsToPush", .@"State.PinnedBranches", .@"State.RepositoryGroups" => {},
         // The repository's own name set, and not its email: git sets one at a time.
         .@"Git.SetLocalConfig" => if (repo) |r| if (request.identity) |who| if (random.boolean()) {
@@ -1658,6 +1660,7 @@ fn perform(
             .windows = try a.dupe([]const u8, world.windows.items),
             .aliases = try a.dupe(t.RepositoryAlias, world.aliases.items),
             .diff = world.diff,
+            .history = world.history_options,
             .worktrees = try a.dupe(t.RepositoryWorktree, world.open_worktrees.items),
             .settings = world.settings,
             .tagsToPush = try a.dupe(t.RepositoryTags, world.tags_to_push.items),
@@ -1714,6 +1717,7 @@ fn perform(
             });
         },
         .@"State.ShowDiffs" => world.diff = request,
+        .@"State.HistoryOptions" => world.history_options = request,
         .@"State.Settings" => world.settings = uim.typed.clone(world.w(), request),
         .@"State.PromptOff" => switch (request.prompt) {
             inline else => |prompt| @field(world.settings.prompts, @tagName(prompt)) = false,
@@ -1745,8 +1749,11 @@ fn perform(
                 .{request.worktree},
             );
             var read = try world.status(a, repo);
-            // As many commits of HEAD's history as the read asks for, the first page at least.
-            if (request.commits > t.page_size) read.commits = try world.headCommits(a, repo, request.commits);
+            // As many commits of HEAD's history as the read asks for, the first page at least, in
+            // the order it asks for.
+            if (request.commits > t.page_size or request.order != .date)
+                read.commits = try world.headCommits(a, repo, @max(t.page_size, request.commits), request.order);
+            read.order = request.order;
             // Of the tags asked about, those the repository lacks are gone (ADR 0253).
             var gone: std.ArrayList([]const u8) = .empty;
             for (request.tags) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);
@@ -1826,7 +1833,7 @@ fn perform(
                 for (paths) |*path| path.* = request.file.?;
                 return .{ .commits = commits, .total = @intCast(found.len), .paths = paths };
             }
-            const page = try world.walk(a, &.{from.sha}, request.offset, request.limit);
+            const page = try world.walkIn(a, &.{from.sha}, request.offset, request.limit, request.order);
             const commits = try a.alloc(t.CommitInfo, page.len);
             for (commits, page) |*info, c| info.* = try infoOf(a, git, c, pushed.has(c));
             return .{ .commits = commits, .total = (try world.reach(a, &.{from.sha})).count() };

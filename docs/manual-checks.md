@@ -35,6 +35,9 @@ in dark mode. What was done once says so.
   dark than without it, readable on the tint of a line added or removed
   (docs/ux/macos-conventions.md, "The colours of a diff's text"); the UI script draws the app
   light or dark, and AppKit gives an app no appearance of increased contrast that it sets itself
+- [ ] The graph of the history with Increase Contrast on, light and dark: each lane's colour
+  told apart from the others and from the list's background (docs/ux/macos-conventions.md,
+  "The graph of a history"), for the reason the item above gives
 - [ ] The group of worktrees in the sidebar and its "+" button, which shows with the group's
   disclosure control while the pointer is over the header, just before it, and both go as the
   pointer leaves; the smoke test's snapshots show neither, as no pointer is over a header

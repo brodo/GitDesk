@@ -1326,6 +1326,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"State.Forget", .request = t.ForgetRepository, .turn = .SavedState },
         .{ .name = .@"State.Rename", .request = t.RepositoryRename, .turn = .SavedState },
         .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings, .turn = .SavedState },
+        .{ .name = .@"State.HistoryOptions", .request = t.HistoryOptions, .turn = .SavedState },
         .{ .name = .@"State.Settings", .request = t.StateSettings, .ends_call = true, .turn = .SavedState },
         .{ .name = .@"State.PromptOff", .request = t.PromptOff, .turn = .SavedState },
         .{ .name = .@"State.Windows", .request = t.OpenWindows, .ends_call = true, .turn = .SavedState },

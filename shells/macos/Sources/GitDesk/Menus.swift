@@ -621,6 +621,11 @@ enum MainMenu {
         /// The part of the sidebar the item shows or hides: it is checked while the model's sidebar
         /// says it is shown.
         var section: gd_SidebarSection?
+        /// What of the history's model checks the item, an option of the history: with no history
+        /// shown, it is not.
+        var history: ((gd_HistoryModel) -> Bool)?
+        /// Whether the item has a checkmark, which the model sets.
+        var checks: Bool { section != nil || history != nil }
         /// What the item does in the window in place of sending, where it only moves the focus: it is
         /// enabled while the event offers `action`, which the control it focuses sends.
         var focus: ((Shell) -> Void)?
@@ -674,8 +679,11 @@ enum MainMenu {
     }
 
     /// Whether the item of `entry` is checked in `shown`: the sidebar of the model of the main view
-    /// shows its part. With no such model, none is.
+    /// shows its part, or the history's model has its option. With no such model, none is.
     static func checked(_ entry: Entry, in shown: Shown?) -> Bool {
+        if let option = entry.history {
+            return shown.flatMap { gd_model_HistoryView($0.main) }.map { option($0.pointee) } ?? false
+        }
         guard let section = entry.section, let sidebar = shown.flatMap({ RepositoryModel($0.main)?.sidebar }) else {
             return false
         }
@@ -860,6 +868,21 @@ enum MainMenu {
         view.addItem(item(GD_TEXT_diff_settings_ellipsis, GD_ACTION_diffSettings_open, gd_send_diffSettings_open))
         // The items of the menu of the diff's text that are no Edit's.
         addShared(SharedItems.diffExpand, to: view)
+        view.addItem(.separator())
+        // The history's options, as Finder's View has its sorts: the graph on or off, and the order
+        // of the commits, each checked while it is so in the history's model, and no key.
+        view.addItem(add(GD_TEXT_show_commit_graph,
+                         Entry(action: GD_ACTION_history_graph_toggle,
+                               send: { $0.send(gd_send_history_graph_toggle) }, history: { $0.showsGraph != 0 }),
+                         id: text(gd_action_name(GD_ACTION_history_graph_toggle)), key: "", modifiers: .command))
+        for (order, title, name) in [(GD_CommitOrder_date, GD_TEXT_sort_commits_by_date, "date"),
+                                     (GD_CommitOrder_topology, GD_TEXT_sort_commits_by_topology, "topology")] {
+            view.addItem(add(title, Entry(action: GD_ACTION_history_order_set,
+                                          send: { $0.send(gd_HistoryOrder(order: order), gd_send_history_order_set) },
+                                          history: { $0.order == order }),
+                             id: "\(text(gd_action_name(GD_ACTION_history_order_set))).\(name)", key: "",
+                             modifiers: .command))
+        }
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_view_conflicts_ellipsis, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 

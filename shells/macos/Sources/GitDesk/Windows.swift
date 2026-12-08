@@ -173,7 +173,8 @@ final class Windows: NSObject, NSMenuItemValidation {
     /// An item of the menu bar is enabled while the key window's event offers its action, and one
     /// of an area while the model's sidebar lists that area too (`MainMenu.enabled`); with no
     /// window, while the app offers it. One that shows or hides a part of the sidebar is checked
-    /// while the key window's sidebar shows it. One whose key the system's text editing uses is not
+    /// while the key window's sidebar shows it, and an option of the history while the key window's
+    /// history has it. One whose key the system's text editing uses is not
     /// while a text is being edited: a disabled item lets its key through, so ⌘⌫ deletes to the
     /// start of the line there, as the Finder's does while a name is edited. A disabled item whose
     /// action the key window's event withholds says why as its help.
@@ -181,7 +182,7 @@ final class Windows: NSObject, NSMenuItemValidation {
         guard let entry = MainMenu.entry(of: item) else { return true }
         if Windows.editsText(item), NSApp.keyWindow?.firstResponder is NSTextView { return false }
         MainMenu.render(key?.shown)
-        if entry.section != nil { item.state = MainMenu.checked(entry, in: key?.shown) ? .on : .off }
+        if entry.checks { item.state = MainMenu.checked(entry, in: key?.shown) ? .on : .off }
         let enabled = target(of: entry) != nil
         item.explain(entry.action, in: enabled ? nil : key?.shown)
         return enabled

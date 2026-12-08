@@ -44,6 +44,10 @@ pub const BranchCount = status.BranchCount;
 pub const BranchTip = status.BranchTip;
 pub const Counted = status.Counted;
 pub const TipCount = status.TipCount;
+pub const GraphRow = status.GraphRow;
+pub const GraphLine = status.GraphLine;
+pub const graph_colors = status.graph_colors;
+pub const CommitOrder = status.CommitOrder;
 
 pub const CoreSettings = settings.CoreSettings;
 pub const ShellCan = settings.ShellCan;
@@ -184,6 +188,8 @@ pub const StashFiles = params.StashFiles;
 pub const NewRepositoryAt = params.NewRepositoryAt;
 pub const SetCommitOptionParams = params.SetCommitOptionParams;
 pub const SetMergeStrategyParams = params.SetMergeStrategyParams;
+pub const HistoryOrder = params.HistoryOrder;
+pub const SaveHistoryOptionsParams = params.SaveHistoryOptionsParams;
 
 pub const LineRange = diff.LineRange;
 pub const CommitLines = diff.CommitLines;
@@ -334,6 +340,7 @@ pub const MessageEdit = effects.MessageEdit;
 pub const TagRequest = effects.TagRequest;
 pub const Tags = effects.Tags;
 pub const DiffSettings = effects.DiffSettings;
+pub const HistoryOptions = effects.HistoryOptions;
 pub const IgnoreRequest = effects.IgnoreRequest;
 pub const Outside = effects.Outside;
 pub const Shows = effects.Shows;

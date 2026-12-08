@@ -1342,6 +1342,75 @@ test "a merge is listed as one, a reorder or a squash that writes it again fails
     }
 }
 
+test "a history with merges lists its commits by topology as git does, each with its parents" {
+    // main: a, c, merge of side (b1, b2), d, merge of other (o); side and other branch off a and c.
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b1");
+    try s.commitFile("work", "b.txt", "bb\n", "Add b2");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
+    try s.commitFile("work", "o.txt", "o\n", "Add o");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
+    try s.commitFile("work", "d.txt", "d\n", "Add d");
+    _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge other", "other" });
+
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.world.makeBranch(f.repo, "side");
+    try f.call(.@"Git.Switch", .{ .branch = "side" });
+    try f.commit("Add b1", &.{.{ .path = "b.txt", .kind = .new }});
+    try f.commit("Add b2", &.{.{ .path = "b.txt", .kind = .modified }});
+    try f.call(.@"Git.Switch", .{ .branch = "main" });
+    try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
+    try f.world.makeBranch(f.repo, "other");
+    try f.call(.@"Git.Switch", .{ .branch = "other" });
+    try f.commit("Add o", &.{.{ .path = "o.txt", .kind = .new }});
+    try f.call(.@"Git.Switch", .{ .branch = "main" });
+    try f.call(.@"Git.Merge", .{ .branch = "side", .strategy = .merge });
+    try f.commit("Add d", &.{.{ .path = "d.txt", .kind = .new }});
+    try f.call(.@"Git.Merge", .{ .branch = "other", .strategy = .merge });
+
+    // After a merge, the commits it brought, then those of the branch it was made on; a merge's
+    // summary is each one's own.
+    const order = [_][]const u8{ "", "Add o", "Add d", "", "Add b2", "Add b1", "Add c", "Add a" };
+    const real_head = try revParse(s, "HEAD");
+    const page: t.HistoryPage = .{ .from = real_head, .offset = 0, .limit = 10, .order = .topology };
+    const real = try s.call(.@"Git.Log", repo, page);
+    var fake_page = page;
+    fake_page.from = f.head(0);
+    const faked = try f.call(.@"Git.Log", fake_page);
+    for ([_]t.HistoryResult{ real, faked }) |listed| {
+        // The commits made here, over what the repository starts with.
+        try expect(listed.commits.len >= order.len);
+        try expect(listed.commits[0].merge and listed.commits[0].parents.len == 2);
+        for (listed.commits[0..order.len], order) |commit, summary| {
+            if (summary.len != 0) try std.testing.expectEqualStrings(summary, commit.summary);
+        }
+        try expect(listed.commits[3].merge);
+        // Each commit's first parent is the commit it continues, the first commit has none.
+        try std.testing.expectEqualStrings(listed.commits[7].sha, listed.commits[6].parents[0]);
+        try expectEqual(0, listed.commits[listed.commits.len - 1].parents.len);
+    }
+    // A page of it starts where the one before ended, in the same order.
+    var second = page;
+    second.offset = 2;
+    second.limit = 2;
+    try std.testing.expectEqualStrings(real.commits[2].sha, (try s.call(.@"Git.Log", repo, second)).commits[0].sha);
+    // And the status reads its first page in it.
+    var asked: t.StatusRead = .{ .worktree = repo, .repository = repo };
+    asked.order = .topology;
+    const read = try s.call(.@"Git.Status", null, asked);
+    try std.testing.expectEqualStrings("Add o", read.commits[1].summary);
+    try expectEqual(.topology, read.order);
+}
+
 /// The patch of the first changed line of the diff of `path` in the working tree of `repo`, or of
 /// the fake's, to add to the index or to take back out of the working tree, as `action` says.
 fn firstLine(

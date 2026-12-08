@@ -57,7 +57,10 @@
 #   history-search     the history's search field: a message's text found past the first page,
 #                        a prefix of a sha, a text nothing holds, and Escape that lists the
 #                        history again
-#   file-history         a changed file's history from its menu, its rename followed, a commit
+#   history-graph        the graph beside the history's commits, a branch merged and another, by
+#                        date and by topology, light and dark, View's options checked as they are,
+#                        the graph hidden and shown, and the options kept for the next session
+#   file-history        a changed file's history from its menu, its rename followed, a commit
 #                        with the file's diff under its old name, searched, Show All Commits,
 #                        and a file of a commit's history from the File menu, light and dark
 #   commit-links        the links of a commit's message, light and dark: an issue's number of a
@@ -241,7 +244,8 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
-under-popovers text-selection find diff-colors words images history history-search file-history commit-links
+under-popovers text-selection find diff-colors words images history history-search history-graph file-history
+commit-links
 issue-commits reflog branches pinned
 review-branches worktrees issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings
@@ -1667,6 +1671,82 @@ key escape
 rows history.commits 50
 expect history.count $total commits
 snapshot $out/history-search-3-cleared
+quit
+SCRIPT
+session
+}
+
+# ---- the graph of the history ----
+part_history_graph() {
+begin history-graph
+numbers_repo
+# A branch, feature, made beside main and merged into it, then topic, merged too: each commit an
+# hour after the one before, so the order by date puts main's commits between feature's.
+at=$(( $(date +%s) + 60 ))
+dated() {
+    GIT_AUTHOR_DATE="@$at +0000" GIT_COMMITTER_DATE="@$at +0000" "$@"
+    at=$((at + 3600))
+}
+git checkout -q -b feature
+dated git commit -q --allow-empty -m "Start the feature"
+git checkout -q main
+dated git commit -q --allow-empty -m "Fix a typo"
+git checkout -q feature
+dated git commit -q --allow-empty -m "Finish the feature"
+git checkout -q main
+dated git commit -q --allow-empty -m "Update the docs"
+dated git merge -q --no-ff -m "Merge feature" feature
+merge="$(git rev-parse HEAD)"
+git checkout -q -b topic
+dated git commit -q --allow-empty -m "Try an idea"
+git checkout -q main
+dated git commit -q --allow-empty -m "Release 1.0"
+dated git merge -q --no-ff -m "Merge topic" topic
+open_repo
+# The graph beside the commits, with View's options checked as they are: by date, then by
+# topology, light and dark; then hidden, and shown again.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+rows history.commits 10
+wait graph:$merge
+expect commit:$merge Merge feature
+menubarmenu View
+item menubar.history.graph.toggle Show Commit Graph
+checked menubar.history.graph.toggle
+checked menubar.history.order.set.date
+item menubar.history.order.set.topology Sort Commits by Topology
+snapshot $out/history-graph-1-menu
+closemenu
+$(light_and_dark $out/history-graph-2-date-light $out/history-graph-2-date-dark)
+menubar menubar.history.order.set.topology
+menubarmenu View
+checked menubar.history.order.set.topology
+closemenu
+rows history.commits 10
+$(light_and_dark $out/history-graph-3-topology-light $out/history-graph-3-topology-dark)
+menubar menubar.history.graph.toggle
+gone graph:$merge
+expect commit:$merge Merge feature
+snapshot $out/history-graph-4-hidden
+menubar menubar.history.graph.toggle
+wait graph:$merge
+menubar menubar.history.order.set.date
+menubarmenu View
+checked menubar.history.order.set.date
+closemenu
+quit
+SCRIPT
+session
+# The options are kept: the next session lists the history by date with the graph.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+rows history.commits 10
+menubarmenu View
+checked menubar.history.graph.toggle
+checked menubar.history.order.set.date
+closemenu
 quit
 SCRIPT
 session

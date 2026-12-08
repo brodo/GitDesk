@@ -318,6 +318,12 @@ pub const open_with_ellipsis = "Open With\u{2026}";
 // sidebar's rows are (`gd_Area_text`).
 pub const show_repository_list = "Show Repository List";
 pub const diff_settings_ellipsis = "Diff Settings\u{2026}";
+// View › … of the history's options (`history.graph.toggle`, `history.order.set`), each checked
+// while it is so, with Tower's words of its orders: by date, and the topology's, which keeps each
+// branch's commits together.
+pub const show_commit_graph = "Show Commit Graph";
+pub const sort_commits_by_date = "Sort Commits by Date";
+pub const sort_commits_by_topology = "Sort Commits by Topology";
 
 // The menu of a commit. The item that deletes its tags names them and is its model's, and so is
 // the one that moves commits (`commit.reorder`), which counts them; `reorder_commit` words it

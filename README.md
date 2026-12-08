@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 135 operations,
-  93 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 136 operations,
+  94 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -458,7 +458,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   its hints and amend mode, which it says it is in and can leave, and the menu of the options of
   the next commit by the commit button, whose button counts those on
   ([ADR 0171](docs/adr/index.md#0171)), the
-  history with its commits, which its search field searches by a message's text or a sha's
+  history with its commits beside the graph of their branches and merges, which View › Show
+  Commit Graph hides and Sort Commits by Date or by Topology orders, as Tower does, and which
+  its search field searches by a message's text or a sha's
   prefix, the whole history and not the pages loaded alone, and which a drag reorders and
   squashes, the history of a file from its menu in the changes and in a commit, or File › Show
   File History, the commits that changed it, its renames followed, each with the file's diff,

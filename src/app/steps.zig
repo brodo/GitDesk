@@ -906,10 +906,16 @@ fn writesIssues(comptime op: M.Operation) bool {
 fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
     if (comptime !readsBranchAgain(op)) return null;
     if (!app.showsOther()) return null;
+    if (comptime op == .@"Op.SaveHistoryOptions") if (call.action != .@"history.order.set") return null;
     const loaded: []const t.CommitInfo = app.history.branch_commits.get() orelse &.{};
     Sometimes.at(.branch_read_again, true);
     const limit = @max(t.page_size, @as(u32, @intCast(loaded.len)));
-    return .{ .@"Git.Log" = .{ .from = app.shownRef(call.keep).?, .offset = 0, .limit = limit } };
+    return .{ .@"Git.Log" = .{
+        .from = app.shownRef(call.keep).?,
+        .offset = 0,
+        .limit = limit,
+        .order = app.shared.history_options.order,
+    } };
 }
 
 /// Whether a call of `op` reads the first page of the branch the history shows again after its
@@ -1282,6 +1288,8 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
     if (kept.status_read) return null;
     // A change of the layout of a diff reads nothing: its rows are made of the diff held.
     if (comptime op == .@"Op.SaveDiffSettings") if (call.action != .@"diffSettings.hideWhitespace.toggle") return null;
+    // Nor does the graph shown or hidden: its rows are made of the commits held.
+    if (comptime op == .@"Op.SaveHistoryOptions") if (call.action != .@"history.order.set") return null;
     // The working tree read in, and the repository of the list it is of (ADR 0244).
     const read: ?t.OpenRepository = switch (op) {
         .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => if (kept.candidates.len != 0)
@@ -1310,6 +1318,7 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
         .pinned = pinned,
         .counted = counted,
         .commits = app.commitsToRead(worktree),
+        .order = app.shared.history_options.order,
     } };
 }
 

@@ -21,6 +21,7 @@ pub fn readState(work: *Work) !t.SavedState {
         .windows = saved.windowsToOpen(),
         .aliases = saved.aliases,
         .diff = saved.diff,
+        .history = saved.history,
         .worktrees = saved.worktrees,
         .settings = saved.settings,
         .tagsToPush = saved.tagsToPush,
@@ -80,7 +81,7 @@ pub fn readStatus(work: *Work, read: t.StatusRead) !t.Status {
     work.watcher.reading(work.io, path);
     const listed: status_of.Named = .{ .git = try realPath(work, read.repository), .named = read.repository };
     const version = work.x.nextVersion();
-    const commits = read.commits;
+    const commits: @import("history.zig").Span = .{ .limit = read.commits, .order = read.order };
     const totals = &work.x.totals;
     var status = try status_of.snapshot(&work.run, version, path, listed, commits, read.tags, read.counted, totals);
     // Of the branches pinned, those the repository lacks are gone (ADR 0293).

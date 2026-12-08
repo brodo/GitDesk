@@ -92,6 +92,8 @@ pub const StatusRead = struct {
     /// and the marks of a remote of each are read again, as a refresh of GitHub Desktop reads its
     /// tags and the commits not pushed again (docs/decisions.md).
     commits: u32 = status.page_size,
+    /// The order they are read in, the history's (`HistoryOptions.order`).
+    order: status.CommitOrder = .date,
 };
 
 /// The repository that is current, by its path in the list, and the working tree open in it:
@@ -161,6 +163,8 @@ pub const SavedState = struct {
     /// The repositories that are shown under another name than the last part of their path.
     aliases: []const RepositoryAlias = &.{},
     diff: DiffSettings,
+    /// How the history lists its commits.
+    history: HistoryOptions = .{},
     /// The repositories that have another of their worktrees open in place of their own folder.
     worktrees: []const RepositoryWorktree = &.{},
     /// The app's settings; a file that holds none has the defaults.
@@ -508,12 +512,16 @@ pub const CommitsBefore = struct {
 /// With `file`, the page is of the commits of that history that changed the file at that path, as
 /// `from` has it, its renames followed as `git log --follow` follows them; with `search` too, of
 /// those of them it finds, the commit its sha names first.
+///
+/// Without either, the commits are in the order `order`, the history's
+/// (`HistoryOptions.order`); those of a search are in git's own, by date.
 pub const HistoryPage = struct {
     from: []const u8,
     offset: u32,
     limit: u32,
     search: ?[]const u8 = null,
     file: ?[]const u8 = null,
+    order: status.CommitOrder = .date,
 };
 
 /// A commit related to the issue selected, which the history shows selected
@@ -806,6 +814,13 @@ pub const DiffSettings = struct {
     /// fail its start. The store reads it back as the layout `words`, and the app core's settings
     /// have it false (docs/adr/0289-the-diff-compares-by-words.md).
     words: bool = false,
+};
+
+/// How the history lists its commits, in every window: with the graph of its branches and merges
+/// beside them or without, and in which order (docs/decisions.md, "The graph of the history").
+pub const HistoryOptions = struct {
+    graph: bool = true,
+    order: status.CommitOrder = .date,
 };
 
 pub const IgnoreRequest = struct {

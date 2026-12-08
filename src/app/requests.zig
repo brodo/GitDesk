@@ -266,6 +266,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             .layout = p.layout orelse app.shared.layout,
             .hideWhitespace = if (p.layout == null) !app.shared.hide_whitespace else app.shared.hide_whitespace,
         },
+        // The order it names, or the graph shown the other way round.
+        .@"Op.SaveHistoryOptions" => .{
+            .graph = if (p.order == null) !app.shared.history_options.graph else app.shared.history_options.graph,
+            .order = p.order orelse app.shared.history_options.order,
+        },
         // Rows of the diff shown, or the hunk that holds the row `from`.
         .@"Op.DiscardChanges" => discard: {
             // No file named is every change.
@@ -429,6 +434,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .limit = t.page_size,
                 .search = if (search.text.get()) |searched| dupe(a, searched) else null,
                 .file = if (search.file.get()) |path| dupe(a, path) else null,
+                .order = app.pagedOrder(),
             };
             // The page asked for is one the model takes, should nothing change before it arrives.
             Always.at(.page_asked_is_one_taken, folds.wanted(app, op, page));
@@ -443,7 +449,12 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             else
                 forms.contains(app.st().branches, shown.branch);
             if (!known) return invalid(op, "the repository has no such branch");
-            break :page .{ .from = shown.ref(a), .offset = 0, .limit = t.page_size };
+            break :page .{
+                .from = shown.ref(a),
+                .offset = 0,
+                .limit = t.page_size,
+                .order = app.shared.history_options.order,
+            };
         },
         // The first page of the commits found by the text typed, of the history listed: from the
         // newest commit loaded of it, or the full ref of a branch whose first page loads; from

@@ -38,6 +38,50 @@ pub const CommitInfo = struct {
     /// The initials of the author's name, for an avatar: "AL" of "Ada Lovelace". Null in a
     /// result, and where the author is not known or the name is blank.
     initials: ?[]const u8 = null,
+    /// The shas of the commits it was made on, the one it continues first; none for a first
+    /// commit, and for the commit where a shallow clone cuts the history.
+    parents: []const []const u8 = &.{},
+    /// Its row of the graph of the history beside the list: null in a result, while the graph is
+    /// off, and in a list that is no whole history, a search's, a file's or a comparison's.
+    graph: ?GraphRow = null,
+};
+
+/// A commit's row of the graph of the history: the lanes are columns, counted from 0 at the left,
+/// and the row is cut in two at the middle, where the commit's dot is. Each line of the upper half
+/// goes from a lane at the top edge to a lane at the middle, and each of the lower half from a
+/// lane at the middle to a lane at the bottom edge: a line that passes by keeps its lane, a line
+/// that joins the dot ends in its lane, and a line to a parent starts there. The lines of the
+/// lower half of a row are those of the upper half of the next row, but those that join its dot.
+pub const GraphRow = struct {
+    /// The lane of the commit's dot.
+    lane: u32,
+    /// The colour of the dot, one of `graph_colors`.
+    color: u32,
+    above: []const GraphLine = &.{},
+    below: []const GraphLine = &.{},
+};
+
+/// A line of half a row of the graph: from the lane `from` to the lane `to`, in a colour of its
+/// branch, one of `graph_colors`.
+pub const GraphLine = struct {
+    from: u32,
+    to: u32,
+    color: u32,
+};
+
+/// How many colours the lines of the graph take, each a number from 0: a line that starts takes
+/// the next, after the last the first again.
+pub const graph_colors = 8;
+
+/// The order of the commits of the history, as `git log` lists them, newest first either way
+/// (docs/decisions.md, "The graph of the history").
+pub const CommitOrder = enum {
+    /// By the time each was committed, as `git log` lists them by default: the branches that
+    /// went on side by side have their commits between each other's.
+    date,
+    /// Each branch's commits together, as `git log --topo-order` lists them: after a merge, the
+    /// commits it brought, then those of the branch it was made on.
+    topology,
 };
 
 /// Who wrote a commit, and when, as git keeps it.
@@ -227,6 +271,8 @@ pub const Status = struct {
     /// HEAD. The app core holds the first page of `page_size` of them, and the commits after it
     /// where they are those it has loaded.
     commits: []const CommitInfo,
+    /// The order `commits` are in, the one the read asked for (`StatusRead.order`).
+    order: CommitOrder = .date,
     totalCommits: u32,
     /// The working trees of the repository, as `git worktree list` lists them: the main one first,
     /// then the linked ones. The one the status is read in has the path `repository` names.

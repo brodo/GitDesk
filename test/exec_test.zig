@@ -2420,6 +2420,11 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     for (merged.commits[1..]) |commit| try expect(!commit.merge);
     const page = try s.call(.@"Git.Log", repo, .{ .from = merged.commits[0].sha, .offset = 0, .limit = 2 });
     try expect(page.commits[0].merge and !page.commits[1].merge);
+    // Each commit names its parents, the merge both, the first commit none; the graph lays them out.
+    try expectEqual(2, merged.commits[0].parents.len);
+    const second = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD^2" }), "\n");
+    try expectEqualStrings(second, merged.commits[0].parents[1]);
+    try expectEqual(0, merged.commits[merged.commits.len - 1].parents.len);
     try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, merged.changes);
     try expectEqualStrings("d\n", try s.read("work/d.txt"));
     try s.remove("work/notes.txt");
@@ -4599,6 +4604,8 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try s.call(.@"State.Open", null, .{ .repository = two }); // twice is once
     try s.call(.@"State.Rename", null, .{ .repository = one, .alias = "first" });
     try s.call(.@"State.ShowDiffs", null, .{ .layout = .split, .hideWhitespace = true });
+    try expect((try s.call(.@"State.Read", null, {})).history.graph); // the graph is drawn at first
+    try s.call(.@"State.HistoryOptions", null, .{ .graph = false, .order = .topology });
     try s.call(.@"State.TagsToPush", null, .{ .repository = one, .tags = &.{ "v1", "v2" } });
     try s.call(.@"State.PinnedBranches", null, .{ .repository = one, .branches = &.{"release/2026-12"} });
     try s.call(.@"State.RepositoryGroups", null, .{ .groups = &.{
@@ -4620,6 +4627,9 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try expectEqualStrings("first", loaded.aliases[0].alias);
     try expectEqual(.split, loaded.diff.layout);
     try expect(loaded.diff.hideWhitespace);
+    // The history's options, under a key of their own.
+    try expect(!loaded.history.graph and loaded.history.order == .topology);
+    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"history\"") != null);
     // The tags that wait for a push (ADR 0253).
     try expectEqual(1, loaded.tagsToPush.len);
     try expectEqualStrings("v2", loaded.tagsToPush[0].tags[1]);

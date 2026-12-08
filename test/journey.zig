@@ -79,6 +79,8 @@ pub const Options = struct {
     settings: t.StateSettings = .{},
     /// How the saved state says diffs are shown.
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
+    /// How the saved state says the history lists its commits.
+    history: t.HistoryOptions = .{},
     aliases: []const t.RepositoryAlias = &.{},
     /// The repositories the saved state keeps, `demo` among them; `demo` alone if null.
     repositories: ?[]const []const u8 = null,
@@ -133,6 +135,7 @@ pub const Over = struct {
         .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     },
+    order: t.CommitOrder = .date,
     totalCommits: u32 = 2,
     worktrees: []const t.WorktreeInfo = &.{},
     /// origin's branches, each tracked by the local branch of its name, `main` its HEAD's.
@@ -502,6 +505,7 @@ pub const Journey = struct {
             .windows = if (options.blank) &.{} else &.{demo},
             .aliases = options.aliases,
             .diff = options.diff,
+            .history = options.history,
             .worktrees = options.worktrees,
             .settings = options.settings,
             .tagsToPush = options.tags_to_push,

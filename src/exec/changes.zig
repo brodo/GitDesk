@@ -351,7 +351,8 @@ pub fn log(work: *Work, request: t.HistoryPage) !t.HistoryResult {
         );
         return .{ .commits = found.commits, .total = found.total, .paths = found.paths };
     }
-    const history = try history_of.History.read(r, request.from, has_remote_refs, request.offset, request.limit, null);
+    const span: history_of.Span = .{ .offset = request.offset, .limit = request.limit, .order = request.order };
+    const history = try history_of.History.read(r, request.from, has_remote_refs, span, null);
     return .{ .commits = history.commits, .total = history.total };
 }
 

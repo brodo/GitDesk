@@ -419,9 +419,11 @@ fn remoteName(app: *const Window) ?[]const u8 {
 
 /// The commits the history lists from the `from`-th up to `to`, those loaded or those of the
 /// comparison's tab: each says whether it is selected, whether it is marked as not pushed, whether
-/// a reorder or a squash can write it again, and who wrote it how long before the model's time.
+/// a reorder or a squash can write it again, who wrote it how long before the model's time, and
+/// its row of the graph where the history draws one.
 pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const t.CommitInfo {
     const shown = app.listedCommits();
+    const graph = app.drawsGraph();
     const start = @min(from, shown.len);
     const picked = app.selection.commits.get() orelse &.{};
     const rewritable = app.rewritableCount();
@@ -441,6 +443,7 @@ pub fn listed(a: Allocator, app: *const Window, from: usize, to: usize) []const 
         commit.rewritable = if (index) |i| i < rewritable and !app.showsOther() and !app.searching() else false;
         commit.byline = if (commit.author) |author| texts.byline(a, author, app.shared.now) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
+        commit.graph = if (graph) app.listedList().rowAt(place) else null;
     }
     return out;
 }
@@ -457,6 +460,7 @@ fn commitsKey(app: *const Window) u64 {
         app.history.commits.key,
         app.history.comparing,
         app.showsOther(),
+        app.drawsGraph(),
         app.selection.commits.get(),
         app.st().remote,
         app.tagsWaiting(),
@@ -708,6 +712,9 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
             .items = listed(a, app, 0, t.page_size),
             .rowsKey = commitsKey(app),
         },
+        .graphLanes = if (!loading and app.drawsGraph()) app.listedList().lanes else 0,
+        .showsGraph = app.shared.history_options.graph,
+        .order = app.shared.history_options.order,
         .commitsLabel = if (loading)
             texts.loading
         else if (app.searchText() != null)

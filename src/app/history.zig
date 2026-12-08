@@ -21,6 +21,10 @@ pub const HistoryModel = struct {
     /// are found by their sha in constant time.
     commits: CommitList = .{},
     total: u32 = 0,
+    /// The order `commits` are in: the one the status they came with was read in. The next pages
+    /// continue them in it, and a status read in the order the history options name since starts
+    /// them over in that one.
+    order: t.CommitOrder = .date,
     comparing: bool = false,
     /// The branch the comparison shown is of.
     compare_branch: Held([]const u8) = .{},
@@ -52,6 +56,8 @@ pub const HistoryModel = struct {
     /// while its first page loads.
     branch_commits: CommitList = .{},
     branch_total: u32 = 0,
+    /// The order `branch_commits` are in, that of their first page, as `order` is of `commits`.
+    branch_order: t.CommitOrder = .date,
     /// The search of the history listed, while its field holds a text or a file's history is
     /// shown.
     search: Search = .{},
@@ -181,6 +187,19 @@ fn historyList(app: *const Window) *const CommitList {
 pub fn pagedTotal(app: *const Window) u32 {
     if (app.searching()) return app.history.search.total;
     return if (app.showsOther()) app.history.branch_total else app.history.total;
+}
+
+/// The order the commits of `pagedList` are in, which its next page continues: that of HEAD's
+/// history or of the branch shown. A search lists those it found in git's own order whatever it
+/// is.
+pub fn pagedOrder(app: *const Window) t.CommitOrder {
+    return if (app.showsOther()) app.history.branch_order else app.history.order;
+}
+
+/// The history draws the graph beside its commits: the options have it on, and it lists a whole
+/// history, HEAD's or the branch's shown, and no search, file's history or comparison.
+pub fn drawsGraph(app: *const Window) bool {
+    return app.shared.history_options.graph and !app.history.comparing and !app.searching();
 }
 
 /// The commit `sha`, of the history loaded, of the branch shown, of the comparison shown or of

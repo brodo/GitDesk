@@ -57,7 +57,8 @@ Why: [ADR 0045](adr/index.md#0045).
   - the sidebar: `Sidebar.swift` and `SidebarCells.swift`
   - the main views: `Screens.swift` (the onboarding, the blank slate, a start that failed, a
     repository that can't be found), `ChangesScreen.swift`, `HistoryScreen.swift` with
-    `CommitCell.swift`, `CommitDetails.swift`, `Compare.swift` and `MovedCommits.swift`,
+    `CommitCell.swift` (a commit's row and its part of the graph, `GraphView`),
+    `CommitDetails.swift`, `Compare.swift` and `MovedCommits.swift`,
     `StashScreen.swift`, `CommittedFiles.swift`, the files of a commit or of the stash, and
     `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues
   - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),

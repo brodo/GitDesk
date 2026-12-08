@@ -40,6 +40,7 @@ pub fn fold(
             shared.aliases.set(app.gpa, saved.aliases);
             shared.layout = saved.diff.layout;
             shared.hide_whitespace = saved.diff.hideWhitespace;
+            shared.history_options = saved.history;
             shared.keepSettings(saved.settings);
             // The settings open at the pane they showed last (ADR 0260).
             shared.pane = saved.settings.pane;
@@ -82,6 +83,11 @@ pub fn fold(
             // part, as GitHub Desktop does (docs/decisions.md, "Hide Whitespace").
             if (app.shared.hide_whitespace != call.request.hideWhitespace) app.leavePartialOut();
             app.shared.hide_whitespace = call.request.hideWhitespace;
+        },
+        // Every window lists its commits so from now on; the pages of another order a read brings
+        // after it are dropped (`continues`, `takeStatus`).
+        .@"State.HistoryOptions" => if (op == .@"Op.SaveHistoryOptions") {
+            app.shared.history_options = call.request;
         },
         // The settings as they were saved (ADR 0119), and what of git's global config a change of
         // them wrote, each as its step ends (ADR 0260).
@@ -344,11 +350,13 @@ pub fn wanted(app: *const Window, comptime op: M.Operation, request: M.OpRequest
 /// where they end (docs/adr/index.md#0083).
 /// A status since the request that started the history over, or a page
 /// asked for before another was added, continues no history loaded now.
-/// Of a search, the page is of the search shown, and starts where the commits it found end.
+/// Of a search, the page is of the search shown, and starts where the commits it found end. Of a
+/// history, it is in the order of the commits loaded.
 fn continues(app: *const Window, asked: t.HistoryPage) bool {
     const loaded = app.pagedList().get() orelse &.{};
     if (loaded.len == 0 or asked.offset != loaded.len) return false;
     if (!sameSearch(app, asked)) return false;
+    if (!app.searching() and asked.order != app.pagedOrder()) return false;
     return app.searching() or eql(loaded[0].sha, asked.from);
 }
 
@@ -389,9 +397,11 @@ fn pathsJoined(
 /// Whether the page `asked` is the first of the branch the history shows, which is not checked
 /// out: one of a branch asked for before another is not shown
 /// (docs/adr/index.md#0215). The first page is asked for by the branch's ref, and the next ones
-/// by the sha of the newest commit loaded (`continues`).
+/// by the sha of the newest commit loaded (`continues`), and each in the order the history options
+/// name: one read in another before they changed is not shown either.
 fn branchAsked(app: *const Window, asked: t.HistoryPage) bool {
     if (!app.showsOther()) return false;
+    if (asked.order != app.shared.history_options.order) return false;
     const shown = app.shownBranch().?;
     const prefix = "refs/heads/";
     const from = std.mem.cutPrefix(u8, asked.from, prefix) orelse {
@@ -424,12 +434,13 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
     // A page of a branch read again after a call is of its history, whatever a search shows.
     if (asked.search == null and asked.file == null and branchAsked(app, asked)) {
         const loaded = h.branch_commits.get() orelse &.{};
-        if (core.startsWith(loaded, page.commits)) {
+        if (asked.order == h.branch_order and core.startsWith(loaded, page.commits)) {
             const merged = commit_list.joined(app.gpa, page.commits, loaded[page.commits.len..]);
             defer app.gpa.free(merged);
             h.branch_commits.set(app.gpa, merged);
         } else h.branch_commits.set(app.gpa, page.commits);
         h.branch_total = page.total;
+        h.branch_order = asked.order;
         return;
     }
     if (!continues(app, asked)) return;

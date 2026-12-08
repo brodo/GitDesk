@@ -85,6 +85,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let bottom: SplitView
     /// How many commits are loaded: the rows of the list.
     private var loaded = 0
+    /// How many lanes the graph beside the commits has, the width of its column; 0 for none.
+    private var lanes = 0
     /// The first commits, which the event carries.
     private var first: UnsafeBufferPointer<gd_CommitInfo> = list(nil, 0)
     /// The ranges read since, by the index of their first row.
@@ -153,6 +155,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         setUpList(table, in: scroll, column: "commit")
         table.tableColumns[0].resizingMask = .autoresizingMask
         table.rowHeight = 44
+        // Rows that touch, so the lines of the graph go on from one to the next.
+        table.intercellSpacing = NSSize(width: table.intercellSpacing.width, height: 0)
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.allowsMultipleSelection = true
         table.allowsEmptySelection = true
@@ -267,7 +271,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // Rows made of the same as those drawn are the same: the ranges read are kept, and the
         // rows are drawn again only where the core says they may differ.
         let key = commits?.rowsKey
-        let same = key == rowsShown
+        let width = Int(model.graphLanes)
+        let same = key == rowsShown && width == lanes
+        lanes = width
         rowsShown = key
         if !same { ranges = [:] }
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
@@ -365,7 +371,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
         let cell = table.makeView(withIdentifier: CommitCell.id, owner: nil) as? CommitCell ?? CommitCell()
         let shownCommit = commit(row)
-        cell.show(shownCommit)
+        cell.show(shownCommit, lanes: lanes)
         if let shownCommit, (shownCommit.selected != 0) != table.isRowSelected(row), !syncPending {
             syncPending = true
             DispatchQueue.main.async { [weak self] in self?.syncSelection() }

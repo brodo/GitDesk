@@ -264,6 +264,43 @@ repositories of the toolbar is a menu (see [Context menus](#context-menus)). The
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
+## The graph of a history
+
+[Color](https://developer.apple.com/design/human-interface-guidelines/color),
+[Charts](https://developer.apple.com/design/human-interface-guidelines/charts),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility),
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)
+
+The pages have no graph of a history; these are theirs on colour, charts and the View menu.
+
+- **System colours, which adapt to light and dark and to Increase Contrast,** for marks that
+  tell series apart; red and yellow are kept for what warns or is hard to see on white.
+- **Colour is never the only carrier of a meaning:** what a mark tells is said in text too, and
+  a chart that only decorates says nothing to VoiceOver beside what the row says.
+- **Marks of one series keep one colour from row to row,** and a chart keeps its marks aligned,
+  so the eye follows a line.
+- **View holds the options of how a window's content is shown,** as Finder's Show View Options
+  and its sorts: an attribute in effect is checked, and items of one choice are checked one at a
+  time.
+- The pages don't say how wide a lane is, how many are drawn, or how a line that changes lanes
+  bends.
+
+GitDesk: the history draws the graph of its commits at the leading side of each row, before the
+initials (`GraphView` in `CommitCell.swift`), as Tower draws it beside its commits
+([decisions](../decisions.md), "The graph of the history"): each lane 14 points wide, at most 12
+drawn, the column as wide as the most lanes a row of the list reaches; the lines 2 points wide,
+a line that changes lanes bent over half a row, the dot of a commit 9 points across, a merge's
+hollow. The core lays it out, a row's lanes and lines, and numbers their colours; the shell draws
+the numbers in eight system colours, blue, orange, green, purple, pink, teal, indigo and brown.
+The rows of the list touch, so a line goes on from one row to the next. On a row selected in the
+key window the row's part of the graph is drawn in the colour of text on the selection, as the
+row's text is, which no lane's colour vanishes into. The graph says nothing
+to VoiceOver: the row's summary and its mark of a merge say what it shows. View › Show Commit
+Graph shows or hides it, checked while it shows, and Sort Commits by Date and Sort Commits by
+Topology order the commits, the one in effect checked, in every window; they are enabled while
+the history is shown. A search, a file's history and a comparison draw no graph: their commits
+are not a whole history.
+
 ## A list that people add to
 
 [Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
@@ -1225,10 +1262,10 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 Stashed Changes ⌘4, Reflog ⌘5, in the order of the sidebar's rows, each its place as its key,
 as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog
 in Sidebar, without keys; Show
-Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
-Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Check Out Commit,
-Reorder Commit, Edit Commit Message…, Revert Changes in Commit, Cherry-pick Commit…; Create
-Branch from Commit…, Create
+Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
+Graph, Sort Commits by Date, Sort Commits by Topology; View Conflicts…), Repository, Branch,
+Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Edit Commit Message…,
+Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
 Tag…, Delete Tag; Copy SHA, Copy Tag), Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help (GitDesk Help; Show
 Keyboard Shortcuts, Report Issue…), which AppKit gives its search. AppKit adds AutoFill, Start

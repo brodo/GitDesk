@@ -73,7 +73,12 @@ pub fn step(
         };
         if (r.branch) |branch| {
             app.showBranch(.{ .branch = branch });
-            return .{ .@"Git.Log" = .{ .from = branchRef(call.keep, branch), .offset = 0, .limit = t.page_size } };
+            return .{ .@"Git.Log" = .{
+                .from = branchRef(call.keep, branch),
+                .offset = 0,
+                .limit = t.page_size,
+                .order = app.shared.history_options.order,
+            } };
         }
         app.showHistory();
         return selected(app, call);
@@ -126,6 +131,7 @@ fn selected(app: *Window, call: Rt.StepCall(.@"Op.Arrive")) M.Next(.@"Op.Arrive"
         .from = must(call.keep.dupe(u8, loaded[0].sha)),
         .offset = @intCast(loaded.len),
         .limit = t.page_size,
+        .order = app.pagedOrder(),
     };
     // The page continues the commits loaded, as `Op.LoadHistory`'s does.
     Always.at(.page_asked_is_one_taken, folds.wanted(app, .@"Op.LoadHistory", page));

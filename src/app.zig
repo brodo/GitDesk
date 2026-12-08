@@ -439,6 +439,8 @@ pub const Window = struct {
     pub const listedList = commit_history.listedList;
     pub const pagedList = commit_history.pagedList;
     pub const pagedTotal = commit_history.pagedTotal;
+    pub const pagedOrder = commit_history.pagedOrder;
+    pub const drawsGraph = commit_history.drawsGraph;
     pub const commitOf = commit_history.commitOf;
     pub const tagsOf = commit_history.tagsOf;
     pub const commitListsAgree = commit_history.commitListsAgree;
@@ -1484,6 +1486,7 @@ test {
     _ = @import("app/path_index.zig");
     _ = @import("app/status_index.zig");
     _ = @import("app/commit_list.zig");
+    _ = @import("app/graph.zig");
     _ = commit_history;
     _ = fixups;
     _ = completions;

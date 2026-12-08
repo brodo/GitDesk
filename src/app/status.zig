@@ -244,17 +244,25 @@ pub fn takeStatus(app: *Window, status: t.Status) void {
     // pages loaded with their tags and marks of a remote as they are now, as GitHub Desktop reads
     // its tags and the commits not pushed again at each refresh (docs/decisions.md); those loaded
     // after the read was asked for are as the page they came with read them.
+    //
+    // The commits are of the order they were read in: one of the order the history options name
+    // starts the history over in it where the commits loaded are of the other, and one read in
+    // the other before the options changed leaves them as they are.
     const loaded = app.loadedCommits();
-    const same_history = s.commits.len != 0 and startsWith(loaded, s.commits);
-    // A move of commits by the keyboard ends once the commits listed change: those loaded are
-    // kept, or more come after them (ADR 0184).
-    if (!same_history and !startsWith(s.commits, loaded)) app.endMove();
-    if (same_history) {
-        const rest = loaded[@min(read.len, loaded.len)..];
-        const merged = commit_list.joined(app.gpa, read, rest);
-        defer app.gpa.free(merged);
-        app.history.commits.set(app.gpa, merged);
-    } else app.history.commits.set(app.gpa, s.commits);
+    const ordered = status.order == app.history.order;
+    if (ordered or status.order == app.shared.history_options.order) {
+        const same_history = ordered and s.commits.len != 0 and startsWith(loaded, s.commits);
+        // A move of commits by the keyboard ends once the commits listed change: those loaded
+        // are kept, or more come after them (ADR 0184).
+        if (!same_history and !startsWith(s.commits, loaded)) app.endMove();
+        if (same_history) {
+            const rest = loaded[@min(read.len, loaded.len)..];
+            const merged = commit_list.joined(app.gpa, read, rest);
+            defer app.gpa.free(merged);
+            app.history.commits.set(app.gpa, merged);
+        } else app.history.commits.set(app.gpa, s.commits);
+        app.history.order = status.order;
+    }
     app.history.total = s.totalCommits;
 
     // The branch the history shows: deleted, pruned or gone otherwise, History is selected;

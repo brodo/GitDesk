@@ -407,6 +407,18 @@ none crosses as JSON text.
   `Git.Status`. `from` is the sha of the newest commit loaded, so the page is of that commit's
   history whatever `HEAD` is while it is read
   ([ADR 0083](adr/index.md#0083)).
+- **The graph and the order of the history.** An item names its commit's parents (`parents`) and,
+  while the history draws its graph, its row of it (`graph`: the lane of its dot, its colour, and
+  the lines of its upper and lower halves, each from a lane to a lane in a colour), which the app
+  core lays out once for each list it holds; `HistoryModel.graphLanes` is the width the column
+  needs, 0 while none is drawn: the graph is off, or the list is a search's, a file's history or
+  a comparison's. `history.graph.toggle` and `history.order.set {order}` run
+  `Op.SaveHistoryOptions`, which saves the options with `State.HistoryOptions`; an order picked
+  then reads the status in it (`Git.Status {order}`, git's `--topo-order` for `topology`), and the
+  first page of a branch shown (`Git.Log {order}`), and every page after asks for the order its
+  history was read in. A page of another order than the window's history is dropped; a status
+  read in the order the options name starts the history over in it, and one of neither order
+  leaves the history's commits as they are.
 - **The history of a branch.** The sidebar's model carries the local branches as a tree
   (`Sidebar.branches`): flat rows of `BranchRow`, a folder for each part of a name before a `/`,
   each row with its full ref as its `id` and the place of the row it is in as its `parent`, in

@@ -103,10 +103,23 @@ The library's rule, applied to GitDesk:
     rows, reads and draws them again only where they may have changed. The history's key is made
     of what `listed` makes the rows of: the commits listed and those of the history by their
     `CommitList.key`, the commits selected, whether the repository has a remote, the tags that
-    wait for a push, whether a comparison or another branch is shown, and the model's time, by
-    which an author's time is worded. The sidebar's is a hash of its rows, all but which area is
-    selected. The journeys hold both after every event: where a window's history or sidebar keeps
-    its key, every row, read whole, is the same
+    wait for a push, whether a comparison or another branch is shown, whether the graph is drawn,
+    and the model's time, by which an author's time is worded. The sidebar's is a hash of its
+    rows, all but which area is selected. The journeys hold both after every event: where a
+    window's history or sidebar keeps its key, every row, read whole, is the same
+- The graph of the history: the lane, the colour and the lines of each commit's row
+  - Owner: core, laid out with each list the app core holds, when the list is set
+    (`CommitList.graph`, `src/app/graph.zig`), from the commits' parents, which git's log reads
+  - Why: A row is drawn alone, and a page read later goes on the lanes of the rows before it:
+    laid out once for the whole list, each event costs nothing of it, and a range read by the
+    shell carries its rows' graph as `listed` makes them
+- The history's options: whether the graph is drawn, and the order of the commits
+  - Owner: core, one for the app (`Shared.history_options`), saved under the key `history` of the
+    saved state; the order each window's history was read in is the window's
+    (`HistoryModel.order`, `branch_order`)
+  - Why: An order picked reads the status of the window in it, and every other window takes it at
+    its next read; a page or a status read in another order than the history holds is dropped,
+    so the pages of a history are of one order
 - The notice: what a call that failed with no dialog to say so failed with
   - Owner: core, one per window (`Window.notice`, a `Failure`)
   - Why: A call that runs beside the user, a task's among them, opens no dialog: its failure is

@@ -89,8 +89,8 @@ pub const Named = struct {
 };
 
 /// A fresh snapshot of the repository `r` runs in, numbered `version`, with
-/// the newest `first_page` commits of HEAD's history, the first page or more
-/// (`StatusRead.commits`). `repository` is the path that identifies the working tree read
+/// the newest `first_page.limit` commits of HEAD's history, the first page or more
+/// (`StatusRead.commits`), in its order. `repository` is the path that identifies the working tree read
 /// in, and the worktree `listed.git`, the repository's own folder, is named `listed.named`
 /// (docs/adr/0244-the-main-worktree-is-named-as-the-list-names-it.md). Of `tags`, those the
 /// repository lacks are gone (docs/adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md).
@@ -102,7 +102,7 @@ pub fn snapshot(
     version: u64,
     repository: []const u8,
     listed: Named,
-    first_page: u32,
+    first_page: history_of.Span,
     tags: []const []const u8,
     counted: t.Counted,
     totals: *history_of.Totals,
@@ -192,7 +192,7 @@ pub fn snapshot(
     // HEAD is by the time git counts it.
     const head: ?[]const u8 = if (tree.unborn) null else tree.oid;
     const known = if (head) |sha| totals.get(io, repository, sha, cut_at) else null;
-    const history_read = history_of.History.read(r, head, refs.has_remote_refs, 0, first_page, known);
+    const history_read = history_of.History.read(r, head, refs.has_remote_refs, first_page, known);
     const stash_out: ?git.Beside(?[]const u8) = if (stash_read) |*f| f.await(io) else null;
     const resolved_out: ?git.Beside([]const u8) = if (resolved_read) |*f| f.await(io) else null;
     const index_out: ?git.Beside(bool) = if (index_read) |*f| f.await(io) else null;
@@ -245,6 +245,7 @@ pub fn snapshot(
         .conflicts = conflicts,
         .resolved = resolved,
         .commits = history.commits,
+        .order = first_page.order,
         .totalCommits = history.total,
         .worktrees = worktrees,
         .remoteBranches = try refs_of.remoteBranchesOf(a, refs, remotes, current),

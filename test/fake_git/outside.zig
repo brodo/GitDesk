@@ -423,7 +423,9 @@ fn watched(world: *World, a: Allocator, repo: *Repo) !S.Disturbed {
     var read = try world.status(a, repo);
     // It reads as many commits as the window holds loaded, as a read the core asks for does.
     const commits = world.app.commitsToRead(repo.path);
-    if (commits > t.page_size) read.commits = try world.headCommits(a, repo, commits);
+    const order = world.app.shared.history_options.order;
+    if (commits > t.page_size or order != .date) read.commits = try world.headCommits(a, repo, commits, order);
+    read.order = order;
     var gone: std.ArrayList([]const u8) = .empty;
     const waiting = world.app.shared.tagsWaiting(repo_file.mainOf(repo).path);
     for (waiting) |tag| if (refIn(repo.git.tags.items, tag) == null) try gone.append(a, tag);

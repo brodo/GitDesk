@@ -7,6 +7,7 @@ const texts = @import("../texts.zig");
 const forms = @import("forms.zig");
 const issues = @import("issues.zig");
 const MergeOrSquash = forms.MergeOrSquash;
+const CommitOrder = @import("status.zig").CommitOrder;
 const IssueState = issues.IssueState;
 
 pub const Path = struct {
@@ -600,4 +601,15 @@ pub const SetCommitOptionParams = struct {
 
 pub const SetMergeStrategyParams = struct {
     strategy: MergeStrategy,
+};
+
+/// The order of the commits of the history picked, which `history.order.set` carries.
+pub const HistoryOrder = struct {
+    order: CommitOrder,
+};
+
+/// What `Op.SaveHistoryOptions` changes: the order it names, or with none the graph shown or
+/// hidden.
+pub const SaveHistoryOptionsParams = struct {
+    order: ?CommitOrder = null,
 };

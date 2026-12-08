@@ -86,6 +86,9 @@ pub const Shared = struct {
     /// How diffs are shown, as the saved state keeps it.
     layout: t.Layout = .unified,
     hide_whitespace: bool = false,
+    /// How the history lists its commits, as the saved state keeps it: the graph beside them on
+    /// or off, and their order.
+    history_options: t.HistoryOptions = .{},
     /// How the diff of an image that changed compares its two versions: side by side at the start,
     /// as GitHub Desktop's default (`imageDiffTypeDefault`). The saved state doesn't keep it.
     image_compare: t.ImageCompare = .twoUp,

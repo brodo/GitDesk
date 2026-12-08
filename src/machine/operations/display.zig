@@ -239,6 +239,21 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .reads = true,
     },
+    // Persist the history's graph on or off and the order of its commits, in every window; the
+    // order reads the status again, with the commits loaded of HEAD's history in it, and the
+    // first page of the branch shown, and the graph reads nothing. It writes the app's saved
+    // state, in that turn, and waits for no writer of the repository
+    // (docs/decisions.md, "The graph of the history").
+    .{
+        .name = .@"Op.SaveHistoryOptions",
+        .effects = &.{ .@"State.HistoryOptions", .@"Git.Status", .@"Git.Log" },
+        .then = .stay,
+        .params = t.SaveHistoryOptionsParams,
+        .request = t.HistoryOptions,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+    },
     // Toggle a commit option (bypass hooks, signed-off-by, allow empty).
     .{ .name = .@"Op.SetCommitOption", .then = .back, .mode = .concurrent, .params = t.SetCommitOptionParams },
     // Fill the commit form with a commit template, in place of what it held

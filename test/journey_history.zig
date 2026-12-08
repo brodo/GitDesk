@@ -3616,3 +3616,110 @@ test "a branch is made from an entry of the reflog, and the current branch reset
     j.send(.@"reflog.entry.contextMenu", .{ .sha = "gone" });
     try j.expectStack(&.{.ReflogView});
 }
+
+// ---- the graph of the history and its options ----
+
+/// A commit `sha` made on `parents`, as a log reads it.
+fn madeOn(sha: []const u8, parents: []const []const u8) t.CommitInfo {
+    return .{ .sha = sha, .summary = sha, .pushed = true, .tags = &.{}, .parents = parents, .merge = parents.len > 1 };
+}
+
+/// A history in which `m` merges `f` into `b`, both made on `a`.
+const branched: []const t.CommitInfo = &.{
+    madeOn("m", &.{ "b", "f" }),
+    madeOn("f", &.{"a"}),
+    madeOn("b", &.{"a"}),
+    madeOn("a", &.{}),
+};
+
+test "the history draws a lane for each branch of a merge, and none with the graph off or for a search" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = branched, .totalCommits = 4 }) });
+    j.send(.@"area.select", .{ .area = .history });
+    var model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqual(2, model.graphLanes);
+    try expect(model.showsGraph);
+    const rows = model.commits.?.items;
+    // The merge goes on in its lane to b, and opens one to f, where f's dot is.
+    try expectEqual(0, rows[0].graph.?.lane);
+    try expectEqual(2, rows[0].graph.?.below.len);
+    try expectEqual(1, rows[1].graph.?.lane);
+    // b's line goes on in its lane to a, where f's lane joins it.
+    try expectEqualDeep(t.GraphLine{ .from = 0, .to = 0, .color = 0 }, rows[2].graph.?.below[1]);
+    try expectEqualDeep(t.GraphLine{ .from = 1, .to = 0, .color = 1 }, rows[3].graph.?.above[1]);
+    // A range reads the rows with their graph too.
+    const a = j.arena.allocator();
+    try expectEqual(1, j.slice(a, .commits, 1, 1, null).?[0].commits.graph.?.lane);
+
+    // View › Show Commit Graph hides it, saved, and reads nothing.
+    j.send(.@"history.graph.toggle", {});
+    const saved = (try j.request(.@"Op.SaveHistoryOptions")).request.@"Op.SaveHistoryOptions";
+    try expect(!saved.graph and saved.order == .date);
+    try j.answer(.@"Op.SaveHistoryOptions", .{ .@"State.HistoryOptions" = {} });
+    try j.expectSteps(&.{.@"State.HistoryOptions"});
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqual(0, model.graphLanes);
+    try expect(!model.showsGraph);
+    try expectEqual(null, model.commits.?.items[0].graph);
+
+    // On again, a search lists no graph: its commits are no whole history.
+    j.send(.@"history.graph.toggle", {});
+    try j.answer(.@"Op.SaveHistoryOptions", .{ .@"State.HistoryOptions" = {} });
+    try expectEqual(2, (try j.shown()).top().view_model.HistoryView.graphLanes);
+    j.send(.@"history.search", .{ .search = "f" });
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = branched[1..2], .total = 1 } });
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqual(0, model.graphLanes);
+    try expectEqual(null, model.commits.?.items[0].graph);
+}
+
+test "the options saved list the history so from the start" {
+    const j = try Journey.start(.{ .history = .{ .graph = false, .order = .topology } });
+    defer j.destroy();
+    // The status of the window reads the history in the order saved.
+    try expectEqual(.topology, j.app.shared.history_options.order);
+    j.send(.@"app.activated", {});
+    try expectEqual(.topology, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).order);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .commits = branched, .order = .topology }) });
+    j.send(.@"area.select", .{ .area = .history });
+    const model = (try j.shown()).top().view_model.HistoryView;
+    try expect(!model.showsGraph and model.order == .topology);
+    try expectEqual(0, model.graphLanes);
+}
+
+test "an order picked reads the history again in it, and what was read in the other is dropped" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    // A page asked for before the order changed.
+    j.send(.@"history.loadMore", {});
+    try expectEqual(.date, (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory".order);
+
+    j.send(.@"history.order.set", .{ .order = .topology });
+    const saved = (try j.request(.@"Op.SaveHistoryOptions")).request.@"Op.SaveHistoryOptions";
+    try expect(saved.graph and saved.order == .topology);
+    try j.answer(.@"Op.SaveHistoryOptions", .{ .@"State.HistoryOptions" = {} });
+    try expectEqual(.topology, (try j.shown()).top().view_model.HistoryView.order);
+    const read = try j.step(.@"Op.SaveHistoryOptions", .@"Git.Status");
+    try expectEqual(.topology, read.order);
+
+    // The status read in the order picked starts the history over in it; then the page by date
+    // continues no history loaded, and a status by date read before leaves the history as it is.
+    const reordered = j.arena.allocator().dupe(t.CommitInfo, commits(j, 70, 21)) catch @panic("out of memory");
+    std.mem.swap(t.CommitInfo, &reordered[1], &reordered[2]);
+    try j.answer(.@"Op.SaveHistoryOptions", .{
+        .@"Git.Status" = j.status(.{ .commits = reordered, .totalCommits = 70, .order = .topology }),
+    });
+    try expectEqual(.topology, j.app.history.order);
+    var list = (try j.shown()).top().view_model.HistoryView.commits.?;
+    try expectEqualStrings("c68", list.items[1].sha);
+    try j.answer(.@"Op.LoadHistory", .{ .@"Git.Log" = .{ .commits = commits(j, 20, 1), .total = 70 } });
+    try expectEqual(50, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
+    j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70 }) });
+    list = (try j.shown()).top().view_model.HistoryView.commits.?;
+    try expectEqualStrings("c68", list.items[1].sha);
+
+    // The next page continues the history in its order.
+    j.send(.@"history.loadMore", {});
+    try expectEqual(.topology, (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory".order);
+}

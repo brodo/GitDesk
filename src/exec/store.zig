@@ -1,6 +1,7 @@
 //! The app state that survives a restart: whether the onboarding is done,
 //! the repositories GitDesk knows, their aliases, the worktree each has open,
-//! the windows open at the last quit, how a diff is shown, the app's
+//! the windows open at the last quit, how a diff is shown, how the history
+//! lists its commits, the app's
 //! settings, the tags made in GitDesk that wait for a push and the branches
 //! pinned to the top of the sidebar. It is one JSON file, `state.json`, in
 //! the folder the core is given
@@ -41,6 +42,8 @@ pub const Saved = struct {
     current: ?[]const u8 = null,
     aliases: []const t.RepositoryAlias = &.{},
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
+    /// How the history lists its commits: the graph on or off, and their order.
+    history: t.HistoryOptions = .{},
     /// The repositories that have another of their worktrees open in place of their own folder.
     worktrees: []const t.RepositoryWorktree = &.{},
     /// The app's settings; a file without them has the defaults, and a setting it lacks has its
@@ -321,6 +324,11 @@ pub fn welcomed(saved: *Saved, _: Allocator) Allocator.Error!void {
 
 pub fn showDiffs(saved: *Saved, _: Allocator, settings: t.DiffSettings) Allocator.Error!void {
     saved.diff = settings;
+}
+
+/// The history lists its commits with the graph on or off, in the order `options` name.
+pub fn listHistory(saved: *Saved, _: Allocator, options: t.HistoryOptions) Allocator.Error!void {
+    saved.history = options;
 }
 
 /// The app's settings are `settings` from now on.

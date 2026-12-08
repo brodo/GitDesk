@@ -123,7 +123,9 @@ pub fn main(init: std.process.Init) !void {
 
     try out.print("\n{s:>28} | {s:>8} {s:>8} {s:>8}\n", .{ "commits", "50", "500", "5 000" });
     var log_costs: [asked.len]f64 = undefined;
-    for (asked, &log_costs) |count, *cost| cost.* = try timeCommand(io, &r, try history.logArgs(a, "HEAD", 0, count));
+    for (asked, &log_costs) |count, *cost| {
+        cost.* = try timeCommand(io, &r, try history.logArgs(a, "HEAD", .{ .limit = count }));
+    }
     try out.print("{s:>28} | {d:>8.1} {d:>8.1} {d:>8.1}\n", .{ "log", log_costs[0], log_costs[1], log_costs[2] });
 
     // As many commits no branch of a remote has as git's walk finds where a remote lacks 9 000.
