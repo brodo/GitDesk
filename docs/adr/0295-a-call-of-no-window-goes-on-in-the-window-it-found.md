@@ -17,7 +17,9 @@ the History, with the commit selected, of the repository's window, open or not; 
 the Add Repository and Clone dialogs, filled in, in its one window. Neither has a library of
 GitDesk's kind, so neither answers how it is built.
 
-**What is recommended.** The library gets one target: after a call made in no window, such as
+## Decision
+
+The library gets one target: after a call made in no window, such as
 the one that finds the repository of a folder, the window the call found comes forward, or opens,
 and GitDesk goes on in it to the view the command names, once the window shows one. Then each
 command of ADR 0294 does what the ADR says, in a window that was open and in one that opens.
