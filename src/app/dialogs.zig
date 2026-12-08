@@ -330,6 +330,17 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
     const templates = app.shared.templates();
     const names = must(a.alloc([]const u8, templates.len));
     for (names, templates) |*name, template| name.* = template.name;
+    // The groups of the repositories, and the repositories each with its group (ADR 0296).
+    const groups = app.shared.repositoryGroups();
+    const group_names = must(a.alloc([]const u8, groups.len));
+    for (group_names, groups) |*name, group| name.* = group.name;
+    const kept = app.repositoryList();
+    const grouped = must(a.alloc(t.GroupedRepository, kept.len));
+    for (grouped, kept) |*row, path| row.* = .{
+        .path = path,
+        .name = app.repositoryName(path),
+        .group = app.shared.groupOf(path),
+    };
     return .{
         .title = pane.text(),
         .primary = "",
@@ -341,6 +352,9 @@ fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
         .mergeTools = programItems(a, app, .mergeTool),
         .templates = names,
         .selectedTemplate = if (app.shared.template) |place| (if (place < templates.len) place else null) else null,
+        .groups = group_names,
+        .selectedGroup = if (app.shared.group) |place| (if (place < groups.len) place else null) else null,
+        .groupedRepositories = grouped,
     };
 }
 

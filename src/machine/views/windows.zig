@@ -5,9 +5,9 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 
 pub const views: []const uim.def.View = &.{
-    // The view of the window of the settings: a pane each for Integrations, Git, Appearance, Prompts
-    // and Templates, the one shown picked by the window's toolbar. A change applies at once, and nothing saves or
-    // cancels: the window's close closes it
+    // The view of the window of the settings: a pane each for Integrations, Git, Appearance, Prompts,
+    // Templates and Repositories, the one shown picked by the window's toolbar. A change applies at
+    // once, and nothing saves or cancels: the window's close closes it
     // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md). It asks for no
     // permission to notify, as GitDesk shows no notification (ADR 0257).
     .{
@@ -32,6 +32,14 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.SelectTemplate"),
                 .payload = t.TemplateChoice,
             },
+            // The pane Repositories: + adds a group, − removes the one selected, after no question,
+            // a row selects its group, whose name the pane shows, and a repository's pop-up button
+            // moves it to a group or to none
+            // (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+            .{ .name = .@"settings.group.add", .do = .to(.@"Op.ApplySetting") },
+            .{ .name = .@"settings.group.remove", .do = .to(.@"Op.ApplySetting"), .when = .groupSelected },
+            .{ .name = .@"settings.group.select", .do = .to(.@"Op.SelectGroup"), .payload = t.GroupChoice },
+            .{ .name = .@"settings.repository.group", .do = .to(.@"Op.ApplySetting"), .payload = t.GroupMove },
             .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
         },
     },

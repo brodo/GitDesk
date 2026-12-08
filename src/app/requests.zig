@@ -515,6 +515,11 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
         .name = if (v.name) |name| dupe(a, name) else null,
         .email = if (v.email) |email| dupe(a, email) else null,
         .defaultBranch = if (v.defaultBranch) |branch| dupe(a, branch) else null,
+        // The groups of the repositories, which the saved state keeps beside the settings (ADR 0296).
+        .repositoryGroups = if (shared.pending_groups.get()) |groups|
+            .{ .groups = uim.typed.clone(a, groups) }
+        else
+            null,
     };
     const commit_templates = shared.pending_templates.get();
     var waits = shared.pane_waits or commit_templates != null or v.branchSwitchBehavior != null or

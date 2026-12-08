@@ -49,6 +49,11 @@ pub const Facts = struct {
     /// the settings the core keeps.
     found: Found = .{},
     settings: t.StateSettings = .{},
+    /// The groups of the repositories as the settings apply them, and the place of the one the
+    /// pane Repositories selects, whose name the form edits
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    groups: []const t.RepositoryGroup = &.{},
+    group: ?u32 = null,
     /// The local branches the status counted against HEAD (`Status.branchCounts`).
     counts: []const t.BranchCount = &.{},
     /// The issues and milestones of the working tree open, as they were read last; none before.
@@ -318,6 +323,19 @@ fn check(
             // A commit template is named, as the menu of the commit form lists it by its name
             // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
             if (form == .AppSettingsDialog and v.templateName != null) errors.templateName = required(v.templateName);
+            // A group is named, and by a name no other group has, whatever the case, as the list
+            // of repositories heads its section with it (ADR 0296).
+            if (form == .AppSettingsDialog) if (v.groupName) |raw| {
+                errors.groupName = required(raw) orelse taken: {
+                    const name = trimmed(raw);
+                    for (facts.groups, 0..) |group, place| {
+                        if (facts.group) |selected| if (selected == place) continue;
+                        if (!std.ascii.eqlIgnoreCase(trimmed(group.name), name)) continue;
+                        break :taken must(a.print("A group named {s} already exists", .{trimmed(group.name)}));
+                    }
+                    break :taken null;
+                };
+            };
             // The message says how a pick reads it: its first line is the summary, a comment is
             // taken out, and the placeholders of the starter are the person's to fill.
             if (form == .AppSettingsDialog) hints.templateText = "The first line is the summary. Lines that start " ++
@@ -481,15 +499,14 @@ pub fn templateMessage(a: Allocator, text: []const u8) t.CommitMessageFields {
     return .{ .summary = kept.items[0], .description = must(std.mem.join(a, "\n", body)) };
 }
 
-/// The name of a commit template the settings add to `templates`: "New Template", else the first of
-/// "New Template 2", "New Template 3"… that none of them has.
-pub fn newTemplateName(a: Allocator, templates: []const t.CommitTemplate) []const u8 {
-    const base = "New Template";
+/// The name of what the settings add to `list`, a commit template or a group of repositories:
+/// `base`, else the first of "`base` 2", "`base` 3"… that none of them has, whatever the case.
+pub fn newName(a: Allocator, base: []const u8, list: anytype) []const u8 {
     var number: usize = 1;
     while (true) : (number += 1) {
         const name = if (number == 1) base else must(a.print("{s} {d}", .{ base, number }));
-        for (templates) |template| {
-            if (std.mem.eql(u8, template.name, name)) break;
+        for (list) |one| {
+            if (std.ascii.eqlIgnoreCase(one.name, name)) break;
         } else return name;
     }
 }
@@ -844,14 +861,15 @@ test "a template the settings add is named New Template, numbered after the name
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try std.testing.expectEqualStrings("New Template", newTemplateName(a, &.{}));
+    const none: []const t.CommitTemplate = &.{};
+    try std.testing.expectEqualStrings("New Template", newName(a, "New Template", none));
     const existing: []const t.CommitTemplate = &.{
         .{ .name = "New Template", .text = "" },
-        .{ .name = "New Template 2", .text = "" },
+        .{ .name = "new template 2", .text = "" },
         .{ .name = "Fix", .text = "" },
     };
-    try std.testing.expectEqualStrings("New Template 3", newTemplateName(a, existing));
-    try std.testing.expectEqualStrings("New Template", newTemplateName(a, existing[1..]));
+    try std.testing.expectEqualStrings("New Template 3", newName(a, "New Template", existing));
+    try std.testing.expectEqualStrings("New Template", newName(a, "New Template", existing[1..]));
 }
 
 test "a squash's summary is required, and one longer than 50 characters says so" {

@@ -30,7 +30,7 @@ test "a repository is shown under its alias" {
     try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     j.send(.@"repositoryList.toggle", {});
     var list = (try j.shown()).top().view_model.RepositoryListFoldout;
-    try expectEqualStrings("demo", list.repositories.?[0].name); // the last part of its path
+    try expectEqualStrings("demo", list.sections[0].repositories[0].name); // the last part of its path
     try expectEqualStrings(journey.demo, list.current.?);
 
     j.send(.@"repositoryList.toggle", {});
@@ -51,10 +51,11 @@ test "a repository is shown under its alias" {
 
     j.send(.@"repositoryList.toggle", {});
     list = (try j.shown()).top().view_model.RepositoryListFoldout;
-    try expectEqualStrings("Demo app", list.repositories.?[0].name);
-    try expectEqualStrings(journey.demo, list.repositories.?[0].path);
+    const row = list.sections[0].repositories[0];
+    try expectEqualStrings("Demo app", row.name);
+    try expectEqualStrings(journey.demo, row.path);
     // Its alternate, with Option held, names it as the row does.
-    try expectEqualStrings("Demo app in New Window", list.repositories.?[0].inNewWindow);
+    try expectEqualStrings("Demo app in New Window", row.inNewWindow);
     try expectEqual(2, j.app.shared.aliases.get().?.len); // the alias loaded at start is kept
     j.send(.@"repository.copyName", {});
     try expectEqualStrings("Demo app", try copied(j));
@@ -70,7 +71,7 @@ test "a repository is shown under its alias" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("Renamed", (try j.shown()).top().view_model.ChangesView.chrome.repository.?);
     j.send(.@"repositoryList.toggle", {});
-    try expectEqualStrings("Renamed", (try j.shown()).top().view_model.RepositoryListFoldout.repositories.?[0].name);
+    try expectEqualStrings("Renamed", (try j.modelOf(.RepositoryListFoldout)).sections[0].repositories[0].name);
 }
 
 /// The name the toolbar gives the repository open.
@@ -132,7 +133,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     try expectEqual(0, j.app.shared.aliases.get().?.len);
     try expect(!try j.can(.@"repository.alias.remove"));
     j.send(.@"repositoryList.toggle", {});
-    try expectEqualStrings("demo", (try j.modelOf(.RepositoryListFoldout)).repositories.?[0].name);
+    try expectEqualStrings("demo", (try j.modelOf(.RepositoryListFoldout)).sections[0].repositories[0].name);
     // The dialog starts empty again.
     j.send(.@"repository.alias.edit", {});
     try j.expectStack(&.{ .HistoryView, .CreateAliasDialog });
@@ -176,7 +177,7 @@ test "the toolbar names the repository open, after a switch by its alias" {
     j.send(.@"repositoryList.open", {});
     const list = (try j.shown()).top().view_model.RepositoryListFoldout;
     try expectEqualStrings("/r/other", list.current.?);
-    for (list.repositories.?) |item| if (std.mem.eql(u8, item.path, "/r/other"))
+    for (list.sections[0].repositories) |item| if (std.mem.eql(u8, item.path, "/r/other"))
         try expectEqualStrings("Other app", item.name);
     // While the list is open, the toolbar's button closes it.
     j.send(.@"repositoryList.toggle", {});
@@ -384,12 +385,12 @@ test "the app settings show the branch git's global config names for new reposit
     try expect(!holds(j, .@"Op.SaveSettings"));
 }
 
-test "the settings have a pane each for Integrations, Git, Appearance, Prompts and Templates, titled by the one shown" {
+test "the settings have a pane each for Integrations, Git, Appearance, Prompts, Templates and Repositories" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
     var model = (try j.shown()).top().view_model.AppSettingsDialog;
-    const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates };
+    const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates, .repositories };
     try std.testing.expectEqualSlices(t.SettingsPane, all, model.panes.?);
     // A first start shows Integrations.
     try expectEqual(.integrations, model.pane.?);
@@ -1332,7 +1333,7 @@ test "the settings have the same panes whatever the shell can do, and none asks 
         try j.openSettings(.{});
         try j.expectStack(&.{.AppSettingsDialog});
         const panes = (try j.shown()).top().view_model.AppSettingsDialog.panes.?;
-        const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates };
+        const all: []const t.SettingsPane = &.{ .integrations, .git, .appearance, .prompts, .templates, .repositories };
         try std.testing.expectEqualSlices(t.SettingsPane, all, panes);
     }
 }

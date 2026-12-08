@@ -820,9 +820,13 @@ pub const RepositoryItem = struct {
 /// The view model of the list of repositories, which the toolbar's repository button opens
 /// (docs/adr/index.md#0164).
 pub const RepositoryListModel = struct {
-    /// The repositories the filter shows: all of them, in the order they are kept, while it has
-    /// no text, else those whose name or folder's name it matches, the closest first.
-    repositories: ?[]const RepositoryItem = null,
+    /// The repositories the filter shows, by section: the groups in their order, each with a
+    /// header, then the repositories of none under "Other"; one section with no header while no
+    /// group holds a repository. A section has all of its repositories, in the order they are
+    /// kept, while the filter has no text, else those whose name or folder's name it matches, the
+    /// closest first; a section with none is not listed
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    sections: []const RepositorySection = &.{},
     /// The path of the repository that is open.
     current: ?[]const u8 = null,
     /// The text of the filter, which `repositoryList.filter` sets; empty for none.
@@ -830,6 +834,13 @@ pub const RepositoryListModel = struct {
     /// The filter has a text that matches no repository: the list says so in the machine's
     /// words, "Sorry, I can't find that repository" (`texts.no_repository_found`).
     noneFound: bool = false,
+};
+
+/// A section of the list of repositories: the name of its group, or "Other", over its rows; null
+/// where the list has one section.
+pub const RepositorySection = struct {
+    header: ?[]const u8 = null,
+    repositories: []const RepositoryItem,
 };
 
 /// A branch as the comparison lists it to compare with
@@ -976,6 +987,24 @@ pub const FormDialogModel = struct {
     /// The place of the template selected, whose name and message the pane shows; null while none
     /// is, when the two fields can't be edited.
     selectedTemplate: ?u32 = null,
+    /// The names of the groups of the repositories, a row each of the pane Repositories in their
+    /// order, and an item each of a repository's pop-up button after "None"; null for another dialog
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    groups: ?[]const []const u8 = null,
+    /// The place of the group selected, whose name the pane shows; null while none is, when the
+    /// name can't be edited.
+    selectedGroup: ?u32 = null,
+    /// The repositories GitDesk keeps, in the order they were added, each with the group it is in;
+    /// null for another dialog.
+    groupedRepositories: ?[]const GroupedRepository = null,
+};
+
+/// A repository of the pane Repositories: its path, which its help shows, its name, and the place
+/// of its group, null for none.
+pub const GroupedRepository = struct {
+    path: []const u8,
+    name: []const u8,
+    group: ?u32 = null,
 };
 
 /// The view model of `MissingRepositoryView`: the repository of the window that can't be found,

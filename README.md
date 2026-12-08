@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 127 operations,
-  91 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 129 operations,
+  92 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -245,7 +245,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   gone asks whether to remove it from the list
   ([ADR 0223](docs/adr/index.md#0223)). A field at the top of the list filters it by the name
   typed, the closest first, and Return opens the first one shown, as GitHub Desktop's does
-  ([decisions](docs/decisions.md)).
+  ([decisions](docs/decisions.md)). The settings' pane Repositories keeps the repositories in
+  groups the person names, adds and removes, each repository moved between them by a pop-up
+  button of its row; the list shows the groups as its sections under their names, those of no
+  group last under Other, and ends with Edit Groups…, which opens the pane
+  ([ADR 0296](docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
   New Repository… in the dialog that adds a repository opens the dialog that creates one in its
   place, with the path typed as its name and folder, as GitHub Desktop does. Where the folder
   the dialog that creates one names holds a repository GitDesk has in its list, it offers Open
@@ -567,7 +571,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   which can be cancelled. Each repository opens in a window of its own, a repository picked
   from the list in place of the one the window shows, one open elsewhere coming forward, and
   the settings and About are windows of their own, the settings a pane each for Integrations,
-  Git, Appearance, Prompts and Templates, GitDesk's commit templates, under a toolbar, which open at the
+  Git, Appearance, Prompts, Templates, GitDesk's commit templates, and Repositories, the groups
+  of the repositories, under a toolbar, which open at the
   pane shown last and apply each change at once, with no Save and no Cancel
   ([ADR 0260](docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)),
   About with the app's name and version and
@@ -743,7 +748,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 57 parts, each in sessions of its own on a repository and a state of its
+without a person in 58 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

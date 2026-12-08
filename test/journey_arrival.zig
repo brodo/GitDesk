@@ -56,7 +56,7 @@ test "gitdesk over the list of repositories with a filter keeps it, and its text
     try j.expectView(.HistoryView);
     j.send(.@"repositoryList.open", {});
     try expectEqualStrings("eng", (try j.modelOf(.RepositoryListFoldout)).filter);
-    try expectEqual(1, (try j.modelOf(.RepositoryListFoldout)).repositories.?.len);
+    try expectEqual(1, (try j.modelOf(.RepositoryListFoldout)).sections[0].repositories.len);
 }
 
 test "gitdesk history shows the history of the branch checked out in the repository's window" {

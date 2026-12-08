@@ -384,23 +384,17 @@ enum Menus {
         guard let model = gd_model_RepositoryListFoldout(shown.top)?.pointee else { return }
         open.removeItems(after: filter.item)
         let current = optional(model.has_current, model.current)
-        let repositories = model.has_repositories != 0
-            ? list(model.repositories, model.repositories_len) : list(nil, 0)
         filter.first = nil
-        for repository in repositories {
-            let path = text(repository.path)
-            if filter.first == nil, shown.can(GD_ACTION_repository_select) {
-                filter.first = { core.send(path, gd_send_repository_select) }
+        // The groups' sections, each under a header with its name, Other last; one with none
+        // while no group holds a repository (ADR 0296).
+        for (place, section) in list(model.sections, model.sections_len).enumerated() {
+            if let header = optional(section.has_header, section.header) {
+                if place > 0 { open.separate() }
+                let item = NSMenuItem.sectionHeader(title: text(header))
+                item.identifier = NSUserInterfaceItemIdentifier("repositoryList.header:\(place)")
+                open.menu.addItem(item)
             }
-            open.add(text(repository.name), id: "repository:\(path)", action: GD_ACTION_repository_select,
-                     in: shown, on: path == current, subtitle: path) {
-                core.send(path, gd_send_repository_select)
-            }
-            // With Option held, the row opens the repository in a window of its own.
-            open.addAlternate(text(repository.inNewWindow), id: "repository.newWindow:\(path)",
-                              action: GD_ACTION_repository_openInNewWindow, in: shown, subtitle: path) {
-                core.send(path, gd_send_repository_openInNewWindow)
-            }
+            repositoryRows(open, filter: filter, section: section, current: current, shown: shown, core: core)
         }
         if model.noneFound != 0 { open.note(GD_TEXT_no_repository_found, id: "repositoryList.noneFound") }
         open.separate()
@@ -415,7 +409,34 @@ enum Menus {
         for (title, id, action, send) in adds {
             open.add(title, id: id, action: action, in: shown) { core.send(send) }
         }
+        // Edit Groups… opens the settings at the pane Repositories, as Edit Templates… ends the menu
+        // of the commit templates.
+        open.separate()
+        open.add(GD_TEXT_edit_groups_ellipsis, id: "repositoryList.editGroups",
+                 action: GD_ACTION_repositoryList_editGroups, in: shown) {
+            core.send(gd_send_repositoryList_editGroups)
+        }
         open.trim()
+    }
+
+    /// The rows of the repositories of one section of the list, each with its alternate.
+    private static func repositoryRows(_ open: Open, filter: RepositoryFilter, section: gd_RepositorySection,
+                                       current: String?, shown: Shown, core: Core) {
+        for repository in list(section.repositories, section.repositories_len) {
+            let path = text(repository.path)
+            if filter.first == nil, shown.can(GD_ACTION_repository_select) {
+                filter.first = { core.send(path, gd_send_repository_select) }
+            }
+            open.add(text(repository.name), id: "repository:\(path)", action: GD_ACTION_repository_select,
+                     in: shown, on: path == current, subtitle: path) {
+                core.send(path, gd_send_repository_select)
+            }
+            // With Option held, the row opens the repository in a window of its own.
+            open.addAlternate(text(repository.inNewWindow), id: "repository.newWindow:\(path)",
+                              action: GD_ACTION_repository_openInNewWindow, in: shown, subtitle: path) {
+                core.send(path, gd_send_repository_openInNewWindow)
+            }
+        }
     }
 
     private static func undoable(summary: String, description: String, core: Core) {

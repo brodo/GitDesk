@@ -4601,6 +4601,10 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try s.call(.@"State.ShowDiffs", null, .{ .layout = .split, .hideWhitespace = true });
     try s.call(.@"State.TagsToPush", null, .{ .repository = one, .tags = &.{ "v1", "v2" } });
     try s.call(.@"State.PinnedBranches", null, .{ .repository = one, .branches = &.{"release/2026-12"} });
+    try s.call(.@"State.RepositoryGroups", null, .{ .groups = &.{
+        .{ .name = "Work", .repositories = &.{one} },
+        .{ .name = "Empty" },
+    } });
     // Opening names no window: a quit saves them.
     try expectEqual(0, (try s.call(.@"State.Read", null, {})).windows.len);
     try s.call(.@"State.Windows", null, .{ .windows = &.{ two, one } });
@@ -4623,6 +4627,12 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try expectEqual(1, loaded.pinnedBranches.len);
     try expectEqualStrings("release/2026-12", loaded.pinnedBranches[0].branches[0]);
     try expect(std.mem.find(u8, try s.read("state/state.json"), "\"pinnedBranches\"") != null);
+    // The groups of the repositories, an empty one too (ADR 0296).
+    try expectEqual(2, loaded.repositoryGroups.len);
+    try expectEqualStrings("Work", loaded.repositoryGroups[0].name);
+    try expectEqualStrings(one, loaded.repositoryGroups[0].repositories[0]);
+    try expectEqualStrings("Empty", loaded.repositoryGroups[1].name);
+    try expectEqual(0, loaded.repositoryGroups[1].repositories.len);
 
     // The layout Words is written as the unified layout with a field of its own, and read back
     // (docs/adr/0289-the-diff-compares-by-words.md).
@@ -4633,7 +4643,8 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try expect(std.mem.find(u8, file, "\"layout\": \"unified\"") != null);
     try expect(std.mem.find(u8, file, "\"words\": true") != null);
 
-    // Forgetting a repository forgets its alias, its tags and its pins.
+    // Forgetting a repository forgets its alias, its tags and its pins, and takes it out of its
+    // group, which stays.
     try s.call(.@"State.Forget", null, .{ .repository = one });
     try s.restart();
     const left = try s.call(.@"State.Read", null, {});
@@ -4641,6 +4652,8 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try expectEqual(0, left.aliases.len);
     try expectEqual(0, left.tagsToPush.len);
     try expectEqual(0, left.pinnedBranches.len);
+    try expectEqual(2, left.repositoryGroups.len);
+    try expectEqual(0, left.repositoryGroups[0].repositories.len);
     try expect(try s.exists("one/.git")); // forgotten, not deleted
     try s.call(.@"State.Forget", null, .{ .repository = two });
     const none = try s.call(.@"State.Read", null, {});
@@ -4667,6 +4680,21 @@ test "a state file that is not GitDesk's can't be read, and one of another versi
     try expectEqual(2, twice.repositories.len);
     try expectEqualStrings("/r/one", twice.repositories[0]);
     try expectEqualStrings("/r/two", twice.repositories[1]);
+    // A file without groups has none; one whose groups name a repository it doesn't keep, or one
+    // twice, keeps it out, or in its first group (ADR 0296).
+    try expectEqual(0, twice.repositoryGroups.len);
+    try s.restart();
+    try s.write("state/state.json",
+        \\{"repositories": ["/r/one", "/r/two"], "repositoryGroups": [
+        \\  {"name": "A", "repositories": ["/r/one", "/r/gone"]},
+        \\  {"name": "B", "repositories": ["/r/one", "/r/two"]}]}
+    );
+    const groups = (try s.call(.@"State.Read", null, {})).repositoryGroups;
+    try expectEqual(2, groups.len);
+    try expectEqual(1, groups[0].repositories.len);
+    try expectEqualStrings("/r/one", groups[0].repositories[0]);
+    try expectEqual(1, groups[1].repositories.len);
+    try expectEqualStrings("/r/two", groups[1].repositories[0]);
 }
 
 test "the settings are saved with the state, and a prompt turned off stays off after a restart" {

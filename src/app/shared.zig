@@ -57,6 +57,14 @@ pub const Shared = struct {
     pending_templates: Held([]const t.CommitTemplate) = .{},
     /// The place of the commit template the pane Templates has selected; null while none is.
     template: ?u32 = null,
+    /// The groups of the repositories, as the saved state holds them
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    groups: Held([]const t.RepositoryGroup) = .{},
+    /// The groups as the pane Repositories changed them and they wait to be saved, all of them;
+    /// null while no change of them waits.
+    pending_groups: Held([]const t.RepositoryGroup) = .{},
+    /// The place of the group the pane Repositories has selected; null while none is.
+    group: ?u32 = null,
     /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
     /// settings opened
     /// (docs/adr/index.md#0207).
@@ -190,6 +198,8 @@ pub const Shared = struct {
         const selected = shared.templateIn(shared.settings.commitTemplates);
         fields.templateName = if (selected) |template| template.name else "";
         fields.templateText = if (selected) |template| template.text else "";
+        const group = shared.groupIn(shared.groups.get() orelse &.{});
+        fields.groupName = if (group) |g| g.name else "";
         return fields;
     }
 
@@ -199,6 +209,8 @@ pub const Shared = struct {
         const selected = shared.templateIn(shared.templates());
         fields.templateName = if (selected) |template| template.name else "";
         fields.templateText = if (selected) |template| template.text else "";
+        const group = shared.groupIn(shared.repositoryGroups());
+        fields.groupName = if (group) |g| g.name else "";
         const waiting = shared.pending.get() orelse return fields;
         inline for (@typeInfo(t.AppSettingsFields).@"struct".field_names) |name| {
             if (@field(waiting, name)) |value| @field(fields, name) = value;
@@ -249,7 +261,7 @@ pub const Shared = struct {
         var arena: std.heap.ArenaAllocator = .init(shared.gpa);
         defer arena.deinit();
         const a = arena.allocator();
-        const name = forms.newTemplateName(a, applied);
+        const name = forms.newName(a, "New Template", applied);
         const list = must(std.mem.concat(a, t.CommitTemplate, &.{ applied, &.{.{ .name = name, .text = "" }} }));
         shared.applyTemplates(list);
         shared.template = @intCast(list.len - 1);
@@ -272,6 +284,109 @@ pub const Shared = struct {
     /// The pane Templates selects the template at `place`, where the list has one.
     pub fn selectTemplate(shared: *Shared, place: u32) void {
         if (place < shared.templates().len) shared.template = place;
+    }
+
+    // ---- the groups of the repositories ----
+    // (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md)
+
+    /// The groups of the repositories are `list` as saved from now on, a copy of it. The pane
+    /// Repositories selects the first group where it selects none and there is one.
+    pub fn keepGroups(shared: *Shared, list: []const t.RepositoryGroup) void {
+        shared.groups.set(shared.gpa, list);
+        if (shared.group == null and list.len > 0) shared.group = 0;
+    }
+
+    /// The groups of the repositories as they are applied: those saved, with a change that waits
+    /// to be saved over them.
+    pub fn repositoryGroups(shared: *const Shared) []const t.RepositoryGroup {
+        return shared.pending_groups.get() orelse shared.groups.get() orelse &.{};
+    }
+
+    /// The group of `list` at the place the pane Repositories has selected; null where none is,
+    /// or `list` has no such place.
+    fn groupIn(shared: *const Shared, list: []const t.RepositoryGroup) ?t.RepositoryGroup {
+        const place = shared.group orelse return null;
+        return if (place < list.len) list[place] else null;
+    }
+
+    /// The groups applied are `list` from now on: they wait to be saved, unless they are those
+    /// saved and no call writes others.
+    fn applyGroups(shared: *Shared, list: []const t.RepositoryGroup) void {
+        if (shared.pending_groups.get() == null and sameGroups(list, shared.groups.get() orelse &.{})) return;
+        shared.pending_groups.set(shared.gpa, list);
+    }
+
+    /// The group selected is named `name` from now on.
+    pub fn renameGroup(shared: *Shared, name: []const u8) void {
+        const applied = shared.repositoryGroups();
+        const place = shared.group orelse return;
+        if (place >= applied.len) return;
+        const list = must(shared.gpa.dupe(t.RepositoryGroup, applied));
+        defer shared.gpa.free(list);
+        list[place].name = name;
+        shared.applyGroups(list);
+    }
+
+    /// A new group, empty, ends the list, with a name no other has, and is selected.
+    pub fn addGroup(shared: *Shared) void {
+        const applied = shared.repositoryGroups();
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const name = forms.newName(a, "New Group", applied);
+        const list = must(std.mem.concat(a, t.RepositoryGroup, &.{ applied, &.{.{ .name = name }} }));
+        shared.applyGroups(list);
+        shared.group = @intCast(list.len - 1);
+    }
+
+    /// The group selected leaves the list, its repositories in no group then, and the one after
+    /// it is selected, else the one before it, else none.
+    pub fn removeGroup(shared: *Shared) void {
+        const applied = shared.repositoryGroups();
+        const place = shared.group orelse return;
+        if (place >= applied.len) return;
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const kept = [_][]const t.RepositoryGroup{ applied[0..place], applied[place + 1 ..] };
+        const list = must(std.mem.concat(arena.allocator(), t.RepositoryGroup, &kept));
+        shared.applyGroups(list);
+        shared.group = if (list.len == 0) null else @min(place, list.len - 1);
+    }
+
+    /// The pane Repositories selects the group at `place`, where the list has one.
+    pub fn selectGroup(shared: *Shared, place: u32) void {
+        if (place < shared.repositoryGroups().len) shared.group = place;
+    }
+
+    /// The repository `repository` is in the group at `place` from now on, at its end, or in none
+    /// for null.
+    pub fn moveToGroup(shared: *Shared, repository: []const u8, place: ?u32) void {
+        const applied = shared.repositoryGroups();
+        if (place) |p| if (p >= applied.len) return;
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        shared.applyGroups(regrouped(arena.allocator(), applied, repository, place));
+    }
+
+    /// The repository `repository`, which GitDesk forgot, is in no group, saved or applied: the
+    /// saved state took it out of its group as it forgot it.
+    pub fn ungroup(shared: *Shared, repository: []const u8) void {
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        if (shared.groups.get()) |saved| shared.groups.set(shared.gpa, regrouped(a, saved, repository, null));
+        if (shared.pending_groups.get()) |waiting| {
+            shared.pending_groups.set(shared.gpa, regrouped(a, waiting, repository, null));
+        }
+    }
+
+    /// The group the repository `repository` is in, by its place among the groups applied; null
+    /// for none.
+    pub fn groupOf(shared: *const Shared, repository: []const u8) ?u32 {
+        for (shared.repositoryGroups(), 0..) |group, place| {
+            for (group.repositories) |path| if (eql(path, repository)) return @intCast(place);
+        }
+        return null;
     }
 
     /// `value`, of the field `field` of the settings, waits to be saved, unless it is what was saved
@@ -305,6 +420,9 @@ pub const Shared = struct {
     /// A call of the settings that wrote `request` is done: what waits and is now saved waits no
     /// more. What was applied since, and differs, waits for the call that follows it.
     pub fn settingsSaved(shared: *Shared, request: t.AppSettingsRequest) void {
+        if (request.repositoryGroups) |written| if (shared.pending_groups.get()) |waiting| {
+            if (sameGroups(written.groups, waiting)) shared.pending_groups.clear();
+        };
         if (request.settings) |written| {
             if (written.pane == shared.pane) shared.pane_waits = false;
             if (shared.pending_templates.get()) |waiting| {
@@ -331,6 +449,11 @@ pub const Shared = struct {
         const saved = shared.settings.commitTemplates.len;
         if (shared.template) |place| if (place >= saved) {
             shared.template = if (saved == 0) null else @intCast(saved - 1);
+        };
+        shared.pending_groups.clear();
+        const groups = shared.repositoryGroups().len;
+        if (shared.group) |place| if (place >= groups) {
+            shared.group = if (groups == 0) null else @intCast(groups - 1);
         };
     }
 
@@ -373,6 +496,8 @@ pub const Shared = struct {
         shared.settings_held.clear();
         shared.pending.clear();
         shared.pending_templates.clear();
+        shared.groups.clear();
+        shared.pending_groups.clear();
         shared.opens.clear();
         shared.handoff.clear();
         shared.home.clear();
@@ -390,6 +515,34 @@ fn sameTemplates(x: []const t.CommitTemplate, y: []const t.CommitTemplate) bool 
     if (x.len != y.len) return false;
     for (x, y) |one, other| if (!eql(one.name, other.name) or !eql(one.text, other.text)) return false;
     return true;
+}
+
+/// The two lists hold the same groups, each with the same name and repositories, in the same order.
+fn sameGroups(x: []const t.RepositoryGroup, y: []const t.RepositoryGroup) bool {
+    if (x.len != y.len) return false;
+    for (x, y) |one, other| {
+        if (!eql(one.name, other.name) or one.repositories.len != other.repositories.len) return false;
+        for (one.repositories, other.repositories) |a, b| if (!eql(a, b)) return false;
+    }
+    return true;
+}
+
+/// `groups` with `repository` at the end of the group at `place` and in no other, or in none for
+/// null, allocated in `a`.
+fn regrouped(
+    a: Allocator,
+    groups: []const t.RepositoryGroup,
+    repository: []const u8,
+    place: ?u32,
+) []const t.RepositoryGroup {
+    const list = must(a.dupe(t.RepositoryGroup, groups));
+    for (list, 0..) |*group, i| {
+        var kept: std.ArrayList([]const u8) = .empty;
+        for (group.repositories) |path| if (!eql(path, repository)) must(kept.append(a, path));
+        if (place) |p| if (p == i) must(kept.append(a, repository));
+        group.repositories = kept.items;
+    }
+    return list;
 }
 
 /// A working tree a call read for a window that opens, and its status.

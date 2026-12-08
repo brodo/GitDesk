@@ -68,6 +68,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
                 .{ .@"Git.SetGlobalConfig" = .{ .key = .initDefaultBranch, .value = branch } }
             else
                 null,
+            if (r.repositoryGroups) |groups| .{ .@"State.RepositoryGroups" = groups } else null,
             if (r.settings) |settings| .{ .@"State.Settings" = settings } else null,
         },
         // The tools first: the shell's read of the programs ends the call.
@@ -352,6 +353,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ShowSettingsPane",
         .@"Op.SelectTemplate",
         .@"Op.EditTemplates",
+        .@"Op.SelectGroup",
+        .@"Op.EditGroups",
         .@"Op.PickCommitTemplate",
         => &.{},
     };

@@ -79,11 +79,17 @@ pub const operations: []const uim.def.Operation = &.{
     // Edit Templates… of the commit form's menu: the settings show the pane Templates, in their
     // window, which comes forward where it is open.
     .{ .name = .@"Op.EditTemplates", .then = .open(.Settings), .mode = .concurrent },
-    // Write what waits of git's global identity, then save the app's settings with the core's
-    // state (ADR 0119). A call that replaces one in flight writes what that one would have.
+    // A group of the repositories selected in the pane Repositories, which is not saved; Edit
+    // Groups… of the list of repositories shows that pane, as Edit Templates… shows Templates
+    // (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    .{ .name = .@"Op.SelectGroup", .then = .stay, .mode = .concurrent },
+    .{ .name = .@"Op.EditGroups", .then = .open(.Settings), .mode = .concurrent },
+    // Write what waits of git's global identity, and of the groups of the repositories, then save
+    // the app's settings with the core's state (ADR 0119, ADR 0296). A call that replaces one in
+    // flight writes what that one would have.
     .{
         .name = .@"Op.SaveSettings",
-        .effects = &.{ .@"Git.SetGlobalConfig", .@"State.Settings" },
+        .effects = &.{ .@"Git.SetGlobalConfig", .@"State.RepositoryGroups", .@"State.Settings" },
         .then = .stay,
         .mode = .concurrent,
         .request = t.AppSettingsRequest,

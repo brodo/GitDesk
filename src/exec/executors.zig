@@ -77,6 +77,7 @@ pub const routed = [_]M.Effect{
     .@"State.Windows",
     .@"State.TagsToPush",
     .@"State.PinnedBranches",
+    .@"State.RepositoryGroups",
     // git itself, and its global config.
     .@"Git.Version",
     .@"Git.Identity",
@@ -402,6 +403,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"State.Windows" => s.update(io, store.saveWindows, .{request}),
         .@"State.TagsToPush" => s.update(io, store.saveTagsToPush, .{request}),
         .@"State.PinnedBranches" => s.update(io, store.savePinnedBranches, .{request}),
+        .@"State.RepositoryGroups" => s.update(io, store.saveRepositoryGroups, .{request}),
         .@"Git.Version" => repositories.readVersion(work),
         .@"Git.Identity" => repositories.readIdentity(work),
         .@"Git.SetGlobalConfig" => repositories.setGlobalConfig(work, request),

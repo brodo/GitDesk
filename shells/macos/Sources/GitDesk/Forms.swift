@@ -661,7 +661,9 @@ enum FormFields {
     /// branch a new repository starts on, with the button that opens the file; Appearance, the box
     /// that shows the Reflog in the sidebar; Prompts, a box per
     /// prompt under a label of its own, and what a branch switch does with the changes; Templates,
-    /// the list of the commit templates beside the name and the message of the one selected.
+    /// the list of the commit templates beside the name and the message of the one selected;
+    /// Repositories, the list of the groups beside the name of the one selected and the
+    /// repositories, each with its group.
     static func settings(core: Core) -> [gd_SettingsPane: [Row]] {
         let form = GD_FORM_AppSettingsDialog
         let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,
@@ -719,12 +721,12 @@ enum FormFields {
         // the name and the message of the one selected, which can't be edited while none is
         // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
         let selected: (Shown) -> Bool = { model($0).map { $0.has_selectedTemplate != 0 } ?? false }
-        let templateList = TemplateList(core: core)
+        let templateList = NameList(core: core, kind: .templates)
         let templateName = f.text("templateName", GD_AppSettingsDialog_templateName, has: \.has_templateName,
                                   value: \.templateName, editable: selected, applies: GD_SettingsField_templateName,
                                   edit: gd_edit_AppSettingsDialog_templateName)
         let templateText = f.lines("templateText", GD_AppSettingsDialog_templateText, has: \.has_templateText,
-                                   value: \.templateText, monospaced: false, height: TemplateList.height - 112,
+                                   value: \.templateText, monospaced: false, height: NameList.height - 112,
                                    editable: selected, applies: GD_SettingsField_templateText,
                                    edit: gd_edit_AppSettingsDialog_templateText)
         let templateFields = group([templateName, templateText])
@@ -735,6 +737,35 @@ enum FormFields {
         let templates = Row(view: templatePane, render: { shown, current in
             templateList.render(shown)
             templateFields.render(shown, current: current)
+        })
+        // Repositories: the list of the groups with + and − under it, and beside it the name of the
+        // one selected, which can't be edited while none is, over the repositories GitDesk keeps,
+        // each with the pop-up button of its group
+        // (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+        let groupSelected: (Shown) -> Bool = { model($0).map { $0.has_selectedGroup != 0 } ?? false }
+        let groupList = NameList(core: core, kind: .groups)
+        let groupName = f.text("groupName", GD_AppSettingsDialog_groupName, has: \.has_groupName,
+                               value: \.groupName, editable: groupSelected, applies: GD_SettingsField_groupName,
+                               edit: gd_edit_AppSettingsDialog_groupName)
+        let reposLabel = GitDesk.label(GD_TEXT_group_repositories)
+        reposLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        let groupedRepositories = GroupedRepositoryList(core: core, height: NameList.height - 112)
+        let reposColumn = column([reposLabel, groupedRepositories.view], spacing: 6)
+        for part in reposColumn.arrangedSubviews {
+            part.widthAnchor.constraint(equalTo: reposColumn.widthAnchor).isActive = true
+        }
+        let groupFields = column([groupName.view, reposColumn], spacing: 16)
+        for part in groupFields.arrangedSubviews {
+            part.widthAnchor.constraint(equalTo: groupFields.widthAnchor).isActive = true
+        }
+        let groupPane = row([groupList.view, groupFields], spacing: 16)
+        groupPane.alignment = .top
+        groupPane.distribution = .fill
+        groupFields.setContentHuggingPriority(.init(1), for: .horizontal)
+        let groups = Row(view: groupPane, render: { shown, current in
+            groupList.render(shown)
+            groupName.render(shown, current: current)
+            groupedRepositories.render(shown)
         })
         return [
             GD_SettingsPane_integrations: [
@@ -770,6 +801,7 @@ enum FormFields {
                          edit: gd_edit_AppSettingsDialog_branchSwitchBehavior),
             ],
             GD_SettingsPane_templates: [templates],
+            GD_SettingsPane_repositories: [groups],
         ]
     }
 }

@@ -37,6 +37,8 @@ fn facts(app: *const Window) forms.Facts {
         .editedRemote = app.edited_remote.get(),
         .found = app.shared.found(),
         .settings = app.shared.settings,
+        .groups = app.shared.repositoryGroups(),
+        .group = app.shared.group,
         .counts = s.branchCounts,
         .issues = app.issues.get() orelse .{},
         .unrelated = if (app.merge_preview.get()) |preview|
@@ -307,7 +309,7 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
             // What git takes: the name and the email without the white space around them, the
             // branch as it will be saved.
             const normal = switch (f) {
-                .name, .email, .templateName => forms.trimmed(value),
+                .name, .email, .templateName, .groupName => forms.trimmed(value),
                 .defaultBranch => forms.sanitizeRef(a, value),
                 else => value,
             };
@@ -315,6 +317,8 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
             // takes (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
             switch (f) {
                 .templateName, .templateText => app.shared.applyTemplate(f, normal),
+                // And the name of the group selected (ADR 0296).
+                .groupName => app.shared.renameGroup(normal),
                 else => app.shared.apply(f, normal),
             }
             // A text field left shows what is saved of it: "my trunk" as my-trunk.
@@ -347,6 +351,25 @@ pub fn showTemplate(app: *Window, change: TemplateChange) void {
     const touched = app.touched.getPtr(.AppSettingsDialog);
     touched.unset(@backingInt(t.SettingsField.templateName));
     touched.unset(@backingInt(t.SettingsField.templateText));
+}
+
+/// What the pane Repositories does to the groups: adds one, removes the one selected, or selects
+/// the one at a place.
+pub const GroupChange = union(enum) { add, remove, select: u32 };
+
+/// The pane Repositories changed the groups or the one selected: the form of this window shows the
+/// name of the one selected then, untouched, whatever was typed and not applied
+/// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+pub fn showGroup(app: *Window, change: GroupChange) void {
+    const shared = app.shared;
+    switch (change) {
+        .add => shared.addGroup(),
+        .remove => shared.removeGroup(),
+        .select => |place| shared.selectGroup(place),
+    }
+    if (app.forms.get(.AppSettingsDialog) == null) return;
+    app.forms.edit(.AppSettingsDialog, .{ .groupName = shared.appliedFields().groupName });
+    app.touched.getPtr(.AppSettingsDialog).unset(@backingInt(t.SettingsField.groupName));
 }
 
 /// A change of the settings failed to save, or ended unsaved: nothing waits, and the form, if

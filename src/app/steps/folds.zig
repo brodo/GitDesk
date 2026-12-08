@@ -46,6 +46,7 @@ pub fn fold(
             shared.open_worktrees.set(app.gpa, saved.worktrees);
             shared.tags_to_push.set(app.gpa, saved.tagsToPush);
             shared.pinned_branches.set(app.gpa, saved.pinnedBranches);
+            shared.keepGroups(saved.repositoryGroups);
             // The windows a quit saved open again, those of the repositories the list holds; with
             // none, the window of no repository opens
             // (docs/adr/0235-what-gitdesk-saves-on-disk.md).
@@ -84,6 +85,7 @@ pub fn fold(
         // The settings as they were saved (ADR 0119), and what of git's global config a change of
         // them wrote, each as its step ends (ADR 0260).
         .@"State.Settings" => app.shared.keepSettings(call.step.?.@"State.Settings"),
+        .@"State.RepositoryGroups" => app.shared.keepGroups(call.step.?.@"State.RepositoryGroups".groups),
         .@"Git.SetGlobalConfig" => if (op == .@"Op.SaveSettings") {
             app.shared.configWritten(call.step.?.@"Git.SetGlobalConfig");
         },
@@ -245,12 +247,17 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"settings.apply" => |applied| app.applySetting(applied.field),
             .@"settings.template.add" => app.showTemplate(.add),
             .@"settings.template.remove" => app.showTemplate(.remove),
+            .@"settings.group.add" => app.showGroup(.add),
+            .@"settings.group.remove" => app.showGroup(.remove),
+            .@"settings.repository.group" => |move| app.shared.moveToGroup(move.repository, move.group),
         },
         .@"Op.ShowSettingsPane" => switch (call.action) {
             .@"settings.pane.select" => |picked| app.shared.showPane(picked.pane),
         },
         .@"Op.SelectTemplate" => app.showTemplate(.{ .select = call.action.@"settings.template.select".place }),
         .@"Op.EditTemplates" => app.shared.showPane(.templates),
+        .@"Op.SelectGroup" => app.showGroup(.{ .select = call.action.@"settings.group.select".place }),
+        .@"Op.EditGroups" => app.shared.showPane(.repositories),
         .@"Op.PickCommitTemplate" => app.pickTemplate(call.params),
         .@"Op.SaveSettings" => app.shared.settingsSaved(call.request),
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
@@ -722,6 +729,8 @@ fn repositoryRemoved(app: *Window, removed: []const u8) void {
     app.shared.setTagsWaiting(removed, &.{});
     // Nor has it a branch pinned (ADR 0293).
     app.shared.setPinned(removed, &.{});
+    // It leaves its group, which stays (ADR 0296).
+    app.shared.ungroup(removed);
     // Nor does any of its working trees keep a commit form.
     app.shared.dropDraftsOf(removed);
     // The list holds it no more, and lost nothing else.

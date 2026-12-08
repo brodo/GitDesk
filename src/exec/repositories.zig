@@ -25,6 +25,7 @@ pub fn readState(work: *Work) !t.SavedState {
         .settings = saved.settings,
         .tagsToPush = saved.tagsToPush,
         .pinnedBranches = saved.pinnedBranches,
+        .repositoryGroups = saved.repositoryGroups,
     };
 }
 

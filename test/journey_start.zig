@@ -773,7 +773,7 @@ test "the blank slate opens the list, where a repository whose folder is gone as
     try j.expectStack(&.{ .NoRepositoriesView, .RepositoryListFoldout });
     const list = try j.modelOf(.RepositoryListFoldout);
     try expectEqual(null, list.current);
-    try expectEqualStrings("/r/gone", list.repositories.?[0].path);
+    try expectEqualStrings("/r/gone", list.sections[0].repositories[0].path);
     // The list is global: over the blank slate, it offers the menu bar's actions but those that act
     // on the repository open.
     for (of_the_repository_open) |action| if (try j.can(action)) {

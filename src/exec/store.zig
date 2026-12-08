@@ -53,6 +53,9 @@ pub const Saved = struct {
     /// The branches pinned to the top of the sidebar, of each repository that has any
     /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
     pinnedBranches: []const t.RepositoryBranches = &.{},
+    /// The groups the person made of the repositories, in the order of the settings' pane, an
+    /// empty one too (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    repositoryGroups: []const t.RepositoryGroup = &.{},
 
     pub fn knows(saved: *const Saved, repository: []const u8) bool {
         for (saved.repositories) |known| if (std.mem.eql(u8, known, repository)) return true;
@@ -141,6 +144,7 @@ pub const Store = struct {
         // GitDesk writes a repository once; a file edited by hand may name one twice, which is
         // the one it names first.
         saved.repositories = try withoutDoubles(arena, saved.repositories);
+        saved.repositoryGroups = try groupsOfKnown(arena, &saved);
         saved.diff = shown(saved.diff);
         return saved;
     }
@@ -188,6 +192,22 @@ fn shown(settings: t.DiffSettings) t.DiffSettings {
     if (settings.words) read.layout = .words;
     read.words = false;
     return read;
+}
+
+/// The groups of `saved`, each with the repositories of it the state knows and no group before it
+/// names: a file edited by hand may name a repository twice, or one it doesn't list.
+fn groupsOfKnown(arena: Allocator, saved: *const Saved) Allocator.Error![]const t.RepositoryGroup {
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    const groups = try arena.alloc(t.RepositoryGroup, saved.repositoryGroups.len);
+    for (groups, saved.repositoryGroups) |*out, group| {
+        var kept: std.ArrayList([]const u8) = .empty;
+        for (group.repositories) |path| {
+            if (!saved.knows(path) or (try seen.getOrPut(arena, path)).found_existing) continue;
+            try kept.append(arena, path);
+        }
+        out.* = .{ .name = group.name, .repositories = kept.items };
+    }
+    return groups;
 }
 
 /// `paths` in their order, each where it is named first.
@@ -240,6 +260,20 @@ pub fn forget(saved: *Saved, arena: Allocator, forgotten: t.ForgetRepository) Al
     saved.worktrees = (try withoutWorktreeOf(saved, arena, repository)).items;
     try saveTagsToPush(saved, arena, .{ .repository = repository });
     try savePinnedBranches(saved, arena, .{ .repository = repository });
+    // It leaves its group, which stays.
+    const groups = try arena.alloc(t.RepositoryGroup, saved.repositoryGroups.len);
+    for (groups, saved.repositoryGroups) |*out, group| {
+        var kept: std.ArrayList([]const u8) = .empty;
+        for (group.repositories) |path| if (!std.mem.eql(u8, path, repository)) try kept.append(arena, path);
+        out.* = .{ .name = group.name, .repositories = kept.items };
+    }
+    saved.repositoryGroups = groups;
+}
+
+/// The groups of the repositories are `saved_groups.groups` from now on
+/// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+pub fn saveRepositoryGroups(saved: *Saved, _: Allocator, saved_groups: t.RepositoryGroups) Allocator.Error!void {
+    saved.repositoryGroups = saved_groups.groups;
 }
 
 /// The branches of `pinned.repository` pinned to the top of the sidebar are `pinned.branches`:

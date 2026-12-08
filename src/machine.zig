@@ -668,6 +668,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
         // The pane Templates has a commit template selected (ADR 0292).
         .{ .name = .templateSelected, .reads = &.{.state(.@"app.templateSelected")} },
+        // The pane Repositories has a group selected (ADR 0296).
+        .{ .name = .groupSelected, .reads = &.{.state(.@"app.groupSelected")} },
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{
             .window(.@"repo.hasRemote"),
             .window(.@"repo.remoteStatus"),
@@ -1255,6 +1257,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"State.TagsToPush", .request = t.RepositoryTags, .turn = .SavedState },
         // The branches of a repository pinned to the top of the sidebar (ADR 0293).
         .{ .name = .@"State.PinnedBranches", .request = t.RepositoryBranches, .turn = .SavedState },
+        // The groups of the repositories, all of them (ADR 0296).
+        .{ .name = .@"State.RepositoryGroups", .request = t.RepositoryGroups, .turn = .SavedState },
         // ---- git itself: the program the settings name, and its version (ADR 0162) ----
         .{ .name = .@"Git.Version", .result = t.GitVersion },
         // ---- git's global config ----

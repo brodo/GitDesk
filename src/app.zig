@@ -918,6 +918,7 @@ pub const Window = struct {
     pub const onClose = form_hooks.onClose;
     pub const applySetting = form_hooks.applySetting;
     pub const showTemplate = form_hooks.showTemplate;
+    pub const showGroup = form_hooks.showGroup;
     const settingsNotSaved = form_hooks.settingsNotSaved;
 
     // ---- hooks: a call's request, and what it acts on ----

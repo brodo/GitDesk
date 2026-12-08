@@ -171,6 +171,9 @@ pub const SavedState = struct {
     /// The branches pinned to the top of the sidebar, of each repository that has any
     /// (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
     pinnedBranches: []const RepositoryBranches = &.{},
+    /// The groups the person made of the repositories, in the order of the settings' pane
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    repositoryGroups: []const settings.RepositoryGroup = &.{},
 };
 
 /// The local branches pinned to the top of the sidebar of the repository `repository`, the path

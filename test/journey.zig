@@ -88,6 +88,8 @@ pub const Options = struct {
     tags_to_push: []const t.RepositoryTags = &.{},
     /// The branches the saved state says are pinned.
     pinned_branches: []const t.RepositoryBranches = &.{},
+    /// The groups of the repositories the saved state keeps.
+    repository_groups: []const t.RepositoryGroup = &.{},
     /// The branch a new repository starts on that git's global config names, if any.
     new_repository_branch: ?[]const u8 = null,
     /// What the app core is created with: a shell that can do every case, unless a journey of what
@@ -504,6 +506,7 @@ pub const Journey = struct {
             .settings = options.settings,
             .tagsToPush = options.tags_to_push,
             .pinnedBranches = options.pinned_branches,
+            .repositoryGroups = options.repository_groups,
         };
     }
 

@@ -287,7 +287,16 @@ starts with # is left out, and text in angle brackets is a placeholder. The firs
 selected as the pane opens. A new installation has one, Conventional Commits. + adds "New
 Template", or "New Template 2" and on where that name is taken, and selects it; − removes the
 template selected and selects the next, else the one before; with none selected the fields are
-empty and dimmed.
+empty and dimmed. The pane Repositories is drawn the same (`NameList`, of the kind `groups`): the
+groups of the repositories by name, + and − under them, beside the Name of the one selected and,
+under it, the repositories GitDesk keeps, each a row with its name, its folder as its help, and a
+pop-up button of its group, None and the groups by name
+([ADR 0296](../adr/0296-repositories-are-kept-in-groups-the-person-names.md)). A pop-up rather
+than a drag onto a group moves a repository: it shows each one's group at a glance, and is
+reached by the keyboard and VoiceOver as by the pointer, where the page of drag and drop asks a
+drag for such a second way all the same. + adds "New Group", numbered as a template is; − removes
+the group selected, its repositories in none then; a name that is empty or another group's,
+whatever the case, shows its error and saves nothing.
 
 ## A list whose rows nest
 
@@ -398,7 +407,13 @@ Desktop's field over its list does; it sends `repositoryList.filter` at each key
 menu's rows under it are drawn again from each event while it is open. While the filter matches
 no repository, a dimmed item says the core's sentence, "Sorry, I can't find that repository".
 Return picks the first repository shown while the field has a text; Escape closes the menu, as
-it closes any menu.
+it closes any menu. Where groups hold repositories, the menu's rows are in sections, each under
+a section header (`NSMenuItem.sectionHeader`) with the group's name and after a separator, the
+repositories of no group last under "Other", as the Menus page groups related items between
+separators; the filter keeps in each section the repositories it matches, and a section with
+none goes with its header. The menu ends with Edit Groups…, after a separator, which opens the
+settings at the pane Repositories
+([ADR 0296](../adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
 
 ## A status line under a list
 
@@ -1273,14 +1288,16 @@ GitDesk: App › Settings… ⌘, opens the settings in a window of their own, w
 where it is open, with its close button alone, minimize and zoom dimmed
 ([ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)). Its toolbar,
 in the system's style of a settings window, has a button per pane, Integrations, Git, Appearance,
-Prompts and Templates, each with its symbol and its name, the one of the pane shown selected; it
-can't be customized or hidden. Integrations holds pop-up buttons of the External editor and the
-Terminal, each "Default" first, and of the Diff tool and the Merge tool, each "None" first, then
-the tools found installed. Appearance holds what the window shows: the box "Show Reflog in
+Prompts, Templates and Repositories, each with its symbol and its name, the one of the pane shown
+selected; it can't be customized or hidden. Integrations holds pop-up buttons of the External
+editor and the Terminal, each "Default" first, and of the Diff tool and the Merge tool, each
+"None" first, then the tools found installed. Appearance holds what the window shows: the box
+"Show Reflog in
 the sidebar", which, cleared, takes the Reflog out of the sidebar and View › Reflog, and moves a
-window that shows it to the History. Templates is a list of the commit templates beside the Name and the Message
-of the one selected
-([A list that people add to](#a-list-that-people-add-to)), 640 points wide where the other
+window that shows it to the History. Templates is a list of the commit templates beside the
+Name and the Message of the one selected, and Repositories a list of the groups of the
+repositories beside the Name of the one selected and the repositories, each with its group
+([A list that people add to](#a-list-that-people-add-to)), each 640 points wide where the other
 panes are 480, so that the fields keep a form's width beside the list. The window is titled by
 the pane shown, takes the size of that pane, and opens at the pane
 viewed last, which the core keeps with the settings. A pane is a column of its settings, a label

@@ -13,11 +13,11 @@ import CGitDesk
 
 @MainActor
 final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
-    /// The width of a pane: Templates, whose list stands beside its fields, is wider than the
-    /// columns of the others.
+    /// The width of a pane: Templates and Repositories, whose lists stand beside their fields, are
+    /// wider than the columns of the others.
     static let width: CGFloat = 480
     private static func width(of pane: gd_SettingsPane) -> CGFloat {
-        pane == GD_SettingsPane_templates ? 640 : width
+        pane == GD_SettingsPane_templates || pane == GD_SettingsPane_repositories ? 640 : width
     }
     /// The space between the edge of the window and the pane.
     private static let inset: CGFloat = 20
@@ -28,6 +28,7 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
         GD_SettingsPane_appearance: "circle.lefthalf.filled",
         GD_SettingsPane_prompts: "exclamationmark.bubble",
         GD_SettingsPane_templates: "doc.text",
+        GD_SettingsPane_repositories: "folder",
     ]
     /// The identifier of each pane's button, which a UI script names it by.
     private static let identifiers: [gd_SettingsPane: NSToolbarItem.Identifier] = [
@@ -36,6 +37,7 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
         GD_SettingsPane_appearance: NSToolbarItem.Identifier("settings.pane.appearance"),
         GD_SettingsPane_prompts: NSToolbarItem.Identifier("settings.pane.prompts"),
         GD_SettingsPane_templates: NSToolbarItem.Identifier("settings.pane.templates"),
+        GD_SettingsPane_repositories: NSToolbarItem.Identifier("settings.pane.repositories"),
     ]
 
     let window = SheetWindow(width: SettingsPanel.width)
@@ -177,21 +179,53 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
     }
 }
 
-/// The list of GitDesk's commit templates of the pane Templates, as a list of macOS that people add
-/// to and remove from: a table of their names in a bordered box, without a heading, as the
-/// window's title names what it lists, and + and − under it, joined to its foot. A row clicked
-/// selects its template, whose name and message the fields beside the list show; + adds one and −
-/// removes the one selected, enabled while the event offers it. The row selected is the model's
+/// A list of names in a pane of the settings, as a list of macOS that people add to and remove
+/// from: a table of the names in a bordered box, without a heading, as the window's title names
+/// what it lists, and + and − under it, joined to its foot. A row clicked selects what it names,
+/// whose details the fields beside the list show; + adds one and − removes the one selected,
+/// enabled while the event offers it. The row selected is the model's. The pane Templates lists
+/// GitDesk's commit templates, the pane Repositories the groups of the repositories
 /// (docs/ux/macos-conventions.md, "A list that people add to";
-/// docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+/// docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md;
+/// docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
 @MainActor
-final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    /// How tall the list is with its buttons, which the message beside it and its help end with.
+final class NameList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    /// What a list names, and what its buttons and rows send.
+    struct Kind {
+        /// What one row names, which its identifiers are made of: `settings.<one>s` the table,
+        /// `settings.<one>.add` and `.remove` the buttons, `settings.<one>:<row>` a row.
+        let one: String
+        let pane: gd_SettingsPane
+        let add: (action: gd_action_id, send: Send, words: String)
+        let remove: (action: gd_action_id, send: Send, words: String)
+        let names: (gd_FormDialogModel) -> [String]
+        let selected: (gd_FormDialogModel) -> Int?
+        let select: @MainActor (Core, UInt32) -> Void
+
+        static var templates: Kind { Kind(
+            one: "template", pane: GD_SettingsPane_templates,
+            add: (GD_ACTION_settings_template_add, gd_send_settings_template_add, GD_TEXT_add_template),
+            remove: (GD_ACTION_settings_template_remove, gd_send_settings_template_remove, GD_TEXT_remove_template),
+            names: { $0.has_templates != 0 ? list($0.templates, $0.templates_len).map { text($0) } : [] },
+            selected: { optional($0.has_selectedTemplate, $0.selectedTemplate).map(Int.init) },
+            select: { $0.send(gd_TemplateChoice(place: $1), gd_send_settings_template_select) }) }
+
+        static var groups: Kind { Kind(
+            one: "group", pane: GD_SettingsPane_repositories,
+            add: (GD_ACTION_settings_group_add, gd_send_settings_group_add, GD_TEXT_add_group),
+            remove: (GD_ACTION_settings_group_remove, gd_send_settings_group_remove, GD_TEXT_remove_group),
+            names: { $0.has_groups != 0 ? list($0.groups, $0.groups_len).map { text($0) } : [] },
+            selected: { optional($0.has_selectedGroup, $0.selectedGroup).map(Int.init) },
+            select: { $0.send(gd_GroupChoice(place: $1), gd_send_settings_group_select) }) }
+    }
+
+    /// How tall the list is with its buttons, which the fields beside it end with.
     static let height: CGFloat = 320
     /// Wide enough for a name such as Conventional Commits.
-    private static let width: CGFloat = 200
+    static let width: CGFloat = 200
     let view: NSView
     private let core: Core
+    private let kind: Kind
     private let table = NSTableView()
     private let scroll = NSScrollView()
     private let add: ActionButton
@@ -201,14 +235,14 @@ final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The selection of the table is being set from an event, not by the user.
     private var applying = false
 
-    init(core: Core) {
+    init(core: Core, kind: Kind) {
         self.core = core
-        add = ActionButton("", identifier: "settings.template.add", stands: GD_ACTION_settings_template_add) {
-            core.send(gd_send_settings_template_add)
+        self.kind = kind
+        add = ActionButton("", identifier: "settings.\(kind.one).add", stands: kind.add.action) {
+            core.send(kind.add.send)
         }
-        remove = ActionButton("", identifier: "settings.template.remove",
-                              stands: GD_ACTION_settings_template_remove) {
-            core.send(gd_send_settings_template_remove)
+        remove = ActionButton("", identifier: "settings.\(kind.one).remove", stands: kind.remove.action) {
+            core.send(kind.remove.send)
         }
         let buttons = row([add, remove, NSView()], spacing: 0)
         view = column([scroll, buttons], spacing: 0)
@@ -222,14 +256,14 @@ final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.allowsEmptySelection = true
         table.dataSource = self
         table.delegate = self
-        table.setAccessibilityIdentifier("settings.templates")
-        table.setAccessibilityLabel(text(gd_SettingsPane_text(GD_SettingsPane_templates)))
+        table.setAccessibilityIdentifier("settings.\(kind.one)s")
+        table.setAccessibilityLabel(text(gd_SettingsPane_text(kind.pane)))
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .bezelBorder
-        for (button, image, words) in [(add, NSImage.addTemplateName, GD_TEXT_add_template),
-                                       (remove, NSImage.removeTemplateName, GD_TEXT_remove_template)] {
+        for (button, image, words) in [(add, NSImage.addTemplateName, kind.add.words),
+                                       (remove, NSImage.removeTemplateName, kind.remove.words)] {
             button.bezelStyle = .smallSquare
             button.image = NSImage(named: image)
             button.imagePosition = .imageOnly
@@ -238,20 +272,20 @@ final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             button.width(24)
             button.height(22)
         }
-        scroll.height(TemplateList.height - 22)
-        for part in view.subviews { part.widthAnchor.constraint(equalToConstant: TemplateList.width).isActive = true }
-        view.width(TemplateList.width)
+        scroll.height(NameList.height - 22)
+        for part in view.subviews { part.widthAnchor.constraint(equalToConstant: NameList.width).isActive = true }
+        view.width(NameList.width)
     }
 
     func render(_ shown: Shown) {
         guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
-        let listed = model.has_templates != 0 ? list(model.templates, model.templates_len).map { text($0) } : []
+        let listed = kind.names(model)
         applying = true
         if listed != names {
             names = listed
             table.reloadData()
         }
-        if let selected = optional(model.has_selectedTemplate, model.selectedTemplate).map(Int.init) {
+        if let selected = kind.selected(model) {
             if table.selectedRow != selected { table.selectRowIndexes([selected], byExtendingSelection: false) }
             table.scrollRowToVisible(selected)
         } else if table.selectedRow >= 0 {
@@ -267,7 +301,7 @@ final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ table: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
-        let id = NSUserInterfaceItemIdentifier("template")
+        let id = NSUserInterfaceItemIdentifier(kind.one)
         let cell = table.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? {
             let made = NSTableCellView()
             made.identifier = id
@@ -284,13 +318,108 @@ final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             return made
         }()
         cell.textField?.stringValue = names[row]
-        cell.setAccessibilityIdentifier("settings.template:\(row)")
+        cell.setAccessibilityIdentifier("settings.\(kind.one):\(row)")
         return cell
     }
 
-    /// A row the person selects selects its template in the core; the next event shows its fields.
+    /// A row the person selects selects what it names in the core; the next event shows its fields.
     func tableViewSelectionDidChange(_: Notification) {
         guard !applying, table.selectedRow >= 0 else { return }
-        core.send(gd_TemplateChoice(place: UInt32(table.selectedRow)), gd_send_settings_template_select)
+        kind.select(core, UInt32(table.selectedRow))
+    }
+}
+
+/// The repositories GitDesk keeps, in the pane Repositories, as a table in a bordered box: each row
+/// the repository's name, its folder as its help, and a pop-up button of its group, None and the
+/// groups by name, the one it is in shown. A choice moves it there at once, and the next event
+/// shows it; a pop-up is reached by the keyboard and VoiceOver as by the pointer
+/// (docs/ux/macos-conventions.md, "Settings";
+/// docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+@MainActor
+final class GroupedRepositoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    private struct Listed: Equatable {
+        let path: String
+        let name: String
+        let group: Int?
+    }
+
+    let view = NSScrollView()
+    private let core: Core
+    private let table = NSTableView()
+    /// The repositories the table shows, and the names of the groups each pop-up lists.
+    private var rows: [Listed] = []
+    private var groups: [String] = []
+
+    init(core: Core, height: CGFloat) {
+        self.core = core
+        super.init()
+        let column = NSTableColumn(identifier: .init("repository"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.style = .plain
+        table.rowSizeStyle = .large
+        table.selectionHighlightStyle = .none
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityIdentifier("settings.groupedRepositories")
+        table.setAccessibilityLabel(GD_TEXT_group_repositories)
+        view.documentView = table
+        view.hasVerticalScroller = true
+        view.autohidesScrollers = true
+        view.borderType = .bezelBorder
+        view.height(height)
+    }
+
+    func render(_ shown: Shown) {
+        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        let names = NameList.Kind.groups.names(model)
+        let grouped = model.has_groupedRepositories == 0
+            ? [] : Array(list(model.groupedRepositories, model.groupedRepositories_len))
+        let listed = grouped.map {
+            Listed(path: text($0.path), name: text($0.name), group: optional($0.has_group, $0.group).map(Int.init))
+        }
+        guard names != groups || listed != rows else { return }
+        groups = names
+        rows = listed
+        table.reloadData()
+    }
+
+    func numberOfRows(in _: NSTableView) -> Int {
+        rows.count
+    }
+
+    func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
+        let repository = rows[row]
+        let name = GitDesk.label(repository.name)
+        name.lineBreakMode = .byTruncatingMiddle
+        name.toolTip = repository.path
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        popup.addItem(withTitle: GD_TEXT_no_group)
+        // Each item by its place: two groups' names differ, though AppKit would merge equal titles.
+        for group in groups {
+            popup.menu?.addItem(NSMenuItem(title: group, action: nil, keyEquivalent: ""))
+        }
+        popup.selectItem(at: (repository.group ?? -1) + 1)
+        popup.setAccessibilityIdentifier("settings.repositoryGroup:\(repository.path)")
+        popup.setAccessibilityLabel(repository.name)
+        popup.target = self
+        popup.action = #selector(moved(_:))
+        popup.tag = row
+        let cell = GitDesk.row([name, NSView(), popup])
+        cell.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
+        cell.setAccessibilityIdentifier("settings.groupedRepository:\(repository.path)")
+        return cell
+    }
+
+    /// A group chosen moves the repository there, None out of every group.
+    @objc private func moved(_ popup: NSPopUpButton) {
+        guard rows.indices.contains(popup.tag) else { return }
+        let path = rows[popup.tag].path
+        let place = popup.indexOfSelectedItem - 1
+        core.send(gd_send_settings_repository_group) { c in
+            gd_GroupMove(repository: c(path), has_group: place >= 0 ? 1 : 0, group: UInt32(max(place, 0)))
+        }
     }
 }

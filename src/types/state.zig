@@ -179,6 +179,9 @@ pub const App = struct {
     /// The pane Templates of the settings has a commit template selected, which − removes
     /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     templateSelected: bool = false,
+    /// The pane Repositories of the settings has a group selected, which − removes
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    groupSelected: bool = false,
     /// The shell ships a command line tool, which Install Command Line Tool… links
     /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
     commandLineTool: bool = false,

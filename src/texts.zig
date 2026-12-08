@@ -253,6 +253,11 @@ pub const current_repository = "Current Repository";
 // placeholder is `filter`) matches none of them (`RepositoryListModel.noneFound`), in GitHub
 // Desktop's words (docs/decisions.md).
 pub const no_repository_found = "Sorry, I can't find that repository";
+// The header of the section of the repositories of no group, last, as GitHub Desktop names its last
+// group; and the item that ends the list and opens the settings at the pane Repositories
+// (`repositoryList.editGroups`) (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+pub const other_repositories = "Other";
+pub const edit_groups_ellipsis = "Edit Groups\u{2026}";
 
 // The marks of a branch's row of the sidebar: the default branch (`BranchRow.isDefault`), and a
 // branch the remote doesn't have (`BranchRow.published` false)
@@ -387,6 +392,13 @@ pub const show_confirmation_before = "Show a confirmation dialog before";
 // help (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
 pub const add_template = "Add Template";
 pub const remove_template = "Remove Template";
+// The pane Repositories: + and − under the list of the groups, the label of the repositories, and
+// the item of a repository's pop-up button that puts it in no group
+// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+pub const add_group = "Add Group";
+pub const remove_group = "Remove Group";
+pub const group_repositories = "Repositories";
+pub const no_group = "None";
 
 // The menu of a changed file. The item that ignores its extension is the view model's.
 pub const discard_changes = "Discard Changes\u{2026}";

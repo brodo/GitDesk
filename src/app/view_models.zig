@@ -903,9 +903,43 @@ fn repositoryButton(app: *const Window) ?[]const u8 {
 /// names the open one by. While the filter has a text, the list keeps the repositories whose name
 /// or folder's name it matches as `fuzzy` ranks them, the closest first and those as close in the
 /// order they are kept, as GitHub Desktop's filter matches a repository's title and its name and
-/// ranks them (docs/decisions.md).
+/// ranks them (docs/decisions.md). The groups of the repositories are its sections, under their
+/// names, and those of no group the last, under "Other", as the filter shows them in each; while no
+/// group holds a repository, it is one section with no header, and a section the filter leaves
+/// empty, or an empty group, is none
+/// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
 fn repositoryList(a: Allocator, app: *const Window) t.RepositoryListModel {
     const text = forms.trimmed(app.repository_filter.get());
+    const kept = app.repositoryList();
+    const groups = app.shared.repositoryGroups();
+    var sections: std.ArrayList(t.RepositorySection) = .empty;
+    var grouped: std.ArrayList([]const u8) = .empty;
+    for (groups) |group| {
+        // The repositories of a group in the order they are kept, each in its first group.
+        var paths: std.ArrayList([]const u8) = .empty;
+        for (kept) |path| if (forms.contains(group.repositories, path) and !forms.contains(grouped.items, path)) {
+            must(paths.append(a, path));
+            must(grouped.append(a, path));
+        };
+        const shown = filtered(a, app, paths.items, text);
+        if (shown.len != 0) must(sections.append(a, .{ .header = group.name, .repositories = shown }));
+    }
+    var others: std.ArrayList([]const u8) = .empty;
+    for (kept) |path| if (!forms.contains(grouped.items, path)) must(others.append(a, path));
+    const rest = filtered(a, app, others.items, text);
+    const header: ?[]const u8 = if (grouped.items.len != 0) M.texts.other_repositories else null;
+    if (rest.len != 0) must(sections.append(a, .{ .header = header, .repositories = rest }));
+    return .{
+        .sections = sections.items,
+        .current = app.current.get(),
+        .filter = app.repository_filter.get() orelse "",
+        .noneFound = text.len != 0 and sections.items.len == 0,
+    };
+}
+
+/// The repositories of `paths` the filter's text `text` shows: all of them in their order while it
+/// is empty, else those whose name or folder's name it matches, the closest first.
+fn filtered(a: Allocator, app: *const Window, paths: []const []const u8, text: []const u8) []const t.RepositoryItem {
     const Ranked = struct {
         score: fuzzy.Score,
         item: t.RepositoryItem,
@@ -915,7 +949,7 @@ fn repositoryList(a: Allocator, app: *const Window) t.RepositoryListModel {
         }
     };
     var ranked: std.ArrayList(Ranked) = .empty;
-    for (app.repositoryList()) |path| {
+    for (paths) |path| {
         const name = app.repositoryName(path);
         const score = closerOf(fuzzy.score(name, text), fuzzy.score(forms.lastPart(path), text)) orelse continue;
         const item: t.RepositoryItem = .{ .path = path, .name = name, .inNewWindow = texts.inNewWindow(a, name) };
@@ -925,12 +959,7 @@ fn repositoryList(a: Allocator, app: *const Window) t.RepositoryListModel {
     std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
     const out = must(a.alloc(t.RepositoryItem, ranked.items.len));
     for (out, ranked.items) |*item, r| item.* = r.item;
-    return .{
-        .repositories = out,
-        .current = app.current.get(),
-        .filter = app.repository_filter.get() orelse "",
-        .noneFound = text.len != 0 and out.len == 0,
-    };
+    return out;
 }
 
 /// The closer of two matches, either of which may be none.

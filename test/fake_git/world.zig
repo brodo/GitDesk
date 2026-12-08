@@ -240,6 +240,9 @@ pub const World = struct {
     /// The branches pinned to the top of the sidebar, of each repository that has any, as the saved
     /// state keeps them (docs/adr/0293-a-branch-is-pinned-to-the-top-of-the-sidebar.md).
     pinned_branches: std.ArrayList(t.RepositoryBranches) = .empty,
+    /// The groups of the repositories, as the saved state keeps them
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    repository_groups: []const t.RepositoryGroup = &.{},
     /// The editors and the terminals the platform has installed, as the shell lists them.
     programs: t.Programs = .{ .editors = &installed_editors, .terminals = &installed_terminals },
     /// The diff and merge tools installed, as the executor of the tools finds them.
@@ -2904,10 +2907,14 @@ fn checkRepositoryName(
     // The model reads nothing of the window it is handed.
     const any: M.WindowRef = .{ .id = app.id, .window = .{ .Repository = .{} } };
     const list = app.viewModel(problems.arena, .RepositoryListFoldout, any, {}, {}, &.{});
-    const item = for (list.repositories orelse &.{}) |item| {
-        if (eql(item.path, open)) break item;
-    } else {
+    const item = found: {
+        for (list.sections) |section| {
+            for (section.repositories) |item| if (eql(item.path, open)) break :found item;
+        }
         if (ending) return;
+        // A filter's text may hide it from the list shown, not from the list kept.
+        const filtering = std.mem.trim(u8, list.filter, " \t\n").len != 0;
+        if (filtering) for (app.repositoryList()) |path| if (eql(path, open)) return;
         return problems.add("{s} is open, and the list of repositories doesn't hold it", .{open});
     };
     if (!eql(named, item.name))

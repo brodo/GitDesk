@@ -73,6 +73,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .showsFileHistory, "Show All Commits shows only over the history of a file" },
     .{ .statusUnread, "the error dialog hides Read Again" },
     .{ .templateSelected, "the settings' − is dimmed while the list selects no template" },
+    .{ .groupSelected, "the settings' − is dimmed while the list selects no group" },
     .{ .worktreeNotOpen, "the menu of a worktree leaves the item out" },
     .{ .worktreeRemovable, "the menu of a worktree leaves the item out" },
 };

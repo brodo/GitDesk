@@ -473,9 +473,9 @@ Why: [ADR 0045](adr/index.md#0045).
   in a sheet (`ShippedTextSheet`): the files at the repository's root, which the build hands
   the machine as modules it embeds (`src/shipped.zig`), as it hands it the version. It has no
   Close, as the system's About panel has none, and no check for updates
-  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the five
-  panes their `FormDialogModel` lists for it, Integrations, Git, Appearance, Prompts and
-  Templates, named by
+  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the six
+  panes their `FormDialogModel` lists for it, Integrations, Git, Appearance, Prompts, Templates
+  and Repositories, named by
   `gd_SettingsPane_text`
   ([ADR 0175](adr/index.md#0175)). `SettingsPanel` (`Settings.swift`) draws them in the
   window of the settings: a toolbar of the system's style of a settings window with a button
@@ -498,6 +498,15 @@ Why: [ADR 0045](adr/index.md#0045).
   pick registers the message the form held with the window's undo manager, which sends it back as
   the person's edits on ⌘Z
   ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
+  Repositories, as wide, has the same list of the kind `groups` (`NameList`): the names of the
+  groups (`groups`), `selectedGroup` selected, `settings.group.select`, `settings.group.add` and
+  `settings.group.remove`; beside it the field `groupName`, which can't be edited while none is
+  selected, over `GroupedRepositoryList`, a row per repository of `groupedRepositories` with its
+  name, its path as its help, and a pop-up button of None and the groups, its group selected,
+  which sends `settings.repository.group` with the repository and the group picked. The list of
+  repositories (`Menus.swift`) draws `RepositoryListModel.sections`, each after a separator and
+  under `NSMenuItem.sectionHeader` where it has a header, and ends with Edit Groups…
+  ([ADR 0296](adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
   The shell keeps the words of its platform: the
   app, File, Edit, View, Window and Help menus by their names and their standard items (the
   app menu's Services, Hide GitDesk, Hide Others and Show All; File › Close; Edit's Delete and

@@ -166,6 +166,9 @@ pub const AppSettingsFields = struct {
     /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     templateName: ?[]const u8 = null,
     templateText: ?[]const u8 = null,
+    /// The name of the group of repositories selected in the pane Repositories; empty while none
+    /// is selected (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    groupName: ?[]const u8 = null,
 
     pub const initial: AppSettingsFields = .{
         .name = "",
@@ -173,6 +176,7 @@ pub const AppSettingsFields = struct {
         .defaultBranch = new_repository_branch,
         .templateName = "",
         .templateText = "",
+        .groupName = "",
     };
 
     /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
@@ -190,6 +194,7 @@ pub const AppSettingsFields = struct {
             .showReflog => "Show Reflog in the sidebar",
             .templateName => "Name",
             .templateText => "Message",
+            .groupName => "Name",
             inline else => |prompt| @field(Prompt, @tagName(prompt)).text(),
         };
     }
@@ -320,7 +325,37 @@ pub const AppSettingsRequest = struct {
     /// `init.defaultBranch` of git's global config, written where the settings changed it, as
     /// GitHub Desktop writes it only then.
     defaultBranch: ?[]const u8 = null,
+    /// Every group of the repositories, where a change of them waits
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    repositoryGroups: ?RepositoryGroups = null,
     settings: ?StateSettings = null,
+};
+
+/// A group of repositories the person named in the settings: its name, and the paths of its
+/// repositories as the list names them, in the order they were put in it; an empty group holds
+/// none. A repository is in one group at most
+/// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+pub const RepositoryGroup = struct {
+    name: []const u8,
+    repositories: []const []const u8 = &.{},
+};
+
+/// What `State.RepositoryGroups` saves: every group, in their order.
+pub const RepositoryGroups = struct {
+    groups: []const RepositoryGroup = &.{},
+};
+
+/// A group of the pane Repositories, by its place in the list: the payload of
+/// `settings.group.select`.
+pub const GroupChoice = struct {
+    place: u32,
+};
+
+/// A repository of the pane Repositories and the group its pop-up button chose, by its place;
+/// null for none: the payload of `settings.repository.group`.
+pub const GroupMove = struct {
+    repository: []const u8,
+    group: ?u32 = null,
 };
 
 /// A pane of the app's settings, with its name, which titles the window while it shows
@@ -338,6 +373,10 @@ pub const SettingsPane = enum {
     /// GitDesk's commit templates, a list of them beside the name and the message of the one
     /// selected (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     templates,
+    /// The groups of the repositories, a list of them beside the name of the one selected and the
+    /// repositories, each with its group
+    /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+    repositories,
 
     pub fn text(pane: SettingsPane) []const u8 {
         return switch (pane) {
@@ -346,6 +385,7 @@ pub const SettingsPane = enum {
             .appearance => "Appearance",
             .prompts => "Prompts",
             .templates => "Templates",
+            .repositories => "Repositories",
         };
     }
 
@@ -396,6 +436,7 @@ pub const SettingsField = enum {
     showReflog,
     templateName,
     templateText,
+    groupName,
 
     comptime {
         const fields = @typeInfo(AppSettingsFields).@"struct".field_names;

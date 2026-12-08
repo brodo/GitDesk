@@ -184,6 +184,14 @@ The library's rule, applied to GitDesk:
     `templateText`; a pick of the commit form's menu Templates fills its message with git's
     template or one of these
     ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
+    The groups of the repositories are saved as `repositoryGroups`, each a name and the paths of
+    its repositories, an empty group too, which saved state without the key reads as none, and
+    the store reads with a repository in its first group alone and only those it keeps;
+    `State.RepositoryGroups` writes them all, as a step of `Op.SaveSettings` where a change of
+    them waits in `Shared.pending_groups`, and `State.Forget` takes a repository out of its
+    group. They are `Shared.groups` as saved; the group the pane Repositories selects is
+    `Shared.group`, whose name is the form's field `groupName`
+    ([ADR 0296](adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
     Whether the sidebar lists the Reflog is saved as `settings.showReflog`, which saved state
     without the key reads as shown ([decisions](decisions.md)).
     The diff settings are saved as `diff`, the layout Words as `unified` with `words: true`,
@@ -284,10 +292,13 @@ The library's rule, applied to GitDesk:
 - The filter of the list of repositories: a text
   - Owner: core (`Window.repository_filter`), not saved; it stays while the window is open, for
     the next time the list opens, as GitHub Desktop keeps it in memory
-  - Why: `RepositoryListModel.repositories` are those whose name, the alias or the folder's, or
-    whose folder's name it matches, the closest first, as `src/app/fuzzy.zig` ranks the issues a
-    field finds ([decisions](decisions.md)). The text is the payload of `repositoryList.filter`,
-    which a shell sends with each keystroke (`Op.FilterRepositories`)
+  - Why: `RepositoryListModel.sections` hold, in each group's section and in Other, the
+    repositories whose name, the alias or the folder's, or whose folder's name it matches, the
+    closest first, as `src/app/fuzzy.zig` ranks the issues a field finds
+    ([decisions](decisions.md)); a section it leaves empty is none
+    ([ADR 0296](adr/0296-repositories-are-kept-in-groups-the-person-names.md)). The text is the
+    payload of `repositoryList.filter`, which a shell sends with each keystroke
+    (`Op.FilterRepositories`)
 - The issues and milestones of the working tree open, what the list of the area Issues shows of
   them and the issue selected
   - Owner: core (`Window.issues`, a `t.Issues` as `Git.Issues` read it, and

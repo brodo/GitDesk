@@ -195,7 +195,12 @@
 #                        it hides, the toolbar's repository button, light and dark, and its list
 #                        with the items that add a repository, switching between them from it, and
 #                        an alias given and removed
-#   git-asks             git's questions through the askpass helper of the bundle, over HTTP and
+#   repository-groups    the settings' pane Repositories, light and dark: two groups made and named,
+#                        a name taken refused, repositories moved in and out by their pop-ups, a
+#                        group removed; the list of repositories in sections under the groups'
+#                        names and Other, the filter over them, Edit Groups…, and the groups read
+#                        again after a restart
+#   git-asks            git's questions through the askpass helper of the bundle, over HTTP and
 #                        ssh, answered and cancelled, in a recorded session that holds none of
 #                        what was typed into a secure field
 #   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
@@ -228,7 +233,8 @@ issue-commits reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files diff-tools remote-branches
 remotes patch-files copying
-open-with command-line help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
+open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
+quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -2894,7 +2900,8 @@ rightclick file:numbers.txt
 pick menu.discard
 rows changes.files 1
 gone dialog.title
-# The settings: a pane each for Integrations, Git, Appearance, Prompts and Templates, switched by the toolbar,
+# The settings: a pane each for Integrations, Git, Appearance, Prompts, Templates and Repositories, switched by
+# the toolbar,
 # which marks the one shown and titles the window; a first start shows Integrations. Each change
 # applies at once, a text field's once it is left, and nothing saves or cancels (ADR 0260).
 appearance light
@@ -5596,13 +5603,15 @@ expect toolbar.repository repo
 help toolbar.repository Switch to another repository, or add one
 height toolbar.repository toolbar.remote
 snapshot $out/27a-repository-button
-# Its list has the repositories, then the items that add one, which open their dialogs.
+# Its list has the repositories, then the items that add one, which open their dialogs, and Edit
+# Groups….
 click toolbar.repository
 checked repository:$tmp/repo
 item menu.cloneRepository Clone Repository…
 item menu.newRepository New Repository…
 item menu.addLocalRepository Add Local Repository…
-menu 7
+item repositoryList.editGroups Edit Groups…
+menu 9
 snapshot $out/27b-repository-list
 closemenu
 appearance dark
@@ -5730,30 +5739,30 @@ rows changes.files 1
 # Return picks the first shown. Each window keeps its own text while the list is closed.
 click toolbar.repository
 focused repositoryList.filter
-menu 11
+menu 13
 type repositoryList.filter zzz
-menu 6
+menu 8
 item repositoryList.noneFound Sorry, I can't find that repository
 snapshot $out/27e-repository-filter-none
 type repositoryList.filter
-menu 11
+menu 13
 key t
 key w
-menu 7
+menu 9
 item repository:$tmp/two two
 snapshot $out/27f-repository-filter
 key return
 expect toolbar.repository two
 wait sidebar.refs/heads/trunk.current
 click toolbar.repository
-menu 11
+menu 13
 pick repository:$tmp/one
 expect toolbar.repository one
 wait sidebar.refs/heads/main.current
 click toolbar.repository
-menu 7
+menu 9
 type repositoryList.filter
-menu 11
+menu 13
 closemenu
 # An option ticked with the popover open: the list under it follows it while it is open.
 click changes.filterOptions
@@ -5821,6 +5830,120 @@ test "$(git -C "$tmp/two" status --porcelain)" = "$(printf ' M gamma.txt\n?? del
 }
 
 # ---- git asks ----
+# ---- the groups of the repositories ----
+part_repository_groups() {
+begin repository-groups
+numbers_repo
+open_repo
+# Two repositories more, added from the list, which has no header while no group holds one; then
+# the settings' pane Repositories makes two groups, names them, refuses a name taken, and moves a
+# repository into each by its pop-up, each change saved at once; the list shows the groups as its
+# sections, under their names and Other, and the filter over them (ADR 0296).
+mkdir "$tmp/one" "$tmp/two"
+git -C "$tmp/one" init -q -b main
+git -C "$tmp/one" commit -q --allow-empty -m "One's first"
+git -C "$tmp/two" init -q -b main
+git -C "$tmp/two" commit -q --allow-empty -m "Two's first"
+cat > "$tmp/script" <<SCRIPT
+wait changes.filesLabel
+click toolbar.repository
+pick menu.addLocalRepository
+type field:path $tmp/one
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+expect toolbar.repository one
+click toolbar.repository
+pick menu.addLocalRepository
+type field:path $tmp/two
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+expect toolbar.repository two
+click toolbar.repository
+menu 13
+item repositoryList.editGroups Edit Groups…
+pick repositoryList.editGroups
+keytitle Repositories
+toolbarselected settings.pane.repositories
+rows settings.groups 0
+rows settings.groupedRepositories 3
+disabled settings.group.remove
+is settings.repositoryGroup:$tmp/one None
+click settings.group.add
+rows settings.groups 1
+expect field:groupName New Group
+holds grep -Eq '"name": ?"New Group"' $tmp/state/state.json
+type field:groupName Work
+leave field:groupName
+holds grep -Eq '"name": ?"Work"' $tmp/state/state.json
+choose settings.repositoryGroup:$tmp/one Work
+is settings.repositoryGroup:$tmp/one Work
+click settings.group.add
+rows settings.groups 2
+type field:groupName work
+leave field:groupName
+expect field:groupName.error A group named Work already exists
+type field:groupName Mine
+leave field:groupName
+gone field:groupName.error
+holds grep -Eq '"name": ?"Mine"' $tmp/state/state.json
+choose settings.repositoryGroup:$tmp/two Mine
+is settings.repositoryGroup:$tmp/two Mine
+$(light_and_dark $out/31a-settings-repositories $out/31b-settings-repositories-dark)
+key cmd+w
+gone field:groupName
+click toolbar.repository
+menu 18
+item repositoryList.header:0 Work
+item repositoryList.header:1 Mine
+item repositoryList.header:2 Other
+item repository:$tmp/one one
+snapshot $out/31c-repository-groups-list
+appearance dark
+snapshot $out/31d-repository-groups-list-dark
+appearance light
+# The filter over the sections: a section it leaves empty goes, with its header.
+type repositoryList.filter tw
+menu 10
+item repositoryList.header:0 Mine
+item repository:$tmp/two two
+snapshot $out/31e-repository-groups-filter
+type repositoryList.filter
+menu 18
+closemenu
+quit
+SCRIPT
+session
+# The next start reads the groups again: a repository moved out of its group with None, and the
+# group removed, which leaves the other.
+cat > "$tmp/script" <<SCRIPT
+wait changes.filesLabel
+key cmd+,
+keytitle Repositories
+rows settings.groups 2
+select settings.group:0
+expect field:groupName Work
+is settings.repositoryGroup:$tmp/one Work
+choose settings.repositoryGroup:$tmp/one None
+is settings.repositoryGroup:$tmp/one None
+click settings.group.remove
+rows settings.groups 1
+expect field:groupName Mine
+holds ! grep -Eq '"name": ?"Work"' $tmp/state/state.json
+key cmd+w
+gone field:groupName
+click toolbar.repository
+item repositoryList.header:0 Mine
+item repositoryList.header:1 Other
+menu 16
+closemenu
+quit
+SCRIPT
+session
+grep -Eq '"name": ?"Mine"' "$tmp/state/state.json"
+}
+
 part_git_asks() {
 begin git-asks
 identity

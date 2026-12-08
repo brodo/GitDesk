@@ -255,6 +255,10 @@ title and a description. An item is there while the event offers its action.
   - Kind: menu items
   - Notes: *Clone Repository…*, *New Repository…*, *Add Local Repository…*, the File menu's
   - Actions: `repository.clone.open`, `repository.create.open`, `repository.addLocal.open`
+- *Edit Groups…*, last
+  - Kind: menu item
+  - Notes: Opens the settings at the pane Repositories (GitDesk's own)
+  - Actions: `repositoryList.editGroups`
 - `RepositoryGroupHeader`
   - Kind: header
   - Notes: Grouped by owner (`brodo`) or "Other"
@@ -266,13 +270,19 @@ title and a description. An item is there while the event offers its action.
 
 In GitDesk the list's model, `RepositoryListModel`, has a `RepositoryItem` per repository, its
 `name` (its alias or the last part of its path, as the toolbar names the open one) and its `path`,
-which tells two of one name apart, and `current`, the path of the one open; `filter`, the text
-of its filter, and `noneFound`, while that text matches no repository. The filter keeps the
-repositories whose name or folder's name it matches, the closest first. The macOS shell draws
-the list as a menu under `RepositoryButton`: the filter's search field at its top, then an item
+which tells two of one name apart, in `sections`, one per group the person named that holds one,
+under its name, then those of no group, under "Other" where any group holds one and with no
+header while none does; `current`, the path of the one open; `filter`, the text of its filter,
+and `noneFound`, while that text matches no repository. The filter keeps in each section the
+repositories whose name or folder's name it matches, the closest first, and drops a section it
+leaves empty. The groups are kept in the settings' pane Repositories
+([ADR 0296](../adr/0296-repositories-are-kept-in-groups-the-person-names.md)), not by owner. The
+macOS shell draws the list as a menu under `RepositoryButton`: the filter's search field at its
+top, then each section, after a separator and under a section header where it has one, an item
 per repository with its name and its path under it, the one open checked, or the core's "Sorry,
-I can't find that repository". It has no groups, no kind icon and no status indicators; adding a
-repository is the File menu's, and what is done to the open one the
+I can't find that repository"; then the items that add a repository, and Edit Groups…
+(`repositoryList.editGroups`), which opens the pane. It has no kind icon and no status
+indicators; adding a repository is the File menu's too, and what is done to the open one the
 Repository menu's. *Show Repository List* of the View menu opens it too
 ([ADR 0164](../adr/index.md#0164)).
 
@@ -1347,10 +1357,13 @@ The dialog has side tabs; Save writes all of them at once.
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
-GitDesk's settings are a window with a pane each for Integrations, Git, Appearance, Prompts and
-Templates, the pane Appearance the box "Show Reflog in the sidebar" (`showReflog`), the pane
-Templates the list of GitDesk's commit templates with + and −, and the name and the message of
-the one selected (ADR 0292); the pane
+GitDesk's settings are a window with a pane each for Integrations, Git, Appearance, Prompts,
+Templates and Repositories, the pane Appearance the box "Show Reflog in the sidebar"
+(`showReflog`), the pane Templates the list of GitDesk's commit templates with + and −, and the
+name and the message of the one selected (ADR 0292), the pane Repositories the groups of the
+repositories with + and −, the name of the one selected, and each repository with a pop-up of
+its group, None or a group (`settings.group.add`, `.remove`, `.select`,
+`settings.repository.group`; ADR 0296); the pane
 shown picked by `settings.pane.select` with a `SettingsPane` and saved with the settings, so they
 open at it, after a restart too; the window is titled by it (`FormDialogModel.panes`, `.pane`,
 `.title`). There is no Save and no Cancel: each control applies its field at once with

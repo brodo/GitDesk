@@ -240,11 +240,15 @@ test "a search ends as a comparison is asked for or another branch shown, and is
     try expectEqualStrings("", (try j.modelOf(.HistoryView)).search);
 }
 
-/// That the list of repositories shows `expected`, by their paths, in its order.
+/// That the list of repositories, which no group divides, shows `expected`, by their paths, in its
+/// order: one section with no header, or none.
 fn expectListed(j: *Journey, expected: []const []const u8) !void {
-    const got = (try j.modelOf(.RepositoryListFoldout)).repositories.?;
-    try expectEqual(expected.len, got.len);
-    for (expected, got) |path, item| try expectEqualStrings(path, item.path);
+    const sections = (try j.modelOf(.RepositoryListFoldout)).sections;
+    try expectEqual(@intFromBool(expected.len != 0), sections.len);
+    if (expected.len == 0) return;
+    try expectEqual(null, sections[0].header);
+    try expectEqual(expected.len, sections[0].repositories.len);
+    for (expected, sections[0].repositories) |path, item| try expectEqualStrings(path, item.path);
 }
 
 test "the filter of the list of repositories keeps those whose name or folder it matches, the closest first" {
@@ -266,7 +270,7 @@ test "the filter of the list of repositories keeps those whose name or folder it
     // A repository is found by its folder's name too, where its alias is another.
     j.send(.@"repositoryList.filter", .{ .filter = " engine " });
     try expectListed(j, &.{"/r/engine"});
-    try expectEqualStrings("Motor", (try j.modelOf(.RepositoryListFoldout)).repositories.?[0].name);
+    try expectEqualStrings("Motor", (try j.modelOf(.RepositoryListFoldout)).sections[0].repositories[0].name);
     // Characters apart, in their order.
     j.send(.@"repositoryList.filter", .{ .filter = "rnd" });
     try expectListed(j, &.{"/r/random"});

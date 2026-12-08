@@ -30,6 +30,10 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.FilterRepositories"),
                 .payload = t.RepositoryFilter,
             },
+            // Edit Groups…, its last item: the settings show the pane Repositories, where the
+            // groups its sections show are made
+            // (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
+            .{ .name = .@"repositoryList.editGroups", .do = .replace(.@"Op.EditGroups") },
             .{ .name = .@"repositoryList.toggle", .do = .back },
             .{ .name = .dismiss, .do = .back },
         },

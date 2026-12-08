@@ -971,7 +971,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"Git.IssueCommits" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => true,
-        .@"State.TagsToPush", .@"State.PinnedBranches" => true,
+        .@"State.TagsToPush", .@"State.PinnedBranches", .@"State.RepositoryGroups" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => true,
         // A diff tool reads the versions it compares.
         .@"Git.CompareTools", .@"Git.DiffTool" => true,
@@ -1370,7 +1370,7 @@ pub fn leaveWork(
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff", .@"State.Windows" => {},
-        .@"State.TagsToPush", .@"State.PinnedBranches" => {},
+        .@"State.TagsToPush", .@"State.PinnedBranches", .@"State.RepositoryGroups" => {},
         // The repository's own name set, and not its email: git sets one at a time.
         .@"Git.SetLocalConfig" => if (repo) |r| if (request.identity) |who| if (random.boolean()) {
             const main = mainOf(r);
@@ -1641,6 +1641,7 @@ fn perform(
             .settings = world.settings,
             .tagsToPush = try a.dupe(t.RepositoryTags, world.tags_to_push.items),
             .pinnedBranches = try a.dupe(t.RepositoryBranches, world.pinned_branches.items),
+            .repositoryGroups = world.repository_groups,
         },
         .@"State.Welcomed" => world.welcome_completed = true,
         .@"Git.Version" => return world.gitVersion(),
@@ -1659,7 +1660,17 @@ fn perform(
             world.forgetOpenWorktree(request.repository);
             try saveTagsToPush(world, .{ .repository = request.repository });
             try savePinnedBranches(world, .{ .repository = request.repository });
+            // It leaves its group, which stays (ADR 0296).
+            const groups = try world.w().dupe(t.RepositoryGroup, world.repository_groups);
+            for (groups) |*group| {
+                var kept: std.ArrayList([]const u8) = .empty;
+                for (group.repositories) |path| if (!eql(path, request.repository)) try kept.append(world.w(), path);
+                group.repositories = kept.items;
+            }
+            world.repository_groups = groups;
         },
+        // Every group of the repositories (ADR 0296).
+        .@"State.RepositoryGroups" => world.repository_groups = uim.typed.clone(world.w(), request.groups),
         // The tags of a repository that wait for its next push: none of it is kept without one.
         .@"State.TagsToPush" => try saveTagsToPush(world, request),
         // The branches of a repository pinned: none of it is kept without one.

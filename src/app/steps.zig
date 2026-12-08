@@ -613,10 +613,10 @@ fn succeeded(
     }
     // Whether `Git.StashPush` made a stash is the call's, whatever repository is shown (ADR 0218).
     if (comptime effect == .@"Git.StashPush") kept.stashed = result.stashed;
-    // A prompt turned off, the tags that wait for a push and the branches pinned are the app's,
-    // whatever repository is shown.
+    // A prompt turned off, the tags that wait for a push, the branches pinned and the groups of
+    // the repositories are the app's, whatever repository is shown.
     const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush" or
-        effect == .@"State.PinnedBranches";
+        effect == .@"State.PinnedBranches" or effect == .@"State.RepositoryGroups";
     if (!dropped or apps) folds.fold(app, op, call, effect, result);
     // What the folder of a request from outside GitDesk holds is the request's.
     if (comptime op == .@"Op.OpenFromOutside" and effect == .@"Git.Locate") arrival.found(app, call, result);
