@@ -407,8 +407,11 @@ in front, and the screen. It builds the app once, then runs each part as a
 fails ends no other: the whole takes some 40 minutes, a part is ended after 7, and an app a part
 left is ended after it. The job is green only where every part passed. Its artifact
 `smoke-test`, kept 30 days whether the run passed or failed, holds each part's log as
-`<part>.log`, and in `<part>/` the window's snapshots, the UI scripts and the sessions' logs,
-with what a session that hung left: the snapshots of every part for the commit of `main`. The
+`<part>.log`, and beside it, in `<part>/`, all else the part left: the window's snapshots, the
+UI script, the sessions' logs, the window where a session failed (`script.failed.png`), what a
+session that hung left, and the same of a run that was disturbed, in
+`<part>/<part>.disturbed-<n>/`; the parts' repositories are left out. So it holds the snapshots
+of every part for the commit of `main`. The
 job's summary says each part's outcome and time, and of each part that failed the lines of the
 UI script and of `smoke.sh` that say why, and `tools/slot.sh smoke zig build smoke -- <part>`,
 which runs it alone.

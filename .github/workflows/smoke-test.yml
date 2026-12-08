@@ -138,9 +138,16 @@ jobs:
               gtimeout --kill-after=30 420 zig build smoke --color off -- "$part" 2>&1 | tee "$SMOKE/$part.log"
             status=${PIPESTATUS[0]}
             set -e
-            # The run that holds the part's folder, and a disturbed run's beside it.
-            for run in "$user_tmp"tmp.*; do
-              if [ -d "$run/$part" ]; then mv "$run"/* "$SMOKE/"; rmdir "$run" || true; fi
+            # The run that holds the part's folder: the folder becomes the part's in the artifact,
+            # and what the run holds beside it moves into it, the snapshots, the sessions' logs and
+            # the folder a disturbed run of the part left, `<part>.disturbed-<n>`.
+            for run in "${user_tmp}"tmp.*; do
+              [ -d "${run}/${part}" ] || continue
+              mv "${run}/${part}" "${SMOKE}/${part}"
+              for left in "${run}"/*; do
+                [ ! -e "${left}" ] || mv -n "${left}" "${SMOKE}/${part}/"
+              done
+              rmdir "${run}" || echo "::warning::${run} holds what ${part}/ has by its name: $(ls "${run}")"
             done
             printf '%s\t%s\t%s\n' "$part" "$status" "$(($(date +%s) - began))" >> "$SMOKE/results.tsv"
             pkill -x GitDesk && echo "a GitDesk was left running, and was ended" || true
@@ -156,15 +163,19 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-test
-          # The parts' repositories are left out: what is in them, the snapshots and logs are not.
-          # They are kept for some weeks: the snapshots of every part for a commit of main.
+          # A part's folder is kept without the repositories, the state and the home in it: the
+          # snapshots, the logs and the script lie in it, or in the folder of a disturbed run in
+          # it. They are kept for some weeks: the snapshots of every part for a commit of main.
           path: |
             ${{ runner.temp }}/smoke/*.log
             ${{ runner.temp }}/smoke/*.tsv
             ${{ runner.temp }}/smoke/*.png
-            ${{ runner.temp }}/smoke/**/*.png
-            ${{ runner.temp }}/smoke/**/*.log
-            ${{ runner.temp }}/smoke/**/script
+            ${{ runner.temp }}/smoke/*/*.png
+            ${{ runner.temp }}/smoke/*/*.log
+            ${{ runner.temp }}/smoke/*/script
+            ${{ runner.temp }}/smoke/*/*.disturbed-*/*.png
+            ${{ runner.temp }}/smoke/*/*.disturbed-*/*.log
+            ${{ runner.temp }}/smoke/*/*.disturbed-*/script
           if-no-files-found: warn
           retention-days: 30
 
@@ -218,6 +229,8 @@ jobs:
             echo
             echo "The artifact \`smoke-test\`${ARTIFACT_URL:+ (${ARTIFACT_URL})} holds each part's log," \
               "\`<part>.log\`, and in \`<part>/\` its snapshots, the window as \`<name>.png\` at each" \
-              "step and as \`script.failed.png\` where a session failed, its UI scripts and its" \
-              "sessions' logs, with \`runner-screen.png\`, the runner's screen before the first part."
+              "step and as \`script.failed.png\` where a session failed, its UI script and its" \
+              "sessions' logs, and the same of a run of it that was disturbed in" \
+              "\`<part>/<part>.disturbed-<n>/\`, with \`runner-screen.png\`, the runner's screen" \
+              "before the first part."
           } >> "$GITHUB_STEP_SUMMARY"
