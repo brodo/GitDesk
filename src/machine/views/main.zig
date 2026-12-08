@@ -147,6 +147,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
             compare_images,
             .{ .name = .@"commitOptions.open", .do = .to(.CommitOptionsMenu) },
+            .{ .name = .@"commitTemplates.open", .do = .to(.CommitTemplatesMenu) },
             .{ .name = .@"commit.submit", .do = .to(.@"Commit.Route"), .when = .canCommit, .valid_form = true },
             .{ .name = .@"commit.undo", .do = .to(.@"Prompt.UndoCommit"), .when = .canUndoCommit },
             .{ .name = .@"amend.stop", .do = .to(.@"Op.StopAmend"), .when = .amending },

@@ -299,6 +299,9 @@ fn check(
                     hints.defaultBranch = must(a.print("Will be saved as {s}", .{clean}));
                 }
             };
+            // A commit template is named, as the menu of the commit form lists it by its name
+            // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+            if (form == .AppSettingsDialog and v.templateName != null) errors.templateName = required(v.templateName);
             // A program is one the shell found, or the one the settings name (ADR 0207).
             if (form == .AppSettingsDialog) inline for (.{ ProgramKind.editor, ProgramKind.terminal }) |kind| {
                 if (@field(v, @tagName(kind))) |choice| switch (choice) {
@@ -456,6 +459,19 @@ pub fn templateMessage(a: Allocator, text: []const u8) t.CommitMessageFields {
     const rest = kept.items[1..];
     const body = if (rest.len != 0 and rest[0].len == 0) rest[1..] else rest;
     return .{ .summary = kept.items[0], .description = must(std.mem.join(a, "\n", body)) };
+}
+
+/// The name of a commit template the settings add to `templates`: "New Template", else the first of
+/// "New Template 2", "New Template 3"… that none of them has.
+pub fn newTemplateName(a: Allocator, templates: []const t.CommitTemplate) []const u8 {
+    const base = "New Template";
+    var number: usize = 1;
+    while (true) : (number += 1) {
+        const name = if (number == 1) base else must(a.print("{s} {d}", .{ base, number }));
+        for (templates) |template| {
+            if (std.mem.eql(u8, template.name, name)) break;
+        } else return name;
+    }
 }
 
 /// `description` trimmed and without its `Co-authored-by` lines, each of which is added to
@@ -802,6 +818,20 @@ test "a commit template is cleaned up as git cleans up a message: its first line
     try std.testing.expectEqualStrings("Body", templateMessage(a, "Subject\nBody\n").description.?);
     // Comments alone are no message.
     try std.testing.expectEqualStrings("", templateMessage(a, "# Write a summary\n\n#\n").summary.?);
+}
+
+test "a template the settings add is named New Template, numbered after the names taken" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("New Template", newTemplateName(a, &.{}));
+    const existing: []const t.CommitTemplate = &.{
+        .{ .name = "New Template", .text = "" },
+        .{ .name = "New Template 2", .text = "" },
+        .{ .name = "Fix", .text = "" },
+    };
+    try std.testing.expectEqualStrings("New Template 3", newTemplateName(a, existing));
+    try std.testing.expectEqualStrings("New Template", newTemplateName(a, existing[1..]));
 }
 
 test "a squash's summary is required, and one longer than 50 characters says so" {

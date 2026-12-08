@@ -395,9 +395,9 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 
 /// What of the app's settings waits to be saved, each value as it was applied, checked and as git
 /// takes it: the identity and the branch a new repository starts on, each where it waits, and the
-/// settings the core keeps with what waits of them over those saved, and the pane shown, where
-/// any of them waits. A call that replaced one in flight writes what that one would have, as what
-/// waits waits until a call that wrote it is done
+/// settings the core keeps with what waits of them over those saved, the commit templates among
+/// them, and the pane shown, where any of them waits. A call that replaced one in flight writes
+/// what that one would have, as what waits waits until a call that wrote it is done
 /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
 fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
     const shared = app.shared;
@@ -407,11 +407,14 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
         .email = if (v.email) |email| dupe(a, email) else null,
         .defaultBranch = if (v.defaultBranch) |branch| dupe(a, branch) else null,
     };
-    var waits = shared.pane_waits or v.branchSwitchBehavior != null or v.editor != null or v.terminal != null;
+    const commit_templates = shared.pending_templates.get();
+    var waits = shared.pane_waits or commit_templates != null or v.branchSwitchBehavior != null or v.editor != null or
+        v.terminal != null;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| waits = waits or @field(v, name) != null;
     if (!waits) return out;
     var settings = uim.typed.clone(a, shared.settings);
     settings.pane = shared.pane;
+    if (commit_templates) |list| settings.commitTemplates = uim.typed.clone(a, list);
     if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;

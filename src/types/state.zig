@@ -143,6 +143,9 @@ pub const App = struct {
     startFailed: bool = false,
     /// What the shell can do, as the settings the app core was created with say (ADR 0175).
     can: ShellCans = .{},
+    /// The pane Templates of the settings has a commit template selected, which − removes
+    /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    templateSelected: bool = false,
 };
 
 /// The live state of a window: its repository's, which the conditions read with `.window(…)`. A

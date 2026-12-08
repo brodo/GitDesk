@@ -368,6 +368,18 @@ pub const CommitOptionToggle = struct {
     option: CommitOption,
 };
 
+/// Whose a commit template is: git's, the file `commit.template` names, or GitDesk's, kept with the
+/// settings (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+pub const CommitTemplateSource = enum { git, gitdesk };
+
+/// A commit template the menu of the commit form offers, which `commitTemplate.pick` fills the form
+/// with: git's, or GitDesk's by its place in the settings' list.
+pub const CommitTemplatePick = struct {
+    source: CommitTemplateSource,
+    /// The place of GitDesk's in the settings' list; 0 for git's.
+    place: u32 = 0,
+};
+
 pub const MergeStrategy = enum {
     merge,
     squash,

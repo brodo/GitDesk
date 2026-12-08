@@ -15,7 +15,11 @@
 #   commit-template      the commit form started from the template git's commit.template names,
 #                        its comments taken out, a commit made from it, and the form started from
 #                        it again
-#   split                a diff side by side, as the saved state says, a removed line beside the
+#   commit-templates     GitDesk's commit templates: two added and named in the settings' pane
+#                        Templates and one removed, the menu of the button Templates under the
+#                        description with git's template first, a pick that replaces the message
+#                        and ⌘Z that brings it back, and Edit Templates…
+#   split               a diff side by side, as the saved state says, a removed line beside the
 #                        added one and a run of more removed lines than added, light and dark, a
 #                        line of the new side left out from its gutter, and lines of the new side
 #                        selected and copied
@@ -179,11 +183,11 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session lines commit-options commit-template split hunk-controls diff-settings under-popovers
-text-selection find diff-colors words images history history-search branches worktrees issues sidebar-size compare
-merge-preview settings new-repository repository-settings tags reorder squash patches dialogs conflict-marks remote
-remote-branches remotes copying open-with help shortcuts about notices clone-cancel accessibility repositories
-git-asks quit-at-start"
+parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
+under-popovers text-selection find diff-colors words images history history-search branches worktrees issues
+sidebar-size compare merge-preview settings new-repository repository-settings tags reorder squash patches dialogs
+conflict-marks remote remote-branches remotes copying open-with help shortcuts about notices clone-cancel
+accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -702,6 +706,75 @@ quit
 SCRIPT
 session
 test "$(git log -1 --format=%B)" = "$(printf 'Add: new.txt\n\nWhy:')"
+}
+
+# ---- GitDesk's commit templates ----
+part_commit_templates() {
+begin commit-templates
+numbers_repo
+printf '# A summary of fifty characters\nAdd: \n' > "$tmp/home/.gitmessage"
+git config --global commit.template '~/.gitmessage'
+open_repo
+# The settings' pane Templates: + adds a template, selected, whose name and message apply once
+# left; − removes the one selected (ADR 0292).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+is commit.summary Add:
+key cmd+,
+toolbar settings.pane.templates
+keytitle Templates
+toolbarselected settings.pane.templates
+rows settings.templates 0
+disabled settings.template.remove
+click settings.template.add
+rows settings.templates 1
+expect field:templateName New Template
+type field:templateName Fix
+leave field:templateName
+type field:templateText fix: \n\n# What broke\nBroke:
+leave field:templateText
+holds grep -Eq '"name": ?"Fix"' $tmp/state/state.json
+click settings.template.add
+rows settings.templates 2
+type field:templateName Docs
+leave field:templateName
+click settings.template.add
+rows settings.templates 3
+click settings.template.remove
+rows settings.templates 2
+select settings.template:0
+expect field:templateName Fix
+expect field:templateText Broke:
+$(light_and_dark $out/5f-settings-templates $out/5g-settings-templates-dark)
+key cmd+w
+gone field:templateName
+# The button Templates under the description: git's template first, then GitDesk's by name, and
+# Edit Templates…; a pick replaces the message, which ⌘Z brings back.
+type commit.summary Mine
+help commit.templates Fill the message from a template
+click commit.templates
+menu 5
+item commitTemplate:0 Git's Template
+item commitTemplate:1 Fix
+item commitTemplate:2 Docs
+item commitTemplates.edit Edit Templates…
+snapshot $out/5h-commit-templates-menu
+pick commitTemplate:1
+is commit.summary fix:
+is commit.description Broke:
+snapshot $out/5i-commit-template-picked
+key cmd+z
+is commit.summary Mine
+is commit.description
+click commit.templates
+pick commitTemplates.edit
+keytitle Templates
+toolbarselected settings.pane.templates
+rows settings.templates 2
+quit
+SCRIPT
+session
+grep -Eq '"name": ?"Docs"' "$tmp/state/state.json"
 }
 
 # ---- a diff side by side ----
@@ -2361,7 +2434,7 @@ rightclick file:numbers.txt
 pick menu.discard
 rows changes.files 1
 gone dialog.title
-# The settings: a pane each for Integrations, Git and Prompts, switched by the window's toolbar,
+# The settings: a pane each for Integrations, Git, Prompts and Templates, switched by the toolbar,
 # which marks the one shown and titles the window; a first start shows Integrations. Each change
 # applies at once, a text field's once it is left, and nothing saves or cancels (ADR 0260).
 appearance light

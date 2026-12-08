@@ -255,6 +255,28 @@ repositories of the toolbar is a menu (see [Context menus](#context-menus)). The
 header names the branch they are on at its trailing end, as the core words it ("Branch: main").
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
+## A list that people add to
+
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)
+
+- **Add and Remove are buttons under the list,** small square buttons, with + and − and no
+  words, joined to its lower edge, as the system's settings list accounts and login items: the
+  page of buttons names a gradient button for an action of a view such as adding or removing
+  its rows. Their help names what they do.
+- **What is added is selected,** so that people can name it at once; Remove takes out the row
+  selected and is dimmed while none is.
+- **The details of the row selected are beside the list,** where they are few, rather than in a
+  sheet each row opens; the list is short enough to see whole.
+- The pages don't say what is selected after a row is removed, nor whether a new row starts
+  with a name of its own.
+
+GitDesk: the settings' pane Templates (`Settings.swift`, `TemplateList`) is a list of the
+templates by name, + and − under it, beside the Name and the Message of the one selected, which
+apply as each is left ([Settings](#settings)). + adds "New Template", or "New Template 2" and on
+where that name is taken, and selects it; − removes the template selected and selects the next,
+else the one before; with none selected the fields are empty and dimmed.
+
 ## A list whose rows nest
 
 [Outline views](https://developer.apple.com/design/human-interface-guidelines/outline-views),
@@ -1164,9 +1186,13 @@ nothing of tabs.
 GitDesk: App › Settings… ⌘, opens the settings in a window of their own, which comes forward
 where it is open, with its close button alone, minimize and zoom dimmed
 ([ADR 0260](../adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)). Its toolbar,
-in the system's style of a settings window, has a button per pane, Integrations, Git and Prompts,
-each with its symbol and its name, the one of the pane shown selected; it can't be customized or
-hidden. The window is titled by the pane shown, takes the size of that pane, and opens at the pane
+in the system's style of a settings window, has a button per pane, Integrations, Git, Prompts and
+Templates, each with its symbol and its name, the one of the pane shown selected; it can't be
+customized or hidden. Templates is a list of the commit templates beside the Name and the Message
+of the one selected
+([A list that people add to](#a-list-that-people-add-to)), 640 points wide where the other
+panes are 480, so that the fields keep a form's width beside the list. The window is titled by
+the pane shown, takes the size of that pane, and opens at the pane
 viewed last, which the core keeps with the settings. A pane is a column of its settings, a label
 over each field and a hint under it, with no button that saves and none that cancels: a change
 applies at once. A checkbox, a pop-up button and a radio button apply as they change; a text field
@@ -1369,7 +1395,10 @@ says when its error shows. The commit's summary and description show their names
 placeholders only (`ChangesScreen.swift`). The toolbar's repository button is a pull-down
 button: its menu lists the repositories, the open one checked, and after a separator Clone
 Repository…, New Repository… and Add Local Repository…, a group of its own rather than a
-submenu, which would hide them behind one more step (`Menus.swift`).
+submenu, which would hide them behind one more step (`Menus.swift`). Templates, under the
+commit's description, is a pull-down button: its menu lists Git's Template while git names one,
+GitDesk's templates by name, and after a separator Edit Templates…; a pick is an edit of the
+message, which ⌘Z takes back ([ADR 0292](../adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
 
 ## Disclosure buttons
 

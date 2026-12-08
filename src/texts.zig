@@ -155,6 +155,16 @@ pub const cancel_amend = "Cancel Amend";
 // (docs/adr/index.md#0171).
 pub const commit_options_help = "Options of the next commit";
 
+// The button under the commit's description that opens the menu of the commit templates
+// (`commitTemplates.open`), its help, the item of git's template, which the menu lists first while
+// git's `commit.template` names one, and the item that opens the settings at the pane Templates
+// (`commitTemplates.edit`). GitDesk's templates are named by the settings
+// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+pub const commit_templates = "Templates";
+pub const commit_templates_help = "Fill the message from a template";
+pub const gits_template = "Git's Template";
+pub const edit_templates_ellipsis = "Edit Templates\u{2026}";
+
 // Commits moved by the keyboard in the history: the buttons drawn with the hint, which moves them
 // to the place (`reorder.drop`) and which ends the move (`reorder.cancel`). The hint is the model's
 // (`HistoryModel.moving`), and names no key
@@ -315,6 +325,10 @@ pub const keyboard_shortcuts = "Keyboard Shortcuts";
 // (`FormDialogModel.editors`, `.terminals`, docs/adr/index.md#0207).
 pub const edit_git_config = "Edit Your Global Git Config File\u{2026}";
 pub const show_confirmation_before = "Show a confirmation dialog before";
+// The buttons + and − under the list of the pane Templates, by what VoiceOver says of them and their
+// help (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+pub const add_template = "Add Template";
+pub const remove_template = "Remove Template";
 
 // The menu of a changed file. The item that ignores its extension is the view model's.
 pub const discard_changes = "Discard Changes\u{2026}";

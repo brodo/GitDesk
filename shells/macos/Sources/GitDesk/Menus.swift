@@ -81,14 +81,14 @@ enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
     /// branch, a remote, a remote's branch, a worktree and the gutter and the text of a diff, the
     /// remote's menu, the strategies of the merge of a comparison, the options of the next commit,
-    /// and the list of repositories.
+    /// the commit templates, and the list of repositories.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_RemoteContextMenu, GD_VIEW_RemoteBranchContextMenu,
          GD_VIEW_WorktreeContextMenu,
          GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
-         GD_VIEW_RepositoryListFoldout].contains(view)
+         GD_VIEW_CommitTemplatesMenu, GD_VIEW_RepositoryListFoldout].contains(view)
     }
 
     /// A menu of a view, and whether the user chose one of its items.
@@ -308,8 +308,39 @@ enum Menus {
                     core.send(gd_CommitOptionToggle(option: option), gd_send_commitOptions_toggle)
                 }
             }
+        } else if let model = gd_model_CommitTemplatesMenu(top)?.pointee {
+            // The templates by their names, git's first, then Edit Templates… after a separator. A
+            // pick replaces the message, which ⌘Z brings back
+            // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+            let fields = gd_form_CommitMessageForm(shown.window)?.pointee
+            let summary = fields.flatMap { optional($0.has_summary, $0.summary) } ?? ""
+            let description = fields.flatMap { optional($0.has_description, $0.description) } ?? ""
+            for (place, item) in list(model.items, model.items_len).enumerated() {
+                let pick = item.pick
+                open.add(text(item.name), id: "commitTemplate:\(place)", action: GD_ACTION_commitTemplate_pick,
+                         in: shown) {
+                    undoable(summary: summary, description: description, core: core)
+                    core.send(pick, gd_send_commitTemplate_pick)
+                }
+            }
+            open.separate()
+            open.add(GD_TEXT_edit_templates_ellipsis, id: "commitTemplates.edit",
+                     action: GD_ACTION_commitTemplates_edit, in: shown) { core.send(gd_send_commitTemplates_edit) }
         }
         return open
+    }
+
+    /// The message the commit form held before a template replaced it, `summary` and
+    /// `description`, comes back with ⌘Z, as the person's edits of the two fields, as a text field
+    /// undoes an edit.
+    private static func undoable(summary: String, description: String, core: Core) {
+        guard let undo = NSApp.keyWindow?.undoManager else { return }
+        let form = GD_FORM_CommitMessageForm
+        undo.registerUndo(withTarget: core) { core in
+            core.edit(form, summary, gd_edit_CommitMessageForm_summary)
+            core.edit(form, description, gd_edit_CommitMessageForm_description)
+        }
+        undo.setActionName(GD_TEXT_commit_templates)
     }
 
     /// The items of a file's menu that copy its path and open it: the core's words, and the

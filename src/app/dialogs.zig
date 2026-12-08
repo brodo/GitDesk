@@ -283,13 +283,18 @@ pub fn formDialog(
 /// The editor and the terminal list the programs the shell found (ADR 0207).
 fn settings(a: Allocator, app: *const Window) t.FormDialogModel {
     const pane = app.shared.pane;
+    const templates = app.shared.templates();
+    const names = must(a.alloc([]const u8, templates.len));
+    for (names, templates) |*name, template| name.* = template.name;
     return .{
         .title = pane.text(),
         .primary = "",
-        .panes = &.{ .integrations, .git, .prompts },
+        .panes = std.enums.values(t.SettingsPane),
         .pane = pane,
         .editors = programItems(a, app, .editor),
         .terminals = programItems(a, app, .terminal),
+        .templates = names,
+        .selectedTemplate = if (app.shared.template) |place| (if (place < templates.len) place else null) else null,
     };
 }
 

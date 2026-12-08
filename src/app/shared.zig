@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const Always = @import("uim").Always;
+const must = @import("uim").must;
 const Allocator = std.mem.Allocator;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
@@ -49,6 +50,12 @@ pub const Shared = struct {
     pane: t.SettingsPane = .integrations,
     /// The pane shown waits to be saved.
     pane_waits: bool = false,
+    /// GitDesk's commit templates as the pane Templates changed them and they wait to be saved,
+    /// the whole list; null while no change of them waits
+    /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    pending_templates: Held([]const t.CommitTemplate) = .{},
+    /// The place of the commit template the pane Templates has selected; null while none is.
+    template: ?u32 = null,
     /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
     /// settings opened
     /// (docs/adr/index.md#0207).
@@ -136,17 +143,91 @@ pub const Shared = struct {
         inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
             @field(fields, name) = @field(shared.settings.prompts, name);
         }
+        const selected = shared.templateIn(shared.settings.commitTemplates);
+        fields.templateName = if (selected) |template| template.name else "";
+        fields.templateText = if (selected) |template| template.text else "";
         return fields;
     }
 
     /// What the settings show: the fields as they were saved, with what waits to be saved over them.
     pub fn appliedFields(shared: *const Shared) t.AppSettingsFields {
         var fields = shared.savedFields();
+        const selected = shared.templateIn(shared.templates());
+        fields.templateName = if (selected) |template| template.name else "";
+        fields.templateText = if (selected) |template| template.text else "";
         const waiting = shared.pending.get() orelse return fields;
         inline for (@typeInfo(t.AppSettingsFields).@"struct".field_names) |name| {
             if (@field(waiting, name)) |value| @field(fields, name) = value;
         }
         return fields;
+    }
+
+    // ---- the commit templates (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md) ----
+
+    /// GitDesk's commit templates as they are applied: those saved, with a change that waits to be
+    /// saved over them.
+    pub fn templates(shared: *const Shared) []const t.CommitTemplate {
+        return shared.pending_templates.get() orelse shared.settings.commitTemplates;
+    }
+
+    /// The template of `list` at the place the pane Templates has selected; null where none is,
+    /// or `list` has no such place.
+    fn templateIn(shared: *const Shared, list: []const t.CommitTemplate) ?t.CommitTemplate {
+        const place = shared.template orelse return null;
+        return if (place < list.len) list[place] else null;
+    }
+
+    /// The templates applied are `list` from now on: they wait to be saved, unless they are those
+    /// saved and no call writes others.
+    fn applyTemplates(shared: *Shared, list: []const t.CommitTemplate) void {
+        if (shared.pending_templates.get() == null and sameTemplates(list, shared.settings.commitTemplates)) return;
+        shared.pending_templates.set(shared.gpa, list);
+    }
+
+    /// The template selected takes `value` as its name or its text, `field`.
+    pub fn applyTemplate(shared: *Shared, field: t.SettingsField, value: []const u8) void {
+        const applied = shared.templates();
+        const place = shared.template orelse return;
+        if (place >= applied.len) return;
+        var list = must(shared.gpa.dupe(t.CommitTemplate, applied));
+        defer shared.gpa.free(list);
+        switch (field) {
+            .templateName => list[place].name = value,
+            .templateText => list[place].text = value,
+            else => unreachable,
+        }
+        shared.applyTemplates(list);
+    }
+
+    /// A new template ends the list, with a name no other has and no text, and is selected.
+    pub fn addTemplate(shared: *Shared) void {
+        const applied = shared.templates();
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const name = forms.newTemplateName(a, applied);
+        const list = must(std.mem.concat(a, t.CommitTemplate, &.{ applied, &.{.{ .name = name, .text = "" }} }));
+        shared.applyTemplates(list);
+        shared.template = @intCast(list.len - 1);
+    }
+
+    /// The template selected leaves the list, and the one after it is selected, else the one
+    /// before it, else none.
+    pub fn removeTemplate(shared: *Shared) void {
+        const applied = shared.templates();
+        const place = shared.template orelse return;
+        if (place >= applied.len) return;
+        var arena: std.heap.ArenaAllocator = .init(shared.gpa);
+        defer arena.deinit();
+        const kept = [_][]const t.CommitTemplate{ applied[0..place], applied[place + 1 ..] };
+        const list = must(std.mem.concat(arena.allocator(), t.CommitTemplate, &kept));
+        shared.applyTemplates(list);
+        shared.template = if (list.len == 0) null else @min(place, list.len - 1);
+    }
+
+    /// The pane Templates selects the template at `place`, where the list has one.
+    pub fn selectTemplate(shared: *Shared, place: u32) void {
+        if (place < shared.templates().len) shared.template = place;
     }
 
     /// `value`, of the field `field` of the settings, waits to be saved, unless it is what was saved
@@ -180,9 +261,12 @@ pub const Shared = struct {
     /// A call of the settings that wrote `request` is done: what waits and is now saved waits no
     /// more. What was applied since, and differs, waits for the call that follows it.
     pub fn settingsSaved(shared: *Shared, request: t.AppSettingsRequest) void {
-        if (request.settings) |written| if (written.pane == shared.pane) {
-            shared.pane_waits = false;
-        };
+        if (request.settings) |written| {
+            if (written.pane == shared.pane) shared.pane_waits = false;
+            if (shared.pending_templates.get()) |waiting| {
+                if (sameTemplates(written.commitTemplates, waiting)) shared.pending_templates.clear();
+            }
+        }
         var waiting = shared.pending.get() orelse return;
         const saved = shared.savedFields();
         var left = false;
@@ -199,6 +283,11 @@ pub const Shared = struct {
     pub fn settingsNotSaved(shared: *Shared) void {
         shared.pending.clear();
         shared.pane_waits = false;
+        shared.pending_templates.clear();
+        const saved = shared.settings.commitTemplates.len;
+        if (shared.template) |place| if (place >= saved) {
+            shared.template = if (saved == 0) null else @intCast(saved - 1);
+        };
     }
 
     // ---- the drafts ----
@@ -238,6 +327,7 @@ pub const Shared = struct {
         shared.programs.clear();
         shared.settings_held.clear();
         shared.pending.clear();
+        shared.pending_templates.clear();
         shared.opens.clear();
         shared.handoff.clear();
         shared.home.clear();
@@ -246,6 +336,13 @@ pub const Shared = struct {
         shared.drafts.clear();
     }
 };
+
+/// The two lists hold the same templates, in the same order.
+fn sameTemplates(x: []const t.CommitTemplate, y: []const t.CommitTemplate) bool {
+    if (x.len != y.len) return false;
+    for (x, y) |one, other| if (!eql(one.name, other.name) or !eql(one.text, other.text)) return false;
+    return true;
+}
 
 /// A working tree a call read for a window that opens, and its status.
 pub const Handoff = struct {

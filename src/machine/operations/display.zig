@@ -205,6 +205,9 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // Toggle a commit option (bypass hooks, signed-off-by, allow empty).
     .{ .name = .@"Op.SetCommitOption", .then = .back, .mode = .concurrent, .params = t.SetCommitOptionParams },
+    // Fill the commit form with a commit template, in place of what it held
+    // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    .{ .name = .@"Op.PickCommitTemplate", .then = .back, .mode = .concurrent, .params = t.CommitTemplatePick },
     // Choose the strategy for the compare-view merge button.
     .{ .name = .@"Op.SetMergeStrategy", .then = .back, .mode = .concurrent, .params = t.SetMergeStrategyParams },
 };

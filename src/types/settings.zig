@@ -125,8 +125,8 @@ pub const BranchSwitchBehavior = enum {
 };
 
 /// The fields of the app's settings: the editor and the terminal, the identity of git's global
-/// config, a checkbox per prompt and what a branch switch does with the changes. The form opens
-/// with what the core keeps.
+/// config, a checkbox per prompt, what a branch switch does with the changes, and the name and the
+/// message of the commit template selected. The form opens with what the core keeps.
 pub const AppSettingsFields = struct {
     /// What things open in, of the choices `FormDialogModel.editors` and `.terminals` list.
     editor: ?ProgramChoice = null,
@@ -144,8 +144,19 @@ pub const AppSettingsFields = struct {
     removingWorktrees: ?bool = null,
     committingHiddenChanges: ?bool = null,
     branchSwitchBehavior: ?BranchSwitchBehavior = null,
+    /// The commit template selected in the pane Templates, its name and its text, whose first line
+    /// is the summary; empty while none is selected
+    /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    templateName: ?[]const u8 = null,
+    templateText: ?[]const u8 = null,
 
-    pub const initial: AppSettingsFields = .{ .name = "", .email = "", .defaultBranch = new_repository_branch };
+    pub const initial: AppSettingsFields = .{
+        .name = "",
+        .email = "",
+        .defaultBranch = new_repository_branch,
+        .templateName = "",
+        .templateText = "",
+    };
 
     /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
     /// (`BranchSwitchBehavior.text`).
@@ -157,6 +168,8 @@ pub const AppSettingsFields = struct {
             .email => "Email",
             .defaultBranch => "Default branch name for new repositories",
             .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
+            .templateName => "Name",
+            .templateText => "Message",
             inline else => |prompt| @field(Prompt, @tagName(prompt)).text(),
         };
     }
@@ -187,6 +200,23 @@ pub const StateSettings = struct {
     /// The pane the settings showed last, which they open at
     /// (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
     pane: SettingsPane = .integrations,
+    /// GitDesk's commit templates, in the order the pane Templates lists them, the same in every
+    /// repository (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    commitTemplates: []const CommitTemplate = &.{},
+};
+
+/// A commit template of GitDesk's: its name, which the menu of the commit form lists, and its text,
+/// whose first line is the summary, as git's template file is. Lines that start with `#` are
+/// comments, which a pick takes out.
+pub const CommitTemplate = struct {
+    name: []const u8,
+    text: []const u8,
+};
+
+/// A commit template of the pane Templates, by its place in the list: the payload of
+/// `settings.template.select`.
+pub const TemplateChoice = struct {
+    place: u32,
 };
 
 /// A program of the platform that a folder opens with, as the shell lists it.
@@ -239,12 +269,16 @@ pub const SettingsPane = enum {
     git,
     /// The confirmations, and what a branch switch does with the changes.
     prompts,
+    /// GitDesk's commit templates, a list of them beside the name and the message of the one
+    /// selected (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    templates,
 
     pub fn text(pane: SettingsPane) []const u8 {
         return switch (pane) {
             .integrations => "Integrations",
             .git => "Git",
             .prompts => "Prompts",
+            .templates => "Templates",
         };
     }
 
@@ -290,6 +324,8 @@ pub const SettingsField = enum {
     removingWorktrees,
     committingHiddenChanges,
     branchSwitchBehavior,
+    templateName,
+    templateText,
 
     comptime {
         const fields = @typeInfo(AppSettingsFields).@"struct".field_names;

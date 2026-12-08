@@ -73,6 +73,12 @@ pub const operations: []const uim.def.Operation = &.{
     // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
     .{ .name = .@"Op.ApplySetting", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
     .{ .name = .@"Op.ShowSettingsPane", .then = .to(.@"Op.SaveSettings"), .mode = .concurrent },
+    // A commit template selected in the pane Templates, which is not saved
+    // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    .{ .name = .@"Op.SelectTemplate", .then = .stay, .mode = .concurrent },
+    // Edit Templates… of the commit form's menu: the settings show the pane Templates, in their
+    // window, which comes forward where it is open.
+    .{ .name = .@"Op.EditTemplates", .then = .open(.Settings), .mode = .concurrent },
     // Write what waits of git's global identity, then save the app's settings with the core's
     // state (ADR 0119). A call that replaces one in flight writes what that one would have.
     .{

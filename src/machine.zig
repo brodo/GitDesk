@@ -570,6 +570,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .promptsUndoCommit, .reads = &.{.state(.@"settings.prompts.undoCommit")} },
         .{ .name = .promptsRemovingWorktrees, .reads = &.{.state(.@"settings.prompts.removingWorktrees")} },
         .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
+        // The pane Templates has a commit template selected (ADR 0292).
+        .{ .name = .templateSelected, .reads = &.{.state(.@"app.templateSelected")} },
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{
             .window(.@"repo.hasRemote"),
             .window(.@"repo.remoteStatus"),

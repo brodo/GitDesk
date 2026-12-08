@@ -8,6 +8,7 @@ const Always = @import("uim").Always;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const Draft = @import("shared.zig").Draft;
+const t = core.t;
 /// The model of a window, whose commit form shows a draft.
 const Window = core.Window;
 
@@ -48,6 +49,25 @@ pub fn startFromTemplate(app: *Window) void {
     const message = forms.templateMessage(arena.allocator(), template);
     if (message.summary.?.len == 0 and message.description.?.len == 0) return;
     app.forms.edit(.CommitMessageForm, message);
+}
+
+/// The commit form takes the commit template `pick` names, as an empty one starts from git's, in
+/// place of what it held: git's while the status read one, GitDesk's where the settings have one
+/// at its place. The core sets it, and nothing of it is touched
+/// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+pub fn pickTemplate(app: *Window, pick: t.CommitTemplatePick) void {
+    const text = switch (pick.source) {
+        .git => (app.status.get() orelse return).commitTemplate orelse return,
+        .gitdesk => gitdesk: {
+            const list = app.shared.templates();
+            if (pick.place >= list.len) return;
+            break :gitdesk list[pick.place].text;
+        },
+    };
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    app.forms.edit(.CommitMessageForm, forms.templateMessage(arena.allocator(), text));
+    app.untouch(.CommitMessageForm);
 }
 
 /// The working tree whose draft the commit form is: the one open, of a repository the list

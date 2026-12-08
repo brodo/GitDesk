@@ -170,6 +170,12 @@ The library's rule, applied to GitDesk:
     apart from what was saved, until a call of `Op.SaveSettings` that wrote it is done; the pane
     of the settings shown is `Shared.pane`, saved as `settings.pane`
     ([ADR 0260](adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md)).
+    GitDesk's commit templates are saved as `settings.commitTemplates`, each a name and a text;
+    a list changed waits in `Shared.pending_templates`, and the template the pane Templates
+    selects is `Shared.template`, whose name and text are the form's fields `templateName` and
+    `templateText`; a pick of the commit form's menu Templates fills its message with git's
+    template or one of these
+    ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
     The diff settings are saved as `diff`, the layout Words as `unified` with `words: true`,
     which a GitDesk without Words reads as the unified layout, and the store reads back as Words
     ([ADR 0289](adr/0289-the-diff-compares-by-words.md)).

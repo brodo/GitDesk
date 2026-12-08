@@ -284,11 +284,16 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
             // What git takes: the name and the email without the white space around them, the
             // branch as it will be saved.
             const normal = switch (f) {
-                .name, .email => forms.trimmed(value),
+                .name, .email, .templateName => forms.trimmed(value),
                 .defaultBranch => forms.sanitizeRef(a, value),
                 else => value,
             };
-            app.shared.apply(f, normal);
+            // The name and the text are of the commit template selected, which the list of them
+            // takes (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+            switch (f) {
+                .templateName, .templateText => app.shared.applyTemplate(f, normal),
+                else => app.shared.apply(f, normal),
+            }
             // A text field left shows what is saved of it: "my trunk" as my-trunk.
             if (comptime @TypeOf(value) == []const u8) if (!eql(normal, value)) {
                 var shown: t.AppSettingsFields = .{};
@@ -297,6 +302,28 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
             };
         },
     }
+}
+
+/// What the pane Templates does to GitDesk's commit templates: adds one, removes the one selected,
+/// or selects the one at a place.
+pub const TemplateChange = union(enum) { add, remove, select: u32 };
+
+/// The pane Templates changed the templates or the one selected: the form of this window shows the
+/// name and the message of the one selected then, untouched, whatever was typed and not applied
+/// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+pub fn showTemplate(app: *Window, change: TemplateChange) void {
+    const shared = app.shared;
+    switch (change) {
+        .add => shared.addTemplate(),
+        .remove => shared.removeTemplate(),
+        .select => |place| shared.selectTemplate(place),
+    }
+    if (app.forms.get(.AppSettingsDialog) == null) return;
+    const applied = shared.appliedFields();
+    app.forms.edit(.AppSettingsDialog, .{ .templateName = applied.templateName, .templateText = applied.templateText });
+    const touched = app.touched.getPtr(.AppSettingsDialog);
+    touched.unset(@backingInt(t.SettingsField.templateName));
+    touched.unset(@backingInt(t.SettingsField.templateText));
 }
 
 /// A change of the settings failed to save, or ended unsaved: nothing waits, and the form, if

@@ -146,6 +146,10 @@ pub const Core = struct {
         // pick, with no range.
         .IssuesView,
         .NewIssueDialog,
+        // 9a8a236 "The settings and the menu of templates build every template with each event":
+        // the name of every commit template, with no range.
+        .AppSettingsDialog,
+        .CommitTemplatesMenu,
     };
 
     /// Per view but those `unbound` names: the rows its view models held in the events since the
@@ -153,6 +157,7 @@ pub const Core = struct {
     /// its own. The view models built are not held to those that changed: every view model of
     /// every window is built with each event (f0ae552), as the runtime asks for each.
     fn workOf() [@typeInfo(M.View).@"enum".field_names.len - unbound.len]uim.sim.Measure(Core) {
+        @setEvalBranchQuota(4000);
         const views = std.enums.values(M.View);
         var out: [views.len - unbound.len]uim.sim.Measure(Core) = undefined;
         var at: usize = 0;

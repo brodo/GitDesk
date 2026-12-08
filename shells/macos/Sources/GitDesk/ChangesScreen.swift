@@ -63,6 +63,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The button by the commit button that opens the menu of the options of the next commit, with
     /// how many are on beside its symbol while one is.
     private let commitOptions: ActionButton
+    /// The button under the description that opens the menu of the commit templates, a symbol of a
+    /// document and its name (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    private let templates: ActionButton
     /// What amend mode amends, over the form, and the button that leaves the mode.
     private let amending = NSTextField(labelWithString: "")
     private let cancelAmend: ActionButton
@@ -90,6 +93,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         commitOptions = ActionButton("", identifier: "commit.options", stands: GD_ACTION_commitOptions_open) {
             core.send(gd_send_commitOptions_open)
+        }
+        templates = ActionButton(GD_TEXT_commit_templates, identifier: "commit.templates",
+                                 stands: GD_ACTION_commitTemplates_open) {
+            core.send(gd_send_commitTemplates_open)
         }
         filterOptions = ActionButton("", identifier: "changes.filterOptions", stands: GD_ACTION_changesFilter_open) {
             core.send(gd_send_changesFilter_open)
@@ -170,6 +177,11 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commitOptions.setContentHuggingPriority(.required, for: .horizontal)
         commitOptions.setContentCompressionResistancePriority(.required, for: .horizontal)
         showCommitOptions(nil)
+        templates.bezelStyle = .glass
+        templates.controlSize = .small
+        templates.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
+        templates.imagePosition = .imageLeading
+        templates.help = GD_TEXT_commit_templates_help
         for button in [undo, cancelAmend] {
             button.bezelStyle = .glass
             button.controlSize = .small
@@ -219,7 +231,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         for box in [summaryBox, descriptionBox] {
             for part in box.arrangedSubviews { part.widthAnchor.constraint(equalTo: box.widthAnchor).isActive = true }
         }
-        let formBox = column([amendRow, summaryBox, descriptionBox, commitRow, lastRow], spacing: 8)
+        // The button of the templates at the leading edge under the description, as a toolbar of
+        // the field.
+        let templatesRow = row([templates, NSView()], spacing: 0)
+        let formBox = column([amendRow, summaryBox, descriptionBox, templatesRow, commitRow, lastRow], spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
         }
@@ -327,6 +342,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commit.title = text(model.commitButton)
         commit.enable(shown)
         commitOptions.enable(shown)
+        templates.enable(shown)
         showCommitOptions(optional(model.commitOptions.has_label, model.commitOptions.label))
         let amends = optional(model.has_amending, model.amending)
         amending.stringValue = amends ?? ""
@@ -347,6 +363,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         switch view {
         case GD_VIEW_ChangesFilterPopover: filterOptions
         case GD_VIEW_CommitOptionsMenu: commitOptions
+        case GD_VIEW_CommitTemplatesMenu: templates
         default: nil
         }
     }

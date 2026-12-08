@@ -184,22 +184,29 @@ enum FormFields {
         }
 
         /// A text of several lines: of code, such as patterns of files, in a monospaced font, or of
-        /// prose, such as a commit's description, in the system's.
+        /// prose, such as a commit's description, in the system's. `editable` and `applies` are a
+        /// text field's.
         func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
-                   value: KeyPath<Fields, UnsafePointer<CChar>?>, monospaced: Bool = true,
+                   value: KeyPath<Fields, UnsafePointer<CChar>?>, monospaced: Bool = true, height: CGFloat = 112,
+                   editable: ((Shown) -> Bool)? = nil, applies: gd_SettingsField? = nil,
                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             // Drawn as the text fields of the form are, which stand over and under it.
             let input = FormTextView(placeholder: "", identifier: "field:\(name)", bezeled: true) {
                 core.edit(id, $0, edit)
             }
+            // A text of the settings applies once it is left (ADR 0260).
+            if let setting = applies {
+                input.ended = { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
+            }
             input.text.font = monospaced
                 ? .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
                 : .systemFont(ofSize: NSFont.systemFontSize)
-            input.view.height(112)
+            input.view.height(height)
             return row(name, field, control: input.view, named: input.text, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
+                input.text.isEditable = editable?(shown) ?? true
             })
         }
 
@@ -641,7 +648,8 @@ enum FormFields {
     /// changes, a text field as it is left (ADR 0260): Integrations, the editor and the terminal of
     /// the choices the model lists (ADR 0207); Git, the identity of git's global config and the
     /// branch a new repository starts on, with the button that opens the file; Prompts, a box per
-    /// prompt under a label of its own, and what a branch switch does with the changes.
+    /// prompt under a label of its own, and what a branch switch does with the changes; Templates,
+    /// the list of the commit templates beside the name and the message of the one selected.
     static func settings(core: Core) -> [gd_SettingsPane: [Row]] {
         let form = GD_FORM_AppSettingsDialog
         let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,
@@ -687,6 +695,27 @@ enum FormFields {
         before.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         before.setAccessibilityIdentifier("settings.confirmations")
         let confirmations = Row(view: before, render: { _, _ in })
+        // Templates: the list of GitDesk's commit templates with + and − under it, and beside it
+        // the name and the message of the one selected, which can't be edited while none is
+        // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+        let selected: (Shown) -> Bool = { model($0).map { $0.has_selectedTemplate != 0 } ?? false }
+        let templateList = TemplateList(core: core)
+        let templateName = f.text("templateName", GD_AppSettingsDialog_templateName, has: \.has_templateName,
+                                  value: \.templateName, editable: selected, applies: GD_SettingsField_templateName,
+                                  edit: gd_edit_AppSettingsDialog_templateName)
+        let templateText = f.lines("templateText", GD_AppSettingsDialog_templateText, has: \.has_templateText,
+                                   value: \.templateText, monospaced: false, height: TemplateList.height - 62,
+                                   editable: selected, applies: GD_SettingsField_templateText,
+                                   edit: gd_edit_AppSettingsDialog_templateText)
+        let templateFields = group([templateName, templateText])
+        let templatePane = row([templateList.view, templateFields.view], spacing: 16)
+        templatePane.alignment = .top
+        templatePane.distribution = .fill
+        templateFields.view.setContentHuggingPriority(.init(1), for: .horizontal)
+        let templates = Row(view: templatePane, render: { shown, current in
+            templateList.render(shown)
+            templateFields.render(shown, current: current)
+        })
         return [
             GD_SettingsPane_integrations: [
                 f.program("editor", GD_AppSettingsDialog_editor, items: editors, applies: GD_SettingsField_editor,
@@ -712,6 +741,7 @@ enum FormFields {
                          value: \.branchSwitchBehavior, applies: GD_SettingsField_branchSwitchBehavior,
                          edit: gd_edit_AppSettingsDialog_branchSwitchBehavior),
             ],
+            GD_SettingsPane_templates: [templates],
         ]
     }
 }

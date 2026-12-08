@@ -63,6 +63,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .selectedNotCheckedOut, "Check Out names the branch, which is checked out already" },
     .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },
     .{ .statusUnread, "the error dialog hides Read Again" },
+    .{ .templateSelected, "the settings' − is dimmed while the list selects no template" },
     .{ .worktreeNotOpen, "the menu of a worktree leaves the item out" },
     .{ .worktreeRemovable, "the menu of a worktree leaves the item out" },
 };

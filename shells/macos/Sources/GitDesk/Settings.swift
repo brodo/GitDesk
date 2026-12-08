@@ -13,8 +13,12 @@ import CGitDesk
 
 @MainActor
 final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
-    /// The width of every pane.
+    /// The width of a pane: Templates, whose list stands beside its fields, is wider than the
+    /// columns of the others.
     static let width: CGFloat = 480
+    private static func width(of pane: gd_SettingsPane) -> CGFloat {
+        pane == GD_SettingsPane_templates ? 640 : width
+    }
     /// The space between the edge of the window and the pane.
     private static let inset: CGFloat = 20
     /// The symbol of each pane's button.
@@ -22,12 +26,14 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
         GD_SettingsPane_integrations: "puzzlepiece.extension",
         GD_SettingsPane_git: "arrow.triangle.branch",
         GD_SettingsPane_prompts: "exclamationmark.bubble",
+        GD_SettingsPane_templates: "doc.text",
     ]
     /// The identifier of each pane's button, which a UI script names it by.
     private static let identifiers: [gd_SettingsPane: NSToolbarItem.Identifier] = [
         GD_SettingsPane_integrations: NSToolbarItem.Identifier("settings.pane.integrations"),
         GD_SettingsPane_git: NSToolbarItem.Identifier("settings.pane.git"),
         GD_SettingsPane_prompts: NSToolbarItem.Identifier("settings.pane.prompts"),
+        GD_SettingsPane_templates: NSToolbarItem.Identifier("settings.pane.templates"),
     ]
 
     let window = SheetWindow(width: SettingsPanel.width)
@@ -46,22 +52,27 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
     private var shownPane: gd_SettingsPane?
     /// The window the view is drawn in, whose title, toolbar and size are the pane's.
     private weak var host: NSWindow?
+    /// The width of what the window shows, the pane's.
+    private var rootWidth: NSLayoutConstraint!
 
     init(core: Core) {
         self.core = core
         panes = FormFields.settings(core: core)
         super.init()
-        let inner = SettingsPanel.width - 2 * SettingsPanel.inset
         for (pane, rows) in panes {
             let stack = column(rows.map(\.view), spacing: 16)
+            let inner = SettingsPanel.width(of: pane) - 2 * SettingsPanel.inset
             for row in rows { row.view.widthAnchor.constraint(equalToConstant: inner).isActive = true }
             columns[pane] = stack
         }
-        notice.text.preferredMaxLayoutWidth = inner - 41
+        notice.text.preferredMaxLayoutWidth = SettingsPanel.width - 2 * SettingsPanel.inset - 41
         let stack = column([content, notice], spacing: 16, insets: SettingsPanel.inset)
-        for part in stack.arrangedSubviews { part.widthAnchor.constraint(equalToConstant: inner).isActive = true }
         stack.pin(to: root)
-        root.width(SettingsPanel.width)
+        for part in stack.arrangedSubviews {
+            part.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -2 * SettingsPanel.inset).isActive = true
+        }
+        rootWidth = root.widthAnchor.constraint(equalToConstant: SettingsPanel.width)
+        rootWidth.isActive = true
         // Escape closes the window, as its close button does.
         window.cancelled = { core.send(gd_send_window_close) }
         toolbar.delegate = self
@@ -102,6 +113,9 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
         toolbar.selectedItemIdentifier = SettingsPanel.identifier(of: pane)
         guard pane != shownPane, let fields = columns[pane] else { return }
         content.subviews.forEach { $0.removeFromSuperview() }
+        let width = SettingsPanel.width(of: pane)
+        rootWidth.constant = width
+        notice.text.preferredMaxLayoutWidth = width - 2 * SettingsPanel.inset - 41
         fields.pin(to: content)
         shownPane = pane
     }
@@ -158,5 +172,122 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
         guard let pane = pane(of: item.itemIdentifier) else { return }
         host?.makeFirstResponder(nil)
         core.send(gd_SettingsPanePick(pane: pane), gd_send_settings_pane_select)
+    }
+}
+
+/// The list of GitDesk's commit templates of the pane Templates, as a list of macOS that people add
+/// to and remove from: a table of their names in a bordered box, without a heading, as the
+/// window's title names what it lists, and + and − under it, joined to its foot. A row clicked
+/// selects its template, whose name and message the fields beside the list show; + adds one and −
+/// removes the one selected, enabled while the event offers it. The row selected is the model's
+/// (docs/ux/macos-conventions.md, "A list that people add to";
+/// docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+@MainActor
+final class TemplateList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    /// How tall the list is with its buttons, which the message beside it ends with.
+    static let height: CGFloat = 240
+    let view: NSView
+    private let core: Core
+    private let table = NSTableView()
+    private let scroll = NSScrollView()
+    private let add: ActionButton
+    private let remove: ActionButton
+    /// The names the table shows, in their order.
+    private var names: [String] = []
+    /// The selection of the table is being set from an event, not by the user.
+    private var applying = false
+
+    init(core: Core) {
+        self.core = core
+        add = ActionButton("", identifier: "settings.template.add", stands: GD_ACTION_settings_template_add) {
+            core.send(gd_send_settings_template_add)
+        }
+        remove = ActionButton("", identifier: "settings.template.remove",
+                              stands: GD_ACTION_settings_template_remove) {
+            core.send(gd_send_settings_template_remove)
+        }
+        let buttons = row([add, remove, NSView()], spacing: 0)
+        view = column([scroll, buttons], spacing: 0)
+        super.init()
+        let nameColumn = NSTableColumn(identifier: .init("name"))
+        nameColumn.resizingMask = .autoresizingMask
+        table.addTableColumn(nameColumn)
+        table.headerView = nil
+        table.style = .plain
+        table.rowSizeStyle = .default
+        table.allowsEmptySelection = true
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityIdentifier("settings.templates")
+        table.setAccessibilityLabel(text(gd_SettingsPane_text(GD_SettingsPane_templates)))
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .bezelBorder
+        for (button, image, words) in [(add, NSImage.addTemplateName, GD_TEXT_add_template),
+                                       (remove, NSImage.removeTemplateName, GD_TEXT_remove_template)] {
+            button.bezelStyle = .smallSquare
+            button.image = NSImage(named: image)
+            button.imagePosition = .imageOnly
+            button.setAccessibilityLabel(words)
+            button.help = words
+            button.width(24)
+            button.height(22)
+        }
+        scroll.width(160)
+        scroll.height(TemplateList.height - 22)
+        for part in view.subviews { part.widthAnchor.constraint(equalToConstant: 160).isActive = true }
+        view.width(160)
+    }
+
+    func render(_ shown: Shown) {
+        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
+        let listed = model.has_templates != 0 ? list(model.templates, model.templates_len).map { text($0) } : []
+        applying = true
+        if listed != names {
+            names = listed
+            table.reloadData()
+        }
+        if let selected = optional(model.has_selectedTemplate, model.selectedTemplate).map(Int.init) {
+            if table.selectedRow != selected { table.selectRowIndexes([selected], byExtendingSelection: false) }
+            table.scrollRowToVisible(selected)
+        } else if table.selectedRow >= 0 {
+            table.deselectAll(nil)
+        }
+        applying = false
+        add.enable(shown)
+        remove.enable(shown)
+    }
+
+    func numberOfRows(in _: NSTableView) -> Int {
+        names.count
+    }
+
+    func tableView(_ table: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
+        let id = NSUserInterfaceItemIdentifier("template")
+        let cell = table.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? {
+            let made = NSTableCellView()
+            made.identifier = id
+            let name = NSTextField(labelWithString: "")
+            name.lineBreakMode = .byTruncatingMiddle
+            name.translatesAutoresizingMaskIntoConstraints = false
+            made.addSubview(name)
+            made.textField = name
+            NSLayoutConstraint.activate([
+                name.leadingAnchor.constraint(equalTo: made.leadingAnchor, constant: 4),
+                name.trailingAnchor.constraint(equalTo: made.trailingAnchor, constant: -4),
+                name.centerYAnchor.constraint(equalTo: made.centerYAnchor),
+            ])
+            return made
+        }()
+        cell.textField?.stringValue = names[row]
+        cell.setAccessibilityIdentifier("settings.template:\(row)")
+        return cell
+    }
+
+    /// A row the person selects selects its template in the core; the next event shows its fields.
+    func tableViewSelectionDidChange(_: Notification) {
+        guard !applying, table.selectedRow >= 0 else { return }
+        core.send(gd_TemplateChoice(place: UInt32(table.selectedRow)), gd_send_settings_template_select)
     }
 }

@@ -256,6 +256,24 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
+    // The button Templates under the commit's description: git's template while the status read
+    // one, GitDesk's by name, and Edit Templates…, which opens the settings at the pane Templates
+    // in place of the menu. A pick replaces the message
+    // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    .{
+        .name = .CommitTemplatesMenu,
+        .kind = .menu,
+        .view_model = t.CommitTemplatesModel,
+        .actions = &.{
+            .{
+                .name = .@"commitTemplate.pick",
+                .do = .to(.@"Op.PickCommitTemplate"),
+                .payload = t.CommitTemplatePick,
+            },
+            .{ .name = .@"commitTemplates.edit", .do = .replace(.@"Op.EditTemplates") },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
     // Merge commit / Squash and merge / Rebase (History compare footer).
     .{
         .name = .MergeStrategyMenu,

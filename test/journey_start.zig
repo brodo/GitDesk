@@ -375,7 +375,8 @@ test "the settings come with the saved state, and a first start has the defaults
 
     const first = try Journey.start(.{ .blank = true });
     defer first.destroy();
-    try expectEqual(t.StateSettings{}, first.state().settings); // every prompt shown, a switch asks
+    // every prompt shown, a switch asks, no template
+    try std.testing.expectEqualDeep(t.StateSettings{}, first.state().settings);
     try expect(first.state().settings.prompts.removingRepositories);
 }
 

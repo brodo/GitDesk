@@ -767,6 +767,20 @@ pub const CommitOptionsOn = struct {
     label: ?[]const u8 = null,
 };
 
+/// A commit template the menu of the commit form offers: what a pick of it sends, and its name.
+pub const CommitTemplateItem = struct {
+    pick: params.CommitTemplatePick,
+    /// "Git's Template" for git's, else the name the settings give it.
+    name: []const u8,
+};
+
+/// The view model of `CommitTemplatesMenu`: git's template while the status read one, then
+/// GitDesk's in the settings' order; Edit Templates… is the shell's item after them
+/// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+pub const CommitTemplatesModel = struct {
+    items: []const CommitTemplateItem,
+};
+
 /// A strategy the menu under the comparison's button offers, and whether it is the one picked.
 pub const MergeStrategyItem = struct {
     strategy: MergeStrategy,
@@ -828,6 +842,12 @@ pub const FormDialogModel = struct {
     /// (docs/adr/index.md#0207).
     editors: ?[]const ProgramItem = null,
     terminals: ?[]const ProgramItem = null,
+    /// The names of GitDesk's commit templates, a row each of the pane Templates in their order;
+    /// null for another dialog (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    templates: ?[]const []const u8 = null,
+    /// The place of the template selected, whose name and message the pane shows; null while none
+    /// is, when the two fields can't be edited.
+    selectedTemplate: ?u32 = null,
 };
 
 /// The view model of `MissingRepositoryView`: the repository of the window that can't be found,

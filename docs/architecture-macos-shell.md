@@ -266,7 +266,12 @@ Why: [ADR 0045](adr/index.md#0045).
   on; `CommitOptionsMenu` is an
   `NSMenu` under it with an item per entry of its model, in the model's words and checked while
   it is on, and a pick sends `commitOptions.toggle` with the option
-  ([ADR 0171](adr/index.md#0171)). The
+  ([ADR 0171](adr/index.md#0171)). Under the description, a button sends `commitTemplates.open`;
+  `CommitTemplatesMenu` is an `NSMenu` under it with an item per entry of its model, a pick
+  sending `commitTemplate.pick` with the item's `pick`, a separator, and *Edit Templates…*, which
+  sends `commitTemplates.edit`. Before a pick the shell registers on the window's undo manager
+  an undo that sends `edit` with the summary and the description the form held, so ⌘Z brings
+  them back ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The
   diff is a text view for each side
   ([ADR 0255](adr/0255-part-of-a-line-of-a-diff-is-selected-each-side-a-text-view.md)): the
   unified layout one, the split layout one per side in scroll views that scroll up and down
@@ -460,8 +465,8 @@ Why: [ADR 0045](adr/index.md#0045).
   in a sheet (`ShippedTextSheet`): the files at the repository's root, which the build hands
   the machine as modules it embeds (`src/shipped.zig`), as it hands it the version. It has no
   Close, as the system's About panel has none, and no check for updates
-  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the three
-  panes their `FormDialogModel` lists for it, Integrations, Git and Prompts, named by
+  ([ADR 0254](adr/0254-gitdesk-checks-for-no-updates.md)), and the settings have the four
+  panes their `FormDialogModel` lists for it, Integrations, Git, Prompts and Templates, named by
   `gd_SettingsPane_text`
   ([ADR 0175](adr/index.md#0175)). `SettingsPanel` (`Settings.swift`) draws them in the
   window of the settings: a toolbar of the system's style of a settings window with a button
@@ -474,6 +479,16 @@ Why: [ADR 0045](adr/index.md#0045).
   (`editors`, `terminals`): their names, the mark of one not found under its name, and the one
   chosen selected
   ([ADR 0207](adr/index.md#0207)).
+  Templates, wider than the others, has `TemplateList`, the names of GitDesk's commit templates
+  the model lists (`templates`) with the row of `selectedTemplate` selected, a row selected by the
+  person sending `settings.template.select`, and + and − under it, `settings.template.add` and
+  `settings.template.remove`; beside it the fields `templateName` and `templateText`, which can't
+  be edited while none is selected, the message a text view that applies once it is left. The
+  commit form's button Templates (`ChangesScreen.swift`) opens `CommitTemplatesMenu`, whose items
+  `Menus.swift` draws from its model and sends with the pick each holds, then Edit Templates…; a
+  pick registers the message the form held with the window's undo manager, which sends it back as
+  the person's edits on ⌘Z
+  ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
   The shell keeps the words of its platform: the
   app, File, Edit, View, Window and Help menus by their names and their standard items (the
   app menu's Services, Hide GitDesk, Hide Others and Show All; File › Close; Edit's Delete and

@@ -216,10 +216,15 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md).
         .@"Op.ApplySetting" => switch (call.action) {
             .@"settings.apply" => |applied| app.applySetting(applied.field),
+            .@"settings.template.add" => app.showTemplate(.add),
+            .@"settings.template.remove" => app.showTemplate(.remove),
         },
         .@"Op.ShowSettingsPane" => switch (call.action) {
             .@"settings.pane.select" => |picked| app.shared.showPane(picked.pane),
         },
+        .@"Op.SelectTemplate" => app.showTemplate(.{ .select = call.action.@"settings.template.select".place }),
+        .@"Op.EditTemplates" => app.shared.showPane(.templates),
+        .@"Op.PickCommitTemplate" => app.pickTemplate(call.params),
         .@"Op.SaveSettings" => app.shared.settingsSaved(call.request),
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
         // Commits moved by the keyboard (ADR 0184).

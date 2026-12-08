@@ -429,6 +429,12 @@ it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether i
     help is "Options of the next commit"
     ([ADR 0171](../adr/index.md#0171))
   - Actions: `commitOptions.open`
+- `CommitTemplatesButton`
+  - Kind: button "Templates" with the symbol of a document, under `CommitDescriptionField`
+  - Notes: Opens `CommitTemplatesMenu`; its help is "Fill the message from a template". GitHub
+    Desktop has no commit templates; Tower's button "Commit template" is in the toolbar under the
+    description ([ADR 0292](../adr/0292-gitdesk-keeps-commit-templates-of-its-own.md))
+  - Actions: `commitTemplates.open`
 - `CommitButton`
   - Kind: primary button
   - Notes: "Commit N files to **{branch}**", "Commit to **{branch}**" when disabled, "Amend last
@@ -454,6 +460,13 @@ without the filter, and *Clear Filter* while an option is on; its model is
 `CommitOptionsMenu` (toggle items): *Bypass Commit Hooks*, *Add Signed-off-by*, *Allow Empty
 Commit*, each checked while it is on → `commitOptions.toggle`, which closes the menu. Its model is
 `CommitOptionsModel`: an item per option with the option, its words and whether it is on.
+
+`CommitTemplatesMenu`: *Git's Template* while git's `commit.template` names one the status read,
+GitDesk's templates by their names, each → `commitTemplate.pick` with the `CommitTemplatePick` its
+item holds, which fills the summary and the description with it, comments taken out, in place of
+what the form held, and closes the menu; a separator, and *Edit Templates…*
+(`commitTemplates.edit`), which closes the menu and opens the settings at the pane Templates. Its
+model is `CommitTemplatesModel` ([ADR 0292](../adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
 
 `ChangedFileContextMenu`: *Discard Changes…* (`changes.file.discard`), *Ignore File (Add to
 .gitignore)* (`changes.file.ignore`), *Ignore All \*.{ext} Files (Add to .gitignore)*
@@ -1280,7 +1293,9 @@ The dialog has side tabs; Save writes all of them at once.
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
-GitDesk's settings are a window with a pane each for Integrations, Git and Prompts, the pane
+GitDesk's settings are a window with a pane each for Integrations, Git, Prompts and Templates, the
+pane Templates the list of GitDesk's commit templates with + and −, and the name and the message of
+the one selected (ADR 0292); the pane
 shown picked by `settings.pane.select` with a `SettingsPane` and saved with the settings, so they
 open at it, after a restart too; the window is titled by it (`FormDialogModel.panes`, `.pane`,
 `.title`). There is no Save and no Cancel: each control applies its field at once with
@@ -1394,7 +1409,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - `ConflictsDialog`: `conflict.useHead`, `conflict.useIncoming`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
   `operation.abort`, `operation.continue`, `operation.skip`
-- `AppSettingsDialog`: `settings.pane.select`, `settings.apply` and `git.config.edit`, in place of
+- `AppSettingsDialog`: `settings.pane.select`, `settings.apply`, `git.config.edit`,
+  `settings.template.add`, `settings.template.remove` and `settings.template.select`, in place of
   `dialog.submit` and `dialog.cancel`, which it hasn't: `window.close` closes it (ADR 0260)
 - `AboutDialog`†: `about.releaseNotes.open`, `about.notices.open`
 - `ErrorDialog`†: `error.openInTerminal`

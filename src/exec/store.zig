@@ -431,6 +431,23 @@ test "a file without settings has the defaults, and one with some has the rest b
     const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, "\"appearance\"", .{});
     try expectEqual(.integrations, try std.json.parseFromValueLeaky(t.SettingsPane, arena, value, .{}));
 
+    // GitDesk's commit templates: a file without them has none, they are written and read back in
+    // their order, and an older GitDesk skips them
+    // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+    try expectEqual(0, older.settings.commitTemplates.len);
+    const templates: []const t.CommitTemplate = &.{
+        .{ .name = "Fix", .text = "fix: \n\n# What broke\n" },
+        .{ .name = "Docs", .text = "docs: " },
+    };
+    const with_templates: Saved = .{ .settings = .{ .commitTemplates = templates } };
+    const templated = try std.json.Stringify.valueAlloc(arena, with_templates, .{});
+    const read_back = (try std.json.parseFromSliceLeaky(Saved, arena, templated, read_options)).settings;
+    try expectEqual(2, read_back.commitTemplates.len);
+    try expectEqualStrings("Fix", read_back.commitTemplates[0].name);
+    try expectEqualStrings("fix: \n\n# What broke\n", read_back.commitTemplates[0].text);
+    try expectEqualStrings("Docs", read_back.commitTemplates[1].name);
+    _ = try std.json.parseFromSliceLeaky(Older, arena, templated, options);
+
     var saved: Saved = .{};
     try promptOff(&saved, arena, .{ .prompt = .removingWorktrees });
     try expect(!saved.settings.prompts.removingWorktrees and saved.settings.prompts.undoCommit);

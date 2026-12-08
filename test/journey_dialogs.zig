@@ -384,12 +384,12 @@ test "the app settings show the branch git's global config names for new reposit
     try expect(!holds(j, .@"Op.SaveSettings"));
 }
 
-test "the settings have a pane each for Integrations, Git and Prompts, titled by the one shown" {
+test "the settings have a pane each for Integrations, Git, Prompts and Templates, titled by the one shown" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try j.openSettings(.{});
     var model = (try j.shown()).top().view_model.AppSettingsDialog;
-    const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts };
+    const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts, .templates };
     try std.testing.expectEqualSlices(t.SettingsPane, all, model.panes.?);
     // A first start shows Integrations.
     try expectEqual(.integrations, model.pane.?);
@@ -1321,7 +1321,7 @@ test "the settings have the same panes whatever the shell can do, and none asks 
         try j.openSettings(.{});
         try j.expectStack(&.{.AppSettingsDialog});
         const panes = (try j.shown()).top().view_model.AppSettingsDialog.panes.?;
-        const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts };
+        const all: []const t.SettingsPane = &.{ .integrations, .git, .prompts, .templates };
         try std.testing.expectEqualSlices(t.SettingsPane, all, panes);
     }
 }

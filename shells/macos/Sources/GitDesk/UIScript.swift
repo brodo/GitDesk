@@ -145,7 +145,8 @@
 //   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
 //                        drag of its divider does
 //   title <text>         until the main window's title is this text
-//   leave <id>           the text field ends its editing, as when it is left or Return is pressed
+//   leave <id>           the text field ends its editing, as when it is left or Return is pressed;
+//                        a text view, as when it is left
 //   keytitle <text>     until the key window's title is this text, such as the settings' pane's
 //   toolbar <id>         chooses the item of the key window's toolbar with this identifier, as a
 //                        click on it does, once the toolbar has it
@@ -1179,6 +1180,10 @@ final class UIScript {
             split.splitView.setPosition(width, ofDividerAt: 0)
             split.splitView.layoutSubtreeIfNeeded()
         case "leave":
+            if let view = find(argument) as? NSTextView {
+                view.delegate?.textDidEndEditing?(Notification(name: NSText.didEndEditingNotification, object: view))
+                break
+            }
             guard let field = find(argument) as? NSTextField else { return retry("no text field \(argument)") }
             field.delegate?.controlTextDidEndEditing?(Notification(name: NSControl.textDidEndEditingNotification,
                                                                    object: field))

@@ -3,6 +3,7 @@
 test {
     _ = @import("journey_start.zig");
     _ = @import("journey_changes.zig");
+    _ = @import("journey_templates.zig");
     _ = @import("journey_split.zig");
     _ = @import("journey_words.zig");
     _ = @import("journey_diff_text.zig");

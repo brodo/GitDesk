@@ -214,6 +214,7 @@ pub const App = struct {
                 .repositoryOpen = any_open,
                 .startFailed = shared.start_failed,
                 .can = shellCans(shared.can),
+                .templateSelected = if (shared.template) |place| place < shared.templates().len else false,
             },
             .settings = shared.settings,
         };

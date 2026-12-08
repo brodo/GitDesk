@@ -249,10 +249,16 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     /// Takes a command of the text view, such as `insertNewline:` or `cancelOperation:`, before it
     /// does, with whether Command is held, as for ⌘Return: true for one it took.
     var commands: (Selector, Bool) -> Bool = { _, _ in false }
+    /// What the text does once it is left, after its last edit.
+    var ended: () -> Void = {}
 
     func textDidChange(_: Notification) {
         placeholder.isHidden = !text.string.isEmpty
         edited(text.string)
+    }
+
+    func textDidEndEditing(_: Notification) {
+        ended()
     }
 
     func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {

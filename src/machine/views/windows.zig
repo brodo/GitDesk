@@ -5,7 +5,7 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 
 pub const views: []const uim.def.View = &.{
-    // The view of the window of the settings: a pane each for Integrations, Git and Prompts, the
+    // The view of the window of the settings: a pane each for Integrations, Git, Prompts and Templates, the
     // one shown picked by the window's toolbar. A change applies at once, and nothing saves or
     // cancels: the window's close closes it
     // (docs/adr/0260-the-settings-apply-a-change-at-once-in-a-pane-per-region.md). It asks for no
@@ -22,6 +22,16 @@ pub const views: []const uim.def.View = &.{
                 .payload = t.SettingsPanePick,
             },
             .{ .name = .@"settings.apply", .do = .to(.@"Op.ApplySetting"), .payload = t.SettingsApply },
+            // The pane Templates: + adds a template, − removes the one selected, after no question,
+            // and a row selects its template, whose name and message the pane shows
+            // (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+            .{ .name = .@"settings.template.add", .do = .to(.@"Op.ApplySetting") },
+            .{ .name = .@"settings.template.remove", .do = .to(.@"Op.ApplySetting"), .when = .templateSelected },
+            .{
+                .name = .@"settings.template.select",
+                .do = .to(.@"Op.SelectTemplate"),
+                .payload = t.TemplateChoice,
+            },
             .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
         },
     },

@@ -96,6 +96,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.ChangesFilterModel => changesFilter(a, app),
         t.MergeStrategyModel => mergeStrategies(a, app),
         t.CommitOptionsModel => .{ .items = commitOptionItems(a, app) },
+        t.CommitTemplatesModel => .{ .items = commitTemplateItems(a, app) },
         t.RemoteMenuModel => menu: {
             const fetch, const force_push = texts.remoteMenu(a, remoteName(app));
             break :menu .{ .fetch = fetch, .forcePush = force_push };
@@ -508,6 +509,20 @@ fn commitOptionItems(a: Allocator, app: *const Window) []const t.CommitOptionIte
         .on = app.commit_options.contains(option),
     };
     return items;
+}
+
+/// The commit templates the menu of the commit form offers: git's, first, while the status read
+/// one, then GitDesk's in the settings' order
+/// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
+fn commitTemplateItems(a: Allocator, app: *const Window) []const t.CommitTemplateItem {
+    var items: std.ArrayList(t.CommitTemplateItem) = .empty;
+    const gits = if (app.status.get()) |s| s.commitTemplate != null else false;
+    if (gits) must(items.append(a, .{ .pick = .{ .source = .git }, .name = M.texts.gits_template }));
+    for (app.shared.templates(), 0..) |template, place| must(items.append(a, .{
+        .pick = .{ .source = .gitdesk, .place = @intCast(place) },
+        .name = template.name,
+    }));
+    return items.items;
 }
 
 /// The options of the next commit that are on, in the order of their menu, and how many, in words,

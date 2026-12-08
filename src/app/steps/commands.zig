@@ -281,6 +281,9 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ToggleDontShowAgain",
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
+        .@"Op.SelectTemplate",
+        .@"Op.EditTemplates",
+        .@"Op.PickCommitTemplate",
         => &.{},
     };
     var at: u32 = 0;

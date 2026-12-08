@@ -846,6 +846,7 @@ pub const Window = struct {
     pub const onOpen = form_hooks.onOpen;
     pub const onClose = form_hooks.onClose;
     pub const applySetting = form_hooks.applySetting;
+    pub const showTemplate = form_hooks.showTemplate;
     const settingsNotSaved = form_hooks.settingsNotSaved;
 
     // ---- hooks: a call's request, and what it acts on ----
@@ -1023,6 +1024,7 @@ pub const Window = struct {
     pub const takeDraft = commit_drafts.takeDraft;
     pub const showsItsDraft = commit_drafts.showsItsDraft;
     pub const startFromTemplate = commit_drafts.startFromTemplate;
+    pub const pickTemplate = commit_drafts.pickTemplate;
 
     /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
     /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch, the branch's upstream lacks
