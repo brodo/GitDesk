@@ -707,6 +707,35 @@ pub fn find(world: *World, path: []const u8) ?*Repo {
     return null;
 }
 
+/// The repository whose working tree holds the folder or the file `path`: the one at it, or the
+/// one at the folder nearest above it.
+pub fn holding(world: *World, path: []const u8) ?*Repo {
+    var best: ?*Repo = null;
+    for (world.repos.items) |repo| {
+        const inside = eql(repo.path, path) or (std.mem.startsWith(u8, path, repo.path) and
+            path.len > repo.path.len and path[repo.path.len] == '/');
+        if (!inside) continue;
+        if (best == null or repo.path.len > best.?.path.len) best = repo;
+    }
+    return best;
+}
+
+/// The commit the revision `name` names in `repo`: `HEAD`, a local branch, a tag, or a commit by
+/// its sha or by the first seven or more characters of it; null for none.
+pub fn revisionIn(world: *const World, repo: *const Repo, name: []const u8) ?[]const u8 {
+    if (eql(name, "HEAD")) return tipOf(repo);
+    if (refIn(repo.git.branches.items, name)) |sha| return sha;
+    if (refIn(repo.git.tags.items, name)) |sha| return sha;
+    if (world.commitOf(name)) |c| return c.sha;
+    if (name.len < 7) return null;
+    var found: ?[]const u8 = null;
+    for (world.made.items) |c| if (std.mem.startsWith(u8, c.sha, name)) {
+        if (found != null) return null;
+        found = c.sha;
+    };
+    return found;
+}
+
 /// A new repository at `path`, where there must be none yet: a clone of `source`, or one with
 /// a first commit.
 pub fn addNew(world: *World, path: []const u8, source: ?[]const u8) !*Repo {

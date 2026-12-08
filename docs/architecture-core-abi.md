@@ -173,11 +173,18 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   machine that crosses is a struct; `zig build test` compares the header's structs and constants
   with the Zig side ([ADR 0017](adr/index.md#0017),
   [ADR 0046](adr/index.md#0046)).
+- **The command line tool** is named in `gd_settings` too: `commandLineTool`, the absolute path of
+  the program `gitdesk` the shell ships, `tool`, and the link Install Command Line Tool… makes to
+  it, `link`, or null where the shell ships none, which leaves the install out
+  ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)). The shell sends
+  what the tool, the Dock or `open` hands the app as the app's actions `app.openRequest`, the
+  tool's URL, and `app.openFolder`, a folder, which the core offers once its start is done.
 - **How a shell's build finds the core.** `zig build` installs the core in its prefix,
   `zig-out` or the folder `-p` names: the static library in its `lib` folder, the header in
-  `include` and the askpass helper in `bin`. A shell's build is a step of `build.zig` that runs
-  the shell's own build script once the core is installed, and passes it the absolute paths of
-  the three, `libgitdesk.a`, the folder of `gitdesk.h` and `gitdesk-askpass`, as its arguments
+  `include` and the askpass helper and the command line tool in `bin`. A shell's build is a step
+  of `build.zig` that runs the shell's own build script once the core is installed, and passes it
+  the absolute paths of the four, `libgitdesk.a`, the folder of `gitdesk.h`, `gitdesk-askpass`
+  and `gitdesk`, as its arguments
   after the version and the configuration; the script reads the core from nowhere else. The
   macOS shell's script is `shells/macos/build.sh` ([section 6.6](architecture-macos-shell.md)).
 - **Typed executors.** The machine names the Zig types of each effect's request, result and

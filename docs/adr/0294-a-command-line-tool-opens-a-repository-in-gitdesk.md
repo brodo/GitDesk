@@ -111,11 +111,13 @@ A throwaway AppKit app, built with `swiftc` in the scratch space and registered 
   `/usr/bin/open -a <GitDesk.app> <url>`, whose exit code it takes.
 - **The shell** implements `application(_:open:)`: a `file://` URL is sent as the app's action
   `app.openFolder` with the path (`t.Path`), any other URL as `app.openRequest` with its text
-  (`t.OpenRequest { url }`). What comes before the core is made waits in the delegate until the
-  session started, and is sent then. The app's Info.plist claims no scheme (`CFBundleURLTypes`),
+  (`t.OutsideRequest { url }`). What comes before the core is made waits in the delegate, and
+  what comes while the start runs waits in the shell until the core's event offers
+  `app.openRequest` and `app.openFolder`, and is sent then. The app's Info.plist claims no scheme (`CFBundleURLTypes`),
   so no other app or page sends it one, and declares folders a type of document it views
   (`CFBundleDocumentTypes` with `public.folder`, the role `Viewer`), so that the Dock takes one
-  dropped on the icon. The menu item sends `app.commandLineTool.install`.
+  dropped on the icon. The menu item sends `commandLineTool.install`, a global action
+  of the window in front, over which its dialog opens.
 - **The core parses the request**: `app.openRequest` reads the URL (`src/app/`), and a URL it
   can't read is the app's error. `Op.OpenFromOutside` resolves the folder to its working tree
   (`git rev-parse --show-toplevel` in it, or in a file's folder) and, for `commit`, the
@@ -126,8 +128,8 @@ A throwaway AppKit app, built with `swiftc` in the scratch space and registered 
   `area.select` with `history` and the branch's history or the commit selected (`commit.select`,
   loading pages of the history until the commit is in them); a folder that is no repository of
   the list, a window of no repository with `AddLocalRepositoryDialog` started at the folder.
-  `app.openFolder` is `app.openRequest` with `show` left out. An action of the app sent while
-  the start runs waits for it, as a window's view the start restores does.
+  `app.openFolder` is `app.openRequest` with `show` left out. The core offers neither while
+  the start runs: the shell holds what comes then, as above.
 - **The install** is an effect of the executors, `CommandLineTool.Install { tool, link }`: the
   link is `/usr/local/bin/gitdesk`, the tool the path the shell names in `gd_settings`, a new
   field `commandLineTool` (null where the app ships none, as in the tests). It makes the link

@@ -53,7 +53,8 @@ Beside these documents:
   (`Shared`, `shared.zig`), `App`, which the runtime calls (`windows.zig`), the window's
   history, area Issues, the links of a commit's message, selection, lines picked, status, notice,
   form hooks and draft (`history.zig`, `issues.zig`, `links.zig`, `selection.zig`, `picks.zig`,
-  `status.zig`, `notices.zig`, `form_hooks.zig`, `drafts.zig`),
+  `status.zig`, `notices.zig`, `form_hooks.zig`, `drafts.zig`), a request from outside GitDesk
+  and its steps (`outside.zig`, `arrival.zig`),
   and the request builders, the steps of each operation, view models and forms
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`
@@ -64,6 +65,9 @@ Beside these documents:
 - [src/issues.zig](../src/issues.zig): The issues git-native-issuez reads, in the machine's
   types, for the executor of the issues and the fake git
   ([architecture-executors.md](architecture-executors.md))
+- [cli/gitdesk.zig](../cli/gitdesk.zig): The command line tool, which reads its arguments and
+  hands the app a request with `open -a`; it imports nothing of the core
+  ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md))
 - [adr/](adr/): The reasons behind the design, as architecture decision records
 
 ## 1. Layers

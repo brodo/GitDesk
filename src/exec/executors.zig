@@ -12,8 +12,8 @@
 //! talks to a remote, and runs a command that writes to its end (`stoppingOf`).
 //!
 //! An effect that acts on a repository runs in the working tree of the
-//! call's subject; `Git.Status`, `Git.TopLevel`, `Git.Init` and `Git.Clone`
-//! name the folder they read or make.
+//! call's subject; `Git.Status`, `Git.TopLevel`, `Git.Locate`, `Git.Init` and `Git.Clone`
+//! name the folder they read or make, and `CommandLineTool.Install` the link it makes.
 //!
 //! A failure becomes an error here, once, by what is there after it and not
 //! by what git said (docs/adr/index.md#0165):
@@ -38,6 +38,7 @@ pub const waiting = @import("waiting.zig");
 pub const history = @import("history.zig");
 const store = @import("store.zig");
 const repositories = @import("repositories.zig");
+const command_line_tool = @import("command_line_tool.zig");
 const patch = @import("patch.zig");
 const images = @import("images.zig");
 const remote = @import("remote.zig");
@@ -81,11 +82,14 @@ pub const routed = [_]M.Effect{
     // Reads.
     .@"Git.Status",
     .@"Git.TopLevel",
+    .@"Git.Locate",
     .@"Git.Diff",
     .@"Git.Log",
     .@"Git.Compare",
     .@"Git.MergeTree",
     .@"Git.Reflog",
+    // The link to the command line tool the shell ships.
+    .@"CommandLineTool.Install",
     // Changes of a working tree, and making one.
     .@"Git.Init",
     .@"Git.Clone",
@@ -345,6 +349,7 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Identity",
         .@"Git.Status",
         .@"Git.TopLevel",
+        .@"Git.Locate",
         .@"Git.Diff",
         .@"Git.Log",
         .@"Git.Compare",
@@ -386,6 +391,8 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.SetGlobalConfig" => repositories.setGlobalConfig(work, request),
         .@"Git.Status" => repositories.readStatus(work, request),
         .@"Git.TopLevel" => repositories.topLevel(work, request.path),
+        .@"Git.Locate" => repositories.locate(work, request),
+        .@"CommandLineTool.Install" => command_line_tool.install(work, request),
         .@"Git.Init" => repositories.initialize(work, request.path),
         .@"Git.Clone" => ended(remote.clone(work, request)),
         .@"Git.Diff" => changes.diff(work, request),
@@ -466,6 +473,7 @@ test {
     _ = history;
     _ = store;
     _ = repositories;
+    _ = command_line_tool;
     _ = changes;
     _ = patch;
     _ = images;

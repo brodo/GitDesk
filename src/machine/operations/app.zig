@@ -124,6 +124,29 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.OpenRequest,
         .keeps_of = kept.Of,
     },
+    // A request from outside GitDesk, in no window: git says which working tree holds the folder,
+    // and what the branch or the revision it names is there (`Git.Locate`); the window of that
+    // repository of the list, else the window of none, comes to the front or opens, and shows what
+    // the request asks for once it shows a view. A clone locates nothing. A URL the app core can't
+    // read, and a failure of git, are the app's error
+    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    .{
+        .name = .@"Op.OpenFromOutside",
+        .then = .openWith(.Repository, .to(.@"Arrive.Route")),
+        .request = t.Outside,
+        .keeps_of = kept.Of,
+        .effects = &.{.@"Git.Locate"},
+    },
+    // GitDesk › Install Command Line Tool…: the link to the tool the shell ships, made by the
+    // administrator where macOS asks for one; the alert says what it made, or what was there and
+    // stays.
+    .{
+        .name = .@"Op.InstallCommandLineTool",
+        .then = .to(.CommandLineToolInstalledDialog),
+        .request = t.CommandLineTool,
+        .keeps_of = kept.Of,
+        .effects = &.{.@"CommandLineTool.Install"},
+    },
     // Copy a name, path, SHA, tag or diff text (what from params).
     .{
         .name = .@"Op.CopyToClipboard",

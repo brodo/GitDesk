@@ -94,6 +94,14 @@ pub const HelpOpen = struct {
     topic: HelpTopic,
 };
 
+/// What the command line tool asks of the app, as the URL it sends it through the shell
+/// (`app.openRequest`): `x-gitdesk://open?path=…&show=history|commit&ref=…` or
+/// `x-gitdesk://clone?url=…`, its values percent-encoded
+/// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+pub const OutsideRequest = struct {
+    url: []const u8,
+};
+
 /// An option of the filter of the changed files. A file passes a kind of options none of whose
 /// options is on, or one of whose options that are on holds for it: `included` and `excluded`
 /// are one kind, `new`, `modified` and `deleted` the other

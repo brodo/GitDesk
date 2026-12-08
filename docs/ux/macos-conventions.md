@@ -1135,7 +1135,8 @@ rows have no menu
   An item with Option as an alternate is never the only way to do something.
 
 GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitDesk, Settings…
-⌘,, Services, Hide GitDesk ⌘H, Hide Others ⌥⌘H, Show All and Quit GitDesk ⌘Q), File (New
+⌘,, Install Command Line Tool…,
+Services, Hide GitDesk ⌘H, Hide Others ⌥⌘H, Show All and Quit GitDesk ⌘Q), File (New
 Window ⌥⌘N, New Repository…, Add Local Repository…, Clone Repository…, Close ⌘W; Open File in
 Editor, Open File with Default Program, Reveal File in Finder, Show File History; Copy File
 Path, Copy Relative File Path), Edit (Undo,

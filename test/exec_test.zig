@@ -88,6 +88,83 @@ test "a folder that is no repository has no top and no status" {
     try expectEqual(0, state.repositories.len);
 }
 
+test "Git.Locate finds the working tree of a folder or a file, a branch and a commit there" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    const head = try s.git("work", &.{ "rev-parse", "HEAD" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    const on_topic = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.write("work/src/x.txt", "x\n");
+
+    // A file names the repository around its folder; a folder in none, or none at all, is in none.
+    const found = try s.call(.@"Git.Locate", null, .{ .path = try s.path("work/src/x.txt") });
+    try expectEqualStrings(repo, found.top.?);
+    try expectEqual(null, found.main);
+    try s.write("plain/file.txt", "x\n");
+    try expectEqual(null, (try s.call(.@"Git.Locate", null, .{ .path = try s.path("plain") })).top);
+    try expectEqual(null, (try s.call(.@"Git.Locate", null, .{ .path = try s.path("nowhere") })).top);
+
+    // A branch is there or not.
+    try expect((try s.call(.@"Git.Locate", null, .{ .path = repo, .look = .branch, .ref = "topic" })).branch);
+    try expect(!(try s.call(.@"Git.Locate", null, .{ .path = repo, .look = .branch, .ref = "nope" })).branch);
+
+    // A revision of HEAD's history; one of another branch, with the branches that hold it; none.
+    const back = try s.call(.@"Git.Locate", null, .{ .path = repo, .look = .commit, .ref = "HEAD~1" });
+    try expect(back.inHead);
+    try expect(!std.mem.eql(u8, std.mem.trimEnd(u8, head, "\n"), back.sha.?));
+    const elsewhere = try s.call(.@"Git.Locate", null, .{ .path = repo, .look = .commit, .ref = on_topic[0..7] });
+    try expectEqualStrings(on_topic, elsewhere.sha.?);
+    try expect(!elsewhere.inHead);
+    try expectEqual(1, elsewhere.holders.len);
+    try expectEqualStrings("topic", elsewhere.holders[0]);
+    const none = try s.call(.@"Git.Locate", null, .{ .path = repo, .look = .commit, .ref = "no-such-thing" });
+    try expectEqual(null, none.sha);
+    // A revision that reads as an option is a revision, and names none.
+    const option = try s.call(.@"Git.Locate", null, .{ .path = repo, .look = .commit, .ref = "--all" });
+    try expectEqual(null, option.sha);
+
+    // A linked worktree names its main one.
+    const tree = try s.path("trees/topic");
+    _ = try s.git("work", &.{ "worktree", "add", "--quiet", tree, "topic" });
+    const linked = try s.call(.@"Git.Locate", null, .{ .path = tree });
+    try expectEqualStrings(repo, linked.main.?);
+}
+
+test "the command line tool is linked, a link of GitDesk's made again, and another's file left" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try s.write("app/GitDesk.app/Contents/Helpers/gitdesk", "tool\n");
+    const tool = try s.path("app/GitDesk.app/Contents/Helpers/gitdesk");
+    // The folder of the link is made.
+    const link = try s.path("bin/gitdesk");
+    const made = try s.call(.@"CommandLineTool.Install", null, .{ .tool = tool, .link = link });
+    try expect(made.installed);
+    try expectEqualStrings("tool\n", try s.read("bin/gitdesk"));
+    // A link into a GitDesk.app elsewhere is made again, to this one.
+    try s.remove("bin/gitdesk");
+    try std.Io.Dir.cwd().symLink(s.io, "/Applications/GitDesk.app/Contents/Helpers/gitdesk", link, .{});
+    try expect((try s.call(.@"CommandLineTool.Install", null, .{ .tool = tool, .link = link })).installed);
+    try expectEqualStrings("tool\n", try s.read("bin/gitdesk"));
+    // A link of another's stays, and says where it points; so does a file.
+    try s.remove("bin/gitdesk");
+    try std.Io.Dir.cwd().symLink(s.io, "/opt/other/gitdesk", link, .{});
+    const other = try s.call(.@"CommandLineTool.Install", null, .{ .tool = tool, .link = link });
+    try expect(!other.installed);
+    try expectEqualStrings("/opt/other/gitdesk", other.linksTo.?);
+    try s.remove("bin/gitdesk");
+    try s.write("bin/gitdesk", "mine\n");
+    const file = try s.call(.@"CommandLineTool.Install", null, .{ .tool = tool, .link = link });
+    try expect(!file.installed);
+    try expectEqual(null, file.linksTo);
+    try expectEqualStrings("mine\n", try s.read("bin/gitdesk"));
+}
+
 test "a commit holds the files it names, and only those" {
     const s = try Sandbox.create();
     defer s.destroy();

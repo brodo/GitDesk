@@ -87,6 +87,7 @@ final class Windows: NSObject, NSMenuItemValidation {
             front[listedWindow.id] = listedWindow.front
         }
         AppError.render(gd_app_error_model(event.c.pointee.shown)?.pointee, app: app)
+        sendOutside()
         // Once a menu that tracks the pointer has closed: ordered while it tracks, a window goes
         // back behind the one of the menu.
         let ordered = forward.sorted(by: { $0.front < $1.front }).map(\.window.window)
@@ -128,6 +129,31 @@ final class Windows: NSObject, NSMenuItemValidation {
     func quit() {
         if quitting { return }
         app.send(gd_send_app_quit)
+    }
+
+    /// What the system handed the app from outside, oldest first, until the core offers to take it:
+    /// a folder, sent as `app.openFolder`, or a URL of the command line tool, as `app.openRequest`
+    /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    private var outside: [URL] = []
+
+    /// `urls`, handed to the app by the Dock, `open` or the command line tool, are sent to the core
+    /// once its event offers to take them: what comes during the start waits for its end.
+    func open(_ urls: [URL]) {
+        outside += urls
+        sendOutside()
+    }
+
+    private func sendOutside() {
+        while let url = outside.first {
+            if url.isFileURL {
+                guard appActions.contains(GD_ACTION_app_openFolder) else { return }
+                app.send(url.path, gd_send_app_openFolder)
+            } else {
+                guard appActions.contains(GD_ACTION_app_openRequest) else { return }
+                app.send(url.absoluteString, gd_send_app_openRequest)
+            }
+            outside.removeFirst()
+        }
     }
 
     /// The app became active again: each window of a repository reads its working tree again.

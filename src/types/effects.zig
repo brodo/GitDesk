@@ -727,6 +727,76 @@ pub const IgnoreRequest = struct {
     pattern: []const u8,
 };
 
+/// What a request from outside GitDesk asks, read from the URL the command line tool sends or the
+/// folder handed to the app: the request of `Op.OpenFromOutside`
+/// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+pub const Outside = struct {
+    shows: Shows = .repository,
+    /// The folder or the file, absolute, whose repository is shown; of a clone, the URL it clones.
+    at: []const u8,
+    /// The branch whose history is shown, or the revision of the commit selected in it; null for
+    /// the history of the branch checked out, and for the repository alone.
+    ref: ?[]const u8 = null,
+};
+
+/// What a request from outside GitDesk shows.
+pub const Shows = enum { repository, history, commit, clone };
+
+/// What `Op.Arrive` shows in the window: the history of the branch `branch`, null for that of the
+/// branch checked out, with the commit `sha` selected, null for none.
+pub const ArriveRequest = struct {
+    branch: ?[]const u8 = null,
+    sha: ?[]const u8 = null,
+};
+
+/// What `Git.Locate` looks for: the working tree that holds the folder or the file at `path`,
+/// absolute, and in it what `look` names, by `ref`
+/// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+pub const LocateRequest = struct {
+    path: []const u8,
+    look: Looked = .folder,
+    /// The branch, by its name, or the revision, as the command line names it; null for the
+    /// folder alone.
+    ref: ?[]const u8 = null,
+};
+
+/// What `Git.Locate` looks for in the working tree it finds.
+pub const Looked = enum {
+    /// Nothing but the working tree.
+    folder,
+    /// Whether a local branch of the name `ref` is there.
+    branch,
+    /// The commit the revision `ref` names, and the local branches that hold it.
+    commit,
+};
+
+/// What `Git.Locate` found. A folder in no working tree is found to be in none, and fails nothing.
+pub const Located = struct {
+    /// The top of the working tree that holds the folder, as git names it; null for none.
+    top: ?[]const u8 = null,
+    /// The folder of the main worktree, where `top` is a linked worktree of a repository; null
+    /// where it is the main one.
+    main: ?[]const u8 = null,
+    /// A branch looked for: the repository has a local branch of that name.
+    branch: bool = false,
+    /// A revision looked for: the commit it names, by its full sha; null where it names none.
+    sha: ?[]const u8 = null,
+    /// HEAD holds `sha`: the history of what is checked out shows it.
+    inHead: bool = false,
+    /// The local branches that hold `sha`, by their names: those a history that doesn't hold it
+    /// may show it in.
+    holders: []const []const u8 = &.{},
+};
+
+/// What `CommandLineTool.Install`, which makes the link of a `CommandLineTool` (settings.zig),
+/// did: the link is made, or a file of another's was there, which stays, and what it is. A link
+/// there into a `GitDesk.app` is made again.
+pub const ToolInstalled = struct {
+    installed: bool,
+    /// Not installed: where the link there points; null for a file that is no link.
+    linksTo: ?[]const u8 = null,
+};
+
 /// What is opened outside GitDesk, and with what: a case per target, with the
 /// value the target needs (docs/adr/index.md#0040).
 pub const OpenRequest = union(enum) {

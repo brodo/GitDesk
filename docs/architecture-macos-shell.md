@@ -9,7 +9,8 @@ Why: [ADR 0045](adr/index.md#0045).
   `CGitDesk.h`, which includes `gitdesk.h`, and the app links `libgitdesk.a`, both where
   `zig build` installed them, as a shell's build finds the core
   ([section 6](architecture-core-abi.md)): `build.zig` passes `shells/macos/build.sh` the paths
-  of the library, the header's folder and the askpass helper, and `build.sh` hands the first two
+  of the library, the header's folder, the askpass helper and the command line tool, and
+  `build.sh` hands the first two
   to `Package.swift` as `GITDESK_CORE_LIBRARY` and `GITDESK_CORE_INCLUDE`, which are `zig-out`'s
   where they are not set, as when an editor reads the package. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
@@ -26,7 +27,8 @@ Why: [ADR 0045](adr/index.md#0045).
   `shells/macos/Icons`, copied to `Contents/Resources`, where `NSImage(named:)` finds them
   ([the conventions](ux/macos-conventions.md#icons)). It has the askpass
   helper `zig build` builds as `Contents/Helpers/gitdesk-askpass`, where a bundle keeps a
-  helper tool, beside the app's
+  helper tool, and the command line tool as `Contents/Helpers/gitdesk`
+  ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)), beside the app's
   executable in `Contents/MacOS` and signed as it is, ad hoc by the linker
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)), and its
   `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,
@@ -77,7 +79,9 @@ Why: [ADR 0045](adr/index.md#0045).
   not set ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It names the
   askpass helper of the bundle by its absolute path, `askpass`, and none where the file isn't
   there, as for the executable run outside the bundle, where git asks nothing
-  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It passes the time it makes
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)). It names the command line
+  tool of the bundle the same way, `commandLineTool.tool`, with the link to make,
+  `GITDESK_COMMAND_LINE_LINK` for a test, else `/usr/local/bin/gitdesk`. It passes the time it makes
   the core at, `started`, from `Date().timeIntervalSince1970` in whole milliseconds, and the
   system's time zone, `utcOffset`, from `TimeZone.current.secondsFromGMT()`
   ([ADR 0272](adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md)). Of `can` it names

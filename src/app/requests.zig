@@ -17,6 +17,8 @@ const lines = @import("lines.zig");
 const folds = @import("steps/folds.zig");
 const templates = @import("templates.zig");
 const texts = @import("texts.zig");
+const arrival = @import("arrival.zig");
+const outside = @import("outside.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -146,6 +148,28 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.OpenLink" => switch (Window.linkOf(a, app, p) orelse return invalid(op, "the message has no such link")) {
             .web => |url| .{ .web = dupe(a, url) },
             .issue => return invalid(op, "the link is of an issue"),
+        },
+        // A request from outside GitDesk, as the app core reads it; one it can't read is the app's
+        // error (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .@"Op.OpenFromOutside" => switch (call.action) {
+            .@"app.openRequest" => |asked| outside.read(a, asked.url) orelse
+                return invalid(op, texts.request_unread),
+            .@"app.openFolder" => |handed| outside.folder(a, handed.path) orelse
+                return invalid(op, texts.folder_not_absolute),
+        },
+        .@"Op.InstallCommandLineTool" => uim.typed.clone(
+            a,
+            app.shared.command_line_tool.get() orelse return invalid(op, texts.no_command_line_tool),
+        ),
+        // What the request asks the window to show; a branch or a commit the repository doesn't
+        // have is the window's error.
+        .@"Op.Arrive" => arriving: {
+            const found = app.shared.arrival.get() orelse return invalid(op, texts.nothing_arrives);
+            if (outside.shownIn(found, app.current.get()) != .history) return invalid(op, texts.nothing_arrives);
+            break :arriving switch (arrival.arriveRequest(a, app, found)) {
+                .request => |request| request,
+                .problem => |words| return cannot(op, words),
+            };
         },
         .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
         .@"Op.ExportArchive" => return archiveExport(a, app, p),

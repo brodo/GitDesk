@@ -150,7 +150,19 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         // What a dialog that makes or adds a repository made is not made yet. The dialog that
         // creates one, opened by the one that adds one, starts where its params say, which
         // fill its fields of their names (`given`).
-        .AddLocalRepositoryDialog, .CloneRepositoryDialog => app.made = false,
+        .AddLocalRepositoryDialog, .CloneRepositoryDialog => {
+            app.made = false;
+            // A request from outside GitDesk that opened it fills it: the folder to add, the URL
+            // to clone (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+            const asked: t.Arrival = if (view == .AddLocalRepositoryDialog) .addLocal else .clone;
+            if (shared.arrival.get()) |found| if (found.repository == null and found.shows == asked) {
+                const value = found.value orelse "";
+                if (view == .AddLocalRepositoryDialog) {
+                    app.forms.edit(.AddLocalRepositoryDialog, .{ .path = value });
+                } else app.forms.edit(.CloneRepositoryDialog, .{ .source = value });
+                shared.arrival.clear();
+            };
+        },
         // The license names this year, of the shell's time zone, as GitHub Desktop's names the
         // current year; the person may type another (ADR 0272).
         .CreateRepositoryDialog => {

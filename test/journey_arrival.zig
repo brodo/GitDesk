@@ -1,0 +1,144 @@
+//! Journeys: a request from outside GitDesk, from the command line tool or a folder the Dock or
+//! `open` hands the app, and the command line tool's install
+//! (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). The request is the app's
+//! action; `Git.Locate` says what its folder holds; the window of the repository it found comes to
+//! the front, or opens, and shows what it asks for.
+
+const std = @import("std");
+const journey = @import("journey.zig");
+const Journey = journey.Journey;
+const t = journey.t;
+const M = journey.M;
+const demo = journey.demo;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+/// Sends the URL `url` of the command line tool to the app, and answers its `Git.Locate` with
+/// `found`. What it asked `Git.Locate` is copied to the journey's arena, as the call's ends with it.
+fn arrive(j: *Journey, url: []const u8, found: t.Located) !t.LocateRequest {
+    j.sendIn(null, .@"app.openRequest", .{ .url = url });
+    const step = try j.step(.@"Op.OpenFromOutside", .@"Git.Locate");
+    const a = j.arena.allocator();
+    const asked: t.LocateRequest = .{
+        .path = try a.dupe(u8, step.path),
+        .look = step.look,
+        .ref = if (step.ref) |ref| try a.dupe(u8, ref) else null,
+    };
+    try j.answer(.@"Op.OpenFromOutside", .{ .@"Git.Locate" = found });
+    return asked;
+}
+
+test "gitdesk in a folder of a repository open brings its window to the front as it is" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const asked = try arrive(j, "x-gitdesk://open?path=/r/demo/src", .{ .top = demo });
+    try expectEqualStrings("/r/demo/src", asked.path);
+    try expectEqual(.folder, asked.look);
+    try expectEqual(1, j.windows().len);
+    try j.expectStack(&.{.ChangesView});
+    try j.expectRunning(&.{});
+}
+
+test "gitdesk history shows the history of the branch checked out in the repository's window" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    _ = try arrive(j, "x-gitdesk://open?path=/r/demo&show=history", .{ .top = demo });
+    try j.expectView(.HistoryView);
+    try j.expectRunning(&.{});
+}
+
+test "gitdesk history of a branch shows that branch's history, and of none, the window's error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const asked = try arrive(j, "x-gitdesk://open?path=/r/demo&show=history&ref=feature-x", .{
+        .top = demo,
+        .branch = true,
+    });
+    try expectEqual(.branch, asked.look);
+    try expectEqualStrings("feature-x", asked.ref.?);
+    const log = try j.step(.@"Op.Arrive", .@"Git.Log");
+    try expectEqualStrings("refs/heads/feature-x", log.from);
+    try j.answer(.@"Op.Arrive", .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } });
+    try j.expectView(.HistoryView);
+
+    _ = try arrive(j, "x-gitdesk://open?path=/r/demo&show=history&ref=feature%2Fy", .{ .top = demo });
+    try j.expectView(.ErrorDialog);
+    try expectEqualStrings("There is no branch \"feature/y\" in demo.", (try j.modelOf(.ErrorDialog)).message);
+}
+
+test "gitdesk commit selects the commit in the history that holds it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const asked = try arrive(j, "x-gitdesk://open?path=/r/demo&show=commit&ref=HEAD~1", .{
+        .top = demo,
+        .sha = "a1",
+        .inHead = true,
+    });
+    try expectEqual(.commit, asked.look);
+    const diff = try j.step(.@"Op.Arrive", .@"Git.Diff");
+    _ = diff;
+    try j.answer(.@"Op.Arrive", .{ .@"Git.Diff" = .{ .path = "app.js" } });
+    try j.expectView(.HistoryView);
+    try expectEqualStrings("a1", j.app.selectedCommit().?);
+}
+
+test "a commit no local branch holds is the window's error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    _ = try arrive(j, "x-gitdesk://open?path=/r/demo&show=commit&ref=c3", .{ .top = demo, .sha = "c3" });
+    try j.expectView(.ErrorDialog);
+}
+
+test "a folder in no repository of the list opens Add Local Repository with the folder" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    _ = try arrive(j, "x-gitdesk://open?path=/r/elsewhere", .{ .top = "/r/elsewhere" });
+    try expectEqual(2, j.windows().len);
+    try j.expectView(.AddLocalRepositoryDialog);
+    try expectEqualStrings("/r/elsewhere", (try j.form(.AddLocalRepositoryDialog)).fields.path.?);
+}
+
+test "a folder from the Dock opens as gitdesk does, and gitdesk clone opens Clone with the URL" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    j.sendIn(null, .@"app.openFolder", .{ .path = "/r/demo" });
+    try expectEqualStrings("/r/demo", (try j.step(.@"Op.OpenFromOutside", .@"Git.Locate")).path);
+    try j.answer(.@"Op.OpenFromOutside", .{ .@"Git.Locate" = .{} });
+    try j.expectView(.AddLocalRepositoryDialog);
+    j.send(.@"dialog.cancel", {});
+
+    j.sendIn(null, .@"app.openRequest", .{ .url = "x-gitdesk://clone?url=https%3A//example.com/a.git" });
+    try j.expectView(.CloneRepositoryDialog);
+    try expectEqualStrings("https://example.com/a.git", (try j.form(.CloneRepositoryDialog)).fields.source.?);
+}
+
+test "a URL the app can't read is the app's error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.sendIn(null, .@"app.openRequest", .{ .url = "x-gitdesk://blame?path=/r/demo" });
+    const model = j.last.?.app_error_model.?;
+    try expectEqualStrings("Couldn't Open in GitDesk", model.title);
+}
+
+test "Install Command Line Tool… links the tool and says where it is" {
+    var given: journey.App.Given = .every(journey.started);
+    given.command_line_tool = .{ .tool = "/Applications/GitDesk.app/Contents/Helpers/gitdesk", .link = "/x/gitdesk" };
+    const j = try Journey.start(.{ .given = given });
+    defer j.destroy();
+    j.send(.@"commandLineTool.install", {});
+    const asked = try j.step(.@"Op.InstallCommandLineTool", .@"CommandLineTool.Install");
+    try expectEqualStrings("/x/gitdesk", asked.link);
+    try j.answer(.@"Op.InstallCommandLineTool", .{ .@"CommandLineTool.Install" = .{ .installed = true } });
+    try j.expectView(.CommandLineToolInstalledDialog);
+    const model = try j.modelOf(.CommandLineToolInstalledDialog);
+    try expectEqualStrings("Command Line Tool Installed", model.title);
+    j.send(.@"dialog.submit", {});
+    try j.expectView(.ChangesView);
+}
+
+test "a shell that ships no command line tool offers no install" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(!try j.can(.@"commandLineTool.install"));
+}

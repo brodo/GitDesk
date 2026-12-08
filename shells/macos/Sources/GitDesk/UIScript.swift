@@ -154,6 +154,8 @@
 //                        click on it does, once the toolbar has it
 //   toolbarselected <id>  until the key window's toolbar marks its item with this identifier
 //   activate             as if the app became active again
+//   handed <url>         as if the system handed the app this URL, or the folder at this absolute
+//                        path, as `open -a` and the command line tool hand it
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
 //   chooser <path>       until a panel that chooses the program a folder opens with is open, and
 //                        answers the first opened with the application at the path, or cancels it
@@ -426,7 +428,8 @@ final class UIScript {
         "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "gutter",
         "rightgutter", "drag",
         "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "width",
-        "sidebarwidth", "leave", "toolbar", "activate", "chooser", "save", "browser", "browserrefuses", "quit",
+        "sidebarwidth", "leave", "toolbar", "activate", "handed", "chooser", "save", "browser", "browserrefuses",
+        "quit",
     ]
 
     /// Whether what a command that acts caused settled: the core answered it, or gave no answer for a
@@ -1429,6 +1432,11 @@ final class UIScript {
             if !copied.contains(wanted) { return retry("the clipboard holds \"\(copied.prefix(80))\"") }
         case "activate":
             shell?.activated()
+        case "handed":
+            guard let url = argument.hasPrefix("/") ? URL(fileURLWithPath: argument) : URL(string: argument) else {
+                fail("\(argument) is no URL")
+            }
+            windows?.open([url])
         case "appearance":
             switch argument {
             case "light": NSApp.appearance = NSAppearance(named: .aqua)

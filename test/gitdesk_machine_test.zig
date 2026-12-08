@@ -67,6 +67,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .reviewHasPicks, "the review's Delete is dimmed while no branch is picked" },
     .{ .selectedNotCheckedOut, "Check Out names the branch, which is checked out already" },
     .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },
+    .{ .shipsCommandLineTool, "a shell ships the tool in its bundle: only a run outside one has none" },
     .{ .showsFileHistory, "Show All Commits shows only over the history of a file" },
     .{ .statusUnread, "the error dialog hides Read Again" },
     .{ .templateSelected, "the settings' − is dimmed while the list selects no template" },
@@ -167,7 +168,7 @@ fn checkTarget(t: m.Target) !void {
         .operation => |i| try std.testing.expect(i < mach.operations.len),
         .replace => |inner| try checkTarget(inner.*),
         .open, .open_each, .reopen, .reopen_with => |k| try std.testing.expect(k < mach.windows.len),
-        .open_at => |o| {
+        .open_at, .open_with => |o| {
             try std.testing.expect(o.kind < mach.windows.len);
             try checkTarget(o.target.*);
         },
@@ -290,7 +291,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(89, with_subject);
+    try std.testing.expectEqual(90, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 
@@ -730,7 +731,7 @@ test "the simulator makes values of every type of the machine" {
 
 test "the stacks a window of GitDesk can hold are within its max_depth, and one is that deep" {
     // A view left under others makes stacks of its own: more than a listing holds by default.
-    const sizes: uim.stacks.Sizes = .{ .states = 1 << 15 };
+    const sizes: uim.stacks.Sizes = .{ .states = 1 << 17 };
     // The library lists them from the tables, every condition and every error taken every way
     // and the slot of the window followed (ADR 0240).
     try uim.stacks.expectBoundedWith(g, sizes);

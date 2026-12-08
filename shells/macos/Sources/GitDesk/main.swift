@@ -16,6 +16,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var asked = false
     /// The quits the core had withdrawn when the app was asked to end: one more answers no.
     private var withdrawnAtAsk: UInt32 = 0
+    /// What the system handed the app before its core was made, which comes at the start.
+    private var handed: [URL] = []
+
+    /// A folder from the Dock or `open -a`, or a URL of the command line tool: the core is to show
+    /// its repository (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). At the
+    /// start it comes before the core is made, and waits for it.
+    func application(_: NSApplication, open urls: [URL]) {
+        if let windows { windows.open(urls) } else { handed += urls }
+    }
 
     func applicationDidFinishLaunching(_: Notification) {
         // The core's words, which the header has with no core (`GD_TEXT_<name>`); OK is AppKit's.
@@ -46,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.session = session
         self.windows = windows
         session.start()
+        windows.open(handed)
+        handed = []
         NSApp.activate(ignoringOtherApps: true)
         script = UIScript(windows: windows)
         script?.start()

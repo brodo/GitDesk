@@ -43,6 +43,7 @@ const texts = @import("texts.zig");
 const dialogs = @import("dialogs.zig");
 const commands = @import("steps/commands.zig");
 const folds = @import("steps/folds.zig");
+const arrival = @import("arrival.zig");
 const command = commands.command;
 const canAsk = commands.canAsk;
 /// The model of the window a call was made in, or of no window (`core.Window`).
@@ -113,6 +114,8 @@ fn saves(comptime name: []const u8) bool {
 }
 
 fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
+    // The history a request from outside GitDesk asks for reads pages until they hold its commit.
+    if (comptime op == .@"Op.Arrive") return arrival.step(app, call, last);
     const ended = last orelse {
         // A call starts with nothing kept and no step asked for.
         Always.at(.call_starts_with_no_step, call.step == null);
@@ -187,6 +190,7 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         call.kept.prompt_off = dialogs.promptOf(call.stack[call.stack.len - 1]);
     };
     switch (op) {
+        .@"Op.OpenFromOutside" => arrival.starts(app, call),
         .@"Op.LoadDiff" => {
             selectDiff(app, call);
             app.selection.asked.set(app.gpa, call.request);
@@ -604,6 +608,8 @@ fn succeeded(
     const apps = effect == .@"State.PromptOff" or effect == .@"State.TagsToPush" or
         effect == .@"State.PinnedBranches";
     if (!dropped or apps) folds.fold(app, op, call, effect, result);
+    // What the folder of a request from outside GitDesk holds is the request's.
+    if (comptime op == .@"Op.OpenFromOutside" and effect == .@"Git.Locate") arrival.found(app, call, result);
     // A sync of the issues went through, or the answer to its question: one that fails after it
     // says so again, and the notice that the issues were not synced goes.
     if (!dropped and syncStep(op, call, effect)) app.issuesSynced();
@@ -1378,6 +1384,8 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
         .@"Op.OpenLink",
         .@"Op.CopyToClipboard",
         .@"Op.OpenConflictExternally",
+        .@"Op.OpenFromOutside",
+        .@"Op.InstallCommandLineTool",
         => false,
         else => !core.isRepositoryOp(op),
     };

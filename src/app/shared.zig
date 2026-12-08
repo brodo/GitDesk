@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const Held = @import("held.zig").Held;
+const outside = @import("outside.zig");
 const t = core.t;
 const eql = core.eql;
 const optionalEql = core.optionalEql;
@@ -100,6 +101,13 @@ pub const Shared = struct {
     /// window that shows the working tree shows of it. Not saved
     /// (docs/adr/0235-what-gitdesk-saves-on-disk.md).
     drafts: Held([]const KeptDraft) = .{},
+    /// The command line tool the shell ships, and where its link goes, as the settings name them;
+    /// null where it ships none
+    /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    command_line_tool: Held(t.CommandLineTool) = .{},
+    /// What the window a request from outside GitDesk found is to show, until it shows it or
+    /// another request comes (app/outside.zig).
+    arrival: Held(outside.Found) = .{},
 
     /// The tags of the repository `repository` of the list that wait for its next push.
     pub fn tagsWaiting(shared: *const Shared, repository: []const u8) []const []const u8 {
@@ -361,6 +369,8 @@ pub const Shared = struct {
         shared.tags_to_push.clear();
         shared.pinned_branches.clear();
         shared.drafts.clear();
+        shared.command_line_tool.clear();
+        shared.arrival.clear();
     }
 };
 

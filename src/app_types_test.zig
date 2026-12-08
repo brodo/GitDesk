@@ -9,6 +9,7 @@ const layers = @import("gitdesk_layers");
 test "the types of the app core hold no IO" {
     try layers.check.expectTypesKnowing(layers.rules.app, &layers.library, &.{
         @import("app.zig"),
+        @import("app/arrival.zig"),
         @import("app/check.zig"),
         @import("app/commit_list.zig"),
         @import("app/dialogs.zig"),
@@ -26,6 +27,7 @@ test "the types of the app core hold no IO" {
         @import("app/links.zig"),
         @import("app/move.zig"),
         @import("app/notices.zig"),
+        @import("app/outside.zig"),
         @import("app/path_index.zig"),
         @import("app/picks.zig"),
         @import("app/reflog.zig"),
@@ -48,6 +50,7 @@ test "the types of the app core hold no IO" {
         @import("app/texts/form_dialogs.zig"),
         @import("app/texts/history.zig"),
         @import("app/texts/issues.zig"),
+        @import("app/texts/outside.zig"),
         @import("app/texts/questions.zig"),
         @import("app/texts/remote.zig"),
         @import("app/texts/repositories.zig"),

@@ -843,9 +843,11 @@ test "a page of the help that doesn't open is the app's error, worded by the cor
     try expectEqual(null, j.last.?.@"error");
     try expectEqual(null, j.last.?.app_error_model);
     // Help runs in no window: its error opens no window's dialog, which has no words for it. It is
-    // the one operation whose error stays the app's; the save a quit runs first takes no route.
+    // one of the two operations whose error stays the app's, with a request from outside GitDesk
+    // that finds no window; the save a quit runs first takes no route.
     try expectEqual(null, M.failedInto(.ErrorDialog, .@"Op.OpenHelp"));
-    try expectEqual(1, @typeInfo(M.FailedInTheApp).@"enum".field_names.len);
+    try expectEqual(2, @typeInfo(M.FailedInTheApp).@"enum".field_names.len);
+    try expectEqual(.@"Op.OpenFromOutside", M.failedInTheApp(.@"Op.OpenFromOutside").?);
     try expectEqual(.@"Op.OpenHelp", M.failedInTheApp(.@"Op.OpenHelp").?);
 }
 

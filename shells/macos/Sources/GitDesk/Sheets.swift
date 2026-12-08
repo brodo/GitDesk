@@ -21,6 +21,7 @@ enum Dialogs {
         case GD_VIEW_ReleaseNotesDialog, GD_VIEW_ThirdPartyNoticesDialog: return ShippedTextSheet(core: core)
         case GD_VIEW_ConflictsDialog: return ConflictsSheet(core: core)
         case GD_VIEW_BranchesReviewDialog: return BranchesReviewSheet(core: core)
+        case GD_VIEW_CommandLineToolInstalledDialog: return ToolInstalledSheet(core: core)
         default: break
         }
         if gd_model_as_ConfirmModel(top) != nil || gd_model_as_SwitchBranchModel(top) != nil
@@ -907,6 +908,23 @@ final class ErrorSheet: DialogFrame {
         // The cause is the message here: the box of the error goes, and the sheet fits without it.
         errorBox.isHidden = true
         fit()
+    }
+}
+
+/// `CommandLineToolInstalledDialog`: what Install Command Line Tool… did, titled by it, the core's
+/// words of where the tool is or of what stays in its place, and OK, as GitHub Desktop's alert has
+/// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+final class ToolInstalledSheet: DialogFrame {
+    init(core: Core) {
+        super.init(core: core, body: [])
+        message.isSelectable = true
+        cancel.isHidden = true
+    }
+
+    override func render(_ shown: Shown) {
+        let model = gd_model_CommandLineToolInstalledDialog(shown.top)?.pointee
+        show(shown, title: model.map { text($0.title) } ?? "", message: model.map { text($0.message) },
+             notice: nil, primary: "OK", canSubmit: shown.can(GD_ACTION_dialog_submit))
     }
 }
 

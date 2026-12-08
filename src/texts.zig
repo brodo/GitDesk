@@ -38,6 +38,10 @@ pub const core_not_created_project = "GitDesk could not be set up with its setti
 pub const core_not_created_routes = "GitDesk is put together wrongly.";
 pub const core_failed_title = "GitDesk stopped working";
 
+// The item of the app's menu that links the command line tool (`commandLineTool.install`), in
+// GitHub Desktop's words (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+pub const install_command_line_tool_ellipsis = "Install Command Line Tool\u{2026}";
+
 // A repository that can't be found, as GitHub Desktop words its buttons on macOS.
 pub const check_again = "Check Again";
 pub const remove = "Remove";

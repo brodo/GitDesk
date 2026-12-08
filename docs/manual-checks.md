@@ -192,6 +192,18 @@ Run by hand alone:
 - [ ] Showing a worktree in the Finder
 - [ ] The settings' button that opens git's global config
 - [ ] The error dialog's *Open in Terminal*, offered after a command of git failed
+- [ ] GitDesk › Install Command Line Tool… where `/usr/local/bin` is the administrator's: the
+  system's dialog for the administrator's password, the link made once it is given, and its
+  Cancel, which ends in the app's error "the administrator's password was not given"; the
+  smoke test makes its link in a folder of its own
+  ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md))
+- [ ] `gitdesk`, `gitdesk history main` and `gitdesk commit HEAD~1` in Terminal, in a folder of a
+  repository of the list, with GitDesk running and with it quit: `open -a` hands the app the
+  request, and the repository's window comes forward at what was asked; the smoke test hands
+  the app its URLs by its UI script, so that no second copy of the app starts on the person's
+  state
+- [ ] A folder dropped on GitDesk's icon in the Dock, of a repository of the list and of none:
+  its window comes forward, or Add Local Repository opens with the folder
 - [ ] A long notice over the diff of a window at its least width, which wraps within its box and
   pushes the diff down; VoiceOver reading the notice of a dialog and of
   the changes

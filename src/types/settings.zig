@@ -35,6 +35,17 @@ pub const CoreSettings = struct {
     /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). With null, git asks nothing and
     /// fails as it does in no terminal.
     askpass: ?[]const u8 = null,
+    /// The command line tool GitDesk ships, by its absolute path, and the link to it that Install
+    /// Command Line Tool… makes, absolute, such as `/usr/local/bin/gitdesk`; null where the shell
+    /// ships none, and the item is not offered
+    /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    commandLineTool: ?CommandLineTool = null,
+};
+
+/// The command line tool a shell ships, and where Install Command Line Tool… links it.
+pub const CommandLineTool = struct {
+    tool: []const u8,
+    link: []const u8,
 };
 
 /// Something a shell may lack, which an effect of the shell's needs: a case of `CoreSettings.can`.

@@ -182,6 +182,9 @@ pub const Window = struct {
     /// What the repository settings started with, as `Op.LoadRepositorySettings` read it
     /// (docs/adr/index.md#0121).
     repository_settings: Held(t.RepositorySettings) = .{},
+    /// What Install Command Line Tool… did, which its alert says
+    /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    tool_installed: Held(t.ToolInstalled) = .{},
     /// The issues and milestones of the working tree open, as the window's open, a refresh or
     /// `Op.ShowIssues` last read them: none until a read of them succeeded in it
     /// (docs/adr/0286-issues-are-an-area-of-the-window.md).
@@ -357,6 +360,7 @@ pub const Window = struct {
         app.current.clear();
         app.worktree.clear();
         app.repository_settings.clear();
+        app.tool_installed.clear();
         app.issues.clear();
         app.issues_area.clear();
         app.clearReflog();

@@ -1,7 +1,7 @@
 //! The executors of the app's state and its repositories: the saved state
 //! (store.zig), git's version, the identity in git's global config, the
-//! status of a repository, where the top of a working tree is, and a new
-//! repository.
+//! status of a repository, where the top of a working tree is and what a branch or a revision
+//! names there, and a new repository.
 
 const std = @import("std");
 const Io = std.Io;
@@ -101,6 +101,67 @@ pub fn topLevel(work: *Work, path: []const u8) !t.Path {
     // The folder may be inside the working tree: git looks above it.
     work.run = work.run.in(path);
     return .{ .path = try work.run.line(&.{ "rev-parse", "--show-toplevel" }) };
+}
+
+/// The working tree that holds the folder or the file `asked.path`, and in it the branch or the
+/// commit `asked.ref` (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). A
+/// path in no working tree, or one that is not there, is found in none and fails nothing.
+pub fn locate(work: *Work, asked: t.LocateRequest) !t.Located {
+    const folder = folderOf(work, asked.path) orelse return .{};
+    work.run = work.run.in(folder);
+    const top_said = try work.run.exec(&.{ "rev-parse", "--show-toplevel" });
+    if (top_said.code != 0) return .{};
+    const top = std.mem.trimEnd(u8, top_said.stdout, "\r\n");
+    if (top.len == 0) return .{};
+    work.run = work.run.in(top);
+    var found: t.Located = .{ .top = top, .main = try mainOf(work) };
+    const ref = asked.ref orelse return found;
+    switch (asked.look) {
+        .folder => {},
+        .branch => {
+            const name = try std.mem.concat(work.arena, u8, &.{ "refs/heads/", ref });
+            found.branch = try work.run.succeeds(&.{ "rev-parse", "--verify", "--quiet", name });
+        },
+        .commit => {
+            const revision = try std.mem.concat(work.arena, u8, &.{ ref, "^{commit}" });
+            const said = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", "--end-of-options", revision });
+            if (said.code != 0) return found;
+            const sha = std.mem.trimEnd(u8, said.stdout, "\r\n");
+            found.sha = sha;
+            found.inHead = try work.run.succeeds(&.{ "merge-base", "--is-ancestor", sha, "HEAD" });
+            if (!found.inHead) found.holders = try holdersOf(work, sha);
+        },
+    }
+    return found;
+}
+
+/// The folder git is to look in for `path`: the path itself where it is a folder, else the folder
+/// of the file; null where nothing is there.
+fn folderOf(work: *Work, path: []const u8) ?[]const u8 {
+    if (!std.fs.path.isAbsolute(path)) return null;
+    const stat = Io.Dir.cwd().statFile(work.io, path, .{}) catch return null;
+    if (stat.kind == .directory) return path;
+    return std.fs.path.dirname(path);
+}
+
+/// The folder of the main worktree, where the working tree the commands run in is a linked
+/// worktree of it; null where it is the main one, or the repository has no working tree of its
+/// own.
+fn mainOf(work: *Work) !?[]const u8 {
+    const common = try work.run.line(&.{ "rev-parse", "--path-format=absolute", "--git-common-dir" });
+    const own = try work.run.line(&.{ "rev-parse", "--path-format=absolute", "--git-dir" });
+    if (std.mem.eql(u8, common, own)) return null;
+    if (!std.mem.eql(u8, std.fs.path.basename(common), ".git")) return null;
+    return std.fs.path.dirname(common);
+}
+
+/// The local branches that hold the commit `sha`, by their names.
+fn holdersOf(work: *Work, sha: []const u8) ![]const []const u8 {
+    const said = try work.run.out(&.{ "branch", "--format=%(refname:short)", "--contains", sha });
+    var names: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.tokenizeAny(u8, said, "\r\n");
+    while (lines.next()) |name| try names.append(work.arena, name);
+    return names.items;
 }
 
 /// Makes the folder `path` a repository, on the branch `init.defaultBranch` of the global config

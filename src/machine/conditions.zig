@@ -1174,6 +1174,31 @@ pub fn Of(comptime M: type) type {
             return can and open;
         }
 
+        pub fn shipsCommandLineTool(ships: bool) bool {
+            return ships;
+        }
+
+        // What a request from outside GitDesk shows in the window it brought to the front. A window
+        // with a dialog open comes to the front with it, and shows nothing else, as a window with a
+        // sheet takes nothing else on macOS.
+
+        pub fn arrivesInHistory(view: ?View, arrival: t.Arrival) bool {
+            return arrival == .history and !dialogOnTop(view);
+        }
+
+        pub fn arrivesToAdd(view: ?View, arrival: t.Arrival) bool {
+            return arrival == .addLocal and !dialogOnTop(view);
+        }
+
+        pub fn arrivesToClone(view: ?View, arrival: t.Arrival) bool {
+            return arrival == .clone and !dialogOnTop(view);
+        }
+
+        fn dialogOnTop(view: ?View) bool {
+            const top = view orelse return false;
+            return M.definition.views[@backingInt(top)].kind == .dialog;
+        }
+
         /// The area a payload of `area.select` names; null for another payload.
         fn areaOf(payload: Payload) ?t.Area {
             return switch (payload) {

@@ -284,6 +284,23 @@ pub fn build(b: *std.Build) void {
     const install_askpass = b.addInstallArtifact(askpass, .{});
     b.getInstallStep().dependOn(&install_askpass.step);
 
+    // The command line tool, `gitdesk`, which hands what it is asked to the app it belongs to,
+    // installed as `zig-out/bin/gitdesk`; the shell ships it as a helper
+    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). Its reading of its
+    // arguments is tested in `test-fast`.
+    const cli_options = b.addOptions();
+    cli_options.addOption([]const u8, "version", version);
+    const cli_module = b.createModule(.{
+        .root_source_file = b.path("cli/gitdesk.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "gitdesk_cli_options", .module = cli_options.createModule() }},
+    });
+    const cli = b.addExecutable(.{ .name = "gitdesk", .root_module = cli_module });
+    const install_cli = b.addInstallArtifact(cli, .{});
+    b.getInstallStep().dependOn(&install_cli.step);
+    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli_module })).step);
+
     // A remote over HTTP that asks for a password: what the tests' remote answers with, and a
     // program of its own the smoke test of the macOS shell serves a repository with. It is not
     // installed.
@@ -370,13 +387,16 @@ pub fn build(b: *std.Build) void {
         const build_shell = b.addSystemCommand(&.{ "shells/macos/build.sh", version, configuration });
         build_shell.setCwd(b.path("."));
         // Where the core is installed, `zig-out` or the prefix `-p` names: the static library,
-        // the folder of the header and the askpass helper, by their absolute paths.
+        // the folder of the header, the askpass helper and the command line tool, by their absolute
+        // paths.
         const absolute: std.Build.Step.Run.PathArgOptions = .{ .make_absolute = true };
         build_shell.addFileArg2(b.graph.path(.install_lib, "libgitdesk.a"), absolute);
         build_shell.addDirectoryArg2(b.graph.path(.install_include, ""), absolute);
         build_shell.addFileArg2(b.graph.path(.install_bin, "gitdesk-askpass"), absolute);
+        build_shell.addFileArg2(b.graph.path(.install_bin, "gitdesk"), absolute);
         build_shell.step.dependOn(install_static);
         build_shell.step.dependOn(&install_askpass.step);
+        build_shell.step.dependOn(&install_cli.step);
         b.step("shell", "Build the macOS shell on the core, as shells/macos/.build/GitDesk.app")
             .dependOn(&build_shell.step);
         const run_shell = b.addSystemCommand(&.{"shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk"});

@@ -8,6 +8,7 @@ const std = @import("std");
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 const core = @import("../../app.zig");
+const outside = @import("../outside.zig");
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -74,6 +75,12 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             .@"External.Open" = r,
         }},
         .@"Op.CopyToClipboard" => &.{.{ .@"Clipboard.Copy" = r }},
+        // What the folder of a request from outside GitDesk holds; a clone looks for nothing
+        // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .@"Op.OpenFromOutside" => &.{if (outside.locateOf(r)) |look| .{ .@"Git.Locate" = look } else null},
+        .@"Op.InstallCommandLineTool" => &.{.{ .@"CommandLineTool.Install" = r }},
+        // Its steps are its own (app/arrival.zig).
+        .@"Op.Arrive" => &.{},
 
         // ---- repositories ----
         // git init, then a README, a .gitignore and a license if the form asks for them, and a first

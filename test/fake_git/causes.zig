@@ -102,7 +102,7 @@ pub fn lasting(
     // there decides how they go (`run`), as the executors find no working tree of theirs.
     const in: ?*Repo = switch (effect) {
         .@"Git.Status" => world.find(request.worktree),
-        .@"Git.Init", .@"Git.Clone", .@"Git.TopLevel" => null,
+        .@"Git.Init", .@"Git.Clone", .@"Git.TopLevel", .@"Git.Locate" => null,
         else => repo,
     };
     const in_folder = of_git or comptime std.mem.startsWith(u8, name, "File.");
@@ -149,6 +149,7 @@ pub fn lasting(
         .@"Clipboard.Copy", .@"External.Open", .@"Folder.Trash", .@"External.Programs" => false,
         .@"External.SaveAs" => false,
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,
+        .@"Git.Locate" => false,
         // It writes the objects of its merge, and a disk that is full makes it foresee nothing, as
         // any failure of its git does (`fake_git/commands.zig`).
         .@"Git.MergeTree" => false,

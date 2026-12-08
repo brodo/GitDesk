@@ -214,6 +214,20 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.Log"},
     },
+    // The history a request from outside GitDesk asks for, in the window it found: of the branch
+    // checked out or of the one it names, its first page read by its full ref, with the commit it
+    // names selected, the history's pages read until they hold it, and its diff read. A branch or
+    // a commit that is not there is the window's error
+    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    .{
+        .name = .@"Op.Arrive",
+        .then = .to(.HistoryView),
+        .request = t.ArriveRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{ .@"Git.Log", .@"Git.Diff" },
+    },
     // Search the history listed, HEAD's or the branch's shown, the whole of it: the first page of
     // the commits found by the text of the search field, whose next pages `Op.LoadHistory` loads;
     // an empty text ends the search, and reads nothing. Results asked for before another text are

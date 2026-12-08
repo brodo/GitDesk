@@ -137,6 +137,8 @@ extension gd_Commit: TextPayload { init(_ text: UnsafePointer<CChar>) { self.ini
 extension gd_ChangesFilter: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(filter: text) } }
 extension gd_IssueChoice: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(issue: text) } }
 extension gd_IssueSearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
+/// The URL the command line tool sent.
+extension gd_OutsideRequest: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(url: text) } }
 extension gd_HistorySearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
 extension gd_MilestoneChoice: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(milestone: text) } }
 
@@ -307,6 +309,9 @@ final class Session {
     ///   absolute path, so that git asks the person in a dialog; where the file isn't there, as in
     ///   a run of the executable outside the bundle, the shell names none, git asks nothing and a
     ///   remote that asks fails (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
+    /// - The command line tool is `Contents/Helpers/gitdesk` of the bundle, where it is there, and
+    ///   its link is `GITDESK_COMMAND_LINE_LINK`, for a test, else `/usr/local/bin/gitdesk`
+    ///   (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
     /// - Where it makes no core, `gd_create` writes why to `why`.
     private static func create(_ environment: [String: String], _ why: inout gd_create_failure) -> OpaquePointer? {
         guard let stateDir = environment["GITDESK_STATE_DIR"] ?? FileManager.default
@@ -324,13 +329,17 @@ final class Session {
             (git.has_xdgConfigHome, git.xdgConfigHome) = variable("XDG_CONFIG_HOME")
             (git.has_noSystemConfig, git.noSystemConfig) = variable("GIT_CONFIG_NOSYSTEM")
             let (hasAskpass, askpass) = text.optional(askpassHelper())
+            let tool = commandLineTool()
+            let link = environment["GITDESK_COMMAND_LINE_LINK"] ?? "/usr/local/bin/gitdesk"
             let can: [gd_ShellCan] = [GD_ShellCan_chooseProgram]
             return can.withUnsafeBufferPointer { can in
                 var settings = gd_settings(
                     stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])),
                     gitEnvironment: git, started: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)),
                     utcOffset: Int32(TimeZone.current.secondsFromGMT()), can: can.baseAddress, can_len: can.count,
-                    has_askpass: hasAskpass, askpass: askpass)
+                    has_askpass: hasAskpass, askpass: askpass,
+                    has_commandLineTool: tool == nil ? 0 : 1,
+                    commandLineTool: gd_CommandLineTool(tool: text(tool ?? ""), link: text(link)))
                 return gd_create(&settings, &why)
             }
         }
@@ -338,7 +347,16 @@ final class Session {
 
     /// The absolute path of the askpass helper in the app's bundle, or nil where it isn't there.
     private static func askpassHelper() -> String? {
-        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/gitdesk-askpass").path
+        helper("gitdesk-askpass")
+    }
+
+    /// The absolute path of the command line tool in the app's bundle, or nil where it isn't there.
+    private static func commandLineTool() -> String? {
+        helper("gitdesk")
+    }
+
+    private static func helper(_ name: String) -> String? {
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(name)").path
         return FileManager.default.isExecutableFile(atPath: helper) ? helper : nil
     }
 

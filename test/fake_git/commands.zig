@@ -957,7 +957,9 @@ fn mergeability(world: *World, a: Allocator, repo: *const Repo, theirs: []const 
 /// git's config and the platform.
 pub fn keepsStatus(effect: M.Effect) bool {
     return switch (effect) {
-        .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
+        .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel", .@"Git.Locate" => true,
+        // The link to the command line tool is outside every repository.
+        .@"CommandLineTool.Install" => true,
         // It writes the objects of the merge it works out, which no status reads.
         .@"Git.MergeTree" => true,
         .@"Git.Reflog" => true,
@@ -1082,6 +1084,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Identity",
         .@"Git.Status",
         .@"Git.TopLevel",
+        .@"Git.Locate",
         .@"Git.Diff",
         .@"Git.Log",
         .@"Git.Compare",
@@ -1317,8 +1320,10 @@ pub fn leaveWork(
     switch (effect) {
         // A read cancelled is one the user stopped, not one that failed.
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
-        .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel" => {},
+        .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel", .@"Git.Locate" => {},
         .@"Git.Reflog" => {},
+        // The link is made, or not at all.
+        .@"CommandLineTool.Install" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Git.Issues" => {},
         // The library writes an issue in one transaction of its refs: none, or all of it.
@@ -1722,6 +1727,34 @@ fn perform(
             };
             return .{ .path = repo.path };
         },
+        // A folder in no repository of the world, or in one that is away, is found in none, as
+        // the executor finds it (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .@"Git.Locate" => {
+            const repo = world.holding(request.path) orelse return .{};
+            if (repo.away != null) return .{};
+            var found: t.Located = .{ .top = repo.path, .main = if (repo.main) |main| main.path else null };
+            const ref = request.ref orelse return found;
+            switch (request.look) {
+                .folder => {},
+                .branch => found.branch = refIn(repo.git.branches.items, ref) != null,
+                .commit => {
+                    const sha = world.revisionIn(repo, ref) orelse return found;
+                    found.sha = sha;
+                    found.inHead = if (tipOf(repo)) |head| try world.isAncestor(a, sha, head) else false;
+                    if (!found.inHead) {
+                        var holders: std.ArrayList([]const u8) = .empty;
+                        for (repo.git.branches.items) |branch| {
+                            if (try world.isAncestor(a, sha, branch.sha)) try holders.append(a, branch.name);
+                        }
+                        found.holders = holders.items;
+                    }
+                },
+            }
+            return found;
+        },
+        // The world holds no file where the link goes: the link is made. A file of another's there
+        // is the executor's, which test/exec_test.zig tries.
+        .@"CommandLineTool.Install" => return .{ .installed = true },
         .@"Git.Diff" => {
             const read = try world.diffOf(a, try world.subjectRepo(subject), request);
             try world.diffs_given.put(world.w(), diffKey(read), {});

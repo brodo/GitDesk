@@ -545,6 +545,10 @@ enum MainMenu {
         app.addItem(item(GD_TEXT_about_title, GD_ACTION_app_about_open, gd_send_app_about_open))
         app.addItem(.separator())
         app.addItem(item("Settings…", GD_ACTION_app_settings_open, gd_send_app_settings_open, key: ","))
+        // The link to the command line tool, after Settings…, as GitHub Desktop places it
+        // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        app.addItem(item(GD_TEXT_install_command_line_tool_ellipsis, GD_ACTION_commandLineTool_install,
+                         gd_send_commandLineTool_install))
         app.addItem(.separator())
         // The platform's Services, which the system fills, and its items that hide and show apps.
         let services = NSMenu(title: "Services")

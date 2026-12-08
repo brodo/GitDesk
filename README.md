@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 67 views, 94 operations,
-  71 effects, 19 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 80 views, 120 operations,
+  84 effects, 25 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -588,6 +588,15 @@ core, a library with a C ABI that a shell links, is further along than the shell
   one under a popover closes the popover and does what was clicked, in one click; a sheet stays
   open under a menu or a popover
   ([ADR 0279](docs/adr/0279-each-open-view-says-what-it-offers.md)).
+- **The command line tool** `gitdesk` (`cli/gitdesk.zig`), which the app carries as
+  `Contents/Helpers/gitdesk` and GitDesk › Install Command Line Tool… links as
+  `/usr/local/bin/gitdesk`, asking for the administrator's password where macOS wants it:
+  `gitdesk [<path>]`, `gitdesk history [<branch>]`, `gitdesk commit <revision>` and
+  `gitdesk clone <url>` hand the app a request with `open -a`, and the app brings the window of
+  the repository forward, or opens it, at the history of the branch or with the commit selected;
+  a folder of no repository of the list opens Add Local Repository, and a folder dropped on the
+  Dock's icon opens as `gitdesk <folder>` does
+  ([ADR 0294](docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)).
 
 Not there yet:
 
@@ -608,6 +617,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   ships ([ADR 0288](docs/adr/0288-the-diff-is-coloured-by-its-language.md))
 - `askpass/`: The askpass helper, the program git and ssh start to ask the person through the
   executors ([ADR 0252](docs/adr/0252-git-asks-for-credentials-in-a-dialog.md))
+- `cli/`: The command line tool `gitdesk`, which opens a repository in the app
+  ([ADR 0294](docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md))
 - `shells/macos/`: The macOS shell, a Swift package
 - `third_party/`: nightwatch, with three patches
   ([ADR 0155](docs/adr/index.md#0155),
@@ -720,7 +731,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 53 parts, each in sessions of its own on a repository and a state of its
+without a person in 54 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a
@@ -758,7 +769,8 @@ Other build steps:
 
 - `zig build`: Writes the core for a shell to link: `zig-out/lib/libgitdesk.a`, the dynamic
   library beside it (`libgitdesk.dylib`, `libgitdesk.so` or `gitdesk.dll`),
-  `zig-out/include/gitdesk.h`, and the askpass helper a shell ships, `zig-out/bin/gitdesk-askpass`;
+  `zig-out/include/gitdesk.h`, and the askpass helper and the command line tool a shell ships,
+  `zig-out/bin/gitdesk-askpass` and `zig-out/bin/gitdesk`;
   `zig build -p <folder>` installs them there instead, and `zig build shell -p <folder>` builds
   the macOS shell on the core there
 - `zig build header`: Writes `zig-out/include/gitdesk.h` alone

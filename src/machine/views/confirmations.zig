@@ -25,6 +25,18 @@ pub const views: []const uim.def.View = &.{
             },
         },
     },
+    // The alert Install Command Line Tool… ends with: the link it made, or the file there it left
+    // as it was (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    .{
+        .name = .CommandLineToolInstalledDialog,
+        .kind = .dialog,
+        .view_model = t.ToolInstalledModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .back },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Confirm discarding the changes of a file, of lines or of a hunk.
     .{
         .name = .ConfirmDiscardChangesDialog,

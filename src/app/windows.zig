@@ -9,6 +9,7 @@ const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const texts = @import("texts.zig");
+const outside = @import("outside.zig");
 const M = core.M;
 const t = core.t;
 const Rt = core.Rt;
@@ -54,6 +55,9 @@ pub const App = struct {
         /// (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
         started: i64,
         utc_offset: i32 = 0,
+        /// The command line tool the shell ships, and where its link goes; null for none. The app
+        /// core copies it.
+        command_line_tool: ?t.CommandLineTool = null,
 
         /// What the app core uses of `settings`. It keeps nothing of them that it doesn't copy.
         pub fn of(settings: t.CoreSettings) Given {
@@ -64,6 +68,7 @@ pub const App = struct {
                 .config_home = git.xdgConfigHome,
                 .started = settings.started,
                 .utc_offset = settings.utcOffset,
+                .command_line_tool = settings.commandLineTool,
             };
         }
 
@@ -81,6 +86,7 @@ pub const App = struct {
         shared.* = .{ .gpa = gpa, .can = settings.can, .now = settings.started, .utc_offset = settings.utc_offset };
         if (settings.home) |home| if (home.len != 0) shared.home.set(gpa, home);
         if (settings.config_home) |home| if (home.len != 0) shared.config_home.set(gpa, home);
+        if (settings.command_line_tool) |tool| shared.command_line_tool.set(gpa, tool);
         app.* = .{ .gpa = gpa, .shared = shared, .none = Window.create(gpa, shared, 0) };
         return app;
     }
@@ -215,6 +221,7 @@ pub const App = struct {
                 .startFailed = shared.start_failed,
                 .can = shellCans(shared.can),
                 .templateSelected = if (shared.template) |place| place < shared.templates().len else false,
+                .commandLineTool = shared.command_line_tool.get() != null,
             },
             .settings = shared.settings,
         };
@@ -227,7 +234,13 @@ pub const App = struct {
         window: M.WindowRef,
         running: []const Running,
     ) t.WindowState {
-        return app.of(window).windowState(callsOf(a, running, window.id));
+        var live = app.of(window).windowState(callsOf(a, running, window.id));
+        // What a request from outside GitDesk found for the window of its repository, by its params.
+        live.arrival = switch (window.window) {
+            .Repository => |params| outside.shownIn(app.shared.arrival.get(), params.repository),
+            else => .none,
+        };
+        return live;
     }
 
     /// The windows `.openEach` opens: the repositories a quit saved, at the start; with none, the
@@ -243,9 +256,12 @@ pub const App = struct {
 
     /// The repository the window of a clone, a create or an add takes once the call is done: what
     /// it made or added, which a window elsewhere may have open; else the one the window has
-    /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md).
+    /// (docs/adr/0239-a-window-takes-the-params-a-call-found.md). The window a request from
+    /// outside GitDesk goes on in: that of the repository of the list it found, else that of none
+    /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
     pub fn reopens(_: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) M.ReopensOf(op) {
         if (call.kept.?.opens) |repository| return .{ .repository = must(a.dupe(u8, repository)) };
+        if (comptime op == .@"Op.OpenFromOutside") return .{};
         return uim.typed.clone(a, call.window.?.window.Repository);
     }
 

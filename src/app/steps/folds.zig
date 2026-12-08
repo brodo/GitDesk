@@ -98,6 +98,9 @@ pub fn fold(
             app.shared.setPinned(saved.repository, saved.branches);
         },
         .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
+        // What the folder of a request from outside GitDesk holds is the request's
+        // (app/arrival.zig, `found`).
+        .@"CommandLineTool.Install" => app.tool_installed.set(app.gpa, result),
         .@"Git.Issues" => {
             app.takeIssues(result);
             // Read after a write of the description that another's edit refused.

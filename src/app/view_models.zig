@@ -40,6 +40,15 @@ pub fn of(
     const shown: ?[]const u8 = if (comptime view == .ErrorDialog) held.cause else null;
     var model: Model = switch (view) {
         .ErrorDialog => .{ .title = texts.errorTitle(held.op), .message = held.cause },
+        // What Install Command Line Tool… did (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .CommandLineToolInstalledDialog => installed: {
+            const did = app.tool_installed.get() orelse t.ToolInstalled{ .installed = false };
+            const link = if (app.shared.command_line_tool.get()) |tool| tool.link else "";
+            break :installed .{
+                .title = texts.toolTitle(did.installed),
+                .message = texts.toolMessage(a, link, did.installed, did.linksTo),
+            };
+        },
         // The repository the window was opened for, by its name and its path.
         .MissingRepositoryView => missing: {
             const path = app.opened_for.get() orelse "";

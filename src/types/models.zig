@@ -991,6 +991,13 @@ pub const ErrorModel = struct {
     message: []const u8 = "",
 };
 
+/// The model of the alert Install Command Line Tool… ends with: its title, and what it made or
+/// what it left as it was (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+pub const ToolInstalledModel = struct {
+    title: []const u8,
+    message: []const u8,
+};
+
 /// The model of the app's error, which no window shows: an alert's title, which says what failed,
 /// as "Couldn't Open the Page", and its informative text, the error's cause
 /// (docs/adr/0270-the-apps-error-has-a-model-the-app-core-builds.md).

@@ -16,6 +16,7 @@ const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
 const expectChanges = sandbox.expectChanges;
 const expectFiles = sandbox.expectFiles;
 
@@ -99,6 +100,27 @@ const Fake = struct {
 /// The commit `rev` of git's repository names.
 fn revParse(s: *Sandbox, rev: []const u8) ![]const u8 {
     return s.revParse("work", rev);
+}
+
+test "the fake locates a folder, a branch and a commit as Git.Locate does in exec_test.zig" {
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    // A file names the repository around its folder; a folder in none is in none.
+    const found = try f.call(.@"Git.Locate", .{ .path = "/fake/work/src/x.txt" });
+    try expectEqualStrings(f.path, found.top.?);
+    try expectEqual(null, found.main);
+    try expectEqual(null, (try f.call(.@"Git.Locate", .{ .path = "/fake/workshop" })).top);
+    try expect((try f.call(.@"Git.Locate", .{ .path = f.path, .look = .branch, .ref = "main" })).branch);
+    try expect(!(try f.call(.@"Git.Locate", .{ .path = f.path, .look = .branch, .ref = "nope" })).branch);
+    // A commit of HEAD's history by a short sha, and a revision that names none.
+    const back = f.head(1);
+    const commit = try f.call(.@"Git.Locate", .{ .path = f.path, .look = .commit, .ref = back[0..7] });
+    try expectEqualStrings(back, commit.sha.?);
+    try expect(commit.inHead);
+    const none = try f.call(.@"Git.Locate", .{ .path = f.path, .look = .commit, .ref = "no-such-thing" });
+    try expectEqual(null, none.sha);
 }
 
 test "a merge of a file's texts is git's: what each side changed, and its markers where both did" {

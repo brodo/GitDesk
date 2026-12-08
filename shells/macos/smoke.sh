@@ -157,7 +157,11 @@
 #   open-with            Repository › Open With…: the program chooser cancelled, two open at once,
 #                        and answered by the UI script with an application of the part's folder,
 #                        which opens it
-#   help                 the Help menu: GitDesk Help and Report Issue…, whose pages of the web the
+#   command-line         GitDesk › Install Command Line Tool…, linking the tool of the bundle in a
+#                        folder of the part's, its alert, the tool's --version, and what the system
+#                        hands the app: a commit selected in the history, and a folder in no
+#                        repository, which opens Add Local Repository with it
+#   help                the Help menu: GitDesk Help and Report Issue…, whose pages of the web the
 #                        UI script answers in place of a browser, as opened and as refused, from
 #                        a repository's window, the settings and no window
 #   shortcuts            Help › Show Keyboard Shortcuts: the window that lists the menus' items
@@ -214,7 +218,7 @@ reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
 tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files remote-branches remotes
 copying
-open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
+open-with command-line help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -4879,6 +4883,43 @@ quit
 SCRIPT
 session
 "$lsregister" -u "$opener" 2> /dev/null || true
+}
+
+# ---- the command line tool ----
+part_command_line() {
+begin command-line
+history_repo
+open_repo
+mkdir "$tmp/elsewhere"
+# GitDesk › Install Command Line Tool… links the tool of the bundle where the settings say, a
+# folder of the part's in place of /usr/local/bin, and an alert says where it is. What the system
+# hands the app, as `open -a` and the tool hand it, the UI script hands it: the history with a
+# commit selected, in the repository's window, and a folder in no repository, which opens Add
+# Local Repository with the folder in a window of its own.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+menubarmenu GitDesk
+item menubar.commandLineTool.install Install Command Line Tool…
+snapshot $out/38g-command-line-menu
+closemenu
+menubar menubar.commandLineTool.install
+expect dialog.title Command Line Tool Installed
+expect dialog.message The command line tool “gitdesk” is installed in $tmp/bin.
+snapshot $out/38h-command-line-installed
+key return
+gone dialog.title
+holds test "\$(readlink $tmp/bin/gitdesk)" = "${app%/MacOS/GitDesk}/Helpers/gitdesk"
+run $tmp/bin/gitdesk --version | grep -q "^gitdesk $version\$"
+handed x-gitdesk://open?path=$tmp/repo&show=commit&ref=HEAD~1
+wait sidebar.history
+selected history.commits 1
+snapshot $out/38i-command-line-commit
+handed $tmp/elsewhere
+expect field:path $tmp/elsewhere
+snapshot $out/38j-command-line-add
+quit
+SCRIPT
+GITDESK_COMMAND_LINE_LINK="$tmp/bin/gitdesk" session
 }
 
 # ---- the Help menu, whose pages of the web the UI script answers ----

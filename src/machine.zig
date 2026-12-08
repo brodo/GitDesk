@@ -90,6 +90,12 @@ pub const machine: uim.Machine = .{
         // Help › Show Keyboard Shortcuts: the window that lists the menus' items with their keys,
         // which comes to the front if it is open.
         .{ .name = .@"app.keyboardShortcuts.open", .do = .open(.KeyboardShortcuts) },
+        // A request from outside GitDesk: the URL the command line tool sends, or a folder the Dock
+        // or `open` hands the app. The window of the repository it finds comes to the front or
+        // opens, and shows what it asks for
+        // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .{ .name = .@"app.openRequest", .do = .to(.@"Op.OpenFromOutside"), .payload = t.OutsideRequest },
+        .{ .name = .@"app.openFolder", .do = .to(.@"Op.OpenFromOutside"), .payload = t.Path },
     },
     // Every quit saves the windows open first, beside whatever runs, the start among it.
     .at_quit = .@"Op.SaveWindows",
@@ -659,6 +665,12 @@ pub const machine: uim.Machine = .{
             .state(.@"app.can.chooseProgram"),
             .window(.repositoryOpen),
         } },
+        // The shell ships a command line tool to link, and what a request from outside GitDesk
+        // asks the window to show (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .{ .name = .shipsCommandLineTool, .reads = &.{.state(.@"app.commandLineTool")} },
+        .{ .name = .arrivesInHistory, .reads = &.{ .view, .window(.arrival) } },
+        .{ .name = .arrivesToAdd, .reads = &.{ .view, .window(.arrival) } },
+        .{ .name = .arrivesToClone, .reads = &.{ .view, .window(.arrival) } },
     },
     .holds_of = @import("machine/conditions.zig").Of,
     // What runs in no window leaves an error to the machine's routes alone: it stays the app's
@@ -717,6 +729,14 @@ pub const machine: uim.Machine = .{
         // The app became active again: the working tree of the window may have changed behind its
         // back.
         .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus"), .when = .repositoryOpen },
+        // GitDesk › Install Command Line Tool…: the link to the tool the shell ships, whose alert
+        // shows in the window in front
+        // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .{
+            .name = .@"commandLineTool.install",
+            .do = .to(.@"Op.InstallCommandLineTool"),
+            .when = .shipsCommandLineTool,
+        },
         .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
         .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
         .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
@@ -885,6 +905,21 @@ pub const machine: uim.Machine = .{
             .{ .when = .repositoryElsewhere, .do = .replace(.@"Front.Route") },
         }, .otherwise = .to(.@"Op.SwitchRepository") },
         .{ .name = .@"Front.Route", .cases = &.{}, .otherwise = .open(.Repository) },
+        // What a request from outside GitDesk shows in the window it found, once the window came
+        // to the front, or opened and shows a view: the history it names, or the dialog that adds
+        // or clones a repository at the folder or the URL it names; else the window as it is
+        // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). None holds with a
+        // dialog on top. Each closes two views but the main view first, the menus and the
+        // popovers there, so that, wherever the window stands, the dialog it opens, or the error
+        // of the history it can't show, makes the stack no deeper than it was.
+        .{ .name = .@"Arrive.Route", .cases = &.{
+            .{ .when = .arrivesInHistory, .do = .replace(.@"Arrive.History") },
+            .{ .when = .arrivesToAdd, .do = .replace(.@"Arrive.Add") },
+            .{ .when = .arrivesToClone, .do = .replace(.@"Arrive.Clone") },
+        }, .otherwise = .stay },
+        .{ .name = .@"Arrive.History", .cases = &.{}, .otherwise = .replace(.@"Op.Arrive") },
+        .{ .name = .@"Arrive.Add", .cases = &.{}, .otherwise = .replace(.AddLocalRepositoryDialog) },
+        .{ .name = .@"Arrive.Clone", .cases = &.{}, .otherwise = .replace(.CloneRepositoryDialog) },
         // Remove of a repository that couldn't be opened: one another window opened since, its
         // folder there again, is not one to forget, and its window comes to the front, as
         // when it is picked from the list. The dialog closes.
@@ -1202,6 +1237,17 @@ pub const machine: uim.Machine = .{
         // ---- reads; the status names its repository, the others read the subject's ----
         .{ .name = .@"Git.Status", .request = t.StatusRead, .result = t.Status },
         .{ .name = .@"Git.TopLevel", .request = t.Path, .result = t.Path },
+        // The working tree of a folder and what a branch or a revision is there, which it names
+        // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .{ .name = .@"Git.Locate", .request = t.LocateRequest, .result = t.Located },
+        // ---- the link to the command line tool, with the administrator's password where macOS
+        // asks for it ----
+        .{
+            .name = .@"CommandLineTool.Install",
+            .request = t.CommandLineTool,
+            .result = t.ToolInstalled,
+            .ends_call = true,
+        },
         .{ .name = .@"Git.Diff", .request = t.DiffRequest, .result = t.LoadedDiff },
         .{ .name = .@"Git.Log", .request = t.HistoryPage, .result = t.HistoryResult },
         // ---- changes of the working tree of the subject; `Git.Init` names its folder ----

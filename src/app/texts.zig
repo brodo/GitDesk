@@ -19,6 +19,7 @@ const times = @import("texts/times.zig");
 const remote = @import("texts/remote.zig");
 const calls = @import("texts/calls.zig");
 const app_windows = @import("texts/app_windows.zig");
+const outside = @import("texts/outside.zig");
 
 pub const commitName = words.commitName;
 pub const shortSha = words.shortSha;
@@ -180,6 +181,17 @@ pub const lastingFailure = calls.lastingFailure;
 pub const askedOf = calls.askedOf;
 pub const doing = calls.doing;
 
+pub const request_unread = outside.request_unread;
+pub const folder_not_absolute = outside.folder_not_absolute;
+pub const no_command_line_tool = outside.no_command_line_tool;
+pub const nothing_arrives = outside.nothing_arrives;
+pub const noBranch = outside.noBranch;
+pub const noCommit = outside.noCommit;
+pub const noBranchHolds = outside.noBranchHolds;
+pub const notInHistory = outside.notInHistory;
+pub const toolTitle = outside.toolTitle;
+pub const toolMessage = outside.toolMessage;
+
 pub const about_name = app_windows.about_name;
 pub const about_version = app_windows.about_version;
 pub const default_program = app_windows.default_program;
@@ -200,4 +212,5 @@ test {
     _ = remote;
     _ = calls;
     _ = app_windows;
+    _ = outside;
 }

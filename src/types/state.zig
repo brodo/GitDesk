@@ -171,6 +171,24 @@ pub const App = struct {
     /// The pane Templates of the settings has a commit template selected, which − removes
     /// (docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md).
     templateSelected: bool = false,
+    /// The shell ships a command line tool, which Install Command Line Tool… links
+    /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    commandLineTool: bool = false,
+};
+
+/// What a window is to show once it opened or came to the front for a request from outside GitDesk,
+/// the command line tool's or a folder the Dock or `open` hands the app; none where it got no such
+/// request, or showed it already
+/// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+pub const Arrival = enum {
+    none,
+    /// The history, of the branch checked out or of a branch the request named, or with a commit
+    /// selected: `Op.Arrive` loads and selects it.
+    history,
+    /// The dialog that adds a repository, at a folder that is none of the list.
+    addLocal,
+    /// The dialog that clones a repository, at a URL.
+    clone,
 };
 
 /// The live state of a window: its repository's, which the conditions read with `.window(…)`. A
@@ -190,6 +208,8 @@ pub const WindowState = struct {
     /// The repository the window was opened for couldn't be opened: its folder is gone, or holds
     /// no repository.
     missing: bool = false,
+    /// What the window is to show for a request from outside GitDesk.
+    arrival: Arrival = .none,
     repo: Repo,
     selection: Selection,
     history: History,

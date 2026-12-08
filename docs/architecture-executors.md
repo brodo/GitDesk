@@ -127,6 +127,8 @@ How an executor works:
   - `shared.zig`: the machine's names and `Shared`, what the executors share, the grammars and
     the time a side of a diff is coloured for among it;
   - `askpass.zig` and `watcher.zig`: the commands that may ask, and the runs of `Folder.Watch`;
+  - `command_line_tool.zig`: the link to the command line tool, made by the person or by the
+    administrator;
   - `work.zig`: `Work`, one effect on its way through its executor;
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
     others that need no other, and those that build on them, such as `changes.zig` and
@@ -899,6 +901,21 @@ How an executor works:
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the
   author ([ADR 0121](adr/index.md#0121)).
+- **A request from outside GitDesk** is located by `Git.Locate` (`repositories.zig`), which runs
+  in no repository: the working tree of the folder it names, or of a file's folder
+  (`git rev-parse --show-toplevel`), its main working tree where it is a linked one (`git
+  rev-parse --git-common-dir` against `--git-dir`), and, as asked, whether a branch is there
+  (`git rev-parse --verify --quiet refs/heads/<branch>`) or the commit a revision names
+  (`git rev-parse --verify --quiet --end-of-options <rev>^{commit}`), whether HEAD holds it
+  (`git merge-base --is-ancestor`) and else the local branches that do (`git branch --contains`).
+  A folder in no working tree is found as none, no error
+  ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)).
+- **The command line tool's link** is made by `CommandLineTool.Install` (`command_line_tool.zig`):
+  a link at the path the settings name, to the tool the shell ships, its folder made where it is
+  missing. A link there into a `GitDesk.app` is made again; any other file stays, and the result
+  says what it is. Where the folder is the administrator's, it runs `/usr/bin/osascript` with
+  `do shell script … with administrator privileges`, which asks for the password in the
+  system's dialog; a cancel there fails with words of its own.
 - **The tokeniser of TextMate grammars,** `src/syntax/`, the module `gitdesk_syntax`, which the
   executors alone import (the layer `syntax` of `tools/layers.zig`): it runs a grammar as
   vscode-textmate's `src/rule.ts` and `src/grammar/tokenizeString.ts` do, on Oniguruma 6.9.10,

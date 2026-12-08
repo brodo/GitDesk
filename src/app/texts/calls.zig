@@ -79,6 +79,7 @@ pub fn issuesNotSynced(a: Allocator, cause: []const u8) []const u8 {
 pub fn appErrorTitle(op: M.FailedInTheApp) []const u8 {
     return switch (op) {
         .@"Op.OpenHelp" => "Couldn't Open the Page",
+        .@"Op.OpenFromOutside" => "Couldn't Open in GitDesk",
     };
 }
 
@@ -90,6 +91,8 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.AbortOperation" => "Couldn't Abort",
         .@"Op.AddLocalRepository" => "Couldn't Add the Repository",
         .@"Op.AddWorktree" => "Couldn't Add the Worktree",
+        .@"Op.Arrive" => "Couldn't Show the History",
+        .@"Op.InstallCommandLineTool" => "Couldn't Install the Command Line Tool",
         .@"Op.AmendCommit" => "Couldn't Amend the Commit",
         .@"Op.BeginAmend" => "Couldn't Begin the Amend",
         .@"Op.BeginReorder",
@@ -554,6 +557,9 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.ExportArchive" => "Exporting the files\u{2026}",
         .@"Op.SavePatch" => "Saving the patch\u{2026}",
         .@"Op.LoadHistory" => "Loading the history\u{2026}",
+        .@"Op.OpenFromOutside" => "Opening\u{2026}",
+        .@"Op.Arrive" => "Loading the history\u{2026}",
+        .@"Op.InstallCommandLineTool" => "Installing the command line tool\u{2026}",
         .@"Op.SetRepositoryAlias" => "Saving the alias\u{2026}",
         .@"Op.RemoveAlias" => "Removing the alias\u{2026}",
         // An operation without effects ends in the message that starts it: it never waits for one.

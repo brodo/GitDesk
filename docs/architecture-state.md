@@ -38,8 +38,15 @@ The library's rule, applied to GitDesk:
     closes (`notMade`). A window that opens a repository while a removal of it runs waits for the
     removal, as a call of its repository, and then opens one the list doesn't hold: it saves it
     first (`State.Open`), and the list holds it again. A linked worktree
-    opens in its repository's window. The model of a window reads only the calls of its window
-    (`running` as the app core hands it on)
+    opens in its repository's window. A request from outside GitDesk, from the command line tool,
+    the Dock or `open`, is an action of the app: `Op.OpenFromOutside` locates its folder
+    (`Git.Locate`), and `.openWith` goes on in the window of the repository of the list it found,
+    which comes forward or opens, else in a window of none, with `Arrive.Route`: the history it
+    asks for (`Op.Arrive`), or the dialog that adds or clones a repository. What the window is to
+    show waits in `Shared.arrival` until it does; a window with a dialog open comes forward as it
+    is ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md),
+    [ADR 0295](adr/0295-a-call-of-no-window-goes-on-in-the-window-it-found.md)). The model of a
+    window reads only the calls of its window (`running` as the app core hands it on)
 - Repository facts (status, branches, commits, stash, operation in progress)
   - Owner: core
   - Why: Conditions and operations read them
