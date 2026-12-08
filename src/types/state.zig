@@ -95,7 +95,7 @@ pub const CommitWithheld = enum {
 };
 
 /// Why merging the branch compared is not offered: the condition `canMergeCompared`.
-pub const MergeComparedWithheld = enum { notComparing, waiting, nothingBehind };
+pub const MergeComparedWithheld = enum { notComparing, waiting, nothingBehind, unrelated };
 
 /// Why comparing the current branch with another is not offered: the history shows another branch,
 /// or the repository has no branch but the current one. The condition `canCompareBranch`.
@@ -329,6 +329,9 @@ pub const History = struct {
     /// A comparison is shown, and the compared branch has commits the current one hasn't: a merge
     /// of it brings something.
     compareBehind: bool = false,
+    /// A comparison is shown with a branch that has no commit in common with the current one, as
+    /// git's merge-tree read it: git refuses to merge it, and rebases onto it.
+    compareUnrelated: bool = false,
     /// How the comparison's button brings the compared branch in: a rebase over changes asks to
     /// stash them first (docs/adr/index.md#0210).
     mergeStrategy: MergeStrategy = .merge,

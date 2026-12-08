@@ -923,6 +923,25 @@ fn rebaseSteps(
     return runTodo(world, a, repo, .rebase, effect, false);
 }
 
+/// What a merge of the commit `theirs` into HEAD of `repo` would do, as `git merge-tree
+/// --write-tree` works it out: clean where either has the other, refused where they have no
+/// commit in common, else the files the merge of their trees conflicts in. A HEAD without a commit
+/// foresees nothing, nor does a git that can't write the objects of the merge on a disk that is
+/// full, as the executor's git fails then.
+fn mergeability(world: *World, a: Allocator, repo: *const Repo, theirs: []const u8) !t.Mergeability {
+    const ours = tipOf(repo) orelse return .unknown;
+    if (world.disk_full) return .unknown;
+    if (try world.isAncestor(a, theirs, ours) or try world.isAncestor(a, ours, theirs)) return .clean;
+    const base = try world.mergeBase(a, ours, theirs) orelse return .unrelated;
+    const head = world.commitOf(ours).?;
+    const merged = try world.mergeTrees(a, base.tree, head.tree, world.commitOf(theirs).?.tree, .{
+        .ours = "HEAD",
+        .theirs = theirs,
+    });
+    const files: u32 = @intCast(merged.conflicts.len);
+    return if (files == 0) .clean else .{ .conflicts = files };
+}
+
 // ---- the executor ----
 
 /// Runs the effect `job` waits for, the way its executor does.
@@ -931,6 +950,8 @@ fn rebaseSteps(
 pub fn keepsStatus(effect: M.Effect) bool {
     return switch (effect) {
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
+        // It writes the objects of the merge it works out, which no status reads.
+        .@"Git.MergeTree" => true,
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         // The issues are kept apart from the working tree, the index and the refs a status reads. A
         // sync fetches their refs alone, with `--no-tags --no-write-fetch-head`, as git-native-issuez
@@ -1052,6 +1073,7 @@ pub fn killedWhenStopped(effect: M.Effect) bool {
         .@"Git.Diff",
         .@"Git.Log",
         .@"Git.Compare",
+        .@"Git.MergeTree",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
         .@"Git.Clone",
@@ -1282,7 +1304,7 @@ pub fn leaveWork(
     switch (effect) {
         // A read cancelled is one the user stopped, not one that failed.
         .@"Git.Status" => if (failure.name != .Cancelled) world.unread(request.worktree),
-        .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
+        .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.MergeTree", .@"Git.TopLevel" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Git.Issues" => {},
         // The library writes an issue in one transaction of its refs: none, or all of it.
@@ -1680,7 +1702,17 @@ pub fn run(
                 if (mine == of_theirs.has(c)) continue;
                 try (if (mine) &ahead else &behind).append(a, try infoOf(a, repo.git, c, pushed.has(c)));
             }
-            return .{ .ahead = ahead.items, .behind = behind.items };
+            const merge: t.Mergeability = if (behind.items.len == 0)
+                .unknown
+            else
+                try mergeability(world, a, repo, theirs);
+            return .{ .ahead = ahead.items, .behind = behind.items, .merge = merge };
+        },
+        .@"Git.MergeTree" => {
+            const repo = try world.subjectRepo(subject);
+            // A name that is no branch foresees nothing, as the executor's git says nothing of it.
+            const theirs = refIn(repo.git.branches.items, request.branch) orelse return .unknown;
+            return mergeability(world, a, repo, theirs);
         },
 
         // ---- repositories ----

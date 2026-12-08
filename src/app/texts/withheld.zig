@@ -12,6 +12,7 @@ const must = uim.must;
 const plural = @import("words.zig").plural;
 const operationWords = @import("words.zig").operationWords;
 const remote = @import("remote.zig");
+const unrelated_histories = @import("history.zig").unrelated_histories;
 
 /// Shown only in the list of repositories over the blank slate, which offers the actions of a
 /// repository with none open.
@@ -208,6 +209,7 @@ pub fn mergeComparedWithheld(a: Allocator, reason: t.MergeComparedWithheld, oper
         .notComparing => "Choose a branch to compare first",
         .waiting => continueOrAbortFirst(a, operation),
         .nothingBehind => "The current branch has every commit of the branch compared",
+        .unrelated => unrelated_histories,
     };
 }
 

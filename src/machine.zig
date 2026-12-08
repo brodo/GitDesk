@@ -401,6 +401,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .canMergeCompared, .reads = &.{
             .window(.@"history.comparing"),
             .window(.@"history.compareBehind"),
+            .window(.@"history.compareUnrelated"),
             .window(.@"history.mergeStrategy"),
             .window(.@"repo.operation"),
         }, .why = t.MergeComparedWithheld },
@@ -1174,6 +1175,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
+        // What a merge of the branch into HEAD would do, worked out without writing a file or a ref.
+        .{ .name = .@"Git.MergeTree", .request = t.Branch, .result = t.Mergeability, .ends_call = true },
         .{ .name = .@"Git.Reorder", .request = t.CommitsBefore },
         .{ .name = .@"Git.Squash", .request = t.SquashRequest },
     },

@@ -315,7 +315,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   resetting to a commit, reverting a commit, comparing branches, each branch to
   compare with counting the commits it is ahead and behind, as GitHub Desktop's list does, and the
   merge and rebase dialogs counting the commits they bring and offering no submit for a branch
-  that brings none, reordering and
+  that brings none, those dialogs and the comparison saying beforehand how many files a merge
+  would conflict in, read with `git merge-tree` and nothing written, reordering and
   squashing commits, a rebase, a reorder, a squash or a pull that rebases over changes, or a pull
   whose merge they are in the way of once it fetched, that stashes them first and restores them
   after

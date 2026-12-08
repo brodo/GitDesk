@@ -74,7 +74,10 @@
 #   compare              the current branch compared with another in the history, the counts of
 #                        the branches to compare with, its tabs, the strategies of the merge, and
 #                        the merge
-#   settings             a confirmation turned off by its box and on again in the settings, whose
+#   merge-preview        what the merge and the rebase dialogs and the comparison foresee before a
+#                        merge: the files that would conflict, a clean merge, and unrelated
+#                        histories, whose merge is not offered
+#   settings            a confirmation turned off by its box and on again in the settings, whose
 #                        panes, light and dark, change at once the editor, what a branch switch
 #                        does and the default branch name for new repositories in git's global
 #                        config, an email that is none not written, a change that fails to save,
@@ -178,8 +181,9 @@
 set -e
 parts="first-session lines commit-options commit-template split hunk-controls diff-settings under-popovers
 text-selection find diff-colors words images history history-search branches worktrees issues sidebar-size compare
-settings new-repository repository-settings tags reorder squash patches dialogs conflict-marks remote remote-branches
-remotes copying open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
+merge-preview settings new-repository repository-settings tags reorder squash patches dialogs conflict-marks remote
+remote-branches remotes copying open-with help shortcuts about notices clone-cancel accessibility repositories
+git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -2259,6 +2263,72 @@ test "$(git log -1 --format=%p main | wc -w | tr -d ' ')" = 2
 git branch -q -d topic
 }
 
+# ---- what a merge foresees ----
+part_merge_preview() {
+begin merge-preview
+numbers_repo
+open_repo
+# A branch whose changes conflict with main's in two files, one that merges cleanly, and one of
+# a history of its own.
+seq 1 20 > words.txt
+git add words.txt
+git commit -qm "Add words"
+git checkout -q -b other
+sed -i '' 's/^1$/one/' numbers.txt words.txt
+git commit -qam "One"
+git checkout -q -b clean main
+echo clean > clean.txt
+git add clean.txt
+git commit -qm "Clean"
+alone="$(printf '100644 blob %s\talone.txt\n' "$(echo alone | git hash-object -w --stdin)" | git mktree)"
+git branch -q stranger "$(git commit-tree "$alone" -m Alone)"
+git checkout -q main
+sed -i '' 's/^1$/uno/' numbers.txt words.txt
+git commit -qam "Uno"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+# The merge dialog reads what a merge would do before it is started: the files that would
+# conflict, a merge that is clean, and histories it can't merge, whose merge it doesn't offer.
+send branch.merge.open
+expect dialog.title Merge into main
+click branch:other
+expect dialog.status There will be 2 conflicted files when merging other into main
+wait dialog.submit
+snapshot $out/9f-merge-conflicts
+click branch:clean
+expect dialog.status This will merge 1 commit from clean into main
+snapshot $out/9f-merge-clean
+click branch:stranger
+expect dialog.status Unable to merge unrelated histories in this repository
+disabled dialog.submit
+snapshot $out/9f-merge-unrelated
+click dialog.cancel
+gone dialog.title
+# The rebase dialog foresees the same conflicts, as likely.
+send branch.rebase.open
+expect dialog.title Rebase main
+click branch:other
+expect dialog.status There will likely be 2 conflicted files when rebasing main onto other
+snapshot $out/9f-rebase-conflicts
+click dialog.cancel
+gone dialog.title
+# The comparison says it above its merge button.
+select sidebar.history
+wait compare.field
+choose compare.field other
+expect compare.behind Behind (1)
+expect compare.mergeStatus There will be 2 conflicted files when merging other into main
+snapshot $out/9f-compare-conflicts
+choose compare.field clean
+expect compare.mergeStatus This will merge 1 commit from clean into main
+quit
+SCRIPT
+session
+# Nothing was written: main and its files are as they were.
+test "$(git log -1 --format=%s main)" = Uno
+test -z "$(git status --porcelain --untracked-files=no)"
+}
+
 # ---- the settings and a confirmation's box ----
 part_settings() {
 begin settings
@@ -3303,7 +3373,7 @@ gone dialog.title
 send branch.merge.open
 expect dialog.title Merge into main
 click branch:other
-expect dialog.status This will merge 1 commit from other into main
+expect dialog.status There will be 1 conflicted file when merging other into main
 snapshot $out/10-merge
 click dialog.submit
 expect dialog.title Resolve conflicts before Merge

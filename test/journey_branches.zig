@@ -873,6 +873,95 @@ test "the merge and the rebase dialogs count the commits of the branch picked, a
     try expectEqualStrings("main is already up to date with behind", after.status.?);
 }
 
+test "the merge and the rebase dialogs say beforehand whether files would conflict, as GitHub Desktop's does" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const branches: []const []const u8 = &.{ "main", "feature-x", "clean", "other" };
+    const counts: []const t.BranchCount = &.{
+        .{ .branch = "feature-x", .tip = "f2", .counts = .{ .ahead = 1, .behind = 2 } },
+        .{ .branch = "clean", .tip = "c1", .counts = .{ .ahead = 0, .behind = 1 } },
+        .{ .branch = "other", .tip = "o1", .counts = .{ .ahead = 1, .behind = 1 } },
+    };
+    j.notify(.{ .status = j.status(.{ .branches = branches, .branchCounts = counts, .changes = no_changes }) });
+    j.send(.@"branch.merge.open", {});
+    // A branch picked is checked, and the dialog says so until git said what a merge of it does.
+    j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.branch.select", .{ .branch = "feature-x" });
+    var model = (try j.shown()).top().view_model.MergeDialog;
+    try expectEqualStrings("Checking for ability to merge automatically\u{2026}", model.status.?);
+    try expectEqual(.loading, model.preview.?);
+    try expectEqualStrings("feature-x", (try j.step(.@"Op.PreviewMerge", .@"Git.MergeTree")).branch);
+    try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .{ .conflicts = 2 } });
+    try j.expectRunning(&.{});
+    model = (try j.shown()).top().view_model.MergeDialog;
+    try expectEqualStrings("There will be 2 conflicted files when merging feature-x into main", model.status.?);
+    try expectEqual(.conflicts, model.preview.?);
+    // A merge that conflicts can start all the same, and stops at its conflicts.
+    try expect(try j.can(.@"dialog.submit"));
+    // A squash says the same of it.
+    j.edit(.{ .MergeDialog = .{ .mergeOrSquash = .squash } });
+    model = (try j.shown()).top().view_model.MergeDialog;
+    try expectEqualStrings("There will be 2 conflicted files when merging feature-x into main", model.status.?);
+    j.edit(.{ .MergeDialog = .{ .mergeOrSquash = .merge } });
+
+    // A clean merge says what it brings.
+    j.edit(.{ .MergeDialog = .{ .branch = "clean" } });
+    j.send(.@"dialog.branch.select", .{ .branch = "clean" });
+    try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .clean });
+    model = (try j.shown()).top().view_model.MergeDialog;
+    try expectEqualStrings("This will merge 1 commit from clean into main", model.status.?);
+    try expectEqual(.clean, model.preview.?);
+
+    // git refuses to merge unrelated histories: the dialog says so, and its submit is off, with
+    // nothing said of an error.
+    j.edit(.{ .MergeDialog = .{ .branch = "other" } });
+    j.send(.@"dialog.branch.select", .{ .branch = "other" });
+    try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .unrelated });
+    model = (try j.shown()).top().view_model.MergeDialog;
+    try expectEqualStrings("Unable to merge unrelated histories in this repository", model.status.?);
+    try expectEqual(.unrelated, model.preview.?);
+    try expect(!try j.can(.@"dialog.submit"));
+    try expectEqual(null, (try j.form(.MergeDialog)).errors.branch);
+
+    // A git that can't say, older than 2.38, says what the merge brings, and foresees nothing.
+    j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.branch.select", .{ .branch = "feature-x" });
+    try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .unknown });
+    model = (try j.shown()).top().view_model.MergeDialog;
+    try expectEqualStrings("This will merge 2 commits from feature-x into main", model.status.?);
+    try expectEqual(null, model.preview);
+    try expect(try j.can(.@"dialog.submit"));
+    // A branch that is no other one reads nothing, and says nothing.
+    j.send(.@"dialog.branch.select", .{ .branch = "main" });
+    j.send(.@"dialog.branch.select", .{ .branch = "gone" });
+    try j.expectRunning(&.{});
+    try j.expectStack(&.{ .ChangesView, .MergeDialog });
+
+    // The rebase dialog foresees the conflicts of the merge of the two as likely, and rebases onto
+    // a branch with no commit in common.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"branch.rebase.open", {});
+    // What the merge dialog read went with it.
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    var rebase = (try j.shown()).top().view_model.RebaseDialog;
+    try expectEqual(null, rebase.preview);
+    try expectEqualStrings("This will update main by applying its 1 commit on top of feature-x", rebase.status.?);
+    j.send(.@"dialog.branch.select", .{ .branch = "feature-x" });
+    rebase = (try j.shown()).top().view_model.RebaseDialog;
+    try expectEqualStrings("Checking for ability to rebase automatically\u{2026}", rebase.status.?);
+    try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .{ .conflicts = 1 } });
+    rebase = (try j.shown()).top().view_model.RebaseDialog;
+    try expectEqualStrings("There will likely be 1 conflicted file when rebasing main onto feature-x", rebase.status.?);
+    try expectEqual(.conflicts, rebase.preview.?);
+    j.edit(.{ .RebaseDialog = .{ .branch = "other" } });
+    j.send(.@"dialog.branch.select", .{ .branch = "other" });
+    try j.answer(.@"Op.PreviewMerge", .{ .@"Git.MergeTree" = .unrelated });
+    rebase = (try j.shown()).top().view_model.RebaseDialog;
+    try expectEqualStrings("This will update main by applying its 1 commit on top of other", rebase.status.?);
+    try expectEqual(null, rebase.preview);
+    try expect(try j.can(.@"dialog.submit"));
+}
+
 test "rebasing a published branch warns about the force push first" {
     const j = try Journey.start(.{});
     defer j.destroy();

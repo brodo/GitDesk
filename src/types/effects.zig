@@ -23,6 +23,22 @@ pub const Compared = struct {
     ahead: []const CommitInfo,
     /// The commits the compared branch has that the branch hasn't.
     behind: []const CommitInfo,
+    /// What a merge of the compared branch into HEAD would do; `unknown` where it brings no commit.
+    merge: Mergeability = .unknown,
+};
+
+/// What a merge of a branch into HEAD would do, as `git merge-tree --write-tree` works it out
+/// without touching the working tree, the index or a ref, as GitHub Desktop's `MergeTreeResult`.
+pub const Mergeability = union(enum) {
+    /// It merges without a conflict.
+    clean,
+    /// It stops at conflicts in this many files.
+    conflicts: u32,
+    /// The two have no commit in common, and git refuses to merge them.
+    unrelated,
+    /// git can't say: one older than 2.38, which has no `merge-tree --write-tree`, a HEAD without
+    /// a commit, or a read that failed.
+    unknown,
 };
 
 /// What a call acts on. The runtime runs the calls of one subject one at a

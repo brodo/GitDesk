@@ -412,8 +412,9 @@ final class NewIssueSheet: DialogFrame {
 
 /// A dialog that picks a branch, `BranchPickModel`: the branches to pick from, which set the
 /// branch of the form, with the error of that field under them in red, as a form's field has its
-/// error, and what a submit does with the one picked. The merge dialog also picks
-/// whether it merges or squashes. Cherry-picking offers to create a branch instead.
+/// error, and what a submit does with the one picked, after the symbol of what git foresees of it.
+/// The merge dialog also picks whether it merges or squashes. Cherry-picking offers to create a
+/// branch instead.
 final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegate {
     /// The forms of the dialogs that pick a branch.
     enum Picks {
@@ -434,8 +435,9 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     private let form: gd_form_id
     private let newBranch: ActionButton
     private let table: NSTableView
-    /// What a submit does with the branch picked, in secondary text.
+    /// What a submit does with the branch picked, in secondary text, after what git foresees of it.
     private let status: NSTextField
+    private let preview: PreviewMark
     /// Why the branch picked can't be submitted, in red under the list.
     private let fieldError: NSTextField
     private let strategy: NSPopUpButton
@@ -459,9 +461,13 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         scroll.pin(to: list)
         list.height(220)
         let status = label()
-        status.preferredMaxLayoutWidth = DialogFrame.width - 40
+        status.preferredMaxLayoutWidth = DialogFrame.width - 62
         status.setAccessibilityIdentifier("dialog.status")
         status.textColor = .secondaryLabelColor
+        let preview = PreviewMark()
+        self.preview = preview
+        let statusRow = row([preview, status], spacing: 6)
+        statusRow.alignment = .centerY
         // The error of the branch picked, under the list, as a form's field has its error under it.
         let fieldError = errorLabel(identifier: "field:branch.error")
         fieldError.preferredMaxLayoutWidth = DialogFrame.width - 40
@@ -474,7 +480,8 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         let merges = picks == .merge
         newBranch = offeredButton(GD_TEXT_new_branch_ellipsis, identifier: "dialog.newBranch",
                                   action: GD_ACTION_branch_new_open, core: core, send: gd_send_branch_new_open)
-        super.init(core: core, body: merges ? [branches, row([strategyLabel, strategy]), status] : [branches, status],
+        super.init(core: core,
+                   body: merges ? [branches, row([strategyLabel, strategy]), statusRow] : [branches, statusRow],
                    buttons: [newBranch])
         for part in [list, fieldError] { part.widthAnchor.constraint(equalTo: branches.widthAnchor).isActive = true }
         // The list and the popup are named by their fields' labels for VoiceOver.
@@ -528,6 +535,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         let said = optional(model.has_status, model.status)
         status.stringValue = said ?? ""
         status.isHidden = said == nil
+        preview.show(optional(model.has_preview, model.preview))
         self.fieldError.stringValue = fieldError
         self.fieldError.isHidden = fieldError.isEmpty
         show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
@@ -558,6 +566,8 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         case .rebase: core.edit(form, branch, gd_edit_RebaseDialog_branch)
         case .cherryPick: core.edit(form, branch, gd_edit_CherryPickDialog_branch)
         }
+        // The core reads what a merge of it would do.
+        if picks != .cherryPick { core.send(branch, gd_send_dialog_branch_select) }
     }
 
     @objc private func pickStrategy() {

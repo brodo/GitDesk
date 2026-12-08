@@ -200,6 +200,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             },
             .@"compare.clear" => null,
         } },
+        // A branch of the dialog's list: one the status doesn't hold, or the current one, is none
+        // to merge, and the route of every error is quiet.
+        .@"Op.PreviewMerge" => preview: {
+            const branch = switch (call.action) {
+                .@"dialog.branch.select" => |picked| picked.branch,
+            };
+            const s = app.st();
+            if (!forms.contains(s.branches, branch) or core.eql(branch, s.branch))
+                return invalid(op, "no other branch has the name picked");
+            break :preview .{ .branch = dupe(a, branch) };
+        },
         // The layout it names, or hidden white space the other way round.
         .@"Op.SaveDiffSettings" => .{
             .layout = p.layout orelse app.shared.layout,

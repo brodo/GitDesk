@@ -1260,7 +1260,12 @@ text, the core's count of the conflicts its markers mark, "2 conflicts", as Mail
 mailbox's count, where GitHub Desktop has it under the path; under them, in secondary text, what
 each side did, then the choices. A resolved row, under the conflicted ones, has the file's name
 after a green checkmark, what it is under it in secondary text, and Undo where the core offers
-it: a file whose markers were edited out has none, as GitHub Desktop's. The diff settings and the options of
+it: a file whose markers were edited out has none, as GitHub Desktop's. The status line of the
+merge and the rebase dialog, under the list of branches, and that of a comparison, above its
+merge button, have before them the symbol of what the core foresees of the merge, as GitHub
+Desktop's: a small spinner while it reads, a green checkmark where it is clean, an orange warning
+symbol where files would conflict and a red cross where it can't merge; the symbol is not told
+to VoiceOver, which reads the line. The diff settings and the options of
 the filter of the files are transient popovers under their control (`Shell.swift`); a click
 outside closes them and does what was clicked, in one click, as the platform lets the click
 through, and a click on their own control closes them; each change in them is sent as it is

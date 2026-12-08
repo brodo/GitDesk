@@ -201,6 +201,8 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             app.startSearch(r.search, if (r.search != null and r.from.len != 0) r.from else null);
             if (r.search != null) app.clearComparison();
         },
+        // The dialog checks for conflicts until the read of the branch picked last arrives.
+        .@"Op.PreviewMerge" => app.merge_preview.set(app.gpa, .{ .branch = call.request.branch }),
         // The branch is selected when the call starts, before its page arrives (ADR 0215).
         .@"Op.ShowBranch" => {
             const shown = core.BranchOf.shownBy(call.action);

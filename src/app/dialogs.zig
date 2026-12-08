@@ -365,24 +365,42 @@ pub fn branchPick(
     return switch (view) {
         .MergeDialog => merge: {
             const how = values.mergeOrSquash orelse params.mergeOrSquash orelse .merge;
+            const strategy: t.MergeStrategy = switch (how) {
+                .merge => .merge,
+                .squash => .squash,
+            };
+            const branch = picked orelse break :merge .{
+                .title = texts.mergeInto(a, s.branch),
+                .primary = how.text(),
+                .branches = others.items,
+            };
+            const counts = forms.countsOf(s.branchCounts, branch);
+            const foreseen = foreseenOf(app, strategy, branch, counts);
             break :merge .{
                 .title = texts.mergeInto(a, s.branch),
                 .primary = how.text(),
                 .branches = others.items,
-                .status = if (picked) |branch|
-                    texts.mergeStatus(a, how, branch, s.branch, forms.countsOf(s.branchCounts, branch))
-                else
-                    null,
+                .status = foreseenText(a, foreseen, strategy, branch, s.branch) orelse
+                    texts.mergeStatus(a, how, branch, s.branch, counts),
+                .preview = if (foreseen) |f| f.preview else null,
             };
         },
-        .RebaseDialog => .{
-            .title = texts.rebaseTitle(a, s.branch),
-            .primary = texts.start_rebase,
-            .branches = others.items,
-            .status = if (picked) |base|
-                texts.rebaseStatus(a, s.branch, base, forms.countsOf(s.branchCounts, base))
-            else
-                null,
+        .RebaseDialog => rebase: {
+            const base = picked orelse break :rebase .{
+                .title = texts.rebaseTitle(a, s.branch),
+                .primary = texts.start_rebase,
+                .branches = others.items,
+            };
+            const counts = forms.countsOf(s.branchCounts, base);
+            const foreseen = foreseenOf(app, .rebase, base, counts);
+            break :rebase .{
+                .title = texts.rebaseTitle(a, s.branch),
+                .primary = texts.start_rebase,
+                .branches = others.items,
+                .status = foreseenText(a, foreseen, .rebase, base, s.branch) orelse
+                    texts.rebaseStatus(a, s.branch, base, counts),
+                .preview = if (foreseen) |f| f.preview else null,
+            };
         },
         .CherryPickDialog => .{
             .title = texts.cherry_pick_title,
@@ -392,6 +410,50 @@ pub fn branchPick(
         },
         else => @compileError(@tagName(view) ++ " picks no branch"),
     };
+}
+
+/// What git foresees of bringing a branch into the current one, and in how many files it would
+/// conflict.
+pub const Foreseen = struct {
+    preview: t.MergePreview,
+    files: u32 = 0,
+};
+
+/// What git foresees of bringing `branch`, which the dialog of a merge or of a rebase picked, in
+/// by `strategy`: that it checks while `Op.PreviewMerge` reads it, then what it read. Nothing
+/// where the counts say it brings no commit, which the status words, nor where the dialog picked
+/// another since.
+fn foreseenOf(app: *const Window, strategy: t.MergeStrategy, branch: []const u8, counts: ?t.AheadBehind) ?Foreseen {
+    if (counts) |counted| if (counted.behind == 0) return null;
+    const asked = app.merge_preview.get() orelse return null;
+    if (!core.eql(asked.branch, branch)) return null;
+    const merge = asked.merge orelse return .{ .preview = .loading };
+    return previewOf(merge, strategy);
+}
+
+/// What `merge`, what a merge of a branch into HEAD would do, foresees of bringing the branch in by
+/// `strategy`: nothing where git couldn't say, nor of a rebase onto a branch with no commit in
+/// common, which git does.
+pub fn previewOf(merge: t.Mergeability, strategy: t.MergeStrategy) ?Foreseen {
+    return switch (merge) {
+        .clean => .{ .preview = .clean },
+        .conflicts => |files| .{ .preview = .conflicts, .files = files },
+        .unrelated => if (strategy == .rebase) null else .{ .preview = .unrelated },
+        .unknown => null,
+    };
+}
+
+/// What `foreseen` says of bringing `branch` into `current` by `strategy`, where it says more than
+/// the commits brought.
+pub fn foreseenText(
+    a: Allocator,
+    foreseen: ?Foreseen,
+    strategy: t.MergeStrategy,
+    branch: []const u8,
+    current: []const u8,
+) ?[]const u8 {
+    const said = foreseen orelse return null;
+    return texts.foreseen(a, strategy, said.preview, said.files, branch, current);
 }
 
 /// Whether the repository settings of `params` publish the current branch once a URL is saved: they

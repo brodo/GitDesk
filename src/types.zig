@@ -211,6 +211,7 @@ pub const LoadedDiff = diff.LoadedDiff;
 pub const SaveDiffSettingsParams = diff.SaveDiffSettingsParams;
 
 pub const Compared = effects.Compared;
+pub const Mergeability = effects.Mergeability;
 pub const Subject = effects.Subject;
 pub const Progress = effects.Progress;
 pub const Folder = effects.Folder;
@@ -357,6 +358,7 @@ pub const ChangesModel = models.ChangesModel;
 pub const CommitList = models.CommitList;
 pub const CompareTab = models.CompareTab;
 pub const Compare = models.Compare;
+pub const MergePreview = models.MergePreview;
 pub const HistoryModel = models.HistoryModel;
 pub const Moving = models.Moving;
 pub const CommittedFile = models.CommittedFile;

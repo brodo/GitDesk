@@ -87,6 +87,42 @@ pub fn compareMerge(
     };
 }
 
+/// git refuses to merge two branches with no commit in common, as GitHub Desktop says it.
+pub const unrelated_histories = "Unable to merge unrelated histories in this repository";
+
+/// What git foresees of bringing `branch` into `current` by `strategy`, where it says more than the
+/// commits brought, in GitHub Desktop's words of its merge dialog and its comparison: that it
+/// checks, that `files` files will conflict, or that it can't merge; null where it merges without
+/// a conflict. A rebase applies the commits one by one, and may conflict where the merge of the
+/// two does not, or not where it does: its conflicts are foreseen as likely, which GitHub Desktop
+/// doesn't foresee (docs/decisions.md, "A merge says beforehand whether it conflicts").
+pub fn foreseen(
+    a: Allocator,
+    strategy: t.MergeStrategy,
+    preview: t.MergePreview,
+    files: u32,
+    branch: []const u8,
+    current: []const u8,
+) ?[]const u8 {
+    const what = plural(files, "file", "files");
+    return switch (preview) {
+        .loading => switch (strategy) {
+            .merge, .squash => "Checking for ability to merge automatically\u{2026}",
+            .rebase => "Checking for ability to rebase automatically\u{2026}",
+        },
+        .conflicts => switch (strategy) {
+            .merge, .squash => must(a.print("There will be {d} conflicted {s} when merging {s} into {s}", .{
+                files, what, branch, current,
+            })),
+            .rebase => must(a.print("There will likely be {d} conflicted {s} when rebasing {s} onto {s}", .{
+                files, what, current, branch,
+            })),
+        },
+        .unrelated => unrelated_histories,
+        .clean => null,
+    };
+}
+
 /// The compared branch where no comparison names one.
 pub const the_compared_branch = "the compared branch";
 

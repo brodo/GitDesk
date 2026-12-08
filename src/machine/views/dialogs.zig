@@ -14,6 +14,14 @@ pub const activated: uim.def.Action = .{
     .when = .repositoryOpen,
 };
 
+/// A branch picked in the dialog of a merge or of a rebase, beside the edit of its field: git
+/// works out whether a merge of it would conflict (`Op.PreviewMerge`).
+const preview: uim.def.Action = .{
+    .name = .@"dialog.branch.select",
+    .do = .to(.@"Op.PreviewMerge"),
+    .payload = t.Branch,
+};
+
 pub const views: []const uim.def.View = &.{
     // † Give the repository open a display alias in the list. The field starts with the alias it
     // has (ADR 0172).
@@ -150,7 +158,7 @@ pub const views: []const uim.def.View = &.{
         },
     },
     // Pick a branch to merge into the current branch; split button picks the strategy (params:
-    // mergeOrSquash).
+    // mergeOrSquash). The branch picked says beforehand whether files would conflict.
     .{
         .name = .MergeDialog,
         .kind = .dialog,
@@ -160,10 +168,12 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.Merge"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            preview,
             activated,
         },
     },
-    // † Pick a base branch to rebase the current branch onto.
+    // † Pick a base branch to rebase the current branch onto. The branch picked says beforehand
+    // whether files would conflict.
     .{
         .name = .RebaseDialog,
         .kind = .dialog,
@@ -173,6 +183,7 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Rebase.Route"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            preview,
             activated,
         },
     },

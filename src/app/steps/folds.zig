@@ -108,6 +108,13 @@ pub fn fold(
         },
         .@"Git.Log" => historyLoaded(app, call.step.?.@"Git.Log", result),
         .@"Git.Compare" => compared(app, call.step.?.@"Git.Compare".branch, result),
+        // What a merge of the branch the dialog picked last would do; one picked before is not
+        // shown (a later call of `Op.PreviewMerge` replaced the call that read it).
+        .@"Git.MergeTree" => if (app.merge_preview.get()) |asked| {
+            if (eql(asked.branch, call.step.?.@"Git.MergeTree".branch)) {
+                app.merge_preview.set(app.gpa, .{ .branch = asked.branch, .merge = result });
+            }
+        },
         else => {},
     }
 }
@@ -365,6 +372,7 @@ fn compared(app: *Window, branch: []const u8, result: t.Compared) void {
     history.compare_branch.set(app.gpa, branch);
     history.ahead.set(app.gpa, result.ahead);
     history.behind.set(app.gpa, result.behind);
+    history.merge = result.merge;
     // The comparison shown is the one asked for last, and no commits are moved under it.
     Always.at(
         .comparison_shown_is_the_one_asked_last,

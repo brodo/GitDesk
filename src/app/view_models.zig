@@ -678,6 +678,9 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
         .ahead => ahead.len == 0,
         .behind => behind.len == 0,
     };
+    // What git foresees of the merge, of commits to bring alone.
+    const brings = compared != null and behind.len != 0;
+    const foreseen = if (brings) dialogs.previewOf(h.merge, app.merge_strategy) else null;
     return .{
         .comparing = h.comparing,
         .compareBranch = h.compare_branch.get(),
@@ -689,9 +692,11 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
         .empty = if (compared) |branch| (if (empty) texts.compareEmpty(a, h.tab, branch) else null) else null,
         .mergeButton = app.merge_strategy.text(),
         .mergeStatus = if (compared) |branch| (if (behind.len != 0)
-            texts.compareMerge(a, app.merge_strategy, behind.len, ahead.len, branch, s.branch)
+            dialogs.foreseenText(a, foreseen, app.merge_strategy, branch, s.branch) orelse
+                texts.compareMerge(a, app.merge_strategy, behind.len, ahead.len, branch, s.branch)
         else
             null) else null,
+        .mergePreview = if (foreseen) |said| said.preview else null,
     };
 }
 

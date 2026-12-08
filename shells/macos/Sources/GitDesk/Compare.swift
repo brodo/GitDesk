@@ -1,8 +1,8 @@
 // The comparison of the history, `Compare`: the field that picks the branch to compare with, and
 // the button that ends the comparison; while one is shown, its tabs, what a tab without commits
 // says, and a bar of glass with the button that merges the compared branch, the button of the
-// menu of its strategies and what the merge does. The history's list shows the commits of the
-// tab; the history screen places the parts.
+// menu of its strategies and what the merge does, after the symbol of what git foresees of it. The
+// history's list shows the commits of the tab; the history screen places the parts.
 
 import AppKit
 import CGitDesk
@@ -26,6 +26,8 @@ final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
     private let ahead: ActionButton
     private let merge: ActionButton
     private let mergeStatus = label(size: NSFont.smallSystemFontSize)
+    /// What git foresees of the merge, before what it does.
+    private let mergePreview = PreviewMark()
     private var shown: Shown?
     /// The branches the field's list offers, in its order.
     private var branches: [String] = []
@@ -63,7 +65,9 @@ final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
         tabRow.distribution = .fillEqually
         tabs = paneHeader([tabRow])
         let mergeRow = row([merge, strategy], spacing: 6)
-        let mergeBox = column([mergeRow, mergeStatus], spacing: 8)
+        let statusRow = row([mergePreview, mergeStatus], spacing: 6)
+        statusRow.alignment = .centerY
+        let mergeBox = column([mergeRow, statusRow], spacing: 8)
         for part in mergeBox.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: mergeBox.widthAnchor).isActive = true
         }
@@ -163,6 +167,7 @@ final class CompareBar: NSObject, NSComboBoxDelegate, NSComboBoxDataSource {
         let status = optional(compare.has_mergeStatus, compare.mergeStatus)
         mergeStatus.stringValue = status ?? ""
         mergeStatus.isHidden = status == nil
+        mergePreview.show(optional(compare.has_mergePreview, compare.mergePreview))
         return comparing
     }
 

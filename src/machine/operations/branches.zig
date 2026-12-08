@@ -95,6 +95,22 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // What a merge of the branch picked in the merge or the rebase dialog into the current one
+    // would do: whether files would conflict, read without writing anything, as GitHub Desktop's
+    // merge dialog reads it as a branch is picked. A branch the status doesn't hold reads nothing;
+    // a read that fails foresees nothing, and says nothing, as GitHub Desktop's dialog then lets
+    // the merge start.
+    .{
+        .name = .@"Op.PreviewMerge",
+        .then = .stay,
+        .errors = &.{.{ .name = .any, .do = .stay, .quiet = true }},
+        .mode = .concurrent,
+        .request = t.Branch,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.MergeTree"},
+    },
     // The warning of a force push confirmed: its box ticked turns Settings › Prompts › Force
     // pushing off first, as GitHub Desktop's `WarnForcePushDialog` saves it as Begin is clicked,
     // and the rewrite goes on with what the warning holds.

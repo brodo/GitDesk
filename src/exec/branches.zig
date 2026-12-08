@@ -1,6 +1,6 @@
 //! The executors of branches: making one, switching to one, renaming and
-//! deleting one, comparing the current one with another, and checking out a
-//! commit without one. Each runs in the working tree of the call's subject
+//! deleting one, comparing the current one with another, foreseeing whether a
+//! merge of one conflicts, and checking out a commit without one. Each runs in the working tree of the call's subject
 //! and fails with what git said: a name that is taken, a branch that is not
 //! there. A switch carries the changes, stashing them where git refuses to.
 //! A name is given to git after `--end-of-options`, so none is read as an
@@ -259,8 +259,9 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
 /// The commits the current branch has that `branch` hasn't, and those
 /// `branch` has that the current one hasn't, each newest first, as the
 /// history reads a commit: its full sha, author, summary, tags, description,
-/// whether it is a merge and whether a branch of a remote has it. A branch
-/// without a commit has none of its own. It reads the commits and takes no lock.
+/// whether it is a merge and whether a branch of a remote has it, and what a merge of the commits
+/// it brings would do (`mergeabilityOf`). A branch without a commit has none of its own. It reads
+/// the commits and takes no lock.
 pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     try work.inSubject();
     const r = &work.run;
@@ -286,7 +287,64 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     var ahead: std.ArrayList(t.CommitInfo) = .empty;
     var behind: std.ArrayList(t.CommitInfo) = .empty;
     for (commits, left) |commit, of_head| try (if (of_head) &ahead else &behind).append(a, commit);
-    return .{ .ahead = ahead.items, .behind = behind.items };
+    // What a merge of the commits it brings would do; nothing to merge where it brings none, nor
+    // into a HEAD without a commit.
+    const merge: t.Mergeability = if (behind.items.len == 0 or unborn) .unknown else try mergeabilityOf(work, full);
+    return .{ .ahead = ahead.items, .behind = behind.items, .merge = merge };
+}
+
+/// What a merge of the branch `branch` into HEAD would do (`mergeabilityOf`).
+pub fn mergeTree(work: *Work, branch: []const u8) !t.Mergeability {
+    try work.inSubject();
+    if (!try changes.hasHead(&work.run)) return .unknown;
+    return mergeabilityOf(work, try refOf(work, branch));
+}
+
+/// What a merge of `theirs`, a name git reads as a commit, into HEAD would do, as
+/// `git merge-tree --write-tree` works it out: it writes the objects of the merge and touches
+/// neither the working tree, the index nor a ref, as GitHub Desktop's `determineMergeability`
+/// runs it. It ends with 0 for a clean merge, and with 1 for one that conflicts, after the tree
+/// and each file that conflicts, once, each ended by a NUL; it refuses histories with no commit
+/// in common. A git older than 2.38 has no `--write-tree`, and any other failure, as a branch
+/// that is gone, foresees nothing: the preview is not the operation, which says what fails
+/// (`test/exec_test.zig`, "merge-tree").
+fn mergeabilityOf(work: *Work, theirs: []const u8) !t.Mergeability {
+    const output = try work.run.exec(&.{
+        "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "--end-of-options", "HEAD", theirs,
+    });
+    return parseMergeTree(output);
+}
+
+/// What `git merge-tree --write-tree --name-only --no-messages -z` said (`mergeabilityOf`).
+fn parseMergeTree(output: git.Output) t.Mergeability {
+    if (std.mem.indexOf(u8, output.stderr, "refusing to merge unrelated histories") != null) return .unrelated;
+    if (output.code > 1) return .unknown;
+    var fields = std.mem.splitScalar(u8, output.stdout, 0);
+    // The tree of the merge comes first: a command that failed before it printed none.
+    const tree = fields.first();
+    if (tree.len == 0) return .unknown;
+    if (output.code == 0) return .clean;
+    var files: u32 = 0;
+    while (fields.next()) |path| {
+        if (path.len != 0) files += 1;
+    }
+    return if (files == 0) .unknown else .{ .conflicts = files };
+}
+
+test "git merge-tree says a merge is clean, conflicts in files, or can't be done" {
+    const expectEqual = std.testing.expectEqual;
+    const tree = "67e9254aca60717122698ed478b6d0d9f5f8c9a6";
+    try expectEqual(t.Mergeability.clean, parseMergeTree(.{ .stdout = tree ++ "\x00", .stderr = "", .code = 0 }));
+    const three = parseMergeTree(.{ .stdout = tree ++ "\x00f\x00g\x00k\x00", .stderr = "", .code = 1 });
+    try expectEqual(t.Mergeability{ .conflicts = 3 }, three);
+    const unrelated = "fatal: refusing to merge unrelated histories\n";
+    try expectEqual(t.Mergeability.unrelated, parseMergeTree(.{ .stdout = "", .stderr = unrelated, .code = 128 }));
+    // A name that is no commit ends with 1 too, and prints no tree.
+    const gone = "merge-tree: nosuch - not something we can merge\n";
+    try expectEqual(t.Mergeability.unknown, parseMergeTree(.{ .stdout = "", .stderr = gone, .code = 1 }));
+    // An older git prints its usage, and ends with 129.
+    const usage: git.Output = .{ .stdout = "", .stderr = "usage: git merge-tree", .code = 129 };
+    try expectEqual(t.Mergeability.unknown, parseMergeTree(usage));
 }
 
 /// Where the upstream of a branch is.

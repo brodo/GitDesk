@@ -88,6 +88,13 @@ pub const OpError = Rt.OpError;
 /// A request in flight, as the runtime hands it to `state` and `viewModel`.
 pub const Running = Rt.Running;
 
+/// The branch the dialog of a merge or of a rebase picked last, and what a merge of it into HEAD
+/// would do: null while `Op.PreviewMerge` reads it.
+pub const MergePreview = struct {
+    branch: []const u8,
+    merge: ?t.Mergeability = null,
+};
+
 /// How often the current repository is fetched in the background: the interval of `Fetch.Due`.
 pub const auto_fetch_every: uim.Every = .minutes(5);
 /// How often `Clock.Minute` posts `minute` with the time, for the times worded by how long ago,
@@ -219,6 +226,9 @@ pub const Window = struct {
     /// merged nothing (`t.RemoteEnd.inTheWay`): the question to stash them names them, until it
     /// closes.
     pull_in_the_way: Held([]const []const u8) = .{},
+    /// The branch the dialog of a merge or of a rebase picked last, with what a merge of it into
+    /// HEAD would do once `Op.PreviewMerge` read it, until the dialog closes.
+    merge_preview: Held(MergePreview) = .{},
     /// The branch of the open BranchContextMenu: branch actions act on it.
     menu_branch: Held([]const u8) = .{},
     /// The branch of the open RemoteBranchContextMenu, which its checkout and the copy of its name
@@ -366,6 +376,7 @@ pub const Window = struct {
         app.history.search.found.deinit(app.gpa);
         app.created_branch.clear();
         app.pull_in_the_way.clear();
+        app.merge_preview.clear();
         app.menu_branch.clear();
         app.menu_remote_branch.clear();
         app.edited_remote.clear();
@@ -745,6 +756,7 @@ pub const Window = struct {
                 .branch = app.listedBranch(),
                 .compareBehind = app.history.comparing and app.history.behind.get() != null and
                     app.history.behind.get().?.len != 0,
+                .compareUnrelated = app.history.comparing and app.history.merge == .unrelated,
                 .mergeStrategy = app.merge_strategy,
                 .moving = app.moved() != null,
                 .placeUp = app.placeUp(),

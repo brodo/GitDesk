@@ -82,6 +82,7 @@ pub const routed = [_]M.Effect{
     .@"Git.Diff",
     .@"Git.Log",
     .@"Git.Compare",
+    .@"Git.MergeTree",
     // Changes of a working tree, and making one.
     .@"Git.Init",
     .@"Git.Clone",
@@ -337,6 +338,8 @@ pub fn stoppingOf(comptime effect: M.Effect) Stopping {
         .@"Git.Diff",
         .@"Git.Log",
         .@"Git.Compare",
+        // It writes the objects of its merge alone, each whole or not at all.
+        .@"Git.MergeTree",
         .@"Git.RepositorySettings",
         .@"Git.Issues",
         .@"Git.Clone",
@@ -376,6 +379,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Diff" => changes.diff(work, request),
         .@"Git.Log" => changes.log(work, request),
         .@"Git.Compare" => branches.compare(work, request.branch),
+        .@"Git.MergeTree" => branches.mergeTree(work, request.branch),
         .@"File.Write" => changes.writeFile(work, request),
         .@"File.AppendLine" => changes.appendLine(work, request),
         .@"Git.ResetIndex" => changes.resetIndex(work, request.path),

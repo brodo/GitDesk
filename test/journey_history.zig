@@ -592,6 +592,62 @@ test "comparing a branch, picking a strategy and merging it" {
     try expectEqual(null, compare.empty);
 }
 
+test "the comparison says beforehand whether its merge would conflict, by the strategy picked" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const three = j.status(.{ .branches = &.{ "main", "feature-x", "other" }, .changes = no_changes });
+    j.notify(.{ .status = three });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const conflicting: t.Compared = .{
+        .ahead = listOf(j, &.{"b2"}),
+        .behind = listOf(j, &.{ "f1", "f2" }),
+        .merge = .{ .conflicts = 1 },
+    };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = conflicting }, three);
+    var compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    try expectEqualStrings("There will be 1 conflicted file when merging feature-x into main", compare.mergeStatus.?);
+    try expectEqual(.conflicts, compare.mergePreview.?);
+    try expect(try j.can(.@"compare.merge"));
+    j.send(.@"mergeStrategyMenu.open", {});
+    j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
+    compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    const likely = "There will likely be 1 conflicted file when rebasing main onto feature-x";
+    try expectEqualStrings(likely, compare.mergeStatus.?);
+
+    // git refuses to merge a branch with no commit in common, and rebases onto it.
+    j.send(.@"compare.branch.select", .{ .branch = "other" });
+    const unrelated: t.Compared = .{
+        .ahead = listOf(j, &.{"b2"}),
+        .behind = listOf(j, &.{"f1"}),
+        .merge = .unrelated,
+    };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = unrelated }, three);
+    compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    try expectEqualStrings("This will update main by applying its 1 commit on top of other", compare.mergeStatus.?);
+    try expectEqual(null, compare.mergePreview);
+    try expect(try j.can(.@"compare.merge"));
+    j.send(.@"mergeStrategyMenu.open", {});
+    j.send(.@"merge.strategy.select", .{ .strategy = .merge });
+    compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    try expectEqualStrings("Unable to merge unrelated histories in this repository", compare.mergeStatus.?);
+    try expectEqual(.unrelated, compare.mergePreview.?);
+    const held = (try j.withheld(.@"compare.merge")).?;
+    try expectEqual(M.reasonOf(.canMergeCompared, .unrelated), held.reason);
+    try expectEqualStrings("Unable to merge unrelated histories in this repository", held.why);
+
+    // A clean merge says what it brings; a comparison cleared foresees nothing.
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const clean: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}), .merge = .clean };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = clean }, three);
+    compare = (try j.shown()).top().view_model.HistoryView.compare.?;
+    try expectEqualStrings("This will merge 1 commit from feature-x into main", compare.mergeStatus.?);
+    try expectEqual(.clean, compare.mergePreview.?);
+    j.send(.@"compare.clear", {});
+    try expectEqual(t.Mergeability.unknown, j.app.history.merge);
+    try expectEqual(null, (try j.shown()).top().view_model.HistoryView.compare.?.mergePreview);
+}
+
 test "the branches to compare with carry their counts, which a read counts again only once a tip moved" {
     const j = try Journey.start(.{});
     defer j.destroy();

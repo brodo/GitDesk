@@ -189,6 +189,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             .mayAsk = may_ask and r.deleteRemote,
         } }},
         .@"Op.Merge" => &.{.{ .@"Git.Merge" = r }},
+        .@"Op.PreviewMerge" => &.{.{ .@"Git.MergeTree" = r }},
         .@"Op.Rebase" => &.{.{ .@"Git.Rebase" = r }},
         .@"Op.CherryPick" => &.{.{ .@"Git.CherryPick" = r }},
         .@"Op.CreateBranchAndCherryPick" => &.{ .{ .@"Git.Branch" = r.create }, .{ .@"Git.CherryPick" = r.pick } },

@@ -534,10 +534,13 @@ pub fn Of(comptime M: type) type {
 
         /// A comparison is shown, and the compared branch has commits to bring into the current one.
         /// The comparison's button merges, squashes or rebases by the strategy picked, as Merge,
-        /// Squash and Merge and Rebase do (`mergeRefused`, `rewriteRefused`).
+        /// Squash and Merge and Rebase do (`mergeRefused`, `rewriteRefused`). git refuses to merge
+        /// a branch with no commit in common with the current one, and rebases onto it, as GitHub
+        /// Desktop's comparison offers it.
         pub fn canMergeCompared(
             isComparing: bool,
             compareBehind: bool,
+            compareUnrelated: bool,
             strategy: t.MergeStrategy,
             operation: ?t.Operation,
         ) uim.Holds(t.MergeComparedWithheld) {
@@ -545,6 +548,7 @@ pub fn Of(comptime M: type) type {
             const refused = if (strategy == .rebase) rewriteRefused(operation) else mergeRefused(operation);
             if (refused) return .{ .no = .waiting };
             if (!compareBehind) return .{ .no = .nothingBehind };
+            if (compareUnrelated and strategy != .rebase) return .{ .no = .unrelated };
             return .yes;
         }
 

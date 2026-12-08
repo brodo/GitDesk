@@ -6264,6 +6264,54 @@ test "a comparison with a branch more commits away than a command takes as argum
     for (compared.behind) |commit| try expect(!commit.pushed);
 }
 
+test "merge-tree foresees a clean merge, the files that conflict and unrelated histories, and writes nothing" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "f.txt", "a\nb\nc\n", "Base");
+    try s.commitFile("work", "g.txt", "x\n", "Add g");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    _ = try s.git("work", &.{ "branch", "clean" });
+    try commitOn(s, "work", "clean", "n.txt", "n\n", "Add n on clean");
+    try commitOn(s, "work", "topic", "f.txt", "a\nB\nc\n", "Change b on topic");
+    try commitOn(s, "work", "topic", "g.txt", "y\n", "Change g on topic");
+    try s.commitFile("work", "f.txt", "a\nb2\nc\n", "Change b on main");
+    try s.commitFile("work", "g.txt", "z\n", "Change g on main");
+    _ = try s.git("work", &.{ "branch", "behind", "HEAD~1" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "other" });
+    try s.commitFile("work", "o.txt", "o\n", "Other");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    // A change of the working tree, which a merge-tree leaves alone, as it leaves HEAD and the index.
+    try s.write("work/f.txt", "a\nb2\nc\nmine\n");
+    const head = try revParse(s, "work", "HEAD");
+    const before = try s.git("work", &.{ "status", "--porcelain=v2" });
+
+    try expectEqual(t.Mergeability{ .conflicts = 2 }, try s.call(.@"Git.MergeTree", repo, .{ .branch = "topic" }));
+    try expectEqual(t.Mergeability.clean, try s.call(.@"Git.MergeTree", repo, .{ .branch = "clean" }));
+    // A branch HEAD has every commit of merges as one, and so does one a tag shares its name with.
+    try expectEqual(t.Mergeability.clean, try s.call(.@"Git.MergeTree", repo, .{ .branch = "behind" }));
+    _ = try s.git("work", &.{ "tag", "topic", "clean" });
+    try expectEqual(t.Mergeability{ .conflicts = 2 }, try s.call(.@"Git.MergeTree", repo, .{ .branch = "topic" }));
+    // A branch with no commit in common is refused; a name that is no branch foresees nothing, nor
+    // one read as an option.
+    try expectEqual(t.Mergeability.unrelated, try s.call(.@"Git.MergeTree", repo, .{ .branch = "other" }));
+    try expectEqual(t.Mergeability.unknown, try s.call(.@"Git.MergeTree", repo, .{ .branch = "nowhere" }));
+    try expectEqual(t.Mergeability.unknown, try s.call(.@"Git.MergeTree", repo, .{ .branch = "--all" }));
+    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings(before, try s.git("work", &.{ "status", "--porcelain=v2" }));
+
+    // The comparison says the same of the commits it brings, and nothing of none.
+    const compared = try s.call(.@"Git.Compare", repo, .{ .branch = "topic" });
+    try expectEqual(t.Mergeability{ .conflicts = 2 }, compared.merge);
+    const nothing = try s.call(.@"Git.Compare", repo, .{ .branch = "behind" });
+    try expectEqual(t.Mergeability.unknown, nothing.merge);
+    // On a branch without a commit, there is nothing to merge into.
+    _ = try s.git("work", &.{ "restore", "f.txt" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "empty" });
+    try expectEqual(t.Mergeability.unknown, try s.call(.@"Git.MergeTree", repo, .{ .branch = "main" }));
+    try expectEqual(t.Mergeability.unknown, (try s.call(.@"Git.Compare", repo, .{ .branch = "main" })).merge);
+}
+
 /// The summaries of the history of the repository `name`, newest first, one per line.
 fn summaries(s: *Sandbox, name: []const u8) ![]const u8 {
     return s.git(name, &.{ "log", "--format=%s" });

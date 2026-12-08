@@ -283,7 +283,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(77, with_subject);
+    try std.testing.expectEqual(78, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 
@@ -565,7 +565,7 @@ const EmptyApp = struct {
 
     fn zeroCase(comptime U: type, tag: std.meta.Tag(U)) U {
         switch (tag) {
-            inline else => |t| return @unionInit(U, @tagName(t), std.mem.zeroes(@FieldType(U, @tagName(t)))),
+            inline else => |t| return @unionInit(U, @tagName(t), uim.typed.blank(@FieldType(U, @tagName(t)))),
         }
     }
 };

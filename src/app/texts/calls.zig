@@ -505,6 +505,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.ContinueOperation" => continuing(waiting),
         .@"Op.AbortOperation" => aborting(waiting),
         .@"Op.LoadCompare" => "Loading the comparison\u{2026}",
+        .@"Op.PreviewMerge" => "Checking for conflicts\u{2026}",
         .@"Op.SaveDiffSettings" => "Saving the diff settings\u{2026}",
         .@"Op.ResetToCommit" => "Resetting to the commit\u{2026}",
         .@"Op.CheckoutCommit" => "Checking out the commit\u{2026}",

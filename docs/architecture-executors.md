@@ -12,7 +12,8 @@ Why: [ADR 0042](adr/index.md#0042).
     - git itself: `Git.Version`, which runs `git --version` and reads its first three numbers
       (ADR 0162)
     - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
-    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`
+    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`, and
+      `Git.MergeTree`, which foresees a merge of a branch into HEAD without writing it
     - making a repository: `Git.Init`, `Git.Clone`
     - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
       `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`,
@@ -193,6 +194,14 @@ How an executor works:
   HEAD has none to count, and one git can't count has no counts. The status answered is whole,
   whichever window takes it, and what the app core holds grows with the branches and not with
   their commits.
+  What a merge of a branch into HEAD would do is foreseen by `git merge-tree --write-tree
+  --name-only --no-messages -z`, which writes objects and no ref, index or file: `Git.MergeTree`
+  for the branch the merge or the rebase dialog picks, and `Git.Compare` for the branch compared,
+  where it brings a commit. Its answer, `Mergeability`, is `clean`, the number of files that
+  would conflict, `unrelated` where git refuses to merge unrelated histories, or `unknown` where
+  the branch has no commit or git's answer is none of those: a git older than 2.38, which has no
+  `--write-tree`, foresees nothing, and the dialogs and the comparison say what they say without
+  it ([decisions](decisions.md)).
   A change has a kind of the status's own, `StatusKind`, which is what git says of the
   path against the last commit and the index: `untracked` (`?`), `added` (the index has it and
   the last commit has not: `A` in the index, or `A` in the working tree of a file added with

@@ -53,6 +53,9 @@ pub const Facts = struct {
     counts: []const t.BranchCount = &.{},
     /// The issues and milestones of the working tree open, as they were read last; none before.
     issues: t.Issues = .{},
+    /// The branch the dialog of a merge picked that git found no commit in common with HEAD, which
+    /// it refuses to merge.
+    unrelated: ?[]const u8 = null,
 };
 
 /// The commits HEAD and the local branch `branch` each have that the other hasn't, as the status
@@ -70,12 +73,21 @@ fn bringsNothing(facts: Facts, picked: ?[]const u8) bool {
     return counted.behind == 0;
 }
 
+/// git found that the branch `picked` has no commit in common with HEAD: it refuses to merge it, and
+/// the dialog's submit is off, as GitHub Desktop's `canStartOperation` has it for `Invalid`.
+fn unrelated(facts: Facts, picked: ?[]const u8) bool {
+    const branch = picked orelse return false;
+    return std.mem.eql(u8, facts.unrelated orelse return false, branch);
+}
+
 /// The branch of a merge or a rebase that brings nothing says nothing of its error: the dialog's
 /// status line says it already ("main is already up to date with feature-x"), and the form stays
-/// not valid. The error is kept for a check of the request, which names it.
+/// not valid. So does one of a merge git refuses for unrelated histories. The error is kept for a
+/// check of the request, which names it.
 pub fn quietBringsNothing(comptime form: M.Form, facts: Facts, checked: *Rt.Checked(form)) void {
     if (form != .MergeDialog and form != .RebaseDialog) return;
-    if (bringsNothing(facts, checked.fields.branch)) checked.quieten(.branch);
+    const branch = checked.fields.branch;
+    if (bringsNothing(facts, branch) or (form == .MergeDialog and unrelated(facts, branch))) checked.quieten(.branch);
 }
 
 /// The two choices of a program the settings have
@@ -369,7 +381,12 @@ fn check(
         .RenameRemoteDialog => remoteName(a, facts, v.name, &errors.name, &hints.name, "renamed"),
         .EditRemoteUrlDialog => errors.url = required(v.url),
         .MergeDialog, .RebaseDialog => errors.branch = branchPick(a, facts, v.branch, facts.branch) orelse
-            if (bringsNothing(facts, v.branch)) texts.upToDate(a, facts.branch, v.branch.?) else null,
+            if (bringsNothing(facts, v.branch))
+                texts.upToDate(a, facts.branch, v.branch.?)
+            else if (form == .MergeDialog and unrelated(facts, v.branch))
+                texts.unrelated_histories
+            else
+                null,
         // Onto any branch but the one the history shows, any at all of a remote's (ADR 0215).
         .CherryPickDialog => errors.branch = branchPick(
             a,

@@ -39,6 +39,10 @@ fn facts(app: *const Window) forms.Facts {
         .settings = app.shared.settings,
         .counts = s.branchCounts,
         .issues = app.issues.get() orelse .{},
+        .unrelated = if (app.merge_preview.get()) |preview|
+            (if (preview.merge) |merge| (if (merge == .unrelated) preview.branch else null) else null)
+        else
+            null,
     };
 }
 
@@ -232,6 +236,8 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
         .BranchContextMenu => app.menu_branch.clear(),
         .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
         .RenameRemoteDialog, .EditRemoteUrlDialog => app.edited_remote.clear(),
+        // What it foresaw of the branch picked; one it reads still is dropped as it arrives.
+        .MergeDialog, .RebaseDialog => app.merge_preview.clear(),
         // The checkout it asked about is over, or was cancelled.
         .SwitchBranchDialog => {
             app.created_branch.clear();

@@ -30,6 +30,8 @@ pub const HistoryModel = struct {
     tab: t.CompareTab = .behind,
     ahead: CommitList = .{},
     behind: CommitList = .{},
+    /// What a merge of the branch compared into HEAD would do, as the comparison shown read it.
+    merge: t.Mergeability = .unknown,
     /// The commits moved by the keyboard, newest first, while a move goes on
     /// (docs/adr/index.md#0184).
     moving: Held([]const []const u8) = .{},
@@ -347,6 +349,7 @@ pub fn clearComparison(app: *Window) void {
     history.compare_asked.clear();
     history.ahead.clear();
     history.behind.clear();
+    history.merge = .unknown;
 }
 
 const testApp = core.testApp;

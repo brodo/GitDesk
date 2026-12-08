@@ -331,9 +331,26 @@ pub const Compare = struct {
     /// The button that brings the compared branch into the current one, as the strategy picked
     /// says it: "Create a merge commit".
     mergeButton: []const u8 = "",
-    /// What it does: "This will merge 2 commits from feature-x into main"; null while it would
-    /// bring nothing, and `compare.merge` is not offered.
+    /// What it does: "This will merge 2 commits from feature-x into main", or "There will be 1
+    /// conflicted file when merging feature-x into main"; null while it would bring nothing, and
+    /// `compare.merge` is not offered.
     mergeStatus: ?[]const u8 = null,
+    /// What git foresees of it, which the symbol before `mergeStatus` shows; null where it
+    /// foresees nothing.
+    mergePreview: ?MergePreview = null,
+};
+
+/// What git foresees of a merge or a rebase of a branch picked, before it starts, as GitHub
+/// Desktop's `ComputedAction` (docs/decisions.md, "A merge says beforehand whether it conflicts").
+pub const MergePreview = enum {
+    /// git is working it out: "Checking for ability to merge automatically…".
+    loading,
+    /// It brings the commits without a conflict.
+    clean,
+    /// Files will conflict.
+    conflicts,
+    /// It can't be done: the branches have no commit in common.
+    unrelated,
 };
 
 pub const HistoryModel = struct {
@@ -879,6 +896,10 @@ pub const BranchPickModel = struct {
     /// What a submit does with the branch picked: "This will merge
     /// feature-x into main". Null while no branch to pick is picked.
     status: ?[]const u8 = null,
+    /// What git foresees of a merge or a rebase of the branch picked, which the symbol before
+    /// `status` shows; null for a cherry-pick, while none is picked, and where git foresees
+    /// nothing.
+    preview: ?MergePreview = null,
 };
 
 /// What a dialog that asks before it acts says, and how its primary button
