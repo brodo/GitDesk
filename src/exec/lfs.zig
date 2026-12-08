@@ -15,8 +15,8 @@ const t = shared.t;
 /// and installs Git LFS's hooks in the repository, a file by its name (`--filename`), which Git
 /// LFS writes as a pattern of it alone; or untracks it, taking out its lines as `git lfs untrack`
 /// does, which needs no git-lfs: of a name with a character Git LFS escapes, `git lfs untrack`
-/// takes out nothing (`test/exec_test.zig`, "a file tracked with Git LFS by its name is
-/// untracked again").
+/// takes out nothing (`test/exec_test.zig`, "a file and an extension are tracked with Git LFS,
+/// and untracked").
 pub fn track(work: *Work, request: t.LfsTrackRequest) !void {
     try work.inSubject();
     if (request.untrack) return untrack(work, request.pattern);
@@ -30,6 +30,21 @@ pub fn track(work: *Work, request: t.LfsTrackRequest) !void {
         _ = try r.out(&.{ "lfs", "track", "--filename", "--", file })
     else
         _ = try r.out(&.{ "lfs", "track", "--", request.pattern });
+}
+
+/// Gives the clone at `path`, which git made, Git LFS's hooks and its filters where it stores files
+/// with Git LFS and `git-lfs` is on the search path, `git lfs install --local`, so that a push
+/// takes its files along; and, where git's config set no filter of Git LFS as git checked it out,
+/// its files, `git lfs pull`, in place of the pointers git checked out. Nothing where it stores
+/// none, or where git-lfs is not there, where git checked out the pointers.
+pub fn installInClone(work: *Work, path: []const u8) !void {
+    if ((try lfs_patterns.read(work.io, work.arena, path)).len == 0) return;
+    if (try work.run.git.searched(work.io, work.arena, lfs_patterns.program) == null) return;
+    try work.in(path);
+    const r = &work.run;
+    const filtered = try r.config(&.{ "config", "--get", "filter.lfs.process" }) != null;
+    _ = try r.out(&.{ "lfs", "install", "--local" });
+    if (!filtered) _ = try r.talk(&.{ "lfs", "pull" });
 }
 
 /// Takes the lines of `pattern` that set `filter=lfs` out of the top `.gitattributes`; the others

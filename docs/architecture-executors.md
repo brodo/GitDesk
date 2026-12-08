@@ -42,7 +42,10 @@ Why: [ADR 0042](adr/index.md#0042).
     - Git LFS (`lfs.zig`): `Git.LfsTrack`, a pattern of the top `.gitattributes` tracked with
       `git lfs track`, a file by its name (`--filename`), after `git lfs install --local` where
       git's config sets no filter of Git LFS; or untracked, its lines taken out of the file by the
-      executor, as `git lfs untrack` takes them, which needs no git-lfs
+      executor, as `git lfs untrack` takes them, which needs no git-lfs; and after `Git.Clone`, in
+      a clone that stores files with Git LFS where git-lfs is there, `git lfs install --local`,
+      and `git lfs pull` where git's config set no filter of Git LFS as git checked out its files
+      (`lfs.installInClone`)
     - commits written to a file the person picked (`exports.zig`): `Git.Archive`, the files of a
       commit or a ref as `git archive --format=zip` writes them, and `Git.FormatPatch`, commits
       as `git format-patch --stdout -1` writes each, one after the other, the oldest first

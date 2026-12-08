@@ -8667,3 +8667,23 @@ test "a file and an extension are tracked with Git LFS, and untracked" {
     const cause = try s.expectFailure(.@"Git.LfsTrack", repo, .{ .pattern = "*.psd", .untrack = true });
     try expectEqualStrings("*.psd is not tracked with Git LFS", cause);
 }
+
+test "a clone that stores files with Git LFS gets its hooks, and its files where git's config has no filter of it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try lfsRepository(s, "work") orelse return error.SkipZigTest;
+    const source = try s.path("work");
+    // Git LFS set up as a person does: git checked out the file, and the clone gets the hooks.
+    const set_up = try s.path("set-up");
+    try s.call(.@"Git.Clone", null, .{ .source = source, .path = set_up });
+    try expect(try s.exists("set-up/.git/hooks/pre-push"));
+    try expectEqualStrings("one\x00two\n", try s.read("set-up/big.bin"));
+    // With no filter in git's global config, git checks out the pointer: Git LFS fetches the file.
+    _ = try s.git("", &.{ "config", "--global", "--remove-section", "filter.lfs" });
+    const pulled = try s.path("pulled");
+    try s.call(.@"Git.Clone", null, .{ .source = source, .path = pulled });
+    try expect(try s.exists("pulled/.git/hooks/pre-push"));
+    const filter = try s.git("pulled", &.{ "config", "--local", "filter.lfs.process" });
+    try expectEqualStrings("git-lfs filter-process", std.mem.trimEnd(u8, filter, "\n"));
+    try expectEqualStrings("one\x00two\n", try s.read("pulled/big.bin"));
+}

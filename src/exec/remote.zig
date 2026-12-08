@@ -17,6 +17,7 @@ const branch_config = @import("branch_config.zig");
 const stash = @import("stash.zig");
 const signing = @import("signing.zig");
 const submodules = @import("submodules.zig");
+const lfs = @import("lfs.zig");
 const Work = @import("work.zig").Work;
 const t = shared.t;
 
@@ -76,6 +77,8 @@ pub fn clone(work: *Work, request: t.CloneRequest) !void {
         if (e == error.RemoteFailed and work.lfsMissing(path)) return error.LfsNotFound;
         return e;
     };
+    // As GitHub Desktop's Initialize Git LFS does, without asking (docs/decisions.md).
+    try lfs.installInClone(work, path);
 }
 
 /// What a folder holds.
