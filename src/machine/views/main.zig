@@ -225,6 +225,12 @@ pub const views: []const uim.def.View = &.{
             },
             .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .selectedCommitsReorderable },
             .{
+                .name = .@"commit.editMessage",
+                .do = .to(.EditCommitMessageDialog),
+                .when = .canEditMessage,
+                .given = commit,
+            },
+            .{
                 .name = .@"commit.revert",
                 .do = .to(.@"Op.RevertCommit"),
                 .when = .oneCommitOfCurrentSelected,

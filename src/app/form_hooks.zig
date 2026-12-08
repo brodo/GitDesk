@@ -97,6 +97,8 @@ pub fn submits(comptime op: M.Operation, submitted: ?M.Form) ?M.Form {
         .@"Op.Rebase", .@"Op.StashAndRebase" => .RebaseDialog,
         // A squash confirmed in a dialog, with the message its dialog holds.
         .@"Op.StashAndSquash" => .SquashDialog,
+        // An edit of a message confirmed in a dialog, with the message its dialog holds.
+        .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => .EditCommitMessageDialog,
         else => null,
     };
 }
@@ -177,6 +179,13 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
                 }
                 app.forms.edit(.SquashDialog, forms.squashMessage(a, into, others.items));
             }
+        },
+        // The message the commit has, its summary and its description, as an amend opens with it.
+        .EditCommitMessageDialog => if (app.commitOf(params.sha)) |commit| {
+            app.forms.edit(.EditCommitMessageDialog, .{
+                .summary = commit.summary,
+                .description = commit.description orelse "",
+            });
         },
         // The detail's form opens with no text edited (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .IssuesView => app.issues_area.editing = .empty,

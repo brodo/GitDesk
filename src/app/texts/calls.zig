@@ -56,6 +56,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.StashAndRebase" => "Couldn't rebase",
         .@"Op.StashAndReorder" => "Couldn't reorder the commits",
         .@"Op.StashAndSquash" => "Couldn't squash the commits",
+        .@"Op.StashAndEditMessage" => "Couldn't edit the commit message",
         .@"Op.StashAndPull" => "Couldn't pull",
         else => "Something went wrong",
     };
@@ -167,6 +168,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.SearchHistory" => "Couldn't Search the History",
         .@"Op.SkipPatch" => "Couldn't Skip the Patch",
         .@"Op.SquashCommits", .@"Op.StashAndSquash" => "Couldn't Squash the Commits",
+        .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => "Couldn't Edit the Commit Message",
         .@"Op.StashAll" => "Couldn't Stash the Changes",
         .@"Op.StopAmend" => "Couldn't Stop the Amend",
         .@"Op.SwitchWorktree" => "Couldn't Switch Worktree",
@@ -437,12 +439,17 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.Merge" => "Merging\u{2026}",
         .@"Op.Rebase" => "Rebasing\u{2026}",
         // docs/adr/index.md#0210
-        .@"Op.StashAndRebase", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => switch (waits_for) {
+        .@"Op.StashAndRebase",
+        .@"Op.StashAndReorder",
+        .@"Op.StashAndSquash",
+        .@"Op.StashAndEditMessage",
+        => switch (waits_for) {
             .@"Git.StashPush" => "Stashing the changes\u{2026}",
             .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
             else => switch (op) {
                 .@"Op.StashAndReorder" => "Reordering the commits\u{2026}",
                 .@"Op.StashAndSquash" => "Squashing the commits\u{2026}",
+                .@"Op.StashAndEditMessage" => "Editing the commit message\u{2026}",
                 else => "Rebasing\u{2026}",
             },
         },
@@ -519,6 +526,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.RevertCommit" => "Reverting the commit\u{2026}",
         .@"Op.ReorderCommits" => "Reordering the commits\u{2026}",
         .@"Op.SquashCommits" => "Squashing the commits\u{2026}",
+        .@"Op.EditCommitMessage" => "Editing the commit message\u{2026}",
         .@"Op.CreateTag" => "Creating the tag\u{2026}",
         .@"Op.DeleteTag" => "Deleting the tag\u{2026}",
         .@"Op.LoadHistory" => "Loading the history\u{2026}",

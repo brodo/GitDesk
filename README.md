@@ -427,7 +427,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   history with its commits, which its search field searches by a message's text or a sha's
   prefix, the whole history and not the pages loaded alone, which a drag reorders and
   squashes, a squash with the message its dialog edits, which starts as GitHub Desktop's from
-  the commits squashed, and the keys move: the arrows
+  the commits squashed, a commit's message edited from its menu, which writes it and the
+  commits after it again, and the keys move: the arrows
   take the place of the commits a commit's menu moves, drawn as the table's drop line with their
   rows lifted under it, under a hint with its buttons, Return moves them there and Escape ends
   the move

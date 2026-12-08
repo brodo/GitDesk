@@ -258,12 +258,14 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.RevertCommit" => &.{.{ .@"Git.Revert" = r }},
         .@"Op.ReorderCommits" => &.{.{ .@"Git.Reorder" = r }},
         .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
+        .@"Op.EditCommitMessage" => &.{.{ .@"Git.Reword" = r }},
         // The changes are stashed, the branch written again, and the changes restored: a rewrite
         // that fails, or stops at a conflict, ends the commands, and the stash stays
         // (docs/adr/index.md#0210); restored only where `Git.StashPush` made a stash (ADR 0218).
         .@"Op.StashAndRebase" => &.{ .@"Git.StashPush", .{ .@"Git.Rebase" = r }, popped(op, kept) },
         .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, popped(op, kept) },
         .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, popped(op, kept) },
+        .@"Op.StashAndEditMessage" => &.{ .@"Git.StashPush", .{ .@"Git.Reword" = r }, popped(op, kept) },
         .@"Op.CreateTag" => &.{ .{ .@"Git.Tag" = r }, tagsSaved(op, kept) },
         .@"Op.DeleteTag" => &.{ .{ .@"Git.TagDelete" = r }, tagsSaved(op, kept) },
         // The app core does these itself.

@@ -609,6 +609,15 @@ pub const SquashRequest = struct {
     description: []const u8,
 };
 
+/// The message a commit of the current branch is to have, as a commit's: the summary, then the
+/// description after a blank line where it has one. The commit and those after it are written
+/// again, HEAD by an amend of its message alone.
+pub const MessageEdit = struct {
+    sha: []const u8,
+    summary: []const u8,
+    description: []const u8,
+};
+
 pub const TagRequest = struct {
     name: []const u8,
     /// The commit that is tagged.

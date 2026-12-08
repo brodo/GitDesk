@@ -48,6 +48,14 @@ pub fn commitsRewriteUpstream(app: *const Window, shas: []const []const u8) bool
     return rewritesUpstreamFrom(app, oldestOf(app, shas));
 }
 
+/// Whether an edit of the message of the commit `sha` writes again a commit a remote holds: HEAD's
+/// is amended, as `amendRewritesPushed` tells it; an older commit's is written again with those
+/// after it, as a reorder of it.
+pub fn messageEditRewritesPushed(app: *const Window, sha: []const u8) bool {
+    if (app.commitIsHead(sha)) return app.amendRewritesPushed();
+    return app.commitsRewriteUpstream(&.{sha});
+}
+
 /// Whether a drop of commits at `target` writes again a commit the upstream holds through the
 /// commit it names: the one a reorder moves them right before, the one a squash squashes them
 /// into, from which the rewrite writes up to HEAD. A drop at the newest end names none.

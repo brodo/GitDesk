@@ -168,6 +168,9 @@ pub const machine: uim.Machine = .{
         // (docs/decisions.md).
         .{ .name = .commitsRewriteUpstream, .of = .param(.shas), .type = bool },
         .{ .name = .dropRewritesUpstream, .of = .param(.dropTarget), .type = bool },
+        // An edit of the commit's message writes again a commit a remote holds: HEAD as an amend
+        // tells it, an older commit as a reorder of it does.
+        .{ .name = .messageEditRewritesPushed, .of = .param(.sha), .type = bool },
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
         // The worktree is the one open (docs/adr/index.md#0225).
         .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
@@ -349,6 +352,33 @@ pub const machine: uim.Machine = .{
             .window(.@"history.moveRewritesUpstream"),
             .state(.@"settings.prompts.forcePushing"),
         } },
+        // Edit Commit Message… is offered where a reorder of the one commit named is, as Tower
+        // offers it on the branch checked out (docs/decisions.md); it warns of the force push as
+        // an amend does for HEAD and a reorder for an older commit, and an older one over changes
+        // asks to stash them first, as a reorder does. HEAD's message is amended over them.
+        .{ .name = .canEditMessage, .reads = &.{
+            .param(.sha),
+            .projection(.commitRewritable),
+            .window(.@"history.comparing"),
+            .window(.@"history.searching"),
+            .window(.@"history.showsOther"),
+            .window(.@"history.moving"),
+            .window(.@"repo.operation"),
+        }, .why = t.EditMessageWithheld },
+        .{ .name = .editWarnsOfForcePush, .reads = &.{
+            .projection(.messageEditRewritesPushed),
+            .state(.@"settings.prompts.forcePushing"),
+        } },
+        .{ .name = .editsOlderOverChanges, .reads = &.{
+            .projection(.commitIsHead),
+            .view,
+            .window(.@"repo.hasChanges"),
+            .window(.@"repo.conflicted"),
+            .window(.@"repo.operation"),
+            .window(.@"repo.tip"),
+            .window(.repositoryOpen),
+        } },
+        .{ .name = .editsHeadMessage, .reads = &.{ .param(.stashFor), .projection(.commitIsHead) } },
         // An amend of HEAD, which a remote holds, as GitHub Desktop tells a commit that is not
         // local: the upstream holds it, or without one a remote's branch does.
         .{ .name = .amendWarnsOfForcePush, .reads = &.{
@@ -552,6 +582,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .picksOntoNewBranch, .reads = &.{.param(.picksCommit)} },
         .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
+        .{ .name = .stashesForEditMessage, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForRebase, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForPull, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForCheckout, .reads = &.{.param(.stashFor)} },
@@ -634,6 +665,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .RebaseDialog, .type = t.RebaseFields },
         .{ .name = .CherryPickDialog, .type = t.CherryPickFields },
         .{ .name = .SquashDialog, .type = t.SquashFields },
+        .{ .name = .EditCommitMessageDialog, .type = t.EditMessageFields },
         .{ .name = .CommitMessageForm, .type = t.CommitMessageFields },
         .{ .name = .SignInDialog, .type = t.SignInFields },
         .{ .name = .PassphraseDialog, .type = t.PassphraseFields },
@@ -898,6 +930,20 @@ pub const machine: uim.Machine = .{
                 .params = .of(.{ .stashFor = .squash }),
             },
         }, .otherwise = .to(.@"Op.SquashCommits") },
+        // The message of the commit of the dialog: as `Squash.Route` does, but HEAD's message is
+        // amended over changes, which stay.
+        .{ .name = .@"EditMessage.Route", .cases = &.{
+            .{
+                .when = .editWarnsOfForcePush,
+                .do = .to(.ConfirmRebaseForcePushDialog),
+                .params = .of(.{ .stashFor = .editMessage }),
+            },
+            .{
+                .when = .editsOlderOverChanges,
+                .do = .to(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .editMessage }),
+            },
+        }, .otherwise = .to(.@"Op.EditCommitMessage") },
         // The comparison's button: a rebase warns of the force push first, as `Rebase.Route`
         // does, and one over changes asks to stash them after it (ADR 0210).
         .{ .name = .@"CompareMerge.Route", .cases = &.{
@@ -918,6 +964,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .hasStash, .do = .to(.ConfirmOverwriteStashDialog) },
             .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
+            .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
             .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
         }, .otherwise = .to(.@"Op.StashAndRebase") },
         // Stash All Changes: where the branch has a stash, it asks first to overwrite it (ADR 0247).
@@ -929,6 +976,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"OverwriteStash.Route", .cases = &.{
             .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
+            .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
             .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
             .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
             .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
@@ -1033,11 +1081,14 @@ pub const machine: uim.Machine = .{
             },
         }, .otherwise = .to(.@"Op.Rebase") },
         // The warning of a force push confirmed: the question to stash takes its place, with what
-        // it was opened for, else the rewrite it warned of runs.
+        // it was opened for, else the rewrite it warned of runs. HEAD's message is amended over
+        // the changes, which stay.
         .{ .name = .@"RewriteConfirmed.Route", .cases = &.{
+            .{ .when = .editsHeadMessage, .do = .to(.@"Op.EditCommitMessage") },
             .{ .when = .changesOnBranch, .do = .replace(.StashBeforeRebaseDialog) },
             .{ .when = .stashesForReorder, .do = .to(.@"Op.ReorderCommits") },
             .{ .when = .stashesForSquash, .do = .to(.@"Op.SquashCommits") },
+            .{ .when = .stashesForEditMessage, .do = .to(.@"Op.EditCommitMessage") },
         }, .otherwise = .to(.@"Op.Rebase") },
         // After a continue or a skip: the conflicts dialog shows the next stop where something is
         // left to resolve or skip; otherwise everything closes, as when the operation is over or
@@ -1188,6 +1239,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.MergeTree", .request = t.Branch, .result = t.Mergeability, .ends_call = true },
         .{ .name = .@"Git.Reorder", .request = t.CommitsBefore },
         .{ .name = .@"Git.Squash", .request = t.SquashRequest },
+        .{ .name = .@"Git.Reword", .request = t.MessageEdit },
     },
     .tasks = &.{
         // Fetch the tracking remote in the background, started by `Fetch.Due`. Never navigates.

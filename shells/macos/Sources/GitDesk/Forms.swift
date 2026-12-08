@@ -579,6 +579,17 @@ enum FormFields {
                 f.lines("description", GD_SquashDialog_description, has: \.has_description, value: \.description,
                         monospaced: false, edit: gd_edit_SquashDialog_description),
             ]
+        case GD_FORM_EditCommitMessageDialog:
+            // The commit's message, as a commit's: its summary, and a description of several lines.
+            let f = Form(id: form, core: core, label: gd_EditCommitMessageDialog_label,
+                         error: gd_EditCommitMessageDialog_error, hint: gd_EditCommitMessageDialog_hint,
+                         fields: gd_form_EditCommitMessageDialog)
+            return [
+                f.text("summary", GD_EditCommitMessageDialog_summary, has: \.has_summary, value: \.summary,
+                       edit: gd_edit_EditCommitMessageDialog_summary),
+                f.lines("description", GD_EditCommitMessageDialog_description, has: \.has_description,
+                        value: \.description, monospaced: false, edit: gd_edit_EditCommitMessageDialog_description),
+            ]
         case GD_FORM_NewIssueDialog:
             // The sheet New Issue (docs/adr/0286-issues-are-an-area-of-the-window.md): the labels
             // and the milestones its model lists, picked by their places and ids, new labels by

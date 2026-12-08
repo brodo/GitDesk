@@ -438,6 +438,54 @@ pub fn Of(comptime M: type) type {
             return rewritesPushed and promptIsOn;
         }
 
+        /// The message of the one commit named can be edited: a reorder could write it again, as
+        /// `commitReorderable` holds of the commit of a menu.
+        pub fn canEditMessage(
+            sha: ?[]const u8,
+            rewritable: ?bool,
+            isComparing: bool,
+            isSearching: bool,
+            showsOther: bool,
+            isMoving: bool,
+            operation: ?t.Operation,
+        ) uim.Holds(t.EditMessageWithheld) {
+            if (isMoving) return .{ .no = .moving };
+            if (rewriteRefused(operation)) return .{ .no = .waiting };
+            if (showsOther) return .{ .no = .otherBranch };
+            if (isComparing) return .{ .no = .comparing };
+            if (isSearching) return .{ .no = .searching };
+            if (sha == null) return .{ .no = .notOne };
+            if (rewritable != true) return .{ .no = .afterMerge };
+            return .yes;
+        }
+
+        /// The edit of a commit's message writes again a commit a remote holds, and Settings ›
+        /// Prompts says to confirm a force push: it warns of the one it will require.
+        pub fn editWarnsOfForcePush(rewritesPushed: ?bool, promptIsOn: bool) bool {
+            return rewritesPushed == true and promptIsOn;
+        }
+
+        /// The commit whose message is edited is older than HEAD, and changes of the working tree
+        /// are in the way of the rebase that writes it again: they are stashed first, as
+        /// `changesOnBranch` stashes them. HEAD's message is amended over them.
+        pub fn editsOlderOverChanges(
+            head: ?bool,
+            view: ?View,
+            changes: bool,
+            conflicted: bool,
+            operation: ?t.Operation,
+            tip: t.Tip,
+            open: bool,
+        ) bool {
+            if (head != false) return false;
+            return changesOnBranch(view, changes, conflicted, operation, tip, open) == .yes;
+        }
+
+        /// The warning of a force push was of an edit of HEAD's message, which runs over changes.
+        pub fn editsHeadMessage(stashFor: t.StashFor, head: ?bool) bool {
+            return stashFor == .editMessage and head == true;
+        }
+
         /// The top view holds a commit's sha, of the repository open: one that holds none doesn't call
         /// it.
         pub fn hasSha(_: []const u8, open: bool) bool {
@@ -936,6 +984,11 @@ pub fn Of(comptime M: type) type {
         /// The dialog that stashes the changes first was opened for a squash.
         pub fn stashesForSquash(stashFor: t.StashFor) bool {
             return stashFor == .squash;
+        }
+
+        /// The dialog that stashes the changes first was opened for an edit of a commit's message.
+        pub fn stashesForEditMessage(stashFor: t.StashFor) bool {
+            return stashFor == .editMessage;
         }
 
         /// The dialog that stashes the changes was opened for a rebase, onto a base or the compared branch.

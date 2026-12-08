@@ -54,6 +54,8 @@ enum SharedItems {
                    send: gd_send_commit_checkout),
         SharedItem(title: GD_TEXT_reorder_commit, id: "reorder", action: GD_ACTION_commit_reorder,
                    send: gd_send_commit_reorder),
+        SharedItem(title: GD_TEXT_edit_commit_message_ellipsis, id: "editMessage", action: GD_ACTION_commit_editMessage,
+                   send: gd_send_commit_editMessage),
         SharedItem(title: GD_TEXT_revert_changes_in_commit, id: "revert", action: GD_ACTION_commit_revert,
                    send: gd_send_commit_revert),
         SharedItem(title: GD_TEXT_cherry_pick_commit_ellipsis, id: "cherryPick", action: GD_ACTION_commit_cherryPick,

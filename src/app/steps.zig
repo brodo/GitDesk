@@ -356,6 +356,13 @@ fn refusal(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) 
             if (!writesMergeAgain(app, r.shas, named)) return null;
             return texts.rewrites_merge;
         },
+        // An edit of an older commit's message is a rebase from it, as a reorder of it is; HEAD's
+        // is an amend, which writes no other commit.
+        .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => {
+            if (op == .@"Op.StashAndEditMessage" and call.kept.taken > 1) return null;
+            if (!writesMergeAgain(app, &.{r.sha}, null)) return null;
+            return texts.rewrites_merge;
+        },
         else => null,
     };
 }

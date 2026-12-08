@@ -104,6 +104,8 @@
 #                        that stashes first
 #   squash               commits dropped on a commit, the message the squash dialog starts with,
 #                        edited, and the squash with it over a stash
+#   edit-message         an older commit's message edited from its menu over a stash, and HEAD's
+#                        amended
 #   patches             a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
@@ -188,9 +190,9 @@
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
 under-popovers text-selection find diff-colors words images history history-search branches pinned worktrees issues
-sidebar-size compare merge-preview settings new-repository repository-settings tags reorder squash patches dialogs
-conflict-marks remote remote-branches remotes copying open-with help shortcuts about notices clone-cancel
-accessibility repositories git-asks quit-at-start"
+sidebar-size compare merge-preview settings new-repository repository-settings tags reorder squash edit-message
+patches dialogs conflict-marks remote remote-branches remotes copying open-with help shortcuts about notices
+clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
     exit 64
@@ -3061,6 +3063,67 @@ test "$(git log -2 --format=%s)" = "$(printf 'Count to thirty\nSpell a number')"
 test "$(git log -1 --format=%b)" = "$(printf '#7 asked for it.\nIn tens.')"
 test "$(git status --porcelain)" = "?? new.txt"
 test -z "$(git stash list)"
+}
+
+# ---- a commit's message edited ----
+part_edit_message() {
+begin edit-message
+numbers_repo
+git commit -q --allow-empty -m "Count ot ten" -m "So that the numbers start small."
+git commit -q --allow-empty -m "Count to twenty"
+open_repo
+# The menu of the older commit edits its message: the dialog opens with it, can't be saved without
+# a summary, and saved asks to stash the untracked new.txt first; confirmed, git's log has the
+# message typed, the commit after it written again, and new.txt is back with no stash left. HEAD's
+# message is amended over new.txt, with no question.
+older="$(git rev-parse HEAD~1)"
+cat > "$tmp/script" <<SCRIPT
+select sidebar.history
+wait history.count
+click commit:$older
+selected history.commits 1
+rightclick commit:$older
+item menu.editMessage Edit Commit Message…
+pick menu.editMessage
+expect dialog.title Edit Commit Message
+expect dialog.submit Save Message
+expect field:summary Count ot ten
+expect field:description So that the numbers start small.
+snapshot $out/14p-edit-message
+type field:summary
+disabled dialog.submit
+type field:summary Count to ten
+type field:description So that the numbers start small.\nIn tens.
+click dialog.submit
+expect dialog.title Stash Changes and Edit Message
+click dialog.submit
+gone dialog.title
+gone commit:$older
+quit
+SCRIPT
+session
+test "$(git log -3 --format=%s)" = "$(printf 'Count to twenty\nCount to ten\nSpell a number')"
+test "$(git log -1 --skip=1 --format=%b)" = "$(printf 'So that the numbers start small.\nIn tens.')"
+test "$(git status --porcelain)" = "?? new.txt"
+test -z "$(git stash list)"
+head="$(git rev-parse HEAD)"
+cat > "$tmp/script" <<SCRIPT
+select sidebar.history
+wait history.count
+click commit:$head
+selected history.commits 1
+rightclick commit:$head
+pick menu.editMessage
+expect field:summary Count to twenty
+type field:summary Count to twenty-five
+click dialog.submit
+gone dialog.title
+gone commit:$head
+quit
+SCRIPT
+session
+test "$(git log -2 --format=%s)" = "$(printf 'Count to twenty-five\nCount to ten')"
+test "$(git status --porcelain)" = "?? new.txt"
 }
 
 # ---- a patch that is not applied, and an edit stop ----

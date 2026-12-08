@@ -285,6 +285,16 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                 .primary = "Begin Squash",
                 .destructive = false,
             },
+            .editMessage => .{
+                .title = "Edit Will Require Force Push",
+                .message = must(a.print(
+                    "{s} is on the remote. Editing the message of one of its commits rewrites it, so you will " ++
+                        "need to force push it afterwards.",
+                    .{rebase.branch},
+                )),
+                .primary = "Begin Edit",
+                .destructive = false,
+            },
             // The warning is of a rewrite of the branch alone.
             .pull, .pullMerge, .stash, .checkout => unreachable,
         },
@@ -374,6 +384,7 @@ fn stashBeforeRebase(
         .rebase, .rebaseOntoCompared => .{ "Stash Changes and Rebase", "rebase" },
         .reorder => .{ "Stash Changes and Reorder", "reorder" },
         .squash => .{ "Stash Changes and Squash", "squash" },
+        .editMessage => .{ "Stash Changes and Edit Message", "edit" },
         .pull, .pullMerge => .{ "Stash Changes and Pull", "pull" },
         // The dialog asks before a rewrite or a pull alone; a stash of its own or before a switch asks nothing
         // there (ADR 0247).

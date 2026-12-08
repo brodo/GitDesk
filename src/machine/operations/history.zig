@@ -1,5 +1,6 @@
 //! The operations on the history: reset to, check out and revert a commit, reorder and squash
-//! commits, create and delete a tag, the history or the branch shown, and its search.
+//! commits, edit a commit's message, create and delete a tag, the history or the branch shown, and
+//! its search.
 
 const uim = @import("uim");
 const t = @import("../../types.zig");
@@ -103,6 +104,39 @@ pub const operations: []const uim.def.Operation = &.{
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.StashedDrop,
         .request = t.SquashRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // The message of a commit, from the dialog that edits it: HEAD's is amended, alone; an older
+    // commit's by an interactive rebase that rewords it, as a reorder writes again the commits
+    // after it. A hook that refuses the message leaves the rebase waiting, as it does a squash's.
+    // The commit comes from the dialog, through the warning of a force push and the question to
+    // stash, which hold it as they hold a drag's commits.
+    .{
+        .name = .@"Op.EditCommitMessage",
+        .effects = &.{ .@"Git.Reword", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .then = .to(.HistoryView),
+        .params = t.MaybeSha,
+        .request = t.MessageEdit,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Stash the changes, edit an older commit's message as `Op.EditCommitMessage` does, and
+    // restore them; one that stops keeps the stash (ADR 0210).
+    .{
+        .name = .@"Op.StashAndEditMessage",
+        .effects = &.{
+            .@"Git.StashPush",
+            .@"Git.Reword",
+            .@"Git.StashPop",
+            .@"Git.Status",
+            .@"Git.Diff",
+            .@"Git.Compare",
+        },
+        .then = .to(.HistoryView),
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .params = t.MaybeSha,
+        .request = t.MessageEdit,
         .keeps_of = kept.Of,
         .subject = true,
     },

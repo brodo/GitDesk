@@ -364,7 +364,7 @@ pub const Stages = struct {
 
 /// A commit a rebase, a cherry-pick or a revert applies, as a step of git's sequencer: picked,
 /// its changes taken back, or picked and squashed into the commit before it, which then has
-/// `message`.
+/// `message`; a pick with `message` is a reword, which commits it with that message.
 pub const Pick = struct {
     commit: *const Commit,
     how: enum { pick, revert, squash } = .pick,

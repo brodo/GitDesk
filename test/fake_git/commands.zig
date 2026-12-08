@@ -223,7 +223,15 @@ fn applyPick(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, p
                 return e;
             };
             world.dropHidden(repo, c.tree);
-            return world.setTip(repo, c.sha);
+            const reworded = pick.message orelse return world.setTip(repo, c.sha);
+            // A reword takes the commit as it is, then amends its message, which a hook may
+            // refuse: the rebase waits at it, the commit with its own message, and goes on with
+            // it once continued.
+            if (hookRefuses(repo, reworded.summary, reworded.description)) {
+                try world.setTip(repo, c.sha);
+                return world.fail(hook_refused, .{});
+            }
+            return commitPick(world, a, repo, pick, c.tree);
         }
     }
     const label = if (as_patch) c.summary else try pickLabel(a, c);
@@ -300,11 +308,11 @@ fn notApplied(world: *World, repo: *Repo, pick: Pick) Error!void {
 }
 
 /// The message git commits `pick` with: the commit's own, git's of a revert, or the one a squash
-/// was given.
+/// or a reword was given.
 fn messageOf(a: Allocator, pick: Pick) !Rewrite.Message {
     const c = pick.commit;
     return switch (pick.how) {
-        .pick => .{ .summary = c.summary, .description = c.description },
+        .pick => pick.message orelse .{ .summary = c.summary, .description = c.description },
         .revert => .{
             .summary = try a.print("Revert \"{s}\"", .{c.summary}),
             .description = try a.print("This reverts commit {s}.", .{c.sha}),
@@ -2727,6 +2735,48 @@ pub fn run(
                 if (has(request.shas, c.sha) and !eql(c.sha, request.onto)) continue;
                 try steps.append(a, .{ .commit = c });
                 if (eql(c.sha, request.onto)) try steps.appendSlice(a, squashed.items);
+            }
+            try rebaseSteps(world, a, repo, effect, chain, oldest, steps.items);
+        },
+        // As the executor does: HEAD's message is amended alone, and the index and the working
+        // tree stay; an older commit is reworded by a rebase from its parent, which writes the
+        // commits after it again.
+        .@"Git.Reword" => {
+            const repo = try world.subjectRepo(subject);
+            // As the executor does before it runs git.
+            const summary = std.mem.trim(u8, request.summary, " \t\r\n");
+            if (summary.len == 0) return world.refuse("the message has no summary", .{});
+            const message: Rewrite.Message = .{
+                .summary = try world.keep(summary),
+                .description = try world.keep(std.mem.trim(u8, request.description, " \t\r\n")),
+            };
+            const head = world.headCommit(repo) orelse return world.refuse("the branch has no commit", .{});
+            if (request.sha.len >= 4 and std.mem.startsWith(u8, head.sha, request.sha)) {
+                if (repo.operation) |operation| if (operation != .conflictsLeft)
+                    return world.refuse("{t} waits: the last commit is not amended beside it", .{operation});
+                try world.indexFree(a, repo);
+                try world.identified(repo);
+                if (hookRefuses(repo, message.summary, message.description)) return world.fail(hook_refused, .{});
+                const made = try world.makeCommit(.{
+                    .parents = head.parents,
+                    .tree = head.tree,
+                    .summary = message.summary,
+                    .description = message.description,
+                    .author = head.author,
+                });
+                return world.setTip(repo, made.sha);
+            }
+            const chain = try world.firstParents(a, tipOf(repo));
+            const oldest = try world.rewritable(chain, &.{request.sha});
+            try world.indexFree(a, repo);
+            try world.noRebase(repo);
+            try world.noTrackedChanges(repo, "rebase");
+            try world.identified(repo);
+            var steps: std.ArrayList(Pick) = .empty;
+            var i = oldest + 1;
+            while (i > 0) {
+                i -= 1;
+                try steps.append(a, .{ .commit = chain[i], .message = if (i == oldest) message else null });
             }
             try rebaseSteps(world, a, repo, effect, chain, oldest, steps.items);
         },

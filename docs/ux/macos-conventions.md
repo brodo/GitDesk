@@ -1095,7 +1095,8 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 Stashed Changes ⌘4, in the order of the sidebar's rows, each its place as its key; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; View
 Conflicts…), Repository, Branch, Commit (Amend Commit…, Reset to Commit…, Check Out Commit,
-Reorder Commit, Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
+Reorder Commit, Edit Commit Message…, Revert Changes in Commit, Cherry-pick Commit…; Create
+Branch from Commit…, Create
 Tag…, Delete Tag; Copy SHA, Copy Tag), Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help (GitDesk Help; Show
 Keyboard Shortcuts, Report Issue…), which AppKit gives its search. AppKit adds AutoFill, Start

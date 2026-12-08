@@ -684,6 +684,7 @@ from Commit… to the items that delete tags, what makes a branch or a tag of it
 | Reset to Commit…          | `commit.reset`        | the commit is not pushed   |
 | Check Out Commit          | `commit.checkout`     | not HEAD                   |
 | Reorder Commit, Reorder {n} Commits… | `commit.reorder` | no merge from it to HEAD, and no comparison shown |
+| Edit Commit Message…      | `commit.editMessage`  | as Reorder Commit, of one commit |
 | Revert Changes in Commit  | `commit.revert`       | –                          |
 | Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
 | Create Branch from Commit… | `commit.createBranch` | –                         |
@@ -1098,14 +1099,15 @@ the model section 8.4 names.
   - Primary: Start Rebase; off where the base has no commit of its own
 - `ConfirmRebaseForcePushDialog`†
   - Title: Rebase Will Require Force Push / Reorder Will Require Force Push / Squash Will Require
-    Force Push
-  - Primary: Begin Rebase / Begin Reorder / Begin Squash
+    Force Push / Edit Will Require Force Push
+  - Primary: Begin Rebase / Begin Reorder / Begin Squash / Begin Edit
   - Fields / widgets: the box "Do not show this message again", which, ticked, turns Settings ›
     Prompts › Force pushing off as the warning is confirmed, before the question to stash
   - Opened where the upstream of the current branch holds a commit the rewrite writes again, or
     it can't be told, and Settings › Prompts › Force pushing is on: by the rebase dialog's
     submit, the comparison's button with the strategy *Rebase*, a drop into the list, by a drag
-    or by the keyboard, and the squash dialog's submit, each before the question to stash.
+    or by the keyboard, the squash dialog's submit, and the submit of `EditCommitMessageDialog`,
+    each before the question to stash.
     Cancelling goes back to what opened it; a move by the keyboard goes on
 - `StashBeforeRebaseDialog`
   - Opened by a rebase over changes of the working tree, from `RebaseDialog` or from the
@@ -1116,7 +1118,7 @@ the model section 8.4 names.
     the remote's button, and by a pull that merges, once it fetched, where changes are in the way
     of its merge, over whatever the window shows
   - Title: Stash Changes and Rebase / Stash Changes and Reorder / Stash Changes and Squash /
-    Stash Changes and Pull
+    Stash Changes and Edit Message / Stash Changes and Pull
   - Fields / widgets: "Your changes are stashed on {current} before the rebase, and restored after
     it. If the rebase stops at a conflict, they stay stashed: restore them from the stashed changes
     once it is done." For a pull that merges, first "The pull would overwrite your changes to
@@ -1219,6 +1221,16 @@ the model section 8.4 names.
     each co-author once, at the end
   - Primary: Squash N Commits, which goes on to `StashBeforeRebaseDialog` over changes of the
     working tree, over this dialog, whose Cancel goes back to it; Cancel squashes nothing
+- `EditCommitMessageDialog`
+  - Opened by Edit Commit Message… of a commit's menu or the Commit menu (params: the commit)
+  - Title: Edit Commit Message
+  - Fields / widgets: Summary (required; a hint past 50 characters, as the commit form's) and
+    Description, of several lines, which open with the commit's message; under them "{commit}
+    and the commits after it are written again with the new message.", or for HEAD "The message
+    of {commit}, the last commit, is amended."
+  - Primary: Save Message, which goes on to `ConfirmRebaseForcePushDialog` where a remote holds
+    a commit written again, and for a commit older than HEAD to `StashBeforeRebaseDialog` over
+    changes of the working tree; HEAD's message is amended over them. Cancel writes nothing
 - `AmendRequiresForcePushDialog`
   - Title: Amend Will Require Force Push
   - Fields / widgets: Explanation; the box "Do not show this message again", which, ticked,
@@ -1489,7 +1501,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Commit (`GD_TEXT_commit_menu`), GitDesk's own, for the commit the history has selected: Amend
   Commit… (`commit.amend`), Reset to Commit… (`commit.reset`), Check Out Commit
   (`commit.checkout`), Reorder Commit (`commit.reorder`, for the commits selected, worded by
-  `HistoryModel.reorder`), Revert Changes in Commit (`commit.revert`), Cherry-pick Commit…
+  `HistoryModel.reorder`), Edit Commit Message… (`commit.editMessage`), Revert Changes in Commit
+  (`commit.revert`), Cherry-pick Commit…
   (`commit.cherryPick`); Create Branch from Commit… (`commit.createBranch`), Create
   Tag… (`commit.createTag`), Delete Tag (`tag.delete`, worded by `HistoryModel.deleteTag`,
   `GD_TEXT_delete_tag` while the commit selected has none); Copy SHA (`commit.copySha`), Copy Tag

@@ -28,8 +28,16 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .EditRemoteUrlDialog => .{ "Edit Remote URL", "Save" },
         .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
         .SquashDialog => .{ "Squash Commits", "Squash Commits" },
+        .EditCommitMessageDialog => .{ "Edit Commit Message", "Save Message" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
     };
+}
+
+/// Which commit's message the dialog edits, by its name, and what saving it writes again: the
+/// last commit alone, or that commit and those after it.
+pub fn editMessageOf(a: Allocator, commit: []const u8, head: bool) []const u8 {
+    if (head) return must(a.print("The message of {s}, the last commit, is amended.", .{commit}));
+    return must(a.print("{s} and the commits after it are written again with the new message.", .{commit}));
 }
 
 /// The title and the primary button of the dialog that squashes `count` commits, the one they are

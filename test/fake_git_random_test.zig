@@ -127,6 +127,8 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.CreateIssue", 2 },
     .{ .@"Git.EditIssue", 4 },
     .{ .@"Git.SyncIssues", 1 },
+    // Taken by a case alone: drawn, the seeds part at differences of other effects first.
+    .{ .@"Git.Reword", 0 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -306,7 +308,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
     // git's rebase starts beside a cherry-pick or a revert that waits, and keeps it, and a squash
     // step can't amend beside it: the fake models none of that (gap e53ee7b).
     switch (effect) {
-        .@"Git.Rebase", .@"Git.Reorder", .@"Git.Squash" => if (picking(view.status)) return null,
+        .@"Git.Rebase", .@"Git.Reorder", .@"Git.Squash", .@"Git.Reword" => if (picking(view.status)) return null,
         // A merge that rebases.
         .@"Git.Merge" => if (picking(view.status) and s.b % 3 == 2) return null,
         else => {},
@@ -394,6 +396,12 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             .onto = view.sha(s, s.b, 5),
             .summary = if (s.a % 7 == 0) " " else "Squashed",
             .description = if (s.b % 2 == 0) "" else "Both of them",
+        },
+        // HEAD's message amended, or an older commit's reworded.
+        .@"Git.Reword" => .{
+            .sha = view.sha(s, s.a, 5),
+            .summary = if (s.a % 7 == 0) " " else "Reworded",
+            .description = if (s.b % 2 == 0) "" else "Why it changed",
         },
         .@"Git.Tag" => .{ .name = tag_names[s.a % tag_names.len], .sha = view.sha(s, s.b, 5) },
         .@"Git.TagDelete" => tags: {
@@ -1598,6 +1606,24 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.ResetSoft", .a = 76, .b = 77, .c = 177, .cause = .remote },
         .{ .effect = .@"Git.SetRemote", .a = 225, .b = 160, .c = 94 },
         .{ .effect = .@"Git.Pull", .a = 119, .b = 247, .c = 218 },
+    },
+    // Messages edited, of two commits made: the older's, HEAD's over a change added, the root's,
+    // one without a summary, and the older's again beside a hook that refuses other words.
+    &.{
+        .{ .effect = .@"File.Write", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"File.Write", .a = 0, .b = 2, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Reword", .a = 1, .b = 1, .c = 1 },
+        .{ .effect = .@"File.Write", .a = 0, .b = 3, .c = 1 },
+        .{ .effect = .@"Git.Add", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Reword", .a = 3, .b = 2, .c = 1 },
+        .{ .effect = .@"Git.ResetHard", .a = 0, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Reword", .a = 8, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Reword", .a = 7, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Reword", .a = 1, .b = 1, .c = 1, .cause = .hook },
     },
     // A reorder that keeps the order, while a `git am` waits.
     &.{

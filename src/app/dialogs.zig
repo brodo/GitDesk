@@ -84,7 +84,7 @@ pub fn confirmation(
             .base = switch (params.stashFor) {
                 .rebase => if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
                 .rebaseOntoCompared => app.history.compare_branch.get(),
-                .reorder, .squash, .pull, .pullMerge, .stash, .checkout => null,
+                .reorder, .squash, .editMessage, .pull, .pullMerge, .stash, .checkout => null,
             },
             .rewrite = params.stashFor,
         } },
@@ -213,6 +213,12 @@ pub fn formDialog(
             .title = title,
             .primary = primary,
             .explanation = texts.tagAt(a, commitName(a, app, params.sha)),
+        },
+        // Which commit's message it edits, and what is written again with it.
+        .EditCommitMessageDialog => .{
+            .title = title,
+            .primary = primary,
+            .explanation = texts.editMessageOf(a, commitName(a, app, params.sha), app.commitIsHead(params.sha)),
         },
         // The commits dropped and the one they were dropped on, each once.
         .SquashDialog => squash: {

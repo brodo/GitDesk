@@ -261,6 +261,20 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // The message of the commit of the menu it was opened from, which it opens with (params: the
+    // commit): the commit and those after it are written again.
+    .{
+        .name = .EditCommitMessageDialog,
+        .kind = .dialog,
+        .form = .EditCommitMessageDialog,
+        .params = t.Commit,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"EditMessage.Route"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Amending a pushed commit will require force push. Its box turns Settings › Prompts › Force
     // pushing off as it is confirmed.
     .{

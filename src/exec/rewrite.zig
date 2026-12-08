@@ -1,5 +1,6 @@
 //! The executors that write commits of the current branch again: moving
-//! commits to another place in its history, and squashing commits into one.
+//! commits to another place in its history, squashing commits into one, and
+//! giving a commit another message.
 //! Each is an interactive rebase whose steps GitDesk writes
 //! (docs/adr/index.md#0090):
 //! git hands the list of steps to its sequence editor, which is a shell
@@ -12,6 +13,7 @@
 const std = @import("std");
 const shared = @import("shared.zig");
 const Work = @import("work.zig").Work;
+const waiting = @import("waiting.zig");
 const t = shared.t;
 
 /// The variable of the environment that holds the steps of the rebase.
@@ -71,13 +73,8 @@ pub fn reorder(work: *Work, request: t.CommitsBefore) !void {
 pub fn squash(work: *Work, request: t.SquashRequest) !void {
     try work.inSubject();
     const r = &work.run;
-    const summary = std.mem.trim(u8, request.summary, " \t\r\n");
-    if (summary.len == 0) return r.fail("the squash has no summary", .{});
-    const description = std.mem.trim(u8, request.description, " \t\r\n");
-    const message = if (description.len == 0)
-        summary
-    else
-        try work.arena.print("{s}\n\n{s}", .{ summary, description });
+    const message = try messageOf(work, request.summary, request.description) orelse
+        return r.fail("the squash has no summary", .{});
     const named = try work.arena.alloc([]const u8, request.shas.len + 1);
     @memcpy(named[0..request.shas.len], request.shas);
     named[named.len - 1] = request.onto;
@@ -103,6 +100,51 @@ pub fn squash(work: *Work, request: t.SquashRequest) !void {
         if (i == target) try moved(w, history, squashed, "squash");
     }
     try rebase(work, base, steps.written(), message);
+}
+
+/// Gives the commit `request.sha` of the current branch the message of the request, kept as a
+/// squash's is. HEAD's message is amended alone, as Amend Commit… amends it: the changes of the
+/// index and the working tree stay where they are. An older commit is reworded by a rebase from
+/// its parent, which writes the commits after it again and refuses over changes, as a reorder
+/// does; a hook that refuses the message leaves it waiting at that commit, as a squash's.
+pub fn reword(work: *Work, request: t.MessageEdit) !void {
+    try work.inSubject();
+    const r = &work.run;
+    const message = try messageOf(work, request.summary, request.description) orelse
+        return r.fail("the message has no summary", .{});
+    const head = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD" });
+    if (head.code != 0) return r.fail("the branch has no commit", .{});
+    if (request.sha.len >= 4 and std.mem.startsWith(u8, head.stdout, request.sha)) {
+        // git amends beside a revert that waits and refuses beside a merge or a pick; GitDesk
+        // amends beside none, as it rewords no older commit beside one.
+        if (try waiting.waiting(r)) |what| {
+            return r.fail("{t} waits: the last commit is not amended beside it", .{what.operation()});
+        }
+        // `--only` with no path amends the commit without what the index holds; an empty commit
+        // stays one.
+        _ = try r.out(&.{
+            "-c",        "commit.cleanup=whitespace", "commit", "--amend", "--only", "--allow-empty", "--quiet",
+            "--message", message,
+        });
+        return;
+    }
+    const base = try parentOf(work, try oldestOf(work, &.{request.sha}));
+    const history = try historyAfter(work, base);
+    const target = try indexOf(work, history, request.sha);
+    var steps: std.Io.Writer.Allocating = .init(work.arena);
+    const w = &steps.writer;
+    for (history, 0..) |sha, i| try w.print("{s} {s}\n", .{ if (i == target) "reword" else "pick", sha });
+    try rebase(work, base, steps.written(), message);
+}
+
+/// The message of a commit of `summary` and `description`, kept as they are written but for white
+/// space around each and blank lines around them; null for a blank summary.
+fn messageOf(work: *Work, summary: []const u8, description: []const u8) !?[]const u8 {
+    const subject = std.mem.trim(u8, summary, " \t\r\n");
+    if (subject.len == 0) return null;
+    const body = std.mem.trim(u8, description, " \t\r\n");
+    if (body.len == 0) return subject;
+    return try work.arena.print("{s}\n\n{s}", .{ subject, body });
 }
 
 /// Writes a step `command` for each commit of `history` that `marked` says.

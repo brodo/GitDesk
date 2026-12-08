@@ -130,6 +130,10 @@ pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
 /// them up to HEAD.
 pub const ReorderWithheld = enum { moving, waiting, otherBranch, comparing, searching, noneSelected, notRewritable };
 
+/// The condition `canEditMessage`: the one commit named can't be written again, as a reorder
+/// can't, or none is named.
+pub const EditMessageWithheld = enum { moving, waiting, otherBranch, comparing, searching, notOne, afterMerge };
+
 /// The condition `commitHasTag`.
 pub const TagWithheld = enum { moving, notOne, untagged };
 

@@ -319,6 +319,21 @@ pub const SquashFields = struct {
     }
 };
 
+/// The message of a commit edited: what the dialog that asks for it opens with is the commit's own.
+pub const EditMessageFields = struct {
+    summary: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+
+    pub const initial: EditMessageFields = .{ .summary = "", .description = "" };
+
+    pub fn label(field: std.meta.FieldEnum(EditMessageFields)) []const u8 {
+        return switch (field) {
+            .summary => "Summary",
+            .description => "Description",
+        };
+    }
+};
+
 pub const CreateRepositoryFields = struct {
     name: ?[]const u8 = null,
     path: ?[]const u8 = null,

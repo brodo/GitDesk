@@ -305,6 +305,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         ) orelse return invalid(op, "the squash has no message"),
         // What the drag that asked dropped, else the commits moved by the keyboard (ADR 0210).
         .@"Op.StashAndReorder" => return reorder(a, op, app, p),
+        // The commit of the dialog that edits its message, with the message it holds.
+        .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => edit: {
+            const message = app.forms.get(.EditCommitMessageDialog) orelse
+                return invalid(op, "no message is edited");
+            if (forms.trimmed(message.summary).len == 0) return invalid(op, "the message has no summary");
+            break :edit .{
+                .sha = dupe(a, p.sha orelse return invalid(op, "no commit is named")),
+                .summary = dupe(a, message.summary orelse ""),
+                .description = dupe(a, message.description orelse ""),
+            };
+        },
         .@"Op.CreateTag" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
             .sha = dupe(a, p.sha),
@@ -692,7 +703,10 @@ fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_
         .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)),
         .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
             return invalid(op, "no branch is compared")),
-        .reorder, .squash, .pull, .pullMerge, .stash, .checkout => return invalid(op, "no rebase was asked for"),
+        .reorder, .squash, .editMessage, .pull, .pullMerge, .stash, .checkout => return invalid(
+            op,
+            "no rebase was asked for",
+        ),
     } } };
 }
 

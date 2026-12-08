@@ -286,6 +286,8 @@ pub const StashFor = enum {
     reorder,
     /// A squash of the commits a drag dropped on a commit.
     squash,
+    /// The message of an older commit edited, which writes it and those after it again.
+    editMessage,
     /// Stash All Changes: the stash and nothing after it.
     stash,
     /// A switch of branches that leaves the changes on the branch left.
@@ -298,7 +300,7 @@ pub const StashFor = enum {
 };
 
 /// The params of `ConfirmOverwriteStashDialog`: what the stash is made for, the branch a switch
-/// goes to, and the commits a drag dropped and where
+/// goes to, the commits a drag dropped and where, and the commit whose message is edited
 /// (docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md).
 pub const OverwriteStashParams = struct {
     stashFor: StashFor,
@@ -306,16 +308,19 @@ pub const OverwriteStashParams = struct {
     remote: ?[]const u8 = null,
     shas: ?[]const []const u8 = null,
     dropTarget: ?DropTarget = null,
+    sha: ?[]const u8 = null,
 };
 
-/// The params of `StashBeforeRebaseDialog`: what it was opened for, and the commits a drag dropped
-/// and where, for a reorder or a squash a drag asked for. A move by the keyboard is the app core's,
-/// and names neither. `ConfirmRebaseForcePushDialog` holds them too, of the rewrite it warns of,
-/// one of the rebases, a reorder or a squash, which hands them to the question that follows it.
+/// The params of `StashBeforeRebaseDialog`: what it was opened for, the commits a drag dropped
+/// and where, for a reorder or a squash a drag asked for, and the commit whose message is edited.
+/// A move by the keyboard is the app core's, and names neither. `ConfirmRebaseForcePushDialog`
+/// holds them too, of the rewrite it warns of, one of the rebases, a reorder, a squash or an edit
+/// of a message, which hands them to the question that follows it.
 pub const StashBeforeRebaseParams = struct {
     stashFor: StashFor,
     shas: ?[]const []const u8 = null,
     dropTarget: ?DropTarget = null,
+    sha: ?[]const u8 = null,
 };
 
 /// The params of `Op.StashAndRebase`: whether its base is the rebase dialog's or the compared branch.

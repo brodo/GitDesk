@@ -521,6 +521,7 @@ pub const Window = struct {
     pub const amendRewritesPushed = upstream.amendRewritesPushed;
     pub const commitsRewriteUpstream = upstream.commitsRewriteUpstream;
     pub const dropRewritesUpstream = upstream.dropRewritesUpstream;
+    pub const messageEditRewritesPushed = upstream.messageEditRewritesPushed;
     pub const moveRewritesUpstream = upstream.moveRewritesUpstream;
 
     // ---- the selection (app/selection.zig) ----
@@ -785,6 +786,7 @@ pub const Window = struct {
             .commitRewritable => app.rewritable(argument),
             .commitsRewriteUpstream => app.commitsRewriteUpstream(argument),
             .dropRewritesUpstream => app.dropRewritesUpstream(argument),
+            .messageEditRewritesPushed => app.messageEditRewritesPushed(argument),
             .worktreeRemovable => app.worktreeRemovable(argument),
             .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
             .branchIsPinned => forms.contains(app.pinnedBranches(), argument),
@@ -1109,6 +1111,7 @@ pub const Window = struct {
             .commitNotPushed,
             .commitHasTag,
             .selectedCommitsReorderable,
+            .canEditMessage,
             => texts.selectedCommitsWithheld(a, M.ReasonOf(condition), reason, app.st().operation),
             // Asked only for a condition that names its reasons.
             else => comptime unreachable,

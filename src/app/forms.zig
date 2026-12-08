@@ -409,8 +409,8 @@ fn check(
         },
         .PassphraseDialog => errors.passphrase = requiredSecret(v.passphrase),
         .GitQuestionDialog => {},
-        // A squash's message is a commit's.
-        .CommitMessageForm, .SquashDialog => {
+        // A squash's message and a message edited are a commit's.
+        .CommitMessageForm, .SquashDialog, .EditCommitMessageDialog => {
             errors.summary = required(v.summary);
             const summary = v.summary orelse "";
             const length = std.unicode.utf8CountCodepoints(summary) catch summary.len;

@@ -6614,6 +6614,90 @@ test "a reorder and a squash are refused over a change, added or not, and go on 
     try expectEqualStrings("notes\n", try s.read("work/notes.txt"));
 }
 
+/// An edit of the message of `sha` to `summary` and `description`.
+fn reword(sha: []const u8, summary: []const u8, description: []const u8) t.MessageEdit {
+    return .{ .sha = sha, .summary = summary, .description = description };
+}
+
+test "a reword of an older commit writes it and those after it again, and HEAD's amends it alone" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try fourCommits(s);
+    const a = try revParse(s, "work", "HEAD~3");
+    const b = try revParse(s, "work", "HEAD~2");
+
+    // An older commit takes the message, kept as a commit's, a line that starts with `#` too; the
+    // commits after it keep theirs and their changes, and those before it their shas.
+    try s.call(.@"Git.Reword", repo, reword(b, "  Add b, the second ", "\n#7 asked for it\n\n"));
+    try expectEqualStrings("Add d\nAdd c\nAdd b, the second\nAdd a\n", try summaries(s, "work"));
+    const body = try s.git("work", &.{ "log", "-1", "--format=%B", "HEAD~2" });
+    try expectEqualStrings("Add b, the second\n\n#7 asked for it", std.mem.trimEnd(u8, body, "\n"));
+    try expectEqualStrings("b.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD~2" }));
+    try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
+    try expectEqual(null, (try s.status(repo)).operation);
+
+    // The first commit of the repository, from the root.
+    try s.call(.@"Git.Reword", repo, reword(a, "Add a first", ""));
+    try expectEqualStrings("Add a first\n", try s.git("work", &.{ "log", "--format=%s", "--max-parents=0", "HEAD" }));
+    try expectEqualStrings("a.txt\nb.txt\nc.txt\nd.txt\n", try s.git("work", &.{ "ls-tree", "--name-only", "HEAD" }));
+
+    // HEAD's message is amended over changes, added and not, which stay as they are.
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/e.txt", "e\n");
+    _ = try s.git("work", &.{ "add", "e.txt" });
+    const parent = try revParse(s, "work", "HEAD~1");
+    try s.call(.@"Git.Reword", repo, reword(try revParse(s, "work", "HEAD"), "Add d last", "Why"));
+    const amended = try s.git("work", &.{ "log", "-1", "--format=%B" });
+    try expectEqualStrings("Add d last\n\nWhy", std.mem.trimEnd(u8, amended, "\n"));
+    try expectEqualStrings(parent, try revParse(s, "work", "HEAD~1"));
+    try expectEqualStrings("d.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" }));
+    try expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "e.txt", .kind = .added },
+    }, (try s.status(repo)).changes);
+    try expectEqualStrings(" M a.txt\nA  e.txt\n", try s.git("work", &.{ "status", "--short" }));
+
+    // An older commit over those changes: git refuses, and nothing changes.
+    const head = try revParse(s, "work", "HEAD");
+    const refused = try s.expectFailure(.@"Git.Reword", repo, reword(parent, "Add c again", ""));
+    try expectSays(refused, "cannot rebase");
+    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
+
+    // What is not reworded: a blank summary, a commit of no history of the branch.
+    const unnamed = try s.expectFailure(.@"Git.Reword", repo, reword(b, " \n", "Why"));
+    try expect(std.mem.find(u8, unnamed, "no summary") != null);
+    _ = try s.expectFailure(.@"Git.Reword", repo, reword("0000000000", "Nowhere", ""));
+    _ = try s.expectFailure(.@"Git.Reword", repo, reword("--root", "Nowhere", ""));
+    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+}
+
+test "a reword a hook refuses waits as a rebase at its commit, and HEAD's changes nothing" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try fourCommits(s);
+    const head = try revParse(s, "work", "HEAD");
+    try writeHook(s, "commit-msg", "echo 'the hook says no' >&2\nexit 1\n");
+
+    // HEAD's amend is refused, and its message stays.
+    const amend = try s.expectFailure(.@"Git.Reword", repo, reword(head, "Add d again", ""));
+    try expectSays(amend, "the hook says no");
+    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqual(null, (try s.status(repo)).operation);
+
+    // An older commit's: the rebase took the commit as it is and waits there, as a squash's whose
+    // message a hook refuses; given up, the branch is as it was.
+    const older = try s.expectFailure(.@"Git.Reword", repo, reword(try revParse(s, "work", "HEAD~2"), "B", ""));
+    try expectSays(older, "the hook says no");
+    const stopped = try s.status(repo);
+    try expectEqual(.rebase, stopped.operation.?);
+    try expectEqual(0, stopped.conflicts.len);
+    try s.call(.@"Git.Abort", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("Add d\nAdd c\nAdd b\nAdd a\n", try summaries(s, "work"));
+}
+
 // ---- picked lines ----
 
 /// The diff of `path` in the working tree of `repo`, with the changed lines whose text is one of

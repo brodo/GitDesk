@@ -1655,6 +1655,112 @@ test "a reorder or a squash warns of the force push only where it writes again a
     try expect(!j.app.commitsRewriteUpstream(&.{"a1"}));
 }
 
+test "a commit's menu edits its message: the dialog opens with it, and saving writes the commit again" {
+    const j = try inFourWith(.{});
+    defer j.destroy();
+    const described: []const t.CommitInfo = &.{
+        four[0],
+        .{ .sha = "c3", .summary = "More work", .description = "Why", .pushed = false, .tags = &.{} },
+        four[2],
+        four[3],
+    };
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = described, .changes = no_changes }) });
+    // Of c3, which the upstream lacks: the dialog holds its message, and saving rewords it.
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    try expect(try j.can(.@"commit.editMessage"));
+    j.send(.@"commit.editMessage", {});
+    try j.expectStack(&.{ .HistoryView, .EditCommitMessageDialog });
+    const model = (try j.shown()).top().view_model.EditCommitMessageDialog;
+    try expectEqualStrings("Edit Commit Message", model.title);
+    try expectEqualStrings("Save Message", model.primary);
+    const opened = try j.form(.EditCommitMessageDialog);
+    try expectEqualStrings("More work", opened.fields.summary.?);
+    try expectEqualStrings("Why", opened.fields.description.?);
+    // Without a summary it can't be saved.
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = " " } });
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "Better work", .description = "Because" } });
+    j.send(.@"dialog.submit", {});
+    const edit = (try j.request(.@"Op.EditCommitMessage")).request.@"Op.EditCommitMessage";
+    try expectEqualStrings("c3", edit.sha);
+    try expectEqualStrings("Better work", edit.summary);
+    try expectEqualStrings("Because", edit.description);
+    try expectEqualStrings("Better work", (try j.step(.@"Op.EditCommitMessage", .@"Git.Reword")).summary);
+    try expectEqualStrings("Editing the commit message\u{2026}", (try j.busy()).?);
+    try j.finishWith(.@"Op.EditCommitMessage", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }));
+    try j.expectStack(&.{.HistoryView});
+
+    // Of b2, which the upstream holds: the warning of the force push first, then the edit.
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.editMessage", {});
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "Add the app" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .EditCommitMessageDialog, .ConfirmRebaseForcePushDialog });
+    const warned = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
+    try expectEqualStrings("Edit Will Require Force Push", warned.title);
+    try expectEqualStrings("Begin Edit", warned.primary);
+    j.send(.@"dialog.submit", {});
+    const pushed = (try j.request(.@"Op.EditCommitMessage")).request.@"Op.EditCommitMessage";
+    try expectEqualStrings("b2", pushed.sha);
+    try expectEqualStrings("Add the app", pushed.summary);
+    try j.finishWith(.@"Op.EditCommitMessage", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }));
+    try j.expectStack(&.{.HistoryView});
+
+    try j.expectSteps(&.{ .@"Git.Reword", .@"Git.Status", .@"Git.Reword", .@"Git.Status" });
+
+    // Cancelled, nothing is written.
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
+    j.send(.@"commit.contextMenu", .{ .sha = "d4" });
+    j.send(.@"commit.editMessage", {});
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
+    try j.expectSteps(&.{});
+
+    // While commits are moved, the Commit menu's item is withheld.
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.reorder", {});
+    try expect(j.state().history.moving);
+    try expectEqualStrings("Finish moving the commits first", (try j.withheld(.@"commit.editMessage")).?.why);
+    try expectEqual(0, j.unresolved());
+}
+
+test "an older commit's message edited over changes asks to stash them first; HEAD's is amended over them" {
+    const j = try Journey.start(no_force_push_prompt);
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    // a1, older than HEAD: the question of the stash, then the stash, the edit and the restore.
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.editMessage", {});
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "The start" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .EditCommitMessageDialog, .StashBeforeRebaseDialog });
+    const asked = try stashAsked(j);
+    try expectEqualStrings("Stash Changes and Edit Message", asked.title);
+    j.send(.@"dialog.submit", {});
+    const stashed = (try j.request(.@"Op.StashAndEditMessage")).request.@"Op.StashAndEditMessage";
+    try expectEqualStrings("a1", stashed.sha);
+    try expectEqualStrings("The start", stashed.summary);
+    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try expectEqualStrings("a1", (try j.step(.@"Op.StashAndEditMessage", .@"Git.Reword")).sha);
+    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.Reword" = {} });
+    try j.finishWith(.@"Op.StashAndEditMessage", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reword", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+
+    // b2, HEAD: amended at once, and the changes stay where they are.
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.editMessage", {});
+    const explained = (try j.shown()).top().view_model.EditCommitMessageDialog.explanation.?;
+    try expect(std.mem.endsWith(u8, explained, ", the last commit, is amended."));
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "Last" } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("b2", (try j.request(.@"Op.EditCommitMessage")).request.@"Op.EditCommitMessage".sha);
+    try j.finishWith(.@"Op.EditCommitMessage", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Reword", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+}
+
 /// The commits moved by the keyboard and the commit their place is right before, the one of the
 /// row above it, as the history's model says them.
 fn expectMoving(j: *Journey, shas: []const []const u8, before: ?[]const u8) !void {

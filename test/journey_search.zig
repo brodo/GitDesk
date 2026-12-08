@@ -72,8 +72,12 @@ test "a search lists the commits of the whole history it found, in pages, and an
     j.send(.@"commit.select", .{ .shas = &.{"f3"} });
     try expectEqualStrings("f3", (try j.modelOf(.HistoryView)).commit.?.sha);
     try expectEqualStrings(
-        "Clear the search to reorder the history's commits",
+        "Clear the search to change the history's commits",
         (try j.withheld(.@"commit.reorder")).?.why,
+    );
+    try expectEqualStrings(
+        "Clear the search to change the history's commits",
+        (try j.withheld(.@"commit.editMessage")).?.why,
     );
 
     // The next page is of the same search, from where it started.

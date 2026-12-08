@@ -242,14 +242,15 @@ fn selectedCommitsWords(comptime name: []const u8) []const u8 {
     const words = .{
         .{ "moving", "Finish moving the commits first" },
         .{ "otherBranch", "Check out the branch shown to change its commits" },
-        .{ "comparing", "Clear the comparison to reorder the history's commits" },
-        .{ "searching", "Clear the search to reorder the history's commits" },
+        .{ "comparing", "Clear the comparison to change the history's commits" },
+        .{ "searching", "Clear the search to change the history's commits" },
         .{ "notOne", "Select one commit" },
         .{ "noneSelected", "Select the commits to reorder" },
         .{ "notHead", "Only the latest commit of the branch can be amended" },
         .{ "head", "The latest commit of the branch is checked out already" },
         .{ "pushed", "The remote has this commit: reset to one that is not pushed" },
         .{ "notRewritable", "A merge commit is in the way: reorder commits after the last merge" },
+        .{ "afterMerge", "A merge commit is in the way: edit the message of a commit after the last merge" },
         .{ "untagged", "The commit has no tag" },
     };
     for (words) |w| if (std.mem.eql(u8, w[0], name)) return w[1];

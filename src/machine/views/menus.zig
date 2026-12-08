@@ -192,6 +192,7 @@ pub const views: []const uim.def.View = &.{
             // A merge from the commit up to HEAD is not written again (ADR 0108). It starts a move
             // of commits by the keyboard in the history (ADR 0184).
             .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .commitReorderable },
+            .{ .name = .@"commit.editMessage", .do = .to(.EditCommitMessageDialog), .when = .canEditMessage },
             // The conditions of the menu bar's items, which are given the commit selected, read
             // the menu's commit (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
             .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit"), .when = .oneCommitOfCurrentSelected },

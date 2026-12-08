@@ -87,6 +87,7 @@ pub const renameKeepsRemote = form_dialogs.renameKeepsRemote;
 pub const renameRemote = form_dialogs.renameRemote;
 pub const remoteUrlOf = form_dialogs.remoteUrlOf;
 pub const tagAt = form_dialogs.tagAt;
+pub const editMessageOf = form_dialogs.editMessageOf;
 pub const no_remote = form_dialogs.no_remote;
 pub const noRemoteToPublish = form_dialogs.noRemoteToPublish;
 pub const save_and_publish = form_dialogs.save_and_publish;

@@ -28,7 +28,8 @@ Why: [ADR 0042](adr/index.md#0042).
       `Git.CheckoutDetached` for a commit without a branch
     - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
       `Git.Rebase`, `Git.CherryPick`, `Git.ResetMixed`
-    - commits of the current branch written again: `Git.Reorder`, `Git.Squash`
+    - commits of the current branch written again: `Git.Reorder`, `Git.Squash`, and `Git.Reword`
+      for a commit's message, which amends HEAD's alone
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
     - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
     - the remotes: `Git.SetRemote` for the URL of a remote by its name, which adds one that is
@@ -671,7 +672,8 @@ How an executor works:
   conflicts a rewrite stopped at show in place of both (`StashConflict.Route`) (ADR 0247). Its
   submit leads by
   them (`StashBeforeRebase.Route`) to `Op.StashAndRebase`, `Op.StashAndReorder`,
-  `Op.StashAndSquash` or `Op.StashAndPull`, which stash as a switch does (`Git.StashPush`), run
+  `Op.StashAndSquash`, `Op.StashAndEditMessage` or `Op.StashAndPull`, which
+  stash as a switch does (`Git.StashPush`), run
   the command of the operation they stand for with its request and its errors, and restore the
   changes (`Git.StashPop`). A rebase's base is the one of the rebase dialog under the question,
   or the compared branch; a reorder's commits are the drag's, or those moved by the keyboard.

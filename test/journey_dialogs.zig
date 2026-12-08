@@ -1190,6 +1190,7 @@ test "every dialog with a form has a title and a primary button, and a label per
         // Titled by the pane shown, with no button that saves (ADR 0260).
         .{ .AppSettingsDialog, "Integrations", "" },
         .{ .SquashDialog, "Squash Commits", "Squash Commits" },
+        .{ .EditCommitMessageDialog, "Edit Commit Message", "Save Message" },
     };
     inline for (table) |row| {
         const view: M.View = row[0];
