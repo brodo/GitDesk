@@ -593,9 +593,9 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   real git, and what git and ssh ask a program for credentials, and the executors asking
   through the askpass helper
 - `build.zig`: Builds and tests GitDesk's Zig side
-- `.github/workflows/`: The jobs of GitHub Actions: the daily simulation, and the full suite on
-  each push to `main`; `.github/actions/zig-packages` fetches Zig's packages for them, through a
-  cache kept between runs
+- `.github/workflows/`: The jobs of GitHub Actions: the daily simulation, and the full suite and
+  the smoke test on each push to `main`; `.github/actions/zig-packages` fetches Zig's packages for
+  them, through a cache kept between runs
 
 ## Building and testing
 
@@ -671,7 +671,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 33 parts, each in sessions of its own on a repository and a state of its
+without a person in 39 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a
@@ -682,7 +682,10 @@ the askpass helper of the bundle and a quit as the app starts. The head of the s
 each part drives. It needs the display awake. `zig build smoke -- <part> …` runs the parts
 named alone, such as `split` or `history`, and `shells/macos/smoke.sh --list` names them all.
 A failure names the part, the command of `smoke.sh` that failed and the folder of the part, and
-a failed session the command of its UI script and why, with a PNG of the window.
+a failed session the command of its UI script and why, with a PNG of the window. A job of GitHub
+Actions runs it on each push to `main` (`.github/workflows/smoke-test.yml`), on a Mac GitHub
+hosts, a part at a time; its summary names each part that failed with the command that runs it
+alone, and its artifact `smoke-test` holds the snapshots and the logs of each part.
 
 When `GITDESK_RECORD` names a file, GitDesk records the session there, a line as each message
 is done, so a session that crashes leaves every message but the last

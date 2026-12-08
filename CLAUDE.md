@@ -20,8 +20,8 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `bench/`: what the view models cost; `results/`: the runs of the planted faults
 - `docs/adr/`: decisions, numbered `NNNN-slug.md`
 - `.github/workflows/`: the jobs of CI: `zig build test-sim-daily` each day, `zig build test`
-  on each push to `main`, and the smoke test's spike, started by hand; `.github/actions/`: the
-  step they share, which keeps Zig's packages between runs
+  and the smoke test on each push to `main`; `.github/actions/`: the step they share, which
+  keeps Zig's packages between runs
 
 ## The library
 

@@ -224,7 +224,7 @@ The levels are the library's. GitDesk's tests at each level:
     A UI script the app can't read as UTF-8 ends it at once with exit code 1, and says so: the
     script names a variable in braces where a character outside ASCII follows it, which the
     bash of macOS reads as part of the name in a locale of UTF-8, as a hosted runner's is
-  - Trace: with `GITDESK_UI_TRACE=1`, which the spike of `.github/workflows/smoke-spike.yml`
+  - Trace: with `GITDESK_UI_TRACE=1`, which the job of `.github/workflows/smoke-test.yml`
     sets, the UI script writes each command it starts to stderr, once, with the seconds since
     the app started (`ui trace: 1.52 s: click welcome.finish`), and a timer of its own, off the
     main thread, names a command it has been at for 30 seconds, and again every 30, with what
@@ -395,12 +395,27 @@ they are fixed; where no seed failed, it points to the log. Its artifact `histor
 `zig-out/histories/` and the run's log, as the daily job's does. uim's repository runs its
 suite so too, in its own job; uim takes no package.
 
-The daily job, the full suite's and the spike of the smoke test
-(`.github/workflows/smoke-spike.yml`) fetch through `.github/actions/zig-packages`, which keeps
+The job `.github/workflows/smoke-test.yml` runs the smoke test of the macOS shell on each push
+to `main`, and by hand from the Actions page, where it takes the parts to run, on GitHub's
+hosted runner `xcode-27`, on Apple silicon: the shell is built with the SDK of macOS 27, which
+the runner `macos-26` lacks. A newer push cancels the run of the same branch that is still
+going. It prints what the runner has first, the versions, the display, the session and the app
+in front, and the screen. It builds the app once, then runs each part as a
+`zig build smoke -- <part>` of its own, with no slot and with the trace on, so that a part that
+fails ends no other: the whole takes some 40 minutes, a part is ended after 7, and an app a part
+left is ended after it. The job is green only where every part passed. Its artifact
+`smoke-test`, kept 30 days whether the run passed or failed, holds each part's log as
+`<part>.log`, and in `<part>/` the window's snapshots, the UI scripts and the sessions' logs,
+with what a session that hung left; the snapshots of a change of layout are looked at there. The
+job's summary says each part's outcome and time, and of each part that failed the lines of the
+UI script and of `smoke.sh` that say why, and `tools/slot.sh smoke zig build smoke -- <part>`,
+which runs it alone.
+
+The daily job, the full suite's and the smoke test's fetch through `.github/actions/zig-packages`, which keeps
 Zig's packages between runs in a cache of GitHub Actions: the archives of Zig's global cache,
 `p/`, from which Zig unpacks a package into `zig-pkg/` without a server. Its key is the
 runner's platform, Zig's version and the hash of `build.zig.zon` and
-`third_party/*/build.zig.zon`, which name each package by hash; the two jobs on macOS share it,
+`third_party/*/build.zig.zon`, which name each package by hash; the jobs on macOS share it,
 and the daily one, whose build takes no lazy package of the Mac's, has its own. The step
 restores the cache, runs `zig build --fetch` and `zig build -l`, which configures the build and
 so fetches the lazy packages it takes, and where the key was not found saves the archives of the
