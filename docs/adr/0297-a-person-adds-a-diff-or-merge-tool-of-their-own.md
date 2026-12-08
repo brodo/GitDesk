@@ -18,7 +18,9 @@ diffs, merges or both, and a launch script of the person's runs it with the file
 LOCAL and REMOTE, and BASE and MERGE_RESULT for a merge (Tower's help, *Custom Diff & Merge
 Tools*, Mac).
 
-**What is recommended.** Under the two pop-ups, a button **Custom Tools…** opens a sheet with a
+## Decision
+
+Under the two pop-ups, a button **Custom Tools…** opens a sheet with a
 list of the tools the person added, with + and − under it, as Templates has. A tool selected has
 **Name** ("Beyond Compare"), **Diff command** and **Merge command**, each a line of `sh` in
 which `$LOCAL`, `$REMOTE`, `$BASE` and `$MERGED` are the files, as git's `difftool.<tool>.cmd`
