@@ -94,7 +94,8 @@ final class DiffPane {
                       path: text(image.path), prefix: "diff.name")
         }
         header.isHidden = diff == nil && image == nil
-        placeholder.stringValue = text(gd_DiffArea_text(area.tag))
+        // A file stored with Git LFS has words of its own, with its size.
+        placeholder.stringValue = text(area.lfs?.pointee.text ?? gd_DiffArea_text(area.tag))
         empty.isHidden = diff != nil || image != nil
     }
 }

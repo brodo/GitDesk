@@ -500,6 +500,7 @@ fn diffArea(
     const hunks = loaded.hunks;
     const file: t.Path = .{ .path = app.selection.file.get().? };
     if (loaded.content == .image) return .{ .image = image_diffs.view(a, file, loaded, app.shared.image_compare) };
+    if (loaded.content == .lfs) return .{ .lfs = .{ .text = lfs.diffText(a, loaded.lfsSizes) } };
     const marks = app.marks(a, kind);
     const shown: t.DiffView = .{
         .path = file.path,

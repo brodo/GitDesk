@@ -142,7 +142,16 @@ pub const DiffHunk = struct {
 
 /// What a diff holds: the lines of a text file, the versions of an image, or none, because the
 /// file is binary or its patch, or a version of its image, is longer than the executor reads.
-pub const DiffContent = enum { text, binary, image, tooLong };
+/// What a diff of a file is of: lines of text, a binary file, an image, a patch longer than is
+/// read, or a pointer of Git LFS, which git holds in place of a file Git LFS stores.
+pub const DiffContent = enum { text, binary, image, tooLong, lfs };
+
+/// The sizes of the files a diff of a pointer of Git LFS stands for, in bytes: the old file's,
+/// null where the diff adds it, and the new file's, null where it deletes it.
+pub const LfsSizes = struct {
+    before: ?u64 = null,
+    after: ?u64 = null,
+};
 
 /// A format of image whose diff shows the image, by the extension of its file, as GitHub Desktop
 /// has them (`imageFileExtensions` of `app/src/lib/git/diff.ts`, docs/decisions.md).
@@ -476,6 +485,13 @@ pub const ImageDiffView = struct {
     sizeChanged: SizeChange = .same,
 };
 
+/// The diff of a file stored with Git LFS, which shows no lines: what it says in their place.
+pub const LfsDiffView = struct {
+    /// The words of `DiffArea.text`, and on a line of its own the file's size, or the old size and
+    /// the new one: "Size: 4.2 MiB", "Size: 1.5 MiB → 4.2 MiB".
+    text: []const u8,
+};
+
 /// What the diff area of the changes view, the history or the stash shows:
 /// the rows of a diff, or why there are none.
 pub const DiffArea = union(enum) {
@@ -490,6 +506,8 @@ pub const DiffArea = union(enum) {
     image: ImageDiffView,
     /// The selected file is binary.
     binary,
+    /// The selected file is stored with Git LFS: its diff is of the pointer git holds.
+    lfs: LfsDiffView,
     /// The patch of the selected file is longer than the executor reads.
     tooLong,
     /// The diff of the selected file has no lines, such as an empty new file.
@@ -511,6 +529,7 @@ pub const DiffArea = union(enum) {
             .loading => "Loading the changes\u{2026}",
             .nothingSelected => "Select a file to see its changes",
             .lines, .image => "",
+            .lfs => "This file is stored with Git LFS",
             .binary => "This is a binary file",
             .tooLong => "This diff is too long to show",
             .noLinesChanged => "No lines changed",
@@ -680,6 +699,8 @@ pub const LoadedDiff = struct {
     /// Of the diff of one commit without a file, the commit's signature, as git checks it; null
     /// for a commit that is not signed, and for any other diff.
     signature: ?Signature = null,
+    /// The sizes of the files of a diff of the content `lfs`, which has no hunks.
+    lfsSizes: LfsSizes = .{},
 
     /// A line of the file is not shown: a hunk can still grow up or down.
     pub fn canExpand(diff: LoadedDiff) bool {

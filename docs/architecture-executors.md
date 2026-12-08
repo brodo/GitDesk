@@ -421,6 +421,9 @@ How an executor works:
   (`Image.logged`). A version longer than `diff_cap` makes the diff `tooLong`, and one with
   neither version, such as of a file the working tree lost meanwhile, is a binary's
   ([decisions](decisions.md)).
+  A patch of one hunk whose old lines and new lines, each side that has any, are a whole pointer
+  of Git LFS, its version line first and a `size`, has the content `lfs` and no hunks: the sizes
+  of the files the pointers stand for are `LoadedDiff.lfsSizes` (`patch.lfsSizes`).
   The lines of a diff of one file carry their colours, `DiffLine.syntax`, spans of a
   `SyntaxScope` each (`diff_syntax.zig`,
   [ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)): every patch is read with

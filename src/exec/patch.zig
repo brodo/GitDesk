@@ -281,6 +281,51 @@ pub fn expanded(a: Allocator, lines: []const t.DiffLine, shown: []const t.LineSp
     return hunks.items;
 }
 
+const LfsSizes = t.LfsSizes;
+
+/// The sizes of the files `hunks` change where they are of a pointer of Git LFS, which git holds
+/// in place of a file Git LFS stores: one hunk, whose old and new lines, those of each side that
+/// has any, are a whole pointer, its version, its other keys and its `size` (the specification
+/// of Git LFS, `docs/spec.md`). Null for any other diff.
+pub fn lfsSizes(hunks: []const t.DiffHunk) ?LfsSizes {
+    if (hunks.len != 1) return null;
+    var old: Pointer = .{};
+    var new: Pointer = .{};
+    for (hunks[0].lines) |line| {
+        if (line.kind != .added and !old.add(line.text)) return null;
+        if (line.kind != .removed and !new.add(line.text)) return null;
+    }
+    const sizes: LfsSizes = .{ .before = old.size() orelse return null, .after = new.size() orelse return null };
+    return if (sizes.before == null and sizes.after == null) null else sizes;
+}
+
+/// The lines of a side of a diff, read as a pointer of Git LFS.
+const Pointer = struct {
+    lines: u32 = 0,
+    bytes: ?u64 = null,
+
+    const version = "version https://git-lfs.github.com/spec/v1";
+
+    /// Reads `text`, the next line; false where it is none of a pointer's.
+    fn add(pointer: *Pointer, text: []const u8) bool {
+        defer pointer.lines += 1;
+        if (pointer.lines == 0) return std.mem.eql(u8, text, version);
+        const space = std.mem.findScalar(u8, text, ' ') orelse return false;
+        const key = text[0..space];
+        if (key.len == 0) return false;
+        for (key) |c| if (!std.ascii.isLower(c) and !std.ascii.isDigit(c) and c != '.' and c != '-') return false;
+        if (std.mem.eql(u8, key, "size"))
+            pointer.bytes = std.fmt.parseInt(u64, text[space + 1 ..], 10) catch return false;
+        return true;
+    }
+
+    /// The size the pointer names: null for a side with no lines; none where it is no whole pointer.
+    fn size(pointer: Pointer) ??u64 {
+        if (pointer.lines == 0) return @as(?u64, null);
+        return if (pointer.bytes) |bytes| @as(?u64, bytes) else null;
+    }
+};
+
 // ---- tests ----
 
 const expect = std.testing.expect;
@@ -502,4 +547,40 @@ test "the hunks of a patch say whether they grow up and down, to the first line,
     try expectEqual(true, lastEndsFile(emptied.hunks));
     grow(emptied.hunks, true);
     try expectEqual(.{ false, false }, .{ emptied.hunks[0].growsUp, emptied.hunks[0].growsDown });
+}
+
+test "a diff of a pointer of Git LFS gives the sizes of the files it stands for" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const changed = try parse(a,
+        \\@@ -1,3 +1,3 @@
+        \\ version https://git-lfs.github.com/spec/v1
+        \\-oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393
+        \\-size 12345
+        \\+oid sha256:6ae8a75555209fd6c44157c0aed8016e763ff435a19cf186f76863140143ff72
+        \\+size 4404019
+        \\
+    );
+    try expectEqual(LfsSizes{ .before = 12345, .after = 4404019 }, lfsSizes(changed.hunks).?);
+    const added = try parse(a,
+        \\@@ -0,0 +1,3 @@
+        \\+version https://git-lfs.github.com/spec/v1
+        \\+oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393
+        \\+size 12345
+        \\
+    );
+    try expectEqual(LfsSizes{ .after = 12345 }, lfsSizes(added.hunks).?);
+    // A file whose lines look like a pointer's and are none, and one that holds more.
+    const text = try parse(a, "@@ -1,2 +1,2 @@\n version 1\n-size 3\n+size 4\n");
+    try expectEqual(null, lfsSizes(text.hunks));
+    const more = try parse(a,
+        \\@@ -0,0 +1,4 @@
+        \\+version https://git-lfs.github.com/spec/v1
+        \\+oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393
+        \\+size 12345
+        \\+And then, some prose.
+        \\
+    );
+    try expectEqual(null, lfsSizes(more.hunks));
 }

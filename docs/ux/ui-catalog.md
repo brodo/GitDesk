@@ -616,6 +616,10 @@ this repository. Here are some friendly suggestions for what to do next." It hol
     *Collapse Expanded Lines* once the file was asked for whole
     ([conventions](macos-conventions.md#selecting-and-copying-a-diffs-text))
   - Actions: `diff.copy`, `diff.text.selectAll`, `diff.expandWholeFile`, `diff.collapseExpanded`
+- The diff of a file stored with Git LFS (`DiffArea.lfs`)
+  - Kind: placeholder
+  - Notes: "This file is stored with Git LFS", over "Size: 4.2 MiB" for a file added or deleted,
+    or "Size: 1 KiB → 4.2 MiB" for one changed, in place of the lines of the pointer git holds
 - `BinaryOrLargeFilePlaceholder`†
   - Kind: placeholder
   - Notes: "This diff is too large / binary file…", with *Show diff anyway*

@@ -157,6 +157,12 @@ test "the lines of a diff are kept, and the view lists them as rows" {
     try expectEqual(null, j.slice(a, .diffLines, 0, 5, null));
     try showDiff(j, .{ .path = "notes.txt", .content = .binary });
     try expectEqual(.binary, (try j.shown()).top().view_model.ChangesView.diff);
+
+    // A file stored with Git LFS shows no lines of its pointer: its sizes are said in their place.
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, .{ .path = "app.js", .content = .lfs, .lfsSizes = .{ .before = 1024, .after = 1536 } });
+    const lfs = (try j.shown()).top().view_model.ChangesView.diff.lfs;
+    try expectEqualStrings("This file is stored with Git LFS\nSize: 1 KiB \u{2192} 1.5 KiB", lfs.text);
 }
 
 test "the view model says what the diff area shows" {

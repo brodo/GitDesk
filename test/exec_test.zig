@@ -8651,6 +8651,13 @@ test "a file and an extension are tracked with Git LFS, and untracked" {
     _ = try s.commit(repo, message("Add the cover"), &.{ ".gitattributes", name });
     const stored = try s.git("work", &.{ "cat-file", "-p", "HEAD:art/big cover[1] #2.psd" });
     try expect(std.mem.startsWith(u8, stored, "version https://git-lfs.github.com/spec/v1\n"));
+    // Changed, its diff is of the pointers, which give the old size and the new one.
+    try s.write("work/art/big cover[1] #2.psd", "one\x00two\x00three\n");
+    const changed = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = name } }));
+    try expectEqual(.lfs, changed.content);
+    try expectEqual(t.LfsSizes{ .before = 8, .after = 14 }, changed.lfsSizes);
+    try expectEqual(0, changed.hunks.len);
+    try s.write("work/art/big cover[1] #2.psd", "one\x00two\n");
     // Untracked, each pattern's line goes, and the others stay.
     try s.call(.@"Git.LfsTrack", repo, .{ .pattern = escaped, .file = name, .untrack = true });
     try s.call(.@"Git.LfsTrack", repo, .{ .pattern = "*.psd", .untrack = true });

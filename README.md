@@ -360,7 +360,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([decisions](docs/decisions.md)), a changed file, or every file of its extension, tracked with
   Git LFS from its menu and the Branch menu, and untracked again, as Tower does, and a Git LFS
   that the search path lacks said in GitDesk's words
-  ([decisions](docs/decisions.md)),
+  ([decisions](docs/decisions.md)), the diff of a file stored with Git LFS saying so, with its
+  sizes, in place of the lines of its pointer,
   making and deleting a tag, a tag made in GitDesk waiting for the next push, which counts it on
   the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub
   Desktop does

@@ -30,6 +30,7 @@ pub fn area(shown: t.DiffView, loaded: t.LoadedDiff) t.DiffArea {
         .binary => .binary,
         .image => unreachable,
         .tooLong => .tooLong,
+        .lfs => unreachable,
     };
 }
 

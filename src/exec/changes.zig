@@ -174,6 +174,9 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         }
     else
         loaded;
+    // A file stored with Git LFS is a pointer in git, whose lines say nothing to read: its sizes are
+    // shown in their place.
+    if (patch_of.lfsSizes(read.hunks)) |sizes| return .{ .path = file, .content = .lfs, .lfsSizes = sizes };
     // git leaves a file out of the patch where white space alone changed, and where nothing did: a
     // new file, even an empty one, and a change of its mode alone are named. The same patch
     // showing white space tells which.

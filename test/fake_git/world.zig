@@ -2106,6 +2106,7 @@ fn checkDiff(world: *World, shown: *const Rt.OpenWindow, repo: *Repo, rt: *Rt, p
         .binary => .binary,
         .image => .image,
         .tooLong => .tooLong,
+        .lfs => .lfs,
     };
     if (area != expected) return problems.add("the diff of {s} has {d} rows, and the view shows {t}", .{
         path, rows, area,

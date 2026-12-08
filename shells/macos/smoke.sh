@@ -5165,6 +5165,23 @@ SCRIPT
 session
 test -f .git/hooks/pre-push
 test "$(git config --get filter.lfs.process)" = "git-lfs filter-process"
+# Committed with Git LFS and changed, its diff says so, with the old size and the new one, in place
+# of the lines of its pointer.
+git lfs track '*.psd' > /dev/null
+git add .gitattributes cover.psd
+git commit -qm "Add the cover"
+printf 'one\0two\0three\n' > cover.psd
+cat > "$tmp/script" <<SCRIPT
+click file:cover.psd
+expect diff.placeholder This file is stored with Git LFS
+expect diff.placeholder Size: 8 B → 14 B
+snapshot $out/44c-lfs-diff
+quit
+SCRIPT
+session
+# Git LFS no longer tracks it: the file, its content in place of the pointer committed, is a change.
+printf '' > .gitattributes
+git commit -qm "Untrack the cover" .gitattributes
 # Opened with the system's search path alone, as from the Finder, GitDesk finds no git-lfs, and
 # says so in its words.
 cat > "$tmp/script" <<SCRIPT

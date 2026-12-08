@@ -59,7 +59,7 @@ fn sizeChange(a: Allocator, old: u64, new: u64) []const u8 {
 
 /// `bytes` with the unit of 1024s it is at least one of, to two places without the zeros that end
 /// them, as GitHub Desktop's `formatBytes(bytes, 2)` words a size: "512 B", "4.2 KiB", "-1.25 MiB".
-fn formatBytes(buffer: []u8, bytes: i64) []const u8 {
+pub fn formatBytes(buffer: []u8, bytes: i64) []const u8 {
     const units = [_][]const u8{ "B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB" };
     const magnitude = @abs(bytes);
     var unit: usize = 0;
