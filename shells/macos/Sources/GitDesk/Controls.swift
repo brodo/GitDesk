@@ -156,9 +156,12 @@ final class FormField: NSObject, NSTextFieldDelegate {
     /// Takes a command of the field's editor, such as `insertNewline:` for Return or
     /// `cancelOperation:` for Escape, before the field does: true for one it took.
     var commands: (Selector) -> Bool = { _ in false }
+    /// What the field does after each edit is sent, as the commit form reports its caret.
+    var typed: () -> Void = {}
 
     func controlTextDidChange(_: Notification) {
         edited(field.stringValue)
+        typed()
     }
 
     func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -251,10 +254,13 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     var commands: (Selector, Bool) -> Bool = { _, _ in false }
     /// What the text does once it is left, after its last edit.
     var ended: () -> Void = {}
+    /// What the text does after each edit is sent, as the commit form reports its caret.
+    var typed: () -> Void = {}
 
     func textDidChange(_: Notification) {
         placeholder.isHidden = !text.string.isEmpty
         edited(text.string)
+        typed()
     }
 
     func textDidEndEditing(_: Notification) {

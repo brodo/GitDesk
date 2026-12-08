@@ -142,6 +142,23 @@ pub const FilterOptionToggle = struct {
     filterOption: FilterOption,
 };
 
+/// A text field of the commit form that completes a word as it is typed.
+pub const CommitField = enum { summary, description };
+
+/// `commit.complete`: what a field of the commit form holds before its caret, as the shell
+/// reports it with each keystroke, which the changes view's `completion` completes the word at the
+/// end of.
+pub const CompletionAt = struct {
+    commitField: CommitField,
+    beforeCaret: []const u8,
+};
+
+/// What `Op.Complete` reads of its action: where the caret is, or nothing for the list closed.
+pub const CompletionParams = struct {
+    commitField: ?CommitField = null,
+    beforeCaret: ?[]const u8 = null,
+};
+
 /// What `Op.FilterChanges` reads of its action: the text, or the option to toggle.
 pub const FilterParams = struct {
     filter: ?[]const u8 = null,

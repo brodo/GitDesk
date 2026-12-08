@@ -121,6 +121,11 @@ pub const views: []const uim.def.View = &.{
             // (docs/adr/index.md#0153).
             .{ .name = .@"changes.filter", .do = .to(.@"Op.FilterChanges"), .payload = t.ChangesFilter },
             .{ .name = .@"changes.filter.clear", .do = .to(.@"Op.FilterChanges"), .when = .filterHidesEveryFile },
+            // What a field of the commit form holds before its caret, with each keystroke, which
+            // the model's `completion` completes; and the list closed by Escape or a click
+            // elsewhere (docs/decisions.md).
+            .{ .name = .@"commit.complete", .do = .to(.@"Op.Complete"), .payload = t.CompletionAt },
+            .{ .name = .@"commit.completion.close", .do = .to(.@"Op.Complete") },
             .{
                 .name = .@"diff.expand",
                 .do = .to(.@"Op.LoadDiff"),

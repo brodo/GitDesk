@@ -16,6 +16,7 @@ const FilterOption = params.FilterOption;
 const Area = params.Area;
 const MaybeSha = params.MaybeSha;
 const CommitOption = params.CommitOption;
+const CommitField = params.CommitField;
 const MergeStrategy = params.MergeStrategy;
 const LeaveOrBring = params.LeaveOrBring;
 const SettingsPane = settings.SettingsPane;
@@ -304,6 +305,35 @@ pub const ChangesModel = struct {
     /// The commit just made, while it can be undone, in words: "Committed: Fix it".
     lastCommit: ?[]const u8 = null,
     banner: ?Banner = null,
+    /// The list under the caret of a field of the commit form, of what completes the word being
+    /// typed there; null while none shows (docs/decisions.md).
+    completion: ?Completion = null,
+};
+
+/// What a row of the commit form's completion list stands for.
+pub const CompletionKind = enum { issue, commit, file };
+
+/// What completes the word at the caret of a field of the commit form, as the shell reported it
+/// last (`commit.complete`): after `#` an issue, after `c:` a commit of the current branch, after
+/// `\` a changed file, the word starting the text, a line, or after a space or a tab.
+pub const Completion = struct {
+    /// The field the caret is in.
+    commitField: CommitField,
+    /// The word at the end of the text before the caret, its trigger with it, which a row
+    /// replaces: "#wor".
+    word: []const u8,
+    /// What completes it, the closest first, 25 at most, as GitHub Desktop lists them; never
+    /// empty.
+    items: []const CompletionItem,
+};
+
+pub const CompletionItem = struct {
+    kind: CompletionKind,
+    /// What the row inserts in place of the word: an issue as a commit's message links it ("#40",
+    /// "gh#40", "#2c41cac"), a commit's short sha, a file's path.
+    insert: []const u8,
+    /// What the row says after it: an issue's title, a commit's summary; empty for a file.
+    detail: []const u8,
 };
 
 pub const CommitList = struct {

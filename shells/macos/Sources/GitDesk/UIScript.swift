@@ -672,12 +672,15 @@ final class UIScript {
             default: fail("unknown modifier \(part)")
             }
         }
-        let named: [String: UInt16] = ["escape": 53, "return": 36, "up": 126, "down": 125, "delete": 51, "space": 49]
+        let named: [String: UInt16] = [
+            "escape": 53, "return": 36, "tab": 48, "up": 126, "down": 125, "left": 123, "right": 124,
+            "delete": 51, "space": 49,
+        ]
         // The other keys, each by the index of its character here.
         let layout = Array("asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.\0 `")
         guard let code = named[key] ?? (key.count == 1 ? layout.firstIndex(of: Character(key)).map(UInt16.init) : nil)
         else { fail("unknown key \(key)") }
-        if code == 126 || code == 125 { flags.formUnion([.maskNumericPad, .maskSecondaryFn]) }
+        if (123 ... 126).contains(code) { flags.formUnion([.maskNumericPad, .maskSecondaryFn]) }
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else {
             fail("no key event")
         }
@@ -1180,12 +1183,16 @@ final class UIScript {
                 NSApp.postEvent(event, atStart: false)
             }
         case "type":
+            // The caret after the text, as typing leaves it.
             if let view = find(argument) as? NSTextView {
                 view.string = rest.replacingOccurrences(of: "\\n", with: "\n")
+                view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
                 view.delegate?.textDidChange?(Notification(name: NSText.didChangeNotification, object: view))
             } else {
                 guard let field = find(argument) as? NSTextField else { return retry("no text field \(argument)") }
                 field.stringValue = rest
+                (field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: (rest as NSString).length,
+                                                                                 length: 0))
                 field.delegate?.controlTextDidChange?(
                     Notification(name: NSControl.textDidChangeNotification, object: field))
             }

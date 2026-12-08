@@ -60,6 +60,7 @@ const changes_filter = @import("app/filter.zig");
 const keyboard_move = @import("app/move.zig");
 const upstream = @import("app/upstream.zig");
 const fixups = @import("app/fixups.zig");
+const completions = @import("app/completion.zig");
 const commit_drafts = @import("app/drafts.zig");
 const shared_state = @import("app/shared.zig");
 pub const Shared = shared_state.Shared;
@@ -226,6 +227,9 @@ pub const Window = struct {
     /// The text of the filter of the list of repositories, held only where it has one. It is not
     /// saved, and stays while the window is open, as GitHub Desktop keeps it (docs/decisions.md).
     repository_filter: Held([]const u8) = .{},
+    /// What a field of the commit form held before its caret as the shell reported it last
+    /// (`commit.complete`), which the changes view's list completes; null once the list closed.
+    completing: Held(t.CompletionAt) = .{},
     /// The number of the last diff a call asked for. A diff is numbered when
     /// its step asks for it, so one asked for later has a higher number: its
     /// read began later, and what it read is newer.
@@ -383,6 +387,7 @@ pub const Window = struct {
         app.selection.description = .{};
         app.filter.text.clear();
         app.repository_filter.clear();
+        app.completing.clear();
         app.history.commits.deinit(app.gpa);
         app.history.compare_branch.clear();
         app.history.compare_asked.clear();
@@ -576,6 +581,10 @@ pub const Window = struct {
     pub const hasFixups = fixups.hasFixups;
     pub const oldestFoldedInto = fixups.oldestFoldedInto;
     pub const autosquashFolds = fixups.folds;
+
+    // ---- the word the commit form completes (app/completion.zig) ----
+
+    pub const completion = completions.completion;
 
     // ---- the selection (app/selection.zig) ----
 
@@ -1102,6 +1111,7 @@ pub const Window = struct {
         app.showHistory();
         app.filter.text.clear();
         app.filter.options = .empty;
+        app.completing.clear();
         app.created_branch.clear();
         // The commit form is that of the working tree opened: its draft, or an empty one.
         app.showDraft(if (app.draftTree()) |tree| app.shared.draftOf(tree) orelse .{} else .{});
@@ -1474,6 +1484,7 @@ test {
     _ = @import("app/commit_list.zig");
     _ = commit_history;
     _ = fixups;
+    _ = completions;
     _ = line_picks;
     _ = windows;
     _ = steps;

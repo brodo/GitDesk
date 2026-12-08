@@ -129,6 +129,9 @@
 #   fixup                the changes committed as the fixup and the squash of older commits from a
 #                        commit's menu, Autosquash withheld until then, and the menu bar's
 #                        Autosquash folding them in
+#   completion           the list under the commit form's caret of the issues after `#`, the
+#                        changed files after `\` and the commits after `c:`, closed and inserted by
+#                        the keys
 #   patches            a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
@@ -236,8 +239,8 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search file-history commit-links
 issue-commits reflog branches pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
-tags exports reorder squash edit-message fixup patches dialogs conflict-marks remote stash-files diff-tools
-custom-tools remote-branches remotes patch-files copying
+tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files
+diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
 quit-at-start"
 usage() {
@@ -3634,6 +3637,57 @@ test "$(git log -1 --format=%B | sed '/^$/d')" = "$(printf 'Count to ten\nCount 
 test "$(git show --format= --name-only HEAD)" = "ten.txt"
 test "$(git show --format= --name-only HEAD~1)" = "$(printf 'new.txt\nnumbers.txt')"
 test -z "$(git status --porcelain)"
+}
+
+# ---- a word completed in the commit form ----
+part_completion() {
+begin completion
+numbers_repo
+issue="$(git issue create -l todo "Spell every number" | sed -n 's/^Created issue //p')"
+short="$(printf %.7s "$issue")"
+older="$(git rev-parse --short=7 HEAD~1)"
+open_repo
+# The summary lists the issues after `#`, which ← closes, a caret moved without typing, and Escape
+# too, and the changed files after `\`, the
+# only one selected, which Return inserts with a space after it. The description lists the commits
+# after `c:`, the newest first, ↓ selects the older and Tab inserts it; Return inserts the issue
+# by `#` and its short id, as it has no number. git's log has the message with what was inserted.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click commit.summary
+type commit.summary Count #spell
+rows completion.list 1
+snapshot $out/14r-completion-issues
+key left
+gone completion.list
+type commit.summary Count #spel
+rows completion.list 1
+key escape
+gone completion.list
+type commit.summary Count in \ne
+rows completion.list 1
+snapshot $out/14s-completion-files
+key return
+gone completion.list
+click commit.description
+type commit.description Over c:
+rows completion.list 2
+snapshot $out/14t-completion-commits
+key down
+key tab
+gone completion.list
+type commit.description Over $older #spell
+rows completion.list 1
+key return
+gone completion.list
+click commit.submit
+rows changes.files 0
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%s)" = "Count in new.txt"
+test "$(git log -1 --format=%b | sed '/^$/d')" = "Over $older #$short"
+test "$(git show --format= --name-only HEAD)" = "new.txt"
 }
 
 # ---- a patch that is not applied, and an edit stop ----

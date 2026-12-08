@@ -53,6 +53,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let diff: DiffPane
     private let summary: FormField
     private let details: FormTextView
+    /// The list under the caret of the summary or the description, of what completes the word
+    /// being typed, as the model's `completion` lists it.
+    private let completionList = CompletionList()
     /// The error and the hint of each field, under it, as a form's field has them: such as a
     /// summary longer than git's habit.
     private let summaryError = errorLabel(identifier: "commit.error")
@@ -120,6 +123,16 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         amendRow = row([amending, cancelAmend], spacing: 8)
         diff = DiffPane(core: core, notice: "changes.notice")
         super.init()
+
+        // Each keystroke in the summary and the description reports the text before the caret,
+        // which the model's `completion` completes; the list takes the keys it moves by.
+        summary.typed = { [weak self] in self?.reportCaret(GD_CommitField_summary) }
+        details.typed = { [weak self] in self?.reportCaret(GD_CommitField_description) }
+        summary.commands = { [weak self] selector in self?.completionList.command(selector) ?? false }
+        details.commands = { [weak self] selector, _ in self?.completionList.command(selector) ?? false }
+        summary.ended = { [weak self] in self?.completionList.close() }
+        details.ended = { [weak self] in self?.completionList.close() }
+        completionList.dismissed = { core.send(gd_send_commit_completion_close) }
 
         files.table.dataSource = self
         files.table.delegate = self
@@ -339,6 +352,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                 hint.isHidden = hint.stringValue.isEmpty
             }
         }
+        showCompletion(model)
         commit.title = text(model.commitButton)
         commit.enable(shown)
         commitOptions.enable(shown)
@@ -405,6 +419,36 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         guard let shown, shown.can(GD_ACTION_changes_filter), filter.stringValue != filterSent else { return }
         filterSent = filter.stringValue
         core.send(filter.stringValue, gd_send_changes_filter)
+    }
+
+    // ---- the word completed in the commit form ----
+
+    /// The text editor of `field` while it is typed into: the summary's field editor, or the
+    /// description's text view.
+    private func editor(of field: gd_CommitField) -> NSTextView? {
+        let editor = field == GD_CommitField_summary ? summary.field.currentEditor() as? NSTextView : details.text
+        guard let editor, editor.window?.firstResponder === editor else { return nil }
+        return editor
+    }
+
+    /// Sends what `field` holds before its caret, which the core completes the word at the end of.
+    private func reportCaret(_ field: gd_CommitField) {
+        guard let editor = editor(of: field) else { return }
+        let text = editor.string as NSString
+        let before = text.substring(to: min(editor.selectedRange().location, text.length))
+        core.send(gd_send_commit_complete) { lend in gd_CompletionAt(commitField: field, beforeCaret: lend(before)) }
+    }
+
+    /// The list of the model's `completion` under the caret of its field, while that field is
+    /// typed into; none otherwise.
+    private func showCompletion(_ model: gd_ChangesModel) {
+        guard model.has_completion != 0, let editor = editor(of: model.completion.commitField) else {
+            return completionList.close()
+        }
+        let rows = list(model.completion.items, model.completion.items_len).map {
+            CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail))
+        }
+        completionList.show(Array(rows), word: text(model.completion.word), in: editor)
     }
 
     // ---- the file list ----

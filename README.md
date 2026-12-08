@@ -52,7 +52,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 133 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 81 views, 134 operations,
   93 effects, 26 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
@@ -182,7 +182,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   operation waits. The button Templates under the description fills the message from Git's
   Template or from one of GitDesk's own, kept in the settings' pane Templates, where a new
   installation has Conventional Commits, and ⌘Z takes it
-  back ([ADR 0292](docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). It
+  back ([ADR 0292](docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The summary
+  and the description complete a word as it is typed, in a list under the caret that the core
+  ranks: the issues after `#`, as GitHub Desktop does, the commits of the branch after `c:` and
+  the changed files after `\`, as Tower does. It
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was: the time the shell started the core at, which `minute` posts anew
   each minute; and a new repository's license names this year, of that time in the shell's
@@ -753,10 +756,11 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 59 parts, each in sessions of its own on a repository and a state of its
+without a person in 61 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
-history, its reorder, squash and fixup commits, the branches, the remotes' branches, the worktrees, a
+history, its reorder, squash and fixup commits, the words the commit form completes, the branches,
+the remotes' branches, the worktrees, a
 comparison, the tags, a commit exported as a ZIP and saved as a patch, a `git am` and rebases
 stopped at patches, a patch of the changes created and applied, the dialogs, the settings,
 what the menus copy, the Help menu, the windows of the keyboard shortcuts and About, what

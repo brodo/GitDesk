@@ -223,6 +223,9 @@ pub const operations: []const uim.def.Operation = &.{
     // Set the text of the filter of the list of repositories, which the window keeps, unsaved,
     // while it is open.
     .{ .name = .@"Op.FilterRepositories", .then = .stay, .mode = .concurrent },
+    // Hold what a field of the commit form has before its caret, which the changes view's list
+    // completes the word at the end of, or close the list.
+    .{ .name = .@"Op.Complete", .then = .stay, .mode = .concurrent, .params = t.CompletionParams },
     // Persist hide-whitespace and unified/split; white space hidden or shown reads the status and
     // the diff shown again, and a layout reads nothing. It changes no repository: it writes the
     // app's saved state, in that turn, and waits for no writer of the repository.

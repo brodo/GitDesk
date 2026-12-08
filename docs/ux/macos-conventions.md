@@ -631,6 +631,42 @@ the core's sentence in secondary text, "No issue matches". Escape and a click ou
 the text typed stays, the core's, and is selected when it opens again, so typing replaces it.
 While the core withholds the field's pick, the button is dimmed and opens nothing.
 
+## A word completed as it is typed
+
+[Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields),
+[Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),
+[Combo boxes](https://developer.apple.com/design/human-interface-guidelines/combo-boxes),
+[Token fields](https://developer.apple.com/design/human-interface-guidelines/token-fields)
+
+- **A field may suggest as people type,** as a token field and a combo box do, the most likely
+  first, without taking the focus from the field: people keep typing, and the suggestions follow.
+- **A suggestion is picked by the keyboard as well as by a click.**
+- The pages don't say how a word in the middle of a text is completed. AppKit's text view
+  completes the word at the caret with a list of plain words under it (`complete(_:)`, ⌥Esc),
+  one line each, with no second column. Xcode's code completion opens a list under the caret as
+  people type, its rows a symbol, the name and what it is, the first one selected, which ↑ and ↓
+  move while the focus stays in the editor, Return and Tab insert, and Escape closes; Mail's
+  address fields list matches under the field the same way.
+
+GitDesk: the commit form's summary and description complete an issue after `#`, a commit after
+`c:` and a changed file after `\`, each at the start of the text, a line or after a space, as
+GitHub Desktop and Tower take them (docs/decisions.md). The core reports what to list as people
+type: AppKit's completion list can't show the second column a row needs, an issue's title or a
+commit's summary, so the list is GitDesk's own, as Xcode's is: a borderless panel of the
+system's menu material under the caret's line, its leading edge at the start of the word being
+completed, a child window of the form's window that never becomes key, so the field keeps the
+focus. It is 360 points wide, and as tall as its rows up to eight, after which it scrolls; it
+moves above the line where the screen has no room below. A row shows the symbol of its kind
+(`number` for an issue, `smallcircle.filled.circle` for a commit, `doc` for a file), what is
+inserted in monospaced text and, after it, the title or summary in secondary text, cut at its
+end. The first row is selected, drawn in the accent colour as a list of the window with the focus
+draws its selection, though the panel is never key, its corners rounded inside the panel's as a
+menu's item under the pointer; ↓ and ↑ move the selection from the field, Return and Tab insert
+the row selected, a click inserts the row clicked, and the text typed since the trigger, the
+trigger with it, is replaced by what the row inserts and a space. Escape, a click elsewhere, the
+field losing the focus and a caret moved without typing close the list; it closes by itself while
+nothing matches. Return and Tab act on the field as ever while no list shows.
+
 ## A comment field under a text
 
 [Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),

@@ -44,6 +44,9 @@ in dark mode. What was done once says so.
   the commit shows the mark of one not pushed, both stay after a quit and a start, and a push
   takes them away ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md))
 - [ ] The filter's field of the changed files, its popover and the button that clears it
+- [ ] The commit form's completion list typed into by hand, on a keyboard of another layout too:
+  a click on a row inserts it, a click elsewhere and ← → close it, it opens above the line
+  near the screen's bottom, and VoiceOver reads its rows
 - [ ] The toolbar's items in the overflow menu as the window narrows, and a list or the diff
   settings opened from an item there (they open where the pointer is)
 - [ ] The toolbar's repository button with VoiceOver: it says "Current Repository" and the name

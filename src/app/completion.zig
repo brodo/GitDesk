@@ -1,0 +1,162 @@
+//! What the commit form completes as it is typed in: after a `#` an issue of the area Issues, after
+//! `c:` a commit of the current branch, after `\` a changed file, each where a word starts, as
+//! GitHub Desktop takes `#` (`issues-autocompletion-provider.tsx` of `desktop/desktop`) and Tower
+//! `c:` and `\` (docs/decisions.md). The shell reports the text of the field before its caret; the
+//! core lists what completes the word at its end, the closest first, as `fuzzy` ranks it, and
+//! what each row inserts in place of the word, its trigger with it. The functions of the window
+//! are the window's (`core.Window`), which names each.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const core = @import("../app.zig");
+const t = core.t;
+const must = uim.must;
+const fuzzy = @import("fuzzy.zig");
+const texts = @import("texts.zig");
+const Window = core.Window;
+
+/// The most rows a list holds, as GitHub Desktop's `DefaultMaxHits`.
+const most = 25;
+
+/// What starts a word that is completed, and what it completes.
+const triggers = [_]struct { []const u8, t.CompletionKind }{
+    .{ "#", .issue },
+    .{ "c:", .commit },
+    .{ "\\", .file },
+};
+
+/// The word at the end of a text, which starts with a trigger.
+const Word = struct {
+    kind: t.CompletionKind,
+    /// The word, its trigger with it, which a row replaces.
+    whole: []const u8,
+    /// What is typed after the trigger.
+    typed: []const u8,
+};
+
+/// The word at the end of `before` where it starts with a trigger; null for another. A word starts
+/// at the start of the text, of a line, or after a space or a tab, as GitHub Desktop's expression
+/// of an issue takes it.
+fn wordAt(before: []const u8) ?Word {
+    const start = if (std.mem.findLastAny(u8, before, " \t\r\n")) |at| at + 1 else 0;
+    const word = before[start..];
+    for (triggers) |trigger| if (std.mem.startsWith(u8, word, trigger[0])) {
+        return .{ .kind = trigger[1], .whole = word, .typed = word[trigger[0].len..] };
+    };
+    return null;
+}
+
+/// The list the commit form shows under its caret: what completes the word being typed where the
+/// shell last reported the caret. Null while none shows: the list was closed, the field no longer
+/// holds what the shell reported, as after a commit, the word starts with no trigger, or nothing
+/// completes it. Allocated in `a`.
+pub fn completion(a: Allocator, app: *const Window) ?t.Completion {
+    const at = app.completing.get() orelse return null;
+    const values = app.forms.get(.CommitMessageForm) orelse return null;
+    const text = switch (at.commitField) {
+        .summary => values.summary,
+        .description => values.description,
+    } orelse "";
+    if (!std.mem.startsWith(u8, text, at.beforeCaret)) return null;
+    const word = wordAt(at.beforeCaret) orelse return null;
+    const items = switch (word.kind) {
+        .issue => issues(a, app, word.typed),
+        .commit => commits(a, app, word.typed),
+        .file => files(a, app, word.typed),
+    };
+    if (items.len == 0) return null;
+    return .{ .commitField = at.commitField, .word = word.whole, .items = items };
+}
+
+/// A row and how close it is to what was typed.
+const Ranked = struct {
+    score: fuzzy.Score,
+    item: t.CompletionItem,
+
+    fn closer(_: void, x: Ranked, y: Ranked) bool {
+        return x.score.closer(y.score);
+    }
+};
+
+/// The rows of `ranked`, the closest first, those as close as each other in their order, `most` of
+/// them at most.
+fn closest(a: Allocator, ranked: []Ranked) []const t.CompletionItem {
+    std.mem.sort(Ranked, ranked, {}, Ranked.closer);
+    const out = must(a.alloc(t.CompletionItem, @min(ranked.len, most)));
+    for (out, ranked[0..out.len]) |*item, r| item.* = r.item;
+    return out;
+}
+
+/// The closer of two scores, either of which may be none.
+fn closer(x: ?fuzzy.Score, y: ?fuzzy.Score) ?fuzzy.Score {
+    const one = x orelse return y;
+    const other = y orelse return one;
+    return if (other.closer(one)) other else one;
+}
+
+/// The issues of the area Issues, in the list's order, by what is typed: the start of the number on
+/// the default mirror's forge or of the id, else the title as `fuzzy` ranks it. Each inserts what a
+/// commit's message links it by (`links.zig`): its number on the default mirror's forge (`#40`),
+/// else its id on its first forge (`gh#40`), else its short id after a `#`.
+fn issues(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
+    const read = app.issues.get() orelse return &.{};
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (read.issues) |issue| {
+        const number: ?[]const u8 = if (issue.number) |n| must(a.print("{d}", .{n})) else null;
+        const by_id = typed.len != 0 and (std.ascii.startsWithIgnoreCase(issue.id, typed) or
+            if (number) |n| std.mem.startsWith(u8, n, typed) else false);
+        const score = closer(if (by_id) .{ .tier = .prefix } else null, fuzzy.score(issue.title, typed)) orelse
+            continue;
+        const insert = if (number) |n|
+            must(a.print("#{s}", .{n}))
+        else if (issue.forgeIds.len != 0)
+            must(a.print("{s}#{d}", .{ issue.forgeIds[0].label, issue.forgeIds[0].number }))
+        else
+            must(a.print("#{s}", .{issue.shortId}));
+        const item: t.CompletionItem = .{ .kind = .issue, .insert = insert, .detail = issue.title };
+        must(ranked.append(a, .{ .score = score, .item = item }));
+    }
+    return closest(a, ranked.items);
+}
+
+/// The commits of the current branch the status read, newest first, by what is typed: the start of
+/// the sha, else the summary as `fuzzy` ranks it. Each inserts its short sha.
+fn commits(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (app.st().commits) |commit| {
+        const by_sha = typed.len != 0 and std.ascii.startsWithIgnoreCase(commit.sha, typed);
+        const score = closer(if (by_sha) .{ .tier = .prefix } else null, fuzzy.score(commit.summary, typed)) orelse
+            continue;
+        must(ranked.append(a, .{ .score = score, .item = .{
+            .kind = .commit,
+            .insert = texts.shortSha(commit.sha),
+            .detail = commit.summary,
+        } }));
+    }
+    return closest(a, ranked.items);
+}
+
+/// The changed files of the working tree, in the list's order, by what is typed: the path as
+/// `fuzzy` ranks it. Each inserts its path.
+fn files(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (app.st().changes) |change| {
+        const score = fuzzy.score(change.path, typed) orelse continue;
+        must(ranked.append(a, .{ .score = score, .item = .{ .kind = .file, .insert = change.path, .detail = "" } }));
+    }
+    return closest(a, ranked.items);
+}
+
+test "the word at the caret starts with a trigger where a word starts" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const expectEqual = std.testing.expectEqual;
+    try expectEqualStrings("4", wordAt("Fix #4").?.typed);
+    try expectEqualStrings("#4", wordAt("Fix #4").?.whole);
+    try expectEqual(t.CompletionKind.commit, wordAt("Undo\nc:ab").?.kind);
+    try expectEqualStrings("src/a", wordAt("See \\src/a").?.typed);
+    try expectEqualStrings("", wordAt("#").?.typed);
+    try expectEqual(null, wordAt("Fix#4"));
+    try expectEqual(null, wordAt("Fix 4"));
+    try expectEqual(null, wordAt("Fix #4 "));
+}

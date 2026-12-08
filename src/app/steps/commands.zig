@@ -336,6 +336,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.UpdatePartialSelection",
         .@"Op.FilterChanges",
         .@"Op.FilterRepositories",
+        .@"Op.Complete",
         .@"Op.SetCommitOption",
         .@"Op.SetMergeStrategy",
         .@"Op.ShowCompareTab",

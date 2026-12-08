@@ -197,6 +197,11 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             const text = call.action.@"repositoryList.filter".filter;
             if (text.len == 0) app.repository_filter.clear() else app.repository_filter.set(app.gpa, text);
         },
+        // What the field held before its caret, or the list closed (docs/decisions.md).
+        .@"Op.Complete" => switch (call.action) {
+            .@"commit.complete" => |at| app.completing.set(app.gpa, at),
+            .@"commit.completion.close" => app.completing.clear(),
+        },
         .@"Op.SetCommitOption" => app.commit_options.toggle(call.params.option),
         // Amend mode starts with the message of the commit it amends, and not where a conflict
         // waits, which would end it (`endAmendOffHead`).
