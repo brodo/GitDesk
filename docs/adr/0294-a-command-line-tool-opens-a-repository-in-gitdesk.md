@@ -29,7 +29,7 @@ forward and opens nothing, and a folder dropped on the app's icon in the Dock is
   `--version` say what it is. A command that can't be done exits with a code other than 0 and
   says why.
 
-**What is recommended.**
+## Decision
 
 - GitDesk › **Install Command Line Tool…**, after Settings…, as GitHub Desktop places it, makes
   `/usr/local/bin/gitdesk` a link to the tool inside the app, and the folder where a Mac has none
