@@ -97,13 +97,16 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Compare",
         },
     },
-    // git stash for the current branch, in place of the stash it had (ADR 0247).
+    // git stash for the current branch, in place of the stash it had (ADR 0247): every change, or
+    // the one file of the menu of a changed file, the others left (docs/decisions.md).
     .{
         .name = .@"Op.StashAll",
         .then = .to(.ChangesView),
+        .params = t.StashPath,
+        .request = t.StashPath,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.StashPush", .@"Git.Status", .@"Git.Diff" },
+        .effects = &.{ .@"Git.StashPush", .@"Git.StashFile", .@"Git.Status", .@"Git.Diff" },
     },
     // git stash pop. One that conflicts drops the stash and shows the changes, whose banner
     // opens the conflicts, as GitHub Desktop shows the changes with no dialog
@@ -113,6 +116,18 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.StashPop", .@"Git.Status", .@"Git.Diff" },
         .then = .to(.ChangesView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // The change of one file of the stash brought back into the working tree, as Tower applies a
+    // file of a stash: the stash stays (docs/decisions.md).
+    .{
+        .name = .@"Op.RestoreStashFile",
+        .effects = &.{ .@"Git.StashRestoreFile", .@"Git.Status", .@"Git.Diff" },
+        .then = .back,
+        // The file of its menu, or the one selected that the menu bar's item is given.
+        .params = t.MaybePath,
+        .request = t.Path,
         .keeps_of = kept.Of,
         .subject = true,
     },

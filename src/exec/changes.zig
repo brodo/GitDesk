@@ -388,20 +388,10 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
         try text.writer.writeAll(path);
         try text.writer.writeByte(0);
     }
-    const where = try writeInGitFolder(work, git.paths_file, "the paths", text.written());
+    const where = try work.writeInGitFolder(git.paths_file, "the paths", text.written());
     defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
     const from = try a.print("--pathspec-from-file={s}", .{where});
     _ = try r.out(&.{ literal, "add", "--all", from, "--pathspec-file-nul" });
-}
-
-/// Writes `data` to the file `name` of the git folder, and returns its path, which the caller
-/// deletes; one the disk refuses fails with words that name `what` it holds.
-fn writeInGitFolder(work: *Work, name: []const u8, what: []const u8, data: []const u8) ![]const u8 {
-    const r = &work.run;
-    const where = try r.gitPath(name);
-    Io.Dir.cwd().writeFile(work.io, .{ .sub_path = where, .data = data }) catch |e|
-        return r.fail("{s} can't be written to {s}, as {s}", .{ what, where, disk.why(e, .write) orelse return e });
-    return where;
 }
 
 /// Applies the patch of picked lines `request` names: to the index, the lines a commit takes,
@@ -419,7 +409,7 @@ pub fn apply(work: *Work, request: t.Patch) !void {
     var text: std.Io.Writer.Allocating = .init(a);
     for (request.files) |file| try writePatch(&text.writer, file);
 
-    const where = try writeInGitFolder(work, git.patch_file, "the patch", text.written());
+    const where = try work.writeInGitFolder(git.patch_file, "the patch", text.written());
     defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
 
     switch (request.action) {
@@ -538,7 +528,7 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
         try text.writer.writeByte(0);
     }
     if (text.written().len != 0) {
-        const where = try writeInGitFolder(work, git.paths_file, "the paths", text.written());
+        const where = try work.writeInGitFolder(git.paths_file, "the paths", text.written());
         defer Io.Dir.cwd().deleteFile(work.io, where) catch {};
         const from = try a.print("--pathspec-from-file={s}", .{where});
         _ = try r.out(&.{ literal, "checkout", "HEAD", from, "--pathspec-file-nul" });

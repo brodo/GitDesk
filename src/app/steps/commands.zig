@@ -259,8 +259,12 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             off,
             if (r.first) |sha| .{ .@"Git.UndoFirstCommit" = .{ .sha = sha } } else .@"Git.ResetSoft",
         },
-        .@"Op.StashAll" => &.{.@"Git.StashPush"},
+        // Every change, or the one file of a changed file's menu (docs/decisions.md).
+        .@"Op.StashAll" => &.{
+            if (r.stashPath) |path| .{ .@"Git.StashFile" = .{ .path = path } } else .@"Git.StashPush",
+        },
         .@"Op.RestoreStash" => &.{.@"Git.StashPop"},
+        .@"Op.RestoreStashFile" => &.{.{ .@"Git.StashRestoreFile" = r }},
         .@"Op.DiscardStash" => &.{ off, .@"Git.StashDrop" },
         // The box of the warning of a force push, and nothing else (ADR 0119).
         .@"Op.BeginRewrite", .@"Op.ConfirmAmend" => &.{off},

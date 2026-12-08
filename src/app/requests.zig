@@ -278,6 +278,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             } };
         },
         .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
+        .@"Op.StashAll" => .{ .stashPath = if (p.stashPath) |path| dupe(a, path) else null },
+        .@"Op.RestoreStashFile" => .{
+            .path = dupe(a, p.path orelse return invalid(op, "no file of the stash is named")),
+        },
         // The commit before the last is where the branch goes back to, and a branch of one commit
         // to none; its message goes into the form.
         .@"Op.UndoCommit" => undo: {

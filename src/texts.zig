@@ -324,6 +324,10 @@ pub const stashed_changes = "Stashed Changes";
 pub const restore = "Restore";
 pub const discard = "Discard";
 pub const restore_explanation = "Restore will move your stashed files to the Changes list.";
+// The menu of a changed file (`changes.file.stash`) and of a file of the stash
+// (`stashFile.restore`).
+pub const stash_file = "Stash File";
+pub const restore_file = "Restore File";
 
 // The banner's button of an operation that waits, or of conflicted files a command left, and View
 // › View Conflicts…: each opens the conflicts dialog.

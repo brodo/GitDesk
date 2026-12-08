@@ -125,6 +125,8 @@ pub const routed = [_]M.Effect{
     .@"Git.CheckoutDetached",
     // The stash, and tags.
     .@"Git.StashPush",
+    .@"Git.StashFile",
+    .@"Git.StashRestoreFile",
     .@"Git.StashDrop",
     .@"Git.Tag",
     .@"Git.TagDelete",
@@ -422,6 +424,8 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.BranchDelete" => ended(branches.delete(work, request)),
         .@"Git.CheckoutDetached" => branches.checkoutDetached(work, request.sha),
         .@"Git.StashPush" => stash.push(work),
+        .@"Git.StashFile" => stash.pushFile(work, request.path),
+        .@"Git.StashRestoreFile" => stash.restoreFile(work, request.path),
         .@"Git.StashDrop" => stash.drop(work),
         .@"Git.Tag" => tags.create(work, request),
         .@"Git.TagDelete" => tags.delete(work, request),

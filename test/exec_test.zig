@@ -5226,6 +5226,65 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try expectEqual(1, try stashCount(s, "work"));
 }
 
+test "a stash of one file leaves the others, and one file of a stash is brought back with the stash kept" {
+    // docs/decisions.md: Tower's "Stash <file>" and a change of a stash applied alone.
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/b.txt", "b, added\n");
+    _ = try s.git("work", &.{ "add", "b.txt" });
+    try s.write("work/new [1].txt", "new\n");
+    try s.write("work/other.txt", "other\n");
+
+    // One tracked file, then one git doesn't track, named as it is: the others stay, b.txt in the
+    // index too, and the second stash takes the place of the first, as the branch has one.
+    try expect((try s.call(.@"Git.StashFile", repo, .{ .path = "a.txt" })).stashed);
+    try expectEqualStrings("a\n", try s.read("work/a.txt"));
+    try expect((try s.call(.@"Git.StashFile", repo, .{ .path = "new [1].txt" })).stashed);
+    try expectEqual(1, try stashCount(s, "work"));
+    const stashed = try s.status(repo);
+    try expect(stashed.stash);
+    try expect(!try s.exists("work/new [1].txt"));
+    try expectFiles(&.{.{ .path = "new [1].txt", .kind = .new }}, stashed.stashFiles);
+    try expectChanges(&.{
+        .{ .path = "b.txt", .kind = .modified },
+        .{ .path = "other.txt", .kind = .untracked },
+    }, stashed.changes);
+    try expectEqualStrings("b.txt\n", try s.git("work", &.{ "diff", "--cached", "--name-only" }));
+
+    // The file git didn't track comes back, and the stash stays; again, the file is in the way.
+    try s.call(.@"Git.StashRestoreFile", repo, .{ .path = "new [1].txt" });
+    try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
+    try expectEqual(1, try stashCount(s, "work"));
+    const twice = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "new [1].txt" });
+    try expect(std.mem.indexOf(u8, twice, "already exists in working directory") != null);
+    try expectEqualStrings("new\n", try s.read("work/new [1].txt"));
+
+    // A tracked file of the stash comes back over the file as the commit has it, and is refused
+    // where the working tree changed the line the stash changes, which stays as it was.
+    _ = try s.git("work", &.{ "clean", "--quiet", "--force", "--", "new [1].txt" });
+    try s.write("work/a.txt", "a, changed\n");
+    try expect((try s.call(.@"Git.StashFile", repo, .{ .path = "a.txt" })).stashed);
+    try s.write("work/a.txt", "a, mine\n");
+    const changed = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "a.txt" });
+    try expect(std.mem.indexOf(u8, changed, "patch does not apply") != null);
+    try expectEqualStrings("a, mine\n", try s.read("work/a.txt"));
+    _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
+    try s.call(.@"Git.StashRestoreFile", repo, .{ .path = "a.txt" });
+    try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
+    try expectEqual(1, try stashCount(s, "work"));
+    // A file the stash doesn't hold is refused.
+    _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "b.txt" });
+
+    // A file git knows with no change makes no stash.
+    _ = try s.git("work", &.{ "checkout", "--", "a.txt" });
+    try expect(!(try s.call(.@"Git.StashFile", repo, .{ .path = "a.txt" })).stashed);
+    try expectEqual(1, try stashCount(s, "work"));
+}
+
 test "the diff of an image holds its versions, in the changes, a commit and the stash" {
     const s = try Sandbox.create();
     defer s.destroy();

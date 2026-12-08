@@ -1406,6 +1406,13 @@ pub fn leaveWork(
             const made = random.boolean() and r.changes.items.len != 0 and tipOf(r) != null;
             if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, r.changes.items, r.branch);
         },
+        // The same, of the one file.
+        .@"Git.StashFile" => if (repo) |r| if (changeOf(r, request.path)) |change| {
+            const made = random.boolean() and tipOf(r) != null;
+            if (made and !eql(r.branch, repo_file.detached)) try world.putAway(r, &.{change}, r.branch);
+        },
+        // git applies a patch whole or not at all.
+        .@"Git.StashRestoreFile" => {},
         // A cherry-pick that picked the first commit and waits with the rest.
         .@"Git.CherryPick" => if (repo) |r| if (random.boolean() and request.shas.len > 1) {
             const first: M.RequestOf(effect) = .{ .shas = request.shas[0..1], .branch = request.branch };
@@ -2873,6 +2880,40 @@ fn perform(
                 _ = repo.git.stashes.orderedRemove(i);
             };
             return .{ .stashed = made };
+        },
+        // As `Git.StashPush` does, of the one file: the others stay as they are, in the index and
+        // the working tree. A file of no change makes no stash, one git doesn't know neither.
+        .@"Git.StashFile" => {
+            const repo = try world.subjectRepo(subject);
+            if (eql(repo.branch, repo_file.detached))
+                return world.refuse("HEAD is detached: only a branch has a stash", .{});
+            try world.noneConflicted(repo);
+            const change = changeOf(repo, request.path) orelse return .{ .stashed = false };
+            if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
+            const older = stashOfBranch(repo, repo.branch);
+            try world.putAway(repo, &.{change}, repo.branch);
+            unchange(repo, request.path);
+            if (older) |i| _ = repo.git.stashes.orderedRemove(i);
+            return .{ .stashed = true };
+        },
+        // The stash's change of one file applied to the working tree, as `git apply` applies the
+        // patch, whole or not at all, and the stash kept: the fake refuses it where the working
+        // tree changed the file, or the last commit holds another version of it than the one the
+        // stash was made on.
+        .@"Git.StashRestoreFile" => {
+            const repo = try world.subjectRepo(subject);
+            const stash = &repo.git.stashes.items[try foundBranchStash(world, repo)];
+            const file = for (stash.files.items) |file| {
+                if (eql(file.path, request.path)) break file;
+            } else return world.fail("the stash holds no change of {s}", .{request.path});
+            const base: []const Entry = if (world.commitOf(stash.base)) |c| c.tree else &.{};
+            const moved = !std.meta.eql(blobIn(base, file.path), blobIn(world.headTree(repo), file.path));
+            if (changed(repo, file.path) or moved) {
+                return world.fail("error: patch failed: {s}:1\nerror: {s}: patch does not apply", .{
+                    file.path, file.path,
+                });
+            }
+            try bringBack(world, repo, stash, file);
         },
         // As git pops it (`popStash`), the current branch's, by its place on git's stack (ADR 0247).
         .@"Git.StashPop" => {

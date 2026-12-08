@@ -327,6 +327,8 @@ pub const OverwriteStashParams = struct {
     shas: ?[]const []const u8 = null,
     dropTarget: ?DropTarget = null,
     sha: ?[]const u8 = null,
+    /// The file a stash of `stash` takes alone.
+    stashPath: ?[]const u8 = null,
 };
 
 /// The params of `StashBeforeRebaseDialog`: what it was opened for, the commits a drag dropped
@@ -534,6 +536,12 @@ pub const CherryPickParams = struct {
 /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
 pub const MaybePath = struct {
     path: ?[]const u8 = null,
+};
+
+/// The file a stash takes alone, the changed file whose menu stashes it, as Tower's "Stash
+/// <file>" does; null where a stash takes every change (docs/decisions.md).
+pub const StashPath = struct {
+    stashPath: ?[]const u8 = null,
 };
 
 /// Where the dialog that creates a repository starts, its folder and its name, from the path the

@@ -26,8 +26,15 @@ enum SharedItems {
     static let changedFile = [
         SharedItem(title: GD_TEXT_discard_changes, id: "discard", action: GD_ACTION_changes_file_discard,
                    send: gd_send_changes_file_discard),
+        SharedItem(title: GD_TEXT_stash_file, id: "stashFile", action: GD_ACTION_changes_file_stash,
+                   send: gd_send_changes_file_stash),
         SharedItem(title: GD_TEXT_ignore_file, id: "ignore", action: GD_ACTION_changes_file_ignore,
                    send: gd_send_changes_file_ignore),
+    ]
+    /// A file of the stash's item that brings its change back, the stash kept.
+    static let stashFile = [
+        SharedItem(title: GD_TEXT_restore_file, id: "restoreFile", action: GD_ACTION_stashFile_restore,
+                   send: gd_send_stashFile_restore),
     ]
     /// A file's items that copy its path.
     static let filePath = [
@@ -87,13 +94,14 @@ enum SharedItems {
 
 @MainActor
 enum Menus {
-    /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
-    /// branch, a remote, a remote's branch, a worktree, an entry of the reflog and the gutter and
-    /// the text of a diff, the
-    /// remote's menu, the strategies of the merge of a comparison, the options of the next commit,
-    /// the commit templates, and the list of repositories.
+    /// The views a menu draws: the menus of a changed file, a file of a commit, a file of the
+    /// stash, a commit, a branch, a remote, a remote's branch, a worktree, an entry of the reflog
+    /// and the gutter and the text of a diff, the remote's menu, the strategies of the merge of a
+    /// comparison, the options of the next commit, the commit templates, and the list of
+    /// repositories.
     static func draws(_ view: gd_view_id) -> Bool {
-        [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
+        [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_StashFileContextMenu,
+         GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_RemoteContextMenu, GD_VIEW_RemoteBranchContextMenu,
          GD_VIEW_WorktreeContextMenu, GD_VIEW_ReflogEntryContextMenu,
          GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
@@ -208,6 +216,8 @@ enum Menus {
             open.trim()
         } else if shown.view == GD_VIEW_CommittedFileContextMenu {
             fileItems(open, shown: shown, core: core)
+        } else if shown.view == GD_VIEW_StashFileContextMenu {
+            open.add(SharedItems.stashFile, in: shown, core: core)
         } else if let model = gd_model_CommitContextMenu(top)?.pointee {
             commitItems(open, model, shown: shown, core: core)
         } else if shown.view == GD_VIEW_BranchContextMenu {
@@ -721,6 +731,8 @@ enum MainMenu {
                             gd_send_changes_discardAll, key: "\u{8}", modifiers: shifted))
         branch.addItem(item(GD_TEXT_stash_all_changes, GD_ACTION_changes_stashAll, gd_send_changes_stashAll,
                             key: "s", modifiers: shifted))
+        // The item of the menu of a file of the stash, for the one selected (ADR 0259).
+        addShared(SharedItems.stashFile, to: branch)
         branch.addItem(.separator())
         // The items of the menu of a changed file that change the changes, for the one selected
         // (ADR 0259); the one that ignores its extension is worded by the changes' model.

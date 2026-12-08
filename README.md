@@ -337,6 +337,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   drops, and whose view gives way to the changes as soon as it goes, under a sheet too, where a
   Discard drops nothing, as GitHub Desktop's does
   ([ADR 0247](docs/adr/0247-a-stash-is-of-the-branch-it-was-made-on-as-github-desktop-marks-it.md)),
+  a changed file stashed alone, the others left, and a file of the stash restored alone, the stash
+  kept, from their menus and the Branch menu, as Tower does ([decisions](docs/decisions.md)),
   making and deleting a tag, a tag made in GitDesk waiting for the next push, which counts it on
   the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub
   Desktop does
@@ -716,7 +718,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 51 parts, each in sessions of its own on a repository and a state of its
+without a person in 52 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder and squash, the branches, the remotes' branches, the worktrees, a

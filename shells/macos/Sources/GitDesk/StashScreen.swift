@@ -20,6 +20,7 @@ final class StashScreen: Screen {
         files = CommittedFileList(identifier: "stash.files", prefix: "stashFile") { path in
             core.send(path, gd_send_stashFile_select)
         }
+        files.contextMenu = { path in core.send(path, gd_send_stashFile_contextMenu) }
         diff = DiffPane(core: core)
         restore = ActionButton(GD_TEXT_restore, identifier: "stash.restore", stands: GD_ACTION_stash_restore) {
             core.send(gd_send_stash_restore)

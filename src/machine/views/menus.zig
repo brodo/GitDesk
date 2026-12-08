@@ -119,6 +119,28 @@ pub const views: []const uim.def.View = &.{
                 .do = .to(.@"Op.IgnorePath"),
                 .when = .pathHasExtension,
             },
+            // The file stashed alone, the others left, as Tower's "Stash <file>": given as the
+            // file the stash takes, it asks first where the branch has a stash, as Stash All
+            // Changes does (docs/decisions.md).
+            .{
+                .name = .@"changes.file.stash",
+                .do = .to(.@"StashAll.Route"),
+                .when = .fileStashable,
+                .given = t.StashPath,
+            },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
+    // Right-click on a file of the stash (params: path): its change brought back into the working
+    // tree, the stash kept, as Tower applies a file of a stash (docs/decisions.md).
+    .{
+        .name = .StashFileContextMenu,
+        .kind = .menu,
+        .global = true,
+        .requires = .{ .holds = .hasStash, .otherwise = .back },
+        .params = t.Path,
+        .actions = &.{
+            .{ .name = .@"stashFile.restore", .do = .to(.@"Op.RestoreStashFile") },
             .{ .name = .dismiss, .do = .back },
         },
     },

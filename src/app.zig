@@ -564,6 +564,7 @@ pub const Window = struct {
     const selectedCount = selections.selectedCount;
     const selectedRewritable = selections.selectedRewritable;
     pub const selectedCommitFile = selections.selectedCommitFile;
+    const selectedStashFile = selections.selectedStashFile;
     pub const diffShownOf = selections.diffShownOf;
     pub const showsSelectedCommits = selections.showsSelectedCommits;
     pub const listedCommitFiles = selections.listedCommitFiles;
@@ -835,7 +836,9 @@ pub const Window = struct {
     /// What an action is given where `view` takes it, with the view's params: the menu bar's
     /// items, the file or the one commit selected, which their menus hold as their params; Create
     /// Branch from Commit… of a commit's menu and Create Branch from Entry… of an entry's of the
-    /// reflog, its commit as the start; and the dialog that creates
+    /// reflog, its commit as the start; Stash File of a changed file's menu, its file as the one
+    /// the stash takes, and of the menu bar the one selected; the file of the stash selected; and
+    /// the dialog that creates
     /// a repository, opened from the one that adds one, where that one's path says to start
     /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
     pub fn given(
@@ -846,7 +849,11 @@ pub const Window = struct {
     ) M.GivenOf(view, action) {
         // No action of the app is given anything.
         return switch (view.?) {
-            .ChangesView => .{ .path = app.selectedChangedFile() },
+            .ChangesView => switch (action) {
+                .@"changes.file.stash" => .{ .stashPath = app.selectedChangedFile() },
+                else => .{ .path = app.selectedChangedFile() },
+            },
+            .StashView => .{ .path = app.selectedStashFile() },
             .HistoryView => switch (action) {
                 .@"file.reveal",
                 .@"file.openInEditor",
@@ -858,6 +865,8 @@ pub const Window = struct {
                 else => .{ .sha = app.selectedCommit() },
             },
             .CommitContextMenu, .ReflogEntryContextMenu => .{ .startPoint = params.sha },
+            // Stash File of a changed file's menu: its file, the one the stash takes.
+            .ChangedFileContextMenu => .{ .stashPath = params.path },
             // The path typed so far: its last part is the name, the folder around it the path.
             .AddLocalRepositoryDialog => at: {
                 const values = app.forms.get(.AddLocalRepositoryDialog) orelse break :at .{};

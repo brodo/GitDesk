@@ -242,6 +242,13 @@ pub fn selectedCommitFile(app: *const Window) ?[]const u8 {
     return app.selection.file.get();
 }
 
+/// The file of the stash selected, which Restore File of the menu bar is given there; null while
+/// none is (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub fn selectedStashFile(app: *const Window) ?[]const u8 {
+    if (app.selection.file_of != .stash) return null;
+    return app.selection.file.get();
+}
+
 /// The kind of the file whose diff is shown, which says the view that shows it; null while
 /// the diff of no file is: the diff of commits without a file shows their files.
 pub fn diffShownOf(app: *const Window) ?FileOf {

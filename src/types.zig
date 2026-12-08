@@ -164,6 +164,7 @@ pub const CopyParams = params.CopyParams;
 pub const ExportParams = params.ExportParams;
 pub const CherryPickParams = params.CherryPickParams;
 pub const MaybePath = params.MaybePath;
+pub const StashPath = params.StashPath;
 pub const NewRepositoryAt = params.NewRepositoryAt;
 pub const SetCommitOptionParams = params.SetCommitOptionParams;
 pub const SetMergeStrategyParams = params.SetMergeStrategyParams;

@@ -739,6 +739,21 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// Stash File names a changed file, the one its menu is of or the one the changes have
+        /// selected, and the changes can be stashed, as `changesOnBranch` holds: with no file named,
+        /// the menu bar's item doesn't call it (docs/decisions.md).
+        pub fn fileStashable(
+            _: []const u8,
+            view: ?View,
+            changes: bool,
+            conflicted: bool,
+            operation: ?t.Operation,
+            tip: t.Tip,
+            open: bool,
+        ) bool {
+            return changesOnBranch(view, changes, conflicted, operation, tip, open) == .yes;
+        }
+
         /// HEAD is detached, or on a branch without a commit: no stash is made (ADR 0247).
         pub fn notOnBranch(tip: t.Tip) bool {
             return tip != .branch;

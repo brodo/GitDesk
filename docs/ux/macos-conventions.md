@@ -1048,8 +1048,9 @@ captures the table's own line under a drag held over the same gaps beside the co
 - **In macOS a context menu opens on a secondary click,** or a click with Control; it is also
   called a contextual menu.
 
-GitDesk: the menus of a changed file, a file of a commit, a commit, a worktree, a branch and the
-gutter and the text of a diff are `NSMenu`s the shell fills from the core's view (`Menus.swift`);
+GitDesk: the menus of a changed file, a file of a commit, a file of the stash, a commit, a
+worktree, a branch and the gutter and the text of a diff are `NSMenu`s the shell fills from the
+core's view (`Menus.swift`);
 an item is there while the event offers its action, and absent otherwise, but for Copy in the
 menu of a diff's text, which is dimmed while nothing is selected. The menu shows no keys. A
 commit's menu has three groups: what writes a branch with the commit, Cherry-pick Commit… among
@@ -1059,7 +1060,8 @@ Patch… open the platform's save panel, a sheet of the window, titled by the it
 name the core proposes. The items of the menu of a diff's text are in
 Edit and View, and a branch's Check Out, Rename…, Copy Branch Name and Delete… in Branch, where
 Check Out acts on the branch shown and the others on the current branch. The items of the menus
-of a changed file and a file of a commit are in File and Branch, and a commit's in Commit, where
+of a changed file and a file of a commit are in File and Branch, a file of the stash's Restore
+File in Branch, and a commit's in Commit, where
 they act on what is selected (see [The menu bar](#the-menu-bar)); a worktree's and the gutter's,
 and a branch's Check Out in New Worktree…, Pin, Unpin and Export as ZIP…, are in no menu of the
 menu bar, as their rows and lines have no selection, nor is a commit's Export … as ZIP… of a tag
@@ -1150,9 +1152,10 @@ Branch" while none is), as the main views' models word it, and "Check Out" while
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
 Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
 Name, after Rename…, copies the current branch's name, as a branch's menu copies its own.
-File's items after Close, Branch's Discard Changes…, Ignore File (Add to .gitignore) and Ignore
-All *.txt Files (Add to .gitignore), and Commit's act on what the key window has selected: a
-changed file in the changes, a file of a commit or a commit in the history, as the item of its
+File's items after Close, Branch's Restore File, Discard Changes…, Stash File, Ignore File (Add
+to .gitignore) and Ignore All *.txt Files (Add to .gitignore), and Commit's act on what the key
+window has selected: a file of the stash, a changed file in the changes, a file of a commit or a
+commit in the history, as the item of its
 context menu acts on its own. Each is disabled, not hidden, while nothing it acts on is
 selected, Commit's but Reorder while several commits are, and every one of Commit's while commits
 are moved by the keyboard; the one that ignores the extension says "Ignore All Files of Its

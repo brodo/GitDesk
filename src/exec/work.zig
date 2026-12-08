@@ -148,6 +148,16 @@ pub const Work = struct {
         work.run = work.run.in(folder);
     }
 
+    /// Writes `data` to the file `name` of the git folder, and returns its path, which the caller
+    /// deletes; one the disk refuses fails with words that name `what` it holds.
+    pub fn writeInGitFolder(work: *Work, name: []const u8, what: []const u8, data: []const u8) ![]const u8 {
+        const r = &work.run;
+        const where = try r.gitPath(name);
+        Io.Dir.cwd().writeFile(work.io, .{ .sub_path = where, .data = data }) catch |e|
+            return r.fail("{s} can't be written to {s}, as {s}", .{ what, where, disk.why(e, .write) orelse return e });
+        return where;
+    }
+
     /// Stops the commands of the work when its call is cancelled, and
     /// reports the progress git prints.
     pub fn watch(work: *Work) void {

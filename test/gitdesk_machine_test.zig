@@ -41,6 +41,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .diffTextShown, "no diff is shown" },
     .{ .dragsCommits, "a gesture on a commit's row, which has no control" },
     .{ .failedInGit, "the error dialog hides Open in Terminal" },
+    .{ .fileStashable, "a menu's own, or of the changed file selected, beside Stash All Changes, which says why" },
     .{ .filterHidesEveryFile, "Clear Filter is hidden while the filter hides nothing" },
     .{ .filterOptionOn, "the popover's Clear is hidden while no option is on" },
     .{ .hasChanges, "the changes list shows that there are none" },
@@ -288,7 +289,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(87, with_subject);
+    try std.testing.expectEqual(88, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

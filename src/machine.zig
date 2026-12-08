@@ -505,6 +505,17 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.tip"),
             .window(.repositoryOpen),
         }, .why = t.StashWithheld },
+        // Stash File: a changed file is named, the one its menu is of or the one selected, and the
+        // changes can be stashed, as `changesOnBranch` holds (docs/decisions.md).
+        .{ .name = .fileStashable, .reads = &.{
+            .param(.stashPath),
+            .view,
+            .window(.@"repo.hasChanges"),
+            .window(.@"repo.conflicted"),
+            .window(.@"repo.operation"),
+            .window(.@"repo.tip"),
+            .window(.repositoryOpen),
+        } },
         .{ .name = .notOnBranch, .reads = &.{.window(.@"repo.tip")} },
         // The top view is the question that stashes the changes before a rewrite (ADR 0247).
         .{ .name = .askedToStash, .reads = &.{.view} },
@@ -1224,6 +1235,10 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.ResetKeep", .request = t.Commit },
         // ---- the stash, and tags ----
         .{ .name = .@"Git.StashPush", .result = t.Stashed },
+        // A stash of one file, the others left; the change of one file of the stash brought back,
+        // the stash kept (docs/decisions.md).
+        .{ .name = .@"Git.StashFile", .request = t.Path, .result = t.Stashed },
+        .{ .name = .@"Git.StashRestoreFile", .request = t.Path },
         .{ .name = .@"Git.StashDrop" },
         .{ .name = .@"Git.Tag", .request = t.TagRequest },
         .{ .name = .@"Git.TagDelete", .request = t.Tags },

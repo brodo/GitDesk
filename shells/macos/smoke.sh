@@ -139,6 +139,9 @@
 #                        files and diff, a tag made that waits for the next push, the sha and
 #                        tag copied from the diff's gutter, the stash made, overwritten and
 #                        restored, and a file in a folder
+#   stash-files          a changed file stashed alone from its menu and from Branch › Stash File,
+#                        over the branch's stash, and a file of the stash restored from its menu
+#                        and from Branch › Restore File, the stash kept, and refused once changed
 #   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
 #                        which git refuses
@@ -206,7 +209,8 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search commit-links reflog branches
 pinned
 review-branches worktrees issues sidebar-size compare merge-preview settings new-repository repository-settings
-tags exports reorder squash edit-message patches dialogs conflict-marks remote remote-branches remotes copying
+tags exports reorder squash edit-message patches dialogs conflict-marks remote stash-files remote-branches remotes
+copying
 open-with help shortcuts about notices clone-cancel accessibility repositories git-asks quit-at-start"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
@@ -4333,6 +4337,58 @@ git merge-base --is-ancestor main feature
 test "$(git tag -l)" = "v1"
 test -z "$(git stash list)"
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
+}
+
+# ---- a file stashed alone, and a file of the stash restored ----
+part_stash_files() {
+begin stash-files
+numbers_repo
+echo more >> numbers.txt
+open_repo
+# A changed file's menu stashes the untracked new.txt alone, numbers.txt left; Branch › Stash File
+# then stashes numbers.txt, selected, in place of the branch's stash once asked. The stash's file's
+# menu and Branch › Restore File bring numbers.txt back and keep the stash, and again git refuses
+# it, the file changed there, in an error dialog with git's words (docs/decisions.md).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+rightclick file:new.txt
+item menu.stashFile Stash File
+snapshot $out/25d-stash-file-menu
+pick menu.stashFile
+rows changes.files 1
+wait sidebar.stash
+holds test "\$(git -C $tmp/repo stash show --include-untracked --name-only)" = new.txt
+click file:numbers.txt
+menubar menubar.changes.file.stash
+expect dialog.title Overwrite Stash?
+click dialog.submit
+gone dialog.title
+rows changes.files 0
+select sidebar.stash
+expect stash.title Stashed Changes
+rows stash.files 1
+rightclick stashFile:numbers.txt
+item menu.restoreFile Restore File
+snapshot $out/25e-restore-file-menu
+pick menu.restoreFile
+wait sidebar.changes.badge
+is sidebar.changes.badge 1
+expect stash.title Stashed Changes
+snapshot $out/25f-file-restored
+click stashFile:numbers.txt
+menubar menubar.stashFile.restore
+expect dialog.title Couldn't Restore the File
+expect error.cause patch does not apply
+snapshot $out/25g-restore-refused
+click dialog.submit
+gone dialog.title
+expect stash.title Stashed Changes
+quit
+SCRIPT
+session
+test "$(git stash list | wc -l | tr -d ' ')" = 1
+test "$(git stash show --include-untracked --name-only)" = numbers.txt
+test "$(git status --porcelain)" = " M numbers.txt"
 }
 
 # ---- the remote's branches of the sidebar ----

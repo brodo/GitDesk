@@ -83,6 +83,13 @@ pub const views: []const uim.def.View = &.{
                 .given = file,
             },
             .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath"), .when = .hasPath, .given = file },
+            // Given as the file the stash takes.
+            .{
+                .name = .@"changes.file.stash",
+                .do = .to(.@"StashAll.Route"),
+                .when = .fileStashable,
+                .given = t.StashPath,
+            },
             .{
                 .name = .@"changes.file.ignoreExtension",
                 .do = .to(.@"Op.IgnorePath"),
@@ -347,6 +354,10 @@ pub const views: []const uim.def.View = &.{
         .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
         .actions = &.{
             .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
+            .{ .name = .@"stashFile.contextMenu", .do = .to(.StashFileContextMenu), .payload = t.Path },
+            // The item of the menu of a file of the stash, in the menu bar: it is given the file of
+            // the stash selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+            .{ .name = .@"stashFile.restore", .do = .to(.@"Op.RestoreStashFile"), .when = .hasPath, .given = file },
             // Its text is selected and copied as in the other views; it grows by nothing.
             .{
                 .name = .@"diff.text.contextMenu",

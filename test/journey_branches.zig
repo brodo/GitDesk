@@ -1669,6 +1669,58 @@ test "changes go to the stash and come back" {
     try expect(!listsArea((try j.modelOf(.ChangesView)).chrome.sidebar, .stash));
 }
 
+test "a changed file is stashed alone, and a file of the stash restored with the stash kept" {
+    // docs/decisions.md: Tower's "Stash <file>", and a change of a stash applied alone.
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // The menu bar's item stashes nothing while no changed file is selected.
+    try expect(!try j.can(.@"changes.file.stash"));
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    try expect(try j.can(.@"changes.file.stash"));
+    j.send(.@"changes.file.stash", {});
+    try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.StashFile")).path);
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashFile" = made_stash });
+    const stashed = journey.app_js_modified;
+    try j.finishWith(.@"Op.StashAll", j.status(.{ .stash = true, .stashFiles = stashed }));
+    try j.expectStack(&.{.ChangesView});
+
+    // Where the branch has a stash, the menu bar's item, on the file selected, asks first.
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try expect(try j.can(.@"changes.file.stash"));
+    j.send(.@"changes.file.stash", {});
+    try j.expectView(.ConfirmOverwriteStashDialog);
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.StashFile")).path);
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashFile" = made_stash });
+    try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }));
+    try j.expectStack(&.{.ChangesView});
+    // Stash All Changes stashes every change, as it did.
+    j.notify(.{ .status = j.status(.{ .stash = true, .stashFiles = stashed }) });
+    j.send(.@"changes.stashAll", {});
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.StashAll", .@"Git.StashPush");
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = made_stash });
+    try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }));
+
+    // The menu of a file of the stash restores it, and the stash stays; so does the menu bar's
+    // item on the file of the stash selected, which needs one.
+    j.send(.@"area.select", .{ .area = .stash });
+    try expect(!try j.can(.@"stashFile.restore"));
+    j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
+    try j.expectView(.StashFileContextMenu);
+    j.send(.@"stashFile.restore", {});
+    try expectEqualStrings("app.js", (try j.step(.@"Op.RestoreStashFile", .@"Git.StashRestoreFile")).path);
+    try j.finishWith(.@"Op.RestoreStashFile", j.status(.{ .stash = true, .stashFiles = stashed }));
+    try j.expectStack(&.{.StashView});
+    j.send(.@"stashFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js" } }, j.status(.{
+        .stash = true,
+        .stashFiles = stashed,
+    }));
+    j.send(.@"stashFile.restore", {});
+    try expectEqualStrings("app.js", (try j.step(.@"Op.RestoreStashFile", .@"Git.StashRestoreFile")).path);
+}
+
 /// Whether `sidebar` has a row of `area`.
 fn listsArea(sidebar: t.Sidebar, area: t.Area) bool {
     for (sidebar.areas) |item| if (item.area == area) return true;

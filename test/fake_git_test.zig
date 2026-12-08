@@ -780,6 +780,48 @@ test "a branch's stash gives its place to a new one, lists its tracked files fir
     try f.fails(.@"Git.Diff", of_stash);
 }
 
+test "a stash of one file leaves the others, and its file is brought back with the stash kept" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+
+    try s.write("work/b.txt", "changed\n");
+    try s.write("work/a.txt", "a\n");
+    try f.change(&.{ .{ .path = "a.txt", .kind = .new }, .{ .path = "b.txt", .kind = .modified } });
+    try expect((try s.call(.@"Git.StashFile", repo, .{ .path = "a.txt" })).stashed);
+    try expect((try f.call(.@"Git.StashFile", .{ .path = "a.txt" })).stashed);
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |stashed| {
+        try expectFiles(&.{.{ .path = "a.txt", .kind = .new }}, stashed.stashFiles);
+        try expectEqual(1, stashed.changes.len);
+        try std.testing.expectEqualStrings("b.txt", stashed.changes[0].path);
+    }
+    // A file of no change makes none, and so does one git doesn't know.
+    try s.call(.@"Git.ResetHard", repo, {});
+    try f.call(.@"Git.ResetHard", {});
+    try expect(!(try s.call(.@"Git.StashFile", repo, .{ .path = "b.txt" })).stashed);
+    try expect(!(try f.call(.@"Git.StashFile", .{ .path = "b.txt" })).stashed);
+    try expect(!(try s.call(.@"Git.StashFile", repo, .{ .path = "missing.txt" })).stashed);
+    try expect(!(try f.call(.@"Git.StashFile", .{ .path = "missing.txt" })).stashed);
+
+    // Brought back, the stash stays; a second time, the file is in the way, and a file the stash
+    // doesn't hold is refused.
+    try s.call(.@"Git.StashRestoreFile", repo, .{ .path = "a.txt" });
+    try f.call(.@"Git.StashRestoreFile", .{ .path = "a.txt" });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |restored| {
+        try expect(restored.stash);
+        try expectEqual(1, restored.changes.len);
+        try std.testing.expectEqualStrings("a.txt", restored.changes[0].path);
+    }
+    _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "a.txt" });
+    try f.fails(.@"Git.StashRestoreFile", .{ .path = "a.txt" });
+    _ = try s.expectFailure(.@"Git.StashRestoreFile", repo, .{ .path = "b.txt" });
+    try f.fails(.@"Git.StashRestoreFile", .{ .path = "b.txt" });
+}
+
 test "a stash is of its branch: a rename takes it along, another branch has none, a detached HEAD makes none" {
     const s = try Sandbox.create();
     defer s.destroy();

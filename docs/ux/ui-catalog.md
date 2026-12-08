@@ -468,7 +468,8 @@ what the form held, and closes the menu; a separator, and *Edit Templates…*
 (`commitTemplates.edit`), which closes the menu and opens the settings at the pane Templates. Its
 model is `CommitTemplatesModel` ([ADR 0292](../adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
 
-`ChangedFileContextMenu`: *Discard Changes…* (`changes.file.discard`), *Ignore File (Add to
+`ChangedFileContextMenu`: *Discard Changes…* (`changes.file.discard`), *Stash File*
+(`changes.file.stash`, which stashes the file alone, as the branch's stash), *Ignore File (Add to
 .gitignore)* (`changes.file.ignore`), *Ignore All \*.{ext} Files (Add to .gitignore)*
 (`changes.file.ignoreExtension`, only for a file with an extension, which the view model's
 `ignoreExtension` names), *Copy File Path* (`file.copyPath`), *Copy Relative File Path*
@@ -591,7 +592,9 @@ rows. Actions: `diffSettings.hideWhitespace.toggle`,
 
 **`StashView`**: title "Stashed changes", `DiscardStashButton` (`stash.discard`),
 `RestoreStashButton` (`stash.restore`), the help text "**Restore** will move your stashed files to
-the Changes list.", `StashFileList` (`stashFile.select`), and a diff. When the stash is gone, for example
+the Changes list.", `StashFileList` (`stashFile.select`), whose row's menu, `StashFileContextMenu`
+(`stashFile.contextMenu`), has Restore File (`stashFile.restore`), which brings that file's change
+back and keeps the stash, and a diff. When the stash is gone, for example
 dropped in a terminal, the view gives way to `ChangesView`. A restore that conflicts drops the
 stash and shows `ChangesView` too, with no dialog: its banner, "1 conflicted file left", opens
 the conflicts. So does the restore after a switch or a rewrite that stashed, whose dialogs close;
