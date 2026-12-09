@@ -329,9 +329,7 @@ pub const operations: []const uim.def.Operation = &.{
     // The reflog is read again, which holds the reset as its newest entry.
     .{
         .name = .@"Op.ResetToEntry",
-        .effects = head_moves.effects(&.{
-            .@"Git.ResetKeep", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Reflog",
-        }),
+        .effects = head_moves.effects(&.{ .@"Git.ResetKeep", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .back,
         .params = t.Commit,
         .request = t.Commit,

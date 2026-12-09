@@ -3511,6 +3511,40 @@ test "the reflog lists where HEAD was, and an entry selected shows its commit an
     try expectEqualStrings("lost", (try j.modelOf(.ReflogView)).commit.?.sha);
 }
 
+test "a commit made while the reflog was read reads it again, and one before it was read reads none" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // Committed before the reflog is read: no reflog is read after it.
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
+    j.asked.clearRetainingCapacity();
+    j.send(.@"commit.submit", {});
+    try j.finishWith(.@"Op.Commit", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+
+    j.send(.@"area.select", .{ .area = .reflog });
+    try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+    j.send(.@"area.select", .{ .area = .changes });
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update notes" } });
+    j.send(.@"commit.submit", {});
+    _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
+    j.asked.clearRetainingCapacity();
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{ .changes = no_changes }) });
+    // The reflog read again holds the commit as its newest entry.
+    const committed: t.Reflog = .{ .entries = &.{ .{
+        .commit = .{ .sha = "c3", .summary = "Update notes", .pushed = false, .tags = &.{} },
+        .subject = "commit: Update notes",
+        .time = 1794839500,
+    }, moved_head.entries[0], moved_head.entries[1] } };
+    try j.answer(.@"Op.Commit", .{ .@"Git.Reflog" = committed });
+    try j.expectSteps(&.{ .@"Git.Add", .@"Git.Commit", .@"Git.Status", .@"Git.Reflog" });
+    try expectEqual(0, j.unresolved());
+    j.send(.@"area.select", .{ .area = .reflog });
+    try expectEqualStrings("3 entries", (try j.modelOf(.ReflogView)).count);
+}
+
 /// Whether the sidebar of the main view on top lists the area `area`.
 fn sidebarLists(j: *Journey, area: t.Area) !bool {
     const top = (try j.top()).view_model;

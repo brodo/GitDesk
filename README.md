@@ -243,7 +243,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   git-native-issuez could not merge by itself, which `git issue` resolves
   ([ADR 0286](docs/adr/0286-issues-are-an-area-of-the-window.md)).
   The area Reflog reads the newest 500 entries of HEAD's reflog as it shows, and again after a
-  refresh, a checkout and a reset to an entry while it was read (issue b64bdb1); an entry selected keeps its
+  refresh and after each call that can move HEAD while it was read; an entry selected keeps its
   selection while the reflog read again lists it; a branch made at an entry's commit starts at
   it, and a reset to an entry, as `git reset --keep` does, is refused by git where a change is in
   the way ([decisions](docs/decisions.md)).

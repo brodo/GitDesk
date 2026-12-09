@@ -32,7 +32,7 @@ pub const operations: []const uim.def.Operation = &.{
         .subject = true,
         .reads = true,
         .effects = head_moves.effects(&.{
-            .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Reflog", .@"Git.Issues",
+            .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Issues",
         }),
     },
     // Read the issues and milestones the repository keeps, as a window opens a working tree, once

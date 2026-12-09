@@ -394,7 +394,8 @@ none crosses as JSON text.
   for each after its status, in the order of `ReadAgain` in `src/app/steps.zig`, where the
   window holds what it reads: the search of the history listed, from the newest commit of the
   history where the search started from another, as many commits as it found, its commits shown
-  until the page arrives. One that fails leaves what was read as it is.
+  until the page arrives; and HEAD's reflog where the window read it. One that fails leaves what
+  was read as it is.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
   with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
   concurrent call, to a notice

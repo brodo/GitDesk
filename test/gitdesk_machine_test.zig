@@ -286,6 +286,7 @@ test "every effect has the types of its executor, every operation lists effects,
         &.{
             "State.PromptOff", "Git.ResetIndex", "Git.Add",     "Git.Apply",
             "Git.Commit",      "Git.Status",     "Git.Compare", "Git.Log",
+            "Git.Reflog",
         },
         comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
     );

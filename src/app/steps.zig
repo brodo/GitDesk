@@ -908,8 +908,8 @@ fn readAgain(
 
 /// HEAD's reflog read again after the status of a call that can have moved HEAD, or of a refresh,
 /// whether its command failed or not, where the window read it: the operations that list
-/// `Git.Reflog` among their effects (docs/decisions.md). Null for another operation, and while the
-/// window has read none.
+/// `Git.Reflog` among their effects, as `head_moves.effects` of the machine lists it
+/// (docs/decisions.md). Null for another operation, and while the window has read none.
 fn reflogAgain(comptime op: M.Operation, app: *const Window) ?M.Next(op) {
     if (comptime !readsReflogAgain(op)) return null;
     if (app.reflog.get() == null) return null;
