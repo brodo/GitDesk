@@ -63,15 +63,17 @@
         },
         // Git LFS 3.8.1, its release for macOS on arm64 and on x86_64, signed by GitHub, which the
         // macOS app carries as one program (docs/adr/0301-git-lfs-is-shipped-with-the-app.md).
-        // Only a build of the macOS shell fetches them.
+        // Only a build of the macOS shell fetches them. Each hash is that of the archive's files
+        // without its top folder, as Zig unpacks it; `zig fetch` prints it too, and leaves in the
+        // global cache's `p/` an archive that keeps the folder, which a build then hashes otherwise.
         .git_lfs_darwin_arm64 = .{
             .url = "https://github.com/git-lfs/git-lfs/releases/download/v3.8.1/git-lfs-darwin-arm64-v3.8.1.zip",
-            .hash = "N-V-__8AAJYZ4wBXOyBZ8qfHFObTEo7OK23yQtDVjLVu041U",
+            .hash = "N-V-__8AAJYZ4wA2NOB4Pm-DsBcccsGzectPkmnS9w9usu8a",
             .lazy = true,
         },
         .git_lfs_darwin_amd64 = .{
             .url = "https://github.com/git-lfs/git-lfs/releases/download/v3.8.1/git-lfs-darwin-amd64-v3.8.1.zip",
-            .hash = "N-V-__8AAGbb9AC5dij7Le8ONg6ztyOAy5YKg1JSLBGHvnuz",
+            .hash = "N-V-__8AAGbb9ABzZD4BWzo0HXzudafDuFJJ8x2CWqaJ1KES",
             .lazy = true,
         },
     },

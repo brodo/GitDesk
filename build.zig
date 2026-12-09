@@ -607,7 +607,8 @@ fn gitLfs(b: *std.Build) ?std.Build.LazyPath {
     const lipo = b.addSystemCommand(&.{ "lipo", "-create", "-output" });
     const program = lipo.addOutputFileArg("git-lfs");
     for (releases) |release| {
-        const thin = (release orelse return null).path("git-lfs-3.8.1/git-lfs");
+        // Zig strips the archive's one top folder, `git-lfs-<version>/`.
+        const thin = (release orelse return null).path("git-lfs");
         // GitHub's Developer ID, its team VEKTX9H2N7, as the releases are signed.
         const check = b.addSystemCommand(&.{
             "codesign",

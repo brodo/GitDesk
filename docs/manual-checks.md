@@ -283,6 +283,10 @@ After an update of Zig or of a copy in `third_party/`, on the app built as it sh
 After a new release of Git LFS in `build.zig.zon`
 ([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)):
 
+- [ ] Each hash is the one `zig build shell` names in its "hash mismatch" from an empty global
+  cache (`--global-cache-dir` of a new folder) and no `zig-pkg/`, and the build passes there and
+  once more: a `zig fetch` of the URL into `~/.cache/zig` leaves an archive in its `p/` that
+  keeps the release's top folder, under the hash it prints, which a build then hashes otherwise
 - [ ] `third_party/git-lfs/licenses` holds the license files of the modules `go version -m` names
   of `Contents/Helpers/lfs/git-lfs`, at their versions, and of Go's standard library, and
   `zig build notices` wrote them
