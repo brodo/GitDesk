@@ -55,8 +55,21 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let fileEnd: ActionButton
     private lazy var fileBar = paneHeader([symbol("doc.text"), fileLabel, fileEnd])
     /// How far the branch is behind its parent, with the button that restacks it, which shows
-    /// while the current branch is behind its parent.
-    private let behindLabel = headerLabel("history.behindParent")
+    /// while the current branch is behind its parent. The sentence wraps to a second line in the
+    /// bar's height, as a sentence is not cut in its middle; past two lines its end gives way, and
+    /// its tooltip holds it whole.
+    private let behindLabel: NSTextField = {
+        let label = WidthWrappedLabel(wrappingLabelWithString: "")
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        label.textColor = .labelColor
+        label.isSelectable = false
+        label.maximumNumberOfLines = 2
+        label.cell?.truncatesLastVisibleLine = true
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.setContentHuggingPriority(.init(1), for: .horizontal)
+        label.setAccessibilityIdentifier("history.behindParent")
+        return label
+    }()
     private let restack: ActionButton
     private lazy var behindBar = paneHeader([symbol("arrow.triangle.branch"), behindLabel, restack])
     /// What commits moved by the keyboard are, with the buttons that drop them and end the move,
@@ -146,9 +159,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         fileLabel.textColor = .labelColor
         fileLabel.lineBreakMode = .byTruncatingMiddle
         fileLabel.setContentHuggingPriority(.init(1), for: .horizontal)
-        behindLabel.textColor = .labelColor
-        behindLabel.lineBreakMode = .byTruncatingMiddle
-        behindLabel.setContentHuggingPriority(.init(1), for: .horizontal)
         super.init()
         files.contextMenu = { [weak self] path in
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
@@ -309,6 +319,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let behind = optional(model.has_behindParent, model.behindParent).map { text($0.text) }
         behindBar.isHidden = behind == nil
         behindLabel.stringValue = behind ?? ""
+        behindLabel.toolTip = behind
         restack.enable(shown)
         let comparing = comparison.render(optional(model.has_compare, model.compare), of: shown)
         countHeader.isHidden = comparing

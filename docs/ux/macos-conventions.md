@@ -456,10 +456,12 @@ its files, as Tower's list of a file shows its changeset.
 
 GitDesk: the history of the current branch while it is behind its parent has a bar of the same
 kind under the search field, over the count: the symbol of a branch (`arrow.triangle.branch`), the
-core's "feature/ui is 2 commits behind its parent feature/api." in the label's colour, its middle
-truncated, and at its trailing side the small button Restack, which restacks it as the item of its
-menu does. It is the notice of a state of the list, as the bar of a file's history is, and not an
-alert: nothing is asked until the button is clicked
+core's "feature/ui is 2 commits behind its parent feature/api." in the label's colour, wrapped to
+a second line in the bar's height where the list is narrow, as a sentence is not cut in its middle,
+its end truncated past two lines with the whole sentence as its tooltip, and at its trailing side
+the small button Restack, which restacks it as the item of its menu does. It is the notice of a
+state of the list, as the bar of a file's history is, and not an alert: nothing is asked until the
+button is clicked
 ([ADR 0299](../adr/0299-a-branch-is-stacked-on-its-parent.md)).
 
 GitDesk: the list of repositories, which is a menu (see [Buttons, text fields, pop-up buttons
