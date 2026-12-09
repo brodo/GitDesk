@@ -71,6 +71,7 @@ pub fn of(
             .parents = parentItems(a, app, params.branch),
             .gitFlowFinish = gitFlowFinishItem(a, app, params.branch),
         },
+        .RemoteContextMenu => .{ .fetch = texts.fetchRemote(a, params.remote) },
         .CommitContextMenu => .{
             .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
             .deleteTag = texts.deleteTags(a, app.tagsOf(params.sha)),
@@ -195,7 +196,7 @@ fn remoteButton(a: Allocator, app: *const Window, running: []const core.Running)
     return .{
         .action = action,
         .busy = busy != null,
-        .title = texts.remoteButton(a, action, busy, remoteName(app)),
+        .title = texts.remoteButton(a, action, busy, fetchedRemote(running) orelse remoteName(app)),
         .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.shared.now, app.shared.utc_offset) else null,
         .badge = texts.remoteBadge(a, s.ahead + s.unpushedTags, s.behind),
         .help = texts.remoteHelp(a, action, busy != null, .{
@@ -457,6 +458,12 @@ fn orderWithSlash(x: []const u8, y: []const u8) std.math.Order {
 fn remoteName(app: *const Window) ?[]const u8 {
     const s = app.st();
     return if (s.remote) s.remoteName else null;
+}
+
+/// The remote a fetch of one remote that runs fetches, by its name; null while none runs.
+fn fetchedRemote(running: []const core.Running) ?[]const u8 {
+    for (running) |*call| if (call.call(.@"Op.FetchRemote")) |fetch| return fetch.params.remote;
+    return null;
 }
 
 /// The commits the history lists from the `from`-th up to `to`, those loaded or those of the

@@ -354,7 +354,13 @@ enum Menus {
                      in: shown) { core.send(gd_send_branch_delete_open) }
             open.trim()
         } else if shown.view == GD_VIEW_RemoteContextMenu {
-            // Renaming the remote and editing its URL; removing it.
+            // Fetching the remote, named as the core words it; renaming it and editing its URL;
+            // removing it.
+            if let model = gd_model_RemoteContextMenu(top)?.pointee {
+                open.add(text(model.fetch), id: "menu.fetchRemote", action: GD_ACTION_remote_fetchRemote,
+                         in: shown) { core.send(gd_send_remote_fetchRemote) }
+                open.separate()
+            }
             open.add(GD_TEXT_rename_ellipsis, id: "menu.renameRemote", action: GD_ACTION_remote_rename_open,
                      in: shown) { core.send(gd_send_remote_rename_open) }
             open.add(GD_TEXT_edit_url_ellipsis, id: "menu.editRemoteUrl", action: GD_ACTION_remote_editUrl_open,
@@ -1036,6 +1042,8 @@ enum MainMenu {
                                 modifiers: shifted))
         repository.addItem(item(GD_TEXT_fetch, GD_ACTION_remote_fetch, gd_send_remote_fetch, key: "t",
                                 modifiers: shifted))
+        // Every remote, the one of a remote's menu among them, as Tower fetches all; no key.
+        repository.addItem(item(GD_TEXT_fetch_all_remotes, GD_ACTION_remote_fetchAll, gd_send_remote_fetchAll))
         repository.addItem(item(GD_TEXT_remove_ellipsis, GD_ACTION_repository_remove_open,
                                 gd_send_repository_remove_open, key: "\u{8}"))
         repository.addItem(.separator())

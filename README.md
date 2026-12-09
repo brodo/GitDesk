@@ -52,7 +52,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 89 views, 148 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 89 views, 152 operations,
   107 effects, 30 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
@@ -589,7 +589,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   a double click or Check Out of its menu checks out the local branch that tracks it or makes
   one, and Copy Branch Name copies `origin/<name>`
   ([ADR 0215](docs/adr/index.md#0215)); the group's button and Repository › Add Remote… add a
-  remote, and a remote's menu has Rename…, Edit URL… and Remove…;
+  remote, and a remote's menu has Fetch {remote}, which fetches it and shows its branches, Rename…,
+  Edit URL… and Remove…, and Repository › Fetch All Remotes fetches every remote
+  ([decisions](docs/decisions.md));
   under them the worktrees with their marks, where a double click or Switch to Worktree of a
   row's menu switches to one and the group's button adds one
   ([ADR 0225](docs/adr/index.md#0225)), and the main worktree's row opens the repository itself,

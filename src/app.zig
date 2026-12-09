@@ -1359,11 +1359,13 @@ pub const Window = struct {
 /// of the repository settings is one where it publishes the branch, as GitHub Desktop's publish of
 /// a repository pushes with its button busy; a deletion of a branch that deletes it on the remote
 /// too is none, as GitHub Desktop deletes it with its button idle. Sync Issues talks to the remote
-/// as a fetch and a push do, and is one.
+/// as a fetch and a push do, and is one, as are the fetches of one remote and of all.
 pub fn isRemoteCall(call: *const Running) bool {
     if (call.call(.@"Op.SaveRepositorySettings")) |save| return (save.request orelse return false).publish != null;
     return switch (call.op) {
         .@"Op.Fetch",
+        .@"Op.FetchRemote",
+        .@"Op.FetchAllRemotes",
         .@"Op.Pull",
         .@"Op.StashAndPull",
         .@"Op.Push",

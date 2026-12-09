@@ -515,7 +515,17 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             1 => .{ .key = .userEmail, .value = "grace@example.com" },
             else => .{ .key = .initDefaultBranch, .value = "trunk" },
         },
-        .@"Git.Fetch", .@"Git.Pull", .@"Git.SyncIssues" => .{
+        // A fetch of the branch's remote, of a remote by its name, now and then one it lacks, or of
+        // every remote.
+        .@"Git.Fetch" => .{
+            .branch = if (view.status.tip == .detached) null else view.status.branch,
+            .remotes = switch (s.b % 4) {
+                0 => .{ .named = view.remote(s, s.a) },
+                1 => .all,
+                else => .ofBranch,
+            },
+        },
+        .@"Git.Pull", .@"Git.SyncIssues" => .{
             .branch = if (view.status.tip == .detached) null else view.status.branch,
         },
         // An issue of a title of the step's own, with labels, a milestone, a parent and a blocker

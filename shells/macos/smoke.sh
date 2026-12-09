@@ -211,8 +211,9 @@
 #   remote-branches      the remote's branches in the sidebar: marks, a fetch, a branch's history
 #                        and menu, its commit dropped on a local branch, and checkouts, one of
 #                        which git refuses
-#   remotes              a remote added by the button of the sidebar's group, renamed and its URL
-#                        edited from its menu, and origin removed, naming the branches that track it
+#   remotes              a remote added by the button of the sidebar's group, fetched, renamed and
+#                        its URL edited from its menu, fetched again by Repository › Fetch All
+#                        Remotes, and origin removed, naming the branches that track it
 #   patch-files          Branch › Create Patch… writing the changes included to the file the UI
 #                        script picks in the save panel, and Apply Patch… applying it from the file
 #                        picked in the open panel, refused once applied, cancelled, and a commit's
@@ -6001,9 +6002,12 @@ begin remotes
 published_repo
 open_repo
 # A remote added by the button of the group's header shows with no branch known, as nothing is
-# fetched; its menu renames it and edits its URL; origin, which main and feature track, is removed
-# after a confirmation that names them, and they are left with no upstream.
+# fetched; its menu fetches it, which shows its branch, renames it and edits its URL; Repository ›
+# Fetch All Remotes fetches it again, with a branch made there since; origin, which main and
+# feature track, is removed after a confirmation that names them, and they are left with no
+# upstream.
 git init -q --bare "$tmp/fork.git"
+git -C "$tmp/repo" push -q "$tmp/fork.git" main:side
 cat > "$tmp/script" <<SCRIPT
 expect sidebar.remoteBranches Remote Branches
 wait sidebar.refs/remotes/origin/
@@ -6021,11 +6025,18 @@ gone dialog.title
 wait sidebar.refs/remotes/up-stream/
 run test "\$(git -C $tmp/repo remote get-url up-stream)" = "$tmp/fork.git"
 rightclick sidebar.refs/remotes/up-stream/
+item menu.fetchRemote Fetch up-stream
 item menu.renameRemote Rename
 item menu.editRemoteUrl Edit URL
 item menu.removeRemote Remove
-menu 4
+menu 6
 snapshot $out/27b-remote-menu
+pick menu.fetchRemote
+wait toolbar.remote
+click sidebar.refs/remotes/up-stream/
+wait sidebar.refs/remotes/up-stream/side
+snapshot $out/27e-remote-fetched
+rightclick sidebar.refs/remotes/up-stream/
 pick menu.renameRemote
 expect dialog.title Rename Remote
 is field:name up-stream
@@ -6034,6 +6045,14 @@ click dialog.submit
 gone dialog.title
 wait sidebar.refs/remotes/fork/
 gone sidebar.refs/remotes/up-stream/
+menubartitle menubar.remote.fetchAll Fetch All Remotes
+menubarkey menubar.remote.fetchAll none
+run git -C $tmp/fork.git branch late side
+menubar menubar.remote.fetchAll
+wait toolbar.remote
+click sidebar.refs/remotes/fork/
+wait sidebar.refs/remotes/fork/late
+wait sidebar.refs/remotes/fork/side
 rightclick sidebar.refs/remotes/fork/
 pick menu.editRemoteUrl
 expect dialog.title Edit Remote URL

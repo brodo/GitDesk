@@ -939,8 +939,8 @@ pub const machine: uim.Machine = .{
             .when = .repositoryOpen,
             .payload = t.RemoteBranch,
         },
-        // A remote's row of the sidebar: a right click opens its menu, which renames it, edits its
-        // URL and removes it; Add Remote… adds one, from the button of the group's header and
+        // A remote's row of the sidebar: a right click opens its menu, which fetches it, renames it,
+        // edits its URL and removes it; Add Remote… adds one, from the button of the group's header and
         // from the Repository menu, as Tower adds one (docs/decisions.md).
         .{
             .name = .@"remote.contextMenu",
@@ -983,6 +983,8 @@ pub const machine: uim.Machine = .{
         // the URL is saved: the case of their route sets publishBranch (ADR 0121).
         .{ .name = .@"remote.primary", .do = .to(.@"RemoteAction.Route"), .when = .canUseRemote },
         .{ .name = .@"remote.fetch", .do = .to(.@"Op.Fetch"), .when = .canFetch },
+        // Repository › Fetch All Remotes, as Tower fetches every remote (docs/decisions.md).
+        .{ .name = .@"remote.fetchAll", .do = .to(.@"Op.FetchAllRemotes"), .when = .canFetch },
         .{ .name = .@"remote.pull", .do = .to(.@"Pull.Route"), .when = .canPull },
         .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },

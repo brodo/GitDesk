@@ -183,6 +183,11 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             .{ .@"Git.Fetch" = .{ .branch = r.branch, .mayAsk = may_ask } },
             issuesSynced(op, call, may_ask),
         },
+        // A fetch of one remote, and of every one, which sync no issues.
+        .@"Op.FetchRemote" => &.{
+            .{ .@"Git.Fetch" = .{ .branch = null, .remotes = .{ .named = r.remote }, .mayAsk = may_ask } },
+        },
+        .@"Op.FetchAllRemotes" => &.{.{ .@"Git.Fetch" = .{ .branch = null, .remotes = .all, .mayAsk = may_ask } }},
         // A pull fetches: one that went through syncs the issues too.
         .@"Op.Pull" => &.{
             .{ .@"Git.Pull" = .{ .branch = r.branch, .mayAsk = may_ask } },

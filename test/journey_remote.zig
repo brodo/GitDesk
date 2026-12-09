@@ -1468,3 +1468,95 @@ test "a remote with no branches yet has a row of its own" {
     try expectEqualStrings("origin", rows[1].remote.?);
     try expectEqual(.remote, rows[1].kind);
 }
+
+/// A status with the remote fork beside origin: without branches, or with `main` once fetched.
+fn withFork(j: *Journey, fork_fetched: bool) t.Status {
+    return j.status(.{
+        .remotes = &.{
+            .{ .name = "fork", .url = "https://example.com/ada/fork.git" },
+            .{ .name = "origin", .url = "https://example.com/ada/demo.git", .trackedBy = &.{"main"} },
+        },
+        .remoteBranches = if (fork_fetched) &.{
+            .{ .remote = "fork", .branch = "main", .head = true },
+            .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+        } else &.{
+            .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+        },
+    });
+}
+
+test "a remote's menu fetches it, which shows its branches, as a fetch talks to the remote" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = withFork(j, false) });
+    j.send(.@"remote.contextMenu", .{ .remote = "fork" });
+    try expectEqualStrings("Fetch fork", (try j.shown()).top().view_model.RemoteContextMenu.fetch);
+    try expect(try j.can(.@"remote.fetchRemote"));
+    j.send(.@"remote.fetchRemote", {});
+    try j.expectView(.ChangesView);
+    // The fetch names the remote, and git may ask, as the person made it.
+    const fetch = try j.step(.@"Op.FetchRemote", .@"Git.Fetch");
+    try expectEqualStrings("fork", fetch.remotes.named);
+    try expect(fetch.mayAsk);
+    // The remote is busy while it runs, and the button says which remote it talks to.
+    try expectEqual(.busy, j.state().repo.remoteStatus);
+    const button = (try j.shown()).top().view_model.ChangesView.chrome.remote;
+    try expectEqualStrings("Fetching fork", button.title);
+    try expect(!try j.can(.@"remote.fetch"));
+    try expect(!try j.can(.@"remote.fetchAll"));
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    try expect(!try j.can(.@"remote.fetchRemote")); // the item is hidden while the remote is busy
+    j.send(.dismiss, {});
+    try j.finishWith(.@"Op.FetchRemote", withFork(j, true));
+    // The status read after it lists the remote's branch, and no issues are synced.
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Status" });
+    const rows = (try j.shown()).top().view_model.ChangesView.chrome.sidebar.remoteBranches;
+    try expectEqualStrings("refs/remotes/fork/main", rows[1].id);
+    try expectEqualStrings("Fetch origin", (try j.shown()).top().view_model.ChangesView.chrome.remote.title);
+}
+
+test "Fetch All Remotes fetches every remote, and a failure says which command failed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = withFork(j, false) });
+    j.send(.@"remote.fetchAll", {});
+    const fetch = try j.step(.@"Op.FetchAllRemotes", .@"Git.Fetch");
+    try expectEqual(.all, std.meta.activeTag(fetch.remotes));
+    try expectEqualStrings("Fetching all remotes", (try j.shown()).top().view_model.ChangesView.chrome.remote.title);
+    try j.finishWith(.@"Op.FetchAllRemotes", withFork(j, true));
+    try j.expectView(.ChangesView);
+
+    j.send(.@"remote.fetchAll", {});
+    const offline = "fatal: unable to access 'https://example.com/ada/fork.git/': Could not resolve host";
+    try j.failWith(.@"Op.FetchAllRemotes", .{ .name = .@"Remote.Failed", .cause = offline }, withFork(j, true));
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqualStrings("Couldn't Fetch", (try j.shown()).top().view_model.ErrorDialog.title);
+    // git's words name the remote that failed among them.
+    const failed = (try j.shown()).@"error".?;
+    try expect(std.mem.startsWith(u8, failed.cause, "Fetching from the remote failed. Git said: fatal: "));
+}
+
+test "a remote's fetch that fails names the remote it fetched" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = withFork(j, false) });
+    j.send(.@"remote.contextMenu", .{ .remote = "fork" });
+    j.send(.@"remote.fetchRemote", {});
+    const gone = "fatal: repository 'https://example.com/ada/fork.git/' not found";
+    try j.failWith(.@"Op.FetchRemote", .{ .name = .@"Remote.Failed", .cause = gone }, withFork(j, false));
+    const failed = (try j.shown()).@"error".?;
+    try expect(std.mem.startsWith(u8, failed.cause, "Fetching from the remote fork failed. Git said: fatal: "));
+}
+
+test "Fetch All Remotes is withheld without a remote" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{
+        .remote = false,
+        .remoteName = null,
+        .published = &.{},
+        .remotes = &.{},
+        .remoteBranches = &.{},
+    }) });
+    try expect(!try j.can(.@"remote.fetchAll"));
+}

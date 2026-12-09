@@ -54,7 +54,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.ShowCommit" => "Couldn't show the commit",
         .@"Op.ShowFiles" => "Couldn't read the files",
         .@"Op.ShowFile" => "Couldn't read the file",
-        .@"Op.Fetch" => "Couldn't fetch",
+        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => "Couldn't fetch",
         // A change of the settings, which applies at once (ADR 0260).
         .@"Op.SaveSettings" => "Couldn't save the settings",
         // A command that failed, whose restore of the stash left conflicts (ADR 0248).
@@ -134,7 +134,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.DeleteTag" => "Couldn't Delete the Tag",
         .@"Op.DiscardChanges" => "Couldn't Discard the Changes",
         .@"Op.DiscardStash" => "Couldn't Discard the Stash",
-        .@"Op.Fetch" => "Couldn't Fetch",
+        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => "Couldn't Fetch",
         .@"Op.FilterChanges", .@"Op.RefreshStatus" => "Couldn't Read the Changes",
         .@"Op.FilterRepositories" => "Couldn't Filter the Repositories",
         .@"Op.Complete" => "Couldn't Complete the Word",
@@ -500,7 +500,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.ShowBranch" => "Loading the history\u{2026}",
         .@"Op.SearchHistory" => "Searching the history\u{2026}",
         .@"Op.ShowFileHistory" => "Loading the file's history\u{2026}",
-        .@"Op.Fetch" => "Fetching\u{2026}",
+        .@"Op.Fetch", .@"Op.FetchRemote", .@"Op.FetchAllRemotes" => "Fetching\u{2026}",
         .@"Op.Pull" => "Pulling\u{2026}",
         .@"Op.Push", .@"Op.ForcePush" => "Pushing\u{2026}",
         .@"Op.PublishBranch" => "Publishing the branch\u{2026}",

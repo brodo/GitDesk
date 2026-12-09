@@ -186,6 +186,7 @@ pub const remoteButton = remote.remoteButton;
 pub const remoteHelp = remote.remoteHelp;
 pub const remoteBadge = remote.remoteBadge;
 pub const remoteMenu = remote.remoteMenu;
+pub const fetchRemote = remote.fetchRemote;
 
 pub const no_repository = calls.no_repository;
 pub const commit_conflicted = calls.commit_conflicted;

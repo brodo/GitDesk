@@ -247,7 +247,8 @@ pub const remove_ellipsis = "Remove\u{2026}";
 pub const new_worktree_ellipsis = "New Worktree\u{2026}";
 pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 // Repository › Add Remote… and the button of the sidebar's group of the remotes (`remote.add.open`);
-// the menu of a remote's row: Rename… (`rename_ellipsis`), Edit URL… and Remove…
+// the menu of a remote's row: Fetch {remote}, of its view model, Rename… (`rename_ellipsis`), Edit
+// URL… and Remove…
 // (`remove_ellipsis`) (`remote.rename.open`, `remote.editUrl.open`, `remote.remove.open`).
 pub const add_remote_ellipsis = "Add Remote\u{2026}";
 pub const edit_url_ellipsis = "Edit URL\u{2026}";
@@ -330,10 +331,11 @@ pub const open_in_new_window = "Open in New Window";
 pub const add_submodule_ellipsis = "Add Submodule\u{2026}";
 
 // Items of the menus that act at once.
-// Repository › … (`remote.push`, `remote.pull`, `remote.fetch`).
+// Repository › … (`remote.push`, `remote.pull`, `remote.fetch`, `remote.fetchAll`).
 pub const push = "Push";
 pub const pull = "Pull";
 pub const fetch = "Fetch";
+pub const fetch_all_remotes = "Fetch All Remotes";
 // Branch › … (`changes.stashAll`, `branch.compare`), and the menu of a branch (`branch.copyName`).
 pub const stash_all_changes = "Stash All Changes";
 // Branch › … that write the changes included to a patch and apply one to the working tree

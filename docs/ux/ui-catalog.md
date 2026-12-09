@@ -348,9 +348,11 @@ tracks it, or makes one of its name that does, and *Copy Branch Name* (`branch.c
 which copies `origin/feature`; no *Delete*, as a remote's branch goes with its local branch
 ([ADR 0215](../adr/index.md#0215)).
 
-`RemoteContextMenu`, of a remote's row, params `Remote` (`remote`): *Rename…*
-(`remote.rename.open`, `RenameRemoteDialog`), *Edit URL…* (`remote.editUrl.open`,
-`EditRemoteUrlDialog`), and *Remove…* (`remote.remove.open`), which leads to
+`RemoteContextMenu`, of a remote's row, params `Remote` (`remote`), model
+`RemoteContextMenuModel`: *Fetch upstream* (`remote.fetchRemote`, `Op.FetchRemote`), which fetches
+the remote while a fetch can be made, and Repository › Fetch All Remotes (`remote.fetchAll`,
+`Op.FetchAllRemotes`) every remote; *Rename…* (`remote.rename.open`, `RenameRemoteDialog`),
+*Edit URL…* (`remote.editUrl.open`, `EditRemoteUrlDialog`), and *Remove…* (`remote.remove.open`), which leads to
 `ConfirmRemoveRemoteDialog`, naming the local branches that track the remote. The header of the
 group Remote Branches has a button, *Add Remote…* (`remote.add.open`, `AddRemoteDialog`, Name
 and URL), which Repository › Add Remote… sends too ([decisions](../decisions.md)).

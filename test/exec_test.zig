@@ -2272,6 +2272,52 @@ test "a fetch with `--prune` drops the remote's branch the remote no longer has"
     );
 }
 
+test "a fetch of a remote by its name fetches a remote added, which the branch doesn't track" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{});
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("fork.git"), "main:side" });
+    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
+    // fork is listed, with no branch yet.
+    try expectEqualStrings("fork", (try s.status(repo)).remotes[0].name);
+    for ((try s.status(repo)).remoteBranches) |got| try expect(!std.mem.eql(u8, got.remote, "fork"));
+
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main", .remotes = .{ .named = "fork" } });
+    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/fork/side"));
+    const fetched = for ((try s.status(repo)).remoteBranches) |got| {
+        if (std.mem.eql(u8, got.remote, "fork")) break got;
+    } else return error.TestUnexpectedResult;
+    try expectEqualStrings("side", fetched.branch);
+    // A name the repository has no remote of fails as git says.
+    const unknown = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, .{
+        .branch = "main",
+        .remotes = .{ .named = "nope" },
+    });
+    try expect(std.mem.find(u8, unknown, "'nope' does not appear to be a git repository") != null);
+}
+
+test "a fetch of all remotes fetches each, and prunes each" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{"feature/x"});
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "fork.git" });
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("fork.git"), "main:side" });
+    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
+    // origin gets a branch and loses one, which the fetch of every remote sees too.
+    _ = try s.git("origin.git", &.{ "branch", "late", "main" });
+    _ = try s.git("origin.git", &.{ "branch", "--delete", "--force", "feature/x" });
+
+    try s.call(.@"Git.Fetch", repo, .{ .branch = null, .remotes = .all });
+    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/fork/side"));
+    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/origin/late"));
+    try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", "refs/remotes/origin/feature/x" });
+    // A remote that can't be reached fails the fetch, as git says.
+    _ = try s.git("work", &.{ "remote", "add", "gone", try s.path("gone.git") });
+    const said = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, .{ .branch = null, .remotes = .all });
+    try expect(std.mem.find(u8, said, "gone.git") != null);
+}
+
 /// The switch of `work` to a branch `branch` made from the branch `name` of `remote`, tracking it,
 /// by the executor of `Git.Switch`: `git switch --quiet --create <branch> --track
 /// refs/remotes/<remote>/<name>`.

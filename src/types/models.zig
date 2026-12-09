@@ -71,6 +71,12 @@ pub const RemoteMenuModel = struct {
     forcePush: MenuItem,
 };
 
+/// The view model of the menu of a remote's row. Its other items are texts of the machine.
+pub const RemoteContextMenuModel = struct {
+    /// Its item that fetches the remote, which names it: "Fetch upstream" (`remote.fetchRemote`).
+    fetch: []const u8,
+};
+
 /// A choice of the editor, the terminal or a diff or merge tool, as the settings list it: "Default",
 /// or "None" of a tool, first, then the programs the shell or the executor of the tools found, and
 /// a program the settings name that it didn't find.

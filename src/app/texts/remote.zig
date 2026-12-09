@@ -11,10 +11,11 @@ const must = uim.must;
 const plural = @import("words.zig").plural;
 
 /// The title of the remote's button: what a click does with the remote `remote`, named where it
-/// is known, or what the call of `busy` that runs does.
+/// is known, or what the call of `busy` that runs does, with the remote it talks to.
 pub fn remoteButton(a: Allocator, action: t.RemoteAction, busy: ?M.Operation, remote: ?[]const u8) []const u8 {
     if (busy) |op| return switch (op) {
-        .@"Op.Fetch" => named(a, "Fetching", remote),
+        .@"Op.Fetch", .@"Op.FetchRemote" => named(a, "Fetching", remote),
+        .@"Op.FetchAllRemotes" => "Fetching all remotes",
         .@"Op.Pull", .@"Op.StashAndPull" => named(a, "Pulling", remote),
         .@"Op.Push", .@"Op.ForcePush" => named(a, "Pushing to", remote),
         .@"Op.PublishBranch", .@"Op.SaveRepositorySettings" => "Publishing branch",
@@ -97,6 +98,11 @@ pub fn remoteMenu(a: Allocator, remote: ?[]const u8) struct { t.MenuItem, t.Menu
             .description = must(a.print("Overwrite any changes on {s} with your local changes", .{name})),
         },
     };
+}
+
+/// The item of the menu of a remote's row that fetches it: "Fetch upstream".
+pub fn fetchRemote(a: Allocator, remote: []const u8) []const u8 {
+    return named(a, "Fetch", remote);
 }
 
 test "the remote's button and menu name the remote where it is known" {

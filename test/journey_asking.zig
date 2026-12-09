@@ -123,6 +123,29 @@ test "Cancel of git's question gives git up, and the fetch ends as a cancel does
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
 }
 
+test "a fetch of a remote from its menu, and of all remotes, asks in the dialog as Fetch does" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    j.send(.@"remote.fetchRemote", {});
+    try asks(j, .@"Op.FetchRemote", .@"Git.Fetch", credentials);
+    try j.expectStack(&.{ .ChangesView, .SignInDialog });
+    j.edit(.{ .SignInDialog = .{ .username = "ada", .password = .{ .text = "secret" } } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("ada", (try j.step(.@"Op.FetchRemote", .@"Git.Answer")).credentials.username);
+    try j.answer(.@"Op.FetchRemote", .{ .@"Git.Answer" = .{} });
+    try j.finishWith(.@"Op.FetchRemote", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.Status" });
+
+    j.send(.@"remote.fetchAll", {});
+    try asks(j, .@"Op.FetchAllRemotes", .@"Git.Fetch", credentials);
+    j.send(.@"dialog.cancel", {});
+    _ = try j.step(.@"Op.FetchAllRemotes", .@"Git.GiveUp");
+    try j.finishWith(.@"Op.FetchAllRemotes", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.GiveUp", .@"Git.Status" });
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
 test "Cancel pressed as git asks for a password opens no dialog: one Cancel gives git up" {
     const j = try Journey.start(.{});
     defer j.destroy();

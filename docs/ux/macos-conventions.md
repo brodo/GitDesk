@@ -1311,7 +1311,12 @@ checked, as a menu of choices of one value marks the value taken; Branch has it 
 checked out, with no submenu and dimmed on no branch
 ([ADR 0299](../adr/0299-a-branch-is-stacked-on-its-parent.md)). A remote's branch's menu, from its row, has two groups:
 Check Out, which checks out the local branch that tracks it or makes one, and Copy Branch Name,
-which copies the remote's name before the branch's; it has no Delete…. A worktree's menu, from
+which copies the remote's name before the branch's; it has no Delete…. A remote's menu, from its
+row, has three groups: Fetch {remote}, "Fetch upstream", absent while a fetch can't be made, which
+acts at once and so has no ellipsis; Rename… and Edit URL…; Remove…. Its Fetch is in no menu of
+the menu bar, as the remote's row has no selection: Repository › Fetch All Remotes fetches it with
+the others, and Fetch fetches the remote of the current branch; its other items are in none either.
+A worktree's menu, from
 its row in the sidebar, has two
 groups: Switch to Worktree, absent on the worktree open; Remove…, absent on the main worktree and
 the one open, and Show in Finder. An entry of the reflog has a menu of one group, from its row:
@@ -1392,7 +1397,10 @@ find bar of the side of the diff that has the focus (see
 [Finding in a view of text](#finding-in-a-view-of-text)), and Find… elsewhere in the history on
 its search field, as the window takes it last. Search Issues is GitDesk's: it gives the
 focus to the search field over the issues, its text selected, as Mail's Mailbox Search in the same
-submenu goes to Mail's, and is enabled while the area Issues is shown. Branch begins
+submenu goes to Mail's, and is enabled while the area Issues is shown. Repository begins with
+Push ⌘P, Pull ⇧⌘P and Fetch ⇧⌘T, which fetches the remote of the current branch, and Fetch All
+Remotes after it, without a key, which fetches every remote, the one of a remote's menu among
+them, and is dimmed while Fetch is. Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from

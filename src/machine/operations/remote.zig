@@ -1,4 +1,5 @@
-//! The operations that talk to the remote: fetch, pull, push, force push and publish; and those
+//! The operations that talk to the remote: fetch, of one remote or of all, pull, push, force push
+//! and publish; and those
 //! that add, rename and remove a remote, and edit its URL.
 
 const uim = @import("uim");
@@ -27,6 +28,31 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .detached,
         .cancellable = true,
         .request = t.HeadBranch,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // git fetch one remote, from the menu of its row in the sidebar, and every remote, one after the
+    // other, from Repository › Fetch All Remotes, as Tower fetches them (docs/decisions.md). Each
+    // reads again what a fetch reads, and syncs no issues: their remote is the one Fetch fetches.
+    .{
+        .name = .@"Op.FetchRemote",
+        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+        .asks = asked_by_git,
+        .then = .back,
+        .mode = .detached,
+        .cancellable = true,
+        .params = t.Remote,
+        .request = t.Remote,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    .{
+        .name = .@"Op.FetchAllRemotes",
+        .effects = &.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.GiveUp", .@"Git.Status", .@"Git.Log" },
+        .asks = asked_by_git,
+        .then = .back,
+        .mode = .detached,
+        .cancellable = true,
         .keeps_of = kept.Of,
         .subject = true,
     },
@@ -127,7 +153,8 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // git remote add, which fetches nothing, as GitHub Desktop's `addRemote` does.
+    // git remote add, which fetches nothing, as GitHub Desktop's `addRemote` does: the remote's
+    // menu fetches it.
     .{
         .name = .@"Op.AddRemote",
         .effects = &.{ .@"Git.SetRemote", .@"Git.Status" },

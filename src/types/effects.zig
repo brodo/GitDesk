@@ -523,14 +523,26 @@ pub const PushRequest = struct {
 };
 
 /// What `Git.Fetch` and `Git.Pull` fetch: the remote of `branch`, or where HEAD is on no branch,
-/// null, the remote a repository has without one.
+/// null, the remote a repository has without one; a fetch, another remote or every one, as
+/// `remotes` says.
 pub const FetchRequest = struct {
     branch: ?[]const u8,
+    /// The remotes `Git.Fetch` fetches; a pull fetches the remote of `branch` whatever it says.
+    remotes: FetchedRemotes = .ofBranch,
     /// git may ask the person, through the askpass helper, where its call can ask: one the person
     /// made in a window that shows a view, which is no task's and doesn't stop. Without it the
     /// command gets no helper, and fails as git does where nothing answers
     /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
     mayAsk: bool = false,
+};
+
+/// The remotes a fetch fetches: the remote of the request's branch, the remote of a remote's row of
+/// the sidebar by its name, or every remote of the repository, one after the other, as Tower's
+/// Fetch of a remote and its fetch of all remotes do (docs/decisions.md).
+pub const FetchedRemotes = union(enum) {
+    ofBranch,
+    named: []const u8,
+    all,
 };
 
 /// The commits a reorder moves and their place: right before the commit `before`, the one above

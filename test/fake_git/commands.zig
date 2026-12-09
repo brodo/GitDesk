@@ -1489,8 +1489,22 @@ pub fn leaveWork(
         },
         // A worktree whose folder is there, which git doesn't list.
         .@"Git.WorktreeAdd" => if (random.boolean()) try world.leave(request.path, .half),
-        // A fetch that got the remote's commits, and a pull that fetched and merged nothing.
-        .@"Git.Fetch", .@"Git.Pull" => if (repo) |r| if (world.remoteOf(r.git, request.branch)) |link| {
+        // A fetch that got the commits of the remotes before the one it stopped at, and of that one
+        // or not, and a pull that fetched and merged nothing.
+        .@"Git.Fetch" => if (repo) |r| switch (request.remotes) {
+            .ofBranch => if (world.remoteOf(r.git, request.branch)) |link| {
+                if (random.boolean()) try world.fetchNow(r, link);
+            },
+            .named => |name| if (repo_file.linkNamed(r.git, name)) |link| {
+                if (random.boolean()) try world.fetchNow(r, link);
+            },
+            .all => {
+                const links = try linksByName(a, r.git);
+                const reached = random.uintAtMost(usize, links.len);
+                for (links[0..reached]) |link| try world.fetchNow(r, link);
+            },
+        },
+        .@"Git.Pull" => if (repo) |r| if (world.remoteOf(r.git, request.branch)) |link| {
             if (random.boolean()) try world.fetchNow(r, link);
         },
         // A push that sent the tags and not the branch.
@@ -2601,12 +2615,37 @@ fn perform(
         },
 
         // ---- the remote ----
+        // The remote of the branch, one by its name, which git doesn't find where the repository
+        // has none of the name, or every one in the order of their names, as `git remote` lists
+        // them, until one fails.
         .@"Git.Fetch" => {
             const repo = try world.subjectRepo(subject);
-            const link = world.remoteOf(repo.git, request.branch) orelse
-                return world.refuse("the repository has no remote", .{});
-            try world.reachFetching(repo, link);
-            try world.fetchNow(repo, link);
+            switch (request.remotes) {
+                .ofBranch => {
+                    const link = world.remoteOf(repo.git, request.branch) orelse
+                        return world.refuse("the repository has no remote", .{});
+                    try world.reachFetching(repo, link);
+                    try world.fetchNow(repo, link);
+                },
+                // git takes a name it doesn't know for the path of a repository, which it empties
+                // `FETCH_HEAD` before it looks for, as `reachFetching` says.
+                .named => |name| {
+                    const link = repo_file.linkNamed(repo.git, name) orelse {
+                        repo.fetched = world.seconds();
+                        return world.failAs(
+                            .@"Remote.Failed",
+                            "fatal: '{s}' does not appear to be a git repository",
+                            .{name},
+                        );
+                    };
+                    try world.reachFetching(repo, link);
+                    try world.fetchNow(repo, link);
+                },
+                .all => for (try linksByName(a, repo.git)) |link| {
+                    try world.reachFetching(repo, link);
+                    try world.fetchNow(repo, link);
+                },
+            }
         },
         // As the executor pulls, in two commands: the fetch, and then the merge of the upstream of
         // the current branch, which refuses without one, and may stop at a conflict.
@@ -3985,6 +4024,18 @@ pub fn reachFetching(world: *World, repo: *Repo, link: *const Link) Failed!void 
         repo.fetched = world.seconds();
         return e;
     };
+}
+
+/// The remotes of `git`, in the order of their names, as `git remote` lists them.
+fn linksByName(a: Allocator, git: *repo_file.GitDir) ![]*Link {
+    const links = try a.alloc(*Link, git.remotes.items.len);
+    for (links, git.remotes.items) |*place, *link| place.* = link;
+    std.mem.sort(*Link, links, {}, struct {
+        fn before(_: void, l: *Link, r: *Link) bool {
+            return std.mem.lessThan(u8, l.name, r.name);
+        }
+    }.before);
+    return links;
 }
 
 pub fn fetchNow(world: *World, repo: *Repo, link: *Link) !void {

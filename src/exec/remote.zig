@@ -162,19 +162,35 @@ pub fn setLocalConfig(work: *Work, request: t.LocalConfig) !void {
     }
 }
 
-/// Fetches the remote of `request.branch`.
+/// Fetches the remotes `request.remotes` names: the remote of `request.branch`, one by its name, or
+/// every one.
 pub fn fetch(work: *Work, request: t.FetchRequest) !void {
     try work.inSubject();
     work.watch();
-    _ = try fetchRemote(work, request.branch);
+    switch (request.remotes) {
+        .ofBranch => _ = try fetchRemote(work, request.branch),
+        .named => |remote| try fetchNamed(work, remote),
+        // Each remote in the order git lists them, as `git fetch --all` fetches them; the first that
+        // fails ends the fetch, those before it fetched.
+        .all => {
+            var remotes = std.mem.tokenizeAny(u8, try work.run.out(&.{"remote"}), " \r\n");
+            while (remotes.next()) |remote| try fetchNamed(work, remote);
+        },
+    }
 }
 
 /// Fetches the remote of `branch`, and prunes the branches it no longer has; the remote's name.
 fn fetchRemote(work: *Work, branch: ?[]const u8) ![]const u8 {
     const remote = try remoteOf(work, branch);
-    try work.talksTo(remote);
-    _ = try work.run.talk(&.{ "fetch", "--progress", "--prune", remote });
+    try fetchNamed(work, remote);
     return remote;
+}
+
+/// Fetches the remote `remote`, and prunes the branches it no longer has. A name git doesn't know
+/// fails as git says, "does not appear to be a git repository".
+fn fetchNamed(work: *Work, remote: []const u8) !void {
+    try work.talksTo(remote);
+    _ = try work.run.talk(&.{ "fetch", "--progress", "--prune", "--", remote });
 }
 
 /// Pulls the upstream of the current branch from the remote of `request.branch`, as `git pull`

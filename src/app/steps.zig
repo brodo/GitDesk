@@ -1230,8 +1230,9 @@ fn syncStep(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.
 
 /// What a failure whose cause lasts is about, as the call knows it (ADR 0165): the working tree the
 /// step ran in; the command that talks to a remote, with the branch a push or a deletion on the
-/// remote is of; and the remote it talked to, the URL a clone names, or the remote of the branch
-/// the model shows where a fetch, a pull or a push is of that branch.
+/// remote is of; and the remote it talked to, the URL a clone names, the remote a fetch of one
+/// remote names, or the remote of the branch the model shows where a fetch, a pull or a push is of
+/// that branch.
 fn lastingOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) texts.Lasting {
     const stepped = M.requestOf(op, call.step.?);
     const request = switch (stepped) {
@@ -1245,7 +1246,11 @@ fn lastingOf(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
         .@"Git.Clone" => |clone| .{ .remote = .{ .url = clone.source }, .command = .clone },
         .@"Git.Fetch", .@"Git.Pull" => |of| .{
             .repository = of_subject,
-            .remote = shownRemote(app, op, call, of.branch),
+            .remote = switch (of.remotes) {
+                .ofBranch => shownRemote(app, op, call, of.branch),
+                .named => |name| .{ .name = name },
+                .all => null,
+            },
             .command = .fetch,
         },
         .@"Git.Push" => |push| .{

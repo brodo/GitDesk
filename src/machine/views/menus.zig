@@ -82,7 +82,7 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
-    // Right-click on a remote's row (params: remote): rename it, edit its URL, remove it, as
+    // Right-click on a remote's row (params: remote): fetch it, rename it, edit its URL, remove it, as
     // Tower's menu of a remote offers them (docs/decisions.md).
     .{
         .name = .RemoteContextMenu,
@@ -90,7 +90,11 @@ pub const views: []const uim.def.View = &.{
         .global = true,
         .requires = over_repository,
         .params = t.Remote,
+        .view_model = t.RemoteContextMenuModel,
         .actions = &.{
+            // Fetch upstream, while a fetch can be made, as Tower's menu of a remote fetches it
+            // (docs/decisions.md).
+            .{ .name = .@"remote.fetchRemote", .do = .to(.@"Op.FetchRemote"), .when = .canFetch },
             .{ .name = .@"remote.rename.open", .do = .to(.RenameRemoteDialog) },
             .{ .name = .@"remote.editUrl.open", .do = .to(.EditRemoteUrlDialog) },
             .{ .name = .@"remote.remove.open", .do = .to(.ConfirmRemoveRemoteDialog) },

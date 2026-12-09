@@ -138,8 +138,8 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
 - **git's questions**
   ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md),
   [ADR 0251](adr/0251-a-call-asks-the-person-and-waits-for-the-answer.md)). The operations that
-  talk to a remote, `Op.CloneRepository`, `Op.Fetch`, `Op.Pull`, `Op.StashAndPull`, `Op.Push`,
-  `Op.ForcePush`,
+  talk to a remote, `Op.CloneRepository`, `Op.Fetch`, `Op.FetchRemote`, `Op.FetchAllRemotes`,
+  `Op.Pull`, `Op.StashAndPull`, `Op.Push`, `Op.ForcePush`,
   `Op.PublishBranch`, `Op.SaveRepositorySettings`, `Op.DeleteBranch` and `Op.SyncIssues`, ask
   with four dialogs
   (`asks`), which only their calls open, over whatever their window shows:
@@ -350,7 +350,10 @@ none crosses as JSON text.
   `Op.Fetch`, `Op.Pull`, `Op.StashAndPull`, `Op.Push`, `Op.ForcePush` and `Op.PublishBranch`,
   sync the issues too, once their command went through, with the remote it used
   (`Git.SyncIssues` of the request's branch, after the tags that wait are saved, and after the
-  changes a pull stashed are back), and read them again after their status and the history.
+  changes a pull stashed are back), and read them again after their status and the history. A
+  fetch of a remote from its row's menu, `Op.FetchRemote`, and of every remote,
+  `Op.FetchAllRemotes`, sync none: they name their remotes in `Git.Fetch`'s request
+  (`FetchedRemotes`), and the issues' remote is the one of the branch.
   `AutoFetch`'s call syncs too, asking nothing, as its fetch asks nothing, and holds the turn of
   the repository and the remote's busy state until its read of the issues, as through its own
   reads; a call that stops leaves the sync out with its reads (`stopped`). A sync that fails, the
