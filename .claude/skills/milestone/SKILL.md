@@ -25,7 +25,7 @@ before its first step.
 2. **The push.** The main session pushes `main` unasked, with every step of the milestone
    merged, after uim's `main` where the milestone changed uim (skill `uim-change`).
 3. **The runs of CI,** all green, for that commit. The push starts GitDesk's "Full suite"
-   (`zig build test`, some 90 minutes) and "Smoke test" (every part, some 40), and uim's
+   (`zig build test`, some 145 minutes) and "Smoke test" (every part, some 40), and uim's
    "Suite" (some 10).
 4. What the runs find is fixed before the milestone is marked complete.
 
