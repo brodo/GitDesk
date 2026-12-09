@@ -562,9 +562,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   those under it onto their parents, each with its own commits alone, in one rebase
   ([ADR 0299](docs/adr/0299-a-branch-is-stacked-on-its-parent.md)), and Branch › Git-Flow sets
   up git-flow in git-flow's own keys of git's config, as `git flow init` writes them, starts
-  a feature, a bugfix, a release or a hotfix from its base, stacked on it, and finishes a feature
-  or a bugfix, there and in the branch's menu, merged into its base, fast-forwarded where it is
-  one commit, and deleted, going on once a conflict that stopped it is committed
+  a feature, a bugfix, a release or a hotfix from its base, stacked on it, and finishes one, there
+  and in the branch's menu: a feature or a bugfix merged into its base, fast-forwarded where it is
+  one commit, a release or a hotfix merged into the production branch with a merge commit, tagged
+  there with an annotated tag the sheet names, and the tag merged into the development branch,
+  then the branch deleted, going on once a conflict that stopped it is committed
   ([ADR 0300](docs/adr/0300-branches-follow-a-workflow.md)),
   where a click shows a branch's history, titled by it, a double click checks it out, a right
   click opens its menu, commits dragged from the history onto a row are cherry-picked onto its

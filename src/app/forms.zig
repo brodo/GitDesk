@@ -50,6 +50,8 @@ pub const Facts = struct {
     /// git-flow's prefix of the kind the open Start makes, before the name it is given; null for
     /// none (docs/adr/0300-branches-follow-a-workflow.md).
     startPrefix: ?[]const u8 = null,
+    /// The open Finish of git-flow tags its branch, a release or a hotfix.
+    finishTags: bool = false,
     /// The editors, the terminals and the diff and merge tools found as the settings opened, and
     /// the settings the core keeps.
     found: Found = .{},
@@ -546,7 +548,21 @@ fn check(
         },
         .PassphraseDialog => errors.passphrase = requiredSecret(v.passphrase),
         // A box, which either way is a Finish.
-        .GitQuestionDialog, .GitFlowFinishDialog => {},
+        .GitQuestionDialog => {},
+        // A release and a hotfix are tagged: the tag's name is required, and a tag of that name is
+        // kept, as a Finish stopped after its tag goes on past it
+        // (docs/adr/0300-branches-follow-a-workflow.md).
+        .GitFlowFinishDialog => if (facts.finishTags) {
+            const raw = trimmed(v.tagName);
+            const clean = sanitizeRef(a, raw);
+            if (clean.len == 0) {
+                errors.tagName = "Required";
+            } else if (hasTag(facts, clean)) {
+                hints.tagName = must(a.print("A tag named {s} already exists and is kept", .{clean}));
+            } else if (!std.mem.eql(u8, clean, raw)) {
+                hints.tagName = must(a.print("Will be created as {s}", .{clean}));
+            }
+        },
         // A squash's message and a message edited are a commit's.
         .CommitMessageForm, .SquashDialog, .EditCommitMessageDialog => {
             errors.summary = required(v.summary);
@@ -1014,6 +1030,26 @@ test "a squash's summary is required, and one longer than 50 characters says so"
     const long = validate(a, .SquashDialog, no_facts, .{ .summary = &fifty_one, .description = "" });
     try std.testing.expect(long.valid());
     try std.testing.expectEqualStrings("Summary is longer than 50 characters", long.hints.summary.?);
+}
+
+test "a Finish of a release names its tag, and keeps a tag of that name; a feature's has none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const unnamed: t.GitFlowFinishFields = .{ .tagName = " ", .deleteBranch = true };
+    try std.testing.expect(validate(a, .GitFlowFinishDialog, no_facts, unnamed).valid());
+    var release = no_facts;
+    release.finishTags = true;
+    const required_ = validate(a, .GitFlowFinishDialog, release, unnamed);
+    try std.testing.expectEqualStrings("Required", required_.errors.tagName.?);
+    const spaced = validate(a, .GitFlowFinishDialog, release, .{ .tagName = "v1 4", .deleteBranch = true });
+    try std.testing.expectEqualStrings("Will be created as v1-4", spaced.hints.tagName.?);
+    var tagged = commitWith("Release", null);
+    tagged.tags = &.{"v1.4"};
+    release.commits = &.{tagged};
+    const kept = validate(a, .GitFlowFinishDialog, release, .{ .tagName = "v1.4", .deleteBranch = true });
+    try std.testing.expect(kept.valid());
+    try std.testing.expectEqualStrings("A tag named v1.4 already exists and is kept", kept.hints.tagName.?);
 }
 
 /// A commit of the history with a summary and a description, for the tests.

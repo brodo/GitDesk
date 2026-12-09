@@ -363,9 +363,12 @@ pub const GitFlow = struct {
         return found;
     }
 
-    /// The branch `branch` is merged into as it finishes: the base its Start kept, else the
-    /// development branch, as `git flow feature finish` takes it.
+    /// The branch `branch` is merged into as it finishes: for a release and a hotfix the
+    /// production branch, as `git flow release finish` merges it, its tag merged into the
+    /// development branch after; for another the base its Start kept, else the development branch,
+    /// as `git flow feature finish` takes it.
     pub fn finishesInto(flow: GitFlow, branch: []const u8) []const u8 {
+        if (flow.kindOf(branch)) |kind| if (kind.released()) return flow.production;
         for (flow.bases) |b| if (std.mem.eql(u8, b.branch, branch)) return b.base;
         return flow.development;
     }

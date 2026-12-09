@@ -312,6 +312,7 @@ pub const ChangesPatchRequest = effects.ChangesPatchRequest;
 pub const ChangesPatchExport = effects.ChangesPatchExport;
 pub const CreateBranchRequest = effects.CreateBranchRequest;
 pub const GitFlowFinish = effects.GitFlowFinish;
+pub const GitFlowTag = effects.GitFlowTag;
 pub const MergeRequest = effects.MergeRequest;
 pub const SwitchRequest = effects.SwitchRequest;
 pub const ConflictChoice = effects.ConflictChoice;

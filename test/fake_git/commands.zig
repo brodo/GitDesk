@@ -2645,7 +2645,7 @@ fn perform(
                 const summary = try a.print("Merge branch '{s}' of {s}{s}", .{
                     upstream.?.merge, url, try into(a, repo),
                 });
-                try world.mergeIn(a, repo, theirs, theirs, false, false, summary);
+                try world.mergeIn(a, repo, theirs, theirs, false, false, summary, "");
             }
         },
         .@"Git.Push" => {
@@ -2784,7 +2784,36 @@ fn perform(
                     try a.print("refs/heads/{s}", .{request.branch})
                 else
                     request.branch;
-                try world.mergeIn(a, repo, tip, label, false, lacked != 1, summary);
+                // A release and a hotfix are merged with a merge commit always.
+                const no_ff = request.tag != null or lacked != 1;
+                try world.mergeIn(a, repo, tip, label, false, no_ff, summary, "");
+            }
+            if (request.tag) |tag| {
+                // The production branch is tagged where the tag is not there, as of `Git.Tag`, with
+                // the message the merge of the tag takes as its body.
+                if (refIn(repo.git.tags.items, tag.name) == null) {
+                    const head = tipOf(repo) orelse return world.fail("fatal: Failed to resolve 'HEAD'", .{});
+                    try world.identified(repo);
+                    try signable(world, world.signsTags(repo));
+                    try setRef(world.w(), &repo.git.tags, try world.keep(tag.name), head);
+                }
+                const tagged = refIn(repo.git.tags.items, tag.name).?;
+                if (!eql(repo.branch, tag.into)) {
+                    try world.atRest(repo);
+                    try world.switchTo(a, repo, tag.into);
+                }
+                const done = if (tipOf(repo)) |ours| try world.isAncestor(a, tagged, ours) else false;
+                if (!done) {
+                    if (repo.operation == .revert) try world.noneConflicted(repo) else try world.atRestFor(repo);
+                    const summary = try a.print("Merge tag '{s}'{s}", .{ tag.name, try into(a, repo) });
+                    // The executor names the tag by its full ref where a branch has its name.
+                    const label = if (refIn(repo.git.branches.items, tag.name) != null)
+                        try a.print("refs/tags/{s}", .{tag.name})
+                    else
+                        tag.name;
+                    const body = std.mem.trim(u8, tag.message, "\n");
+                    try world.mergeIn(a, repo, tagged, label, false, true, summary, body);
+                }
             }
             if (!request.deleteBranch) return;
             // git deletes no branch a worktree has checked out.
@@ -2819,7 +2848,7 @@ fn perform(
                 try a.print("refs/heads/{s}", .{request.branch})
             else
                 request.branch;
-            try world.mergeIn(a, repo, theirs, label, request.strategy == .squash, false, summary);
+            try world.mergeIn(a, repo, theirs, label, request.strategy == .squash, false, summary, "");
         },
         .@"Git.Rebase" => {
             const repo = try world.subjectRepo(subject);
@@ -3038,7 +3067,10 @@ fn perform(
                 // ends without a commit.
                 if (merging or committed.items.len != 0) {
                     const message = if (repo.merge_msg.len != 0) repo.merge_msg else "Merge";
-                    _ = try world.record(a, repo, message, "", committed.items, if (merging) repo.merge_head else null);
+                    // The body of a merge's message, the message of a tag it merges.
+                    const body = if (merging) repo.merge_log else "";
+                    const head = if (merging) repo.merge_head else null;
+                    _ = try world.record(a, repo, message, body, committed.items, head);
                 }
                 endOperation(repo);
                 return;

@@ -40,6 +40,7 @@ fn facts(app: *const Window) forms.Facts {
             (if (s.gitFlow) |flow| flow.prefixes.of(kind) else null)
         else
             null,
+        .finishTags = if (app.git_flow_finish) |kind| kind.released() else false,
         .found = app.shared.found(),
         .settings = app.shared.settings,
         .groups = app.shared.repositoryGroups(),
@@ -240,6 +241,21 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
             });
         },
         .GitFlowStartDialog => app.git_flow_start = params.kind,
+        // A release and a hotfix are tagged by the version tag's prefix and their version, the
+        // name after their prefix, as `git flow release finish` names the tag.
+        .GitFlowFinishDialog => finish: {
+            const s = app.st();
+            const flow = s.gitFlow orelse break :finish;
+            const branch = params.branch orelse s.branch;
+            const kind = flow.kindOf(branch) orelse break :finish;
+            app.git_flow_finish = kind;
+            if (!kind.released()) break :finish;
+            var arena: std.heap.ArenaAllocator = .init(app.gpa);
+            defer arena.deinit();
+            const version = branch[flow.prefixes.of(kind).len..];
+            const name = must(std.mem.concat(arena.allocator(), u8, &.{ flow.prefixes.versionTag, version }));
+            app.forms.edit(.GitFlowFinishDialog, .{ .tagName = name });
+        },
         // The name and the URL the remote has.
         .RenameRemoteDialog => {
             app.edited_remote.set(app.gpa, params.remote);
@@ -292,6 +308,7 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
         .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
         .RenameRemoteDialog, .EditRemoteUrlDialog => app.edited_remote.clear(),
         .GitFlowStartDialog => app.git_flow_start = null,
+        .GitFlowFinishDialog => app.git_flow_finish = null,
         // What it foresaw of the branch picked; one it reads still is dropped as it arrives.
         .MergeDialog, .RebaseDialog => app.merge_preview.clear(),
         // The checkout it asked about is over, or was cancelled.

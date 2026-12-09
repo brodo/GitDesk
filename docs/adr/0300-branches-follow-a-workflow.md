@@ -81,7 +81,7 @@ keeps nothing of it in its saved state.
 ## The machine and the types
 
 - **What git's status says.** `t.Status.gitFlow: ?t.GitFlow`, `GitFlow = { production,
-  development, prefixes: GitFlowPrefixes, bases: []const BranchBase }`, `GitFlowPrefixes = {
+  development, prefixes: GitFlowPrefixes, bases: []const GitFlowBase }`, `GitFlowPrefixes = {
   feature, bugfix, release, hotfix, versionTag }`, read by `git config --null --get-regexp
   '^gitflow\.'` with the config the status reads now (`branch_config.zig`); null unless
   `gitflow.branch.master` and `gitflow.branch.develop` name two local branches that differ and a
@@ -96,8 +96,9 @@ keeps nothing of it in its saved state.
 - **The operations.** `Op.SetUpGitFlow` with `Git.SetUpGitFlow` (the keys, and `develop` made where
   missing); `Op.StartGitFlowBranch` with `Git.StartGitFlowBranch` (`git switch -c` from the base,
   then `gitflow.branch.<branch>.base`); `Op.FinishGitFlowBranch` with `Git.FinishGitFlowBranch`,
-  `t.GitFlowFinish = { branch, kind, base, production, development, tag: ?TagRequest, delete:
-  bool }`, whose executor runs the steps git-flow AVH runs, each skipped where done, and stops on
+  `t.GitFlowFinish = { branch, base, tag: ?GitFlowTag, deleteBranch: bool }`, a release's and a
+  hotfix's tag `GitFlowTag = { name, message, into }` with the development branch it is merged
+  into, whose executor runs the steps git-flow AVH runs, each skipped where done, and stops on
   a conflict as `Git.Merge` stops. `Op.RenameBranch` renames `gitflow.branch.<branch>` with it, as
   `git flow feature rename` does; `Op.DeleteBranch` removes it.
 - **The simulation's worlds** implement git-flow's keys in the fake git's config, a merge with

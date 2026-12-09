@@ -383,13 +383,22 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             .prefixes = .{ .versionTag = if (s.c % 2 == 0) "v" else "" },
         },
         // A branch finished into the base the status says it has, deleted two times in three, as the
-        // app core asks, but for a branch of no kind: of none the base itself.
+        // app core asks, but for a branch of no kind: of none the base itself. One time in two it
+        // is finished as a release, into the production branch, tagged now and then by a tag there
+        // already or by a branch's name, with a message or none, and the tag merged into the
+        // development branch, which is not the branch.
         .@"Git.FinishGitFlowBranch" => finish: {
             const flow = view.status.gitFlow orelse return null;
             const branch = view.branch(s, s.a);
-            const base = flow.finishesInto(branch);
+            const tag: ?t.GitFlowTag = if (s.c % 2 == 1) .{
+                .name = if (s.c % 7 == 5) "side" else tag_names[(s.c / 2) % tag_names.len],
+                .message = if (s.c % 3 == 0) "" else "Release",
+                .into = flow.development,
+            } else null;
+            const base = if (tag != null) flow.production else flow.finishesInto(branch);
             if (std.mem.eql(u8, branch, base)) return null;
-            break :finish .{ .branch = branch, .base = base, .deleteBranch = s.b % 3 != 0 };
+            if (tag != null and std.mem.eql(u8, branch, flow.development)) return null;
+            break :finish .{ .branch = branch, .base = base, .tag = tag, .deleteBranch = s.b % 3 != 0 };
         },
         // A branch stacked on another, or on none, or on one the repository lacks.
         .@"Git.SetParent" => .{
@@ -1712,6 +1721,24 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 0 },
         .{ .effect = .@"Git.FinishGitFlowBranch", .a = 3, .b = 1, .c = 0 },
         .{ .effect = .@"Git.FinishGitFlowBranch", .a = 3, .b = 2, .c = 0 },
+    },
+    // A branch with a commit finished as a release: merged into the production branch with a
+    // merge commit, tagged v1 with a message, the tag merged into the development branch, and
+    // deleted; then another, tagged v1 again, which is kept (ADR 0300).
+    &.{
+        .{ .effect = .@"Git.SetUpGitFlow", .a = 0, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.Branch", .a = 0, .b = 1, .c = 3 },
+        .{ .effect = .@"Git.Branch", .a = 3, .b = 1, .c = 3 },
+        .{ .effect = .@"Git.Switch", .a = 0, .b = 1, .c = 0 },
+        .{ .effect = .@"File.Write", .a = 0, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.Add", .a = 255, .b = 0, .c = 0 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.FinishGitFlowBranch", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.Switch", .a = 3, .b = 1, .c = 0 },
+        .{ .effect = .@"File.Write", .a = 1, .b = 2, .c = 0 },
+        .{ .effect = .@"Git.Add", .a = 255, .b = 0, .c = 0 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.FinishGitFlowBranch", .a = 3, .b = 0, .c = 7 },
     },
     // The top of a working tree in a folder that holds no repository, and is not there.
     &.{.{ .effect = .@"Git.TopLevel", .a = 240, .b = 45, .c = 173 }},

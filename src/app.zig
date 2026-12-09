@@ -264,6 +264,9 @@ pub const Window = struct {
     /// The kind of git-flow's branch the open GitFlowStartDialog starts, whose prefix comes before
     /// its name (docs/adr/0300-branches-follow-a-workflow.md).
     git_flow_start: ?t.GitFlowKind = null,
+    /// The kind of git-flow's branch the open GitFlowFinishDialog finishes: a release and a hotfix
+    /// are tagged, and their tag's name is required.
+    git_flow_finish: ?t.GitFlowKind = null,
 
     /// The last failure of a task or a concurrent operation, which no dialog says: the notice.
     notice: Held(Failure) = .{},

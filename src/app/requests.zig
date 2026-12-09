@@ -252,16 +252,25 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .gitFlow = true,
             };
         },
-        // The branch of the menu, else the one checked out, into the base its Start kept, else
-        // the development branch; deleted where the sheet's box says so.
+        // The branch of the menu, else the one checked out, into the branch it finishes into; a
+        // release and a hotfix tagged as the sheet names the tag, which the development branch
+        // takes; deleted where the sheet's box says so.
         .@"Op.FinishGitFlowBranch" => finished: {
             const flow = app.st().gitFlow orelse return invalid(op, "the repository is not set up for git-flow");
             const branch = p.branch orelse app.st().branch;
-            if (flow.kindOf(branch) == null) return invalid(op, "the branch has no prefix of git-flow's");
+            const kind = flow.kindOf(branch) orelse return invalid(op, "the branch has no prefix of git-flow's");
+            const values = formValues(.GitFlowFinishDialog, app);
+            const tag: ?t.GitFlowTag = if (kind.released()) .{
+                .name = forms.sanitizeRef(a, forms.trimmed(values.tagName)),
+                .message = dupe(a, values.tagMessage orelse ""),
+                .into = dupe(a, flow.development),
+            } else null;
+            if (tag) |named| if (named.name.len == 0) return invalid(op, "the tag has no name");
             break :finished .{
                 .branch = dupe(a, branch),
                 .base = dupe(a, flow.finishesInto(branch)),
-                .deleteBranch = formValues(.GitFlowFinishDialog, app).deleteBranch orelse true,
+                .tag = tag,
+                .deleteBranch = values.deleteBranch orelse true,
             };
         },
         // The branches the review picked that it lists, in its order (docs/decisions.md).

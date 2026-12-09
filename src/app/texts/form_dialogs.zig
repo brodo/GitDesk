@@ -115,10 +115,21 @@ pub fn finishGitFlowItem(a: Allocator, kind: t.GitFlowKind, name: []const u8) []
     return must(a.print("{s}\u{2026}", .{finishGitFlowBranch(a, kind, name)}));
 }
 
-/// What a Finish does: `branch` merged into `base`, and deleted where `deletes` says so.
-pub fn gitFlowFinishes(a: Allocator, branch: []const u8, base: []const u8, deletes: bool) []const u8 {
-    if (deletes) return must(a.print("Merges {s} into {s} and deletes it.", .{ branch, base }));
-    return must(a.print("Merges {s} into {s}.", .{ branch, base }));
+/// What a Finish does: `branch` merged into `base`; for a release and a hotfix, `base` tagged and
+/// the tag merged into `tagInto`; and the branch deleted where `deletes` says so.
+pub fn gitFlowFinishes(
+    a: Allocator,
+    branch: []const u8,
+    base: []const u8,
+    tagInto: ?[]const u8,
+    deletes: bool,
+) []const u8 {
+    const into = tagInto orelse {
+        if (deletes) return must(a.print("Merges {s} into {s} and deletes it.", .{ branch, base }));
+        return must(a.print("Merges {s} into {s}.", .{ branch, base }));
+    };
+    const then = if (deletes) ", and deletes the branch" else "";
+    return must(a.print("Merges {s} into {s} and tags it, merges the tag into {s}{s}.", .{ branch, base, into, then }));
 }
 
 /// That renaming the published `branch` leaves the branch of the remote as it is.

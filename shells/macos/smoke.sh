@@ -104,6 +104,8 @@
 #   git-flow-finish      Branch › Git-Flow's Finish Feature "login"… of the branch checked out,
 #                        its sheet, which merges it into develop and deletes it, and Finish of a
 #                        branch's menu, the box Delete the branch off
+#   git-flow-release     Finish Release "1.4"…, its sheet with the tag v1.4 and a message, which
+#                        merges it into main, tags it and merges the tag into develop
 #   review-branches     the marks Fully merged and Stale, light and dark; Branch › Review
 #                        Branches… with the merged branch picked, the warning of a branch not
 #                        fully merged, nothing picked, both deleted, and a review that lists none
@@ -284,7 +286,7 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
-parent-branch restack git-flow git-flow-finish
+parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files lfs
@@ -2623,6 +2625,7 @@ closemenu
 menubar menubar.gitflow.finish.open
 expect dialog.title Finish Feature “login”
 expect dialog.message Merges feature/login into develop and deletes it.
+gone field:tagName
 snapshot $out/64b-git-flow-finish-feature
 click dialog.submit
 gone dialog.title
@@ -2649,6 +2652,48 @@ test "$(git rev-parse develop^2)" = "$(git rev-parse feature/api)"
 test -z "$(git branch --list feature/login)"
 test -z "$(git config --get-regexp '^gitflow\.branch\.feature/login\.' || true)"
 test "$(git config gitflow.branch.feature/api.base)" = develop
+}
+
+# ---- git-flow: a release finished, tagged, and its tag merged into develop ----
+part_git_flow_release() {
+begin git-flow-release
+lines_repo
+git branch develop
+git config gitflow.branch.master main
+git config gitflow.branch.develop develop
+git config gitflow.prefix.release release/
+git config gitflow.prefix.versiontag v
+git checkout -q -b release/1.4 develop
+git config gitflow.branch.release/1.4.base develop
+echo 1.4 > version.txt
+git add version.txt
+git commit -qm "Bump the version"
+release=$(git rev-parse release/1.4)
+open_repo
+# Branch › Git-Flow names the release checked out; its sheet proposes the tag v1.4, by the version
+# tag's prefix, and takes a message. Finish merges it into main with a merge commit, tags main, and
+# merges the tag into develop, which it leaves checked out, and deletes the branch.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/release/1.4.current
+menubar menubar.gitflow.finish.open
+expect dialog.title Finish Release “1.4”
+expect dialog.message Merges release/1.4 into main and tags it, merges the tag into develop, and deletes the branch.
+is field:tagName v1.4
+type field:tagMessage The fourth
+snapshot $out/65a-git-flow-finish-release
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/develop.current
+gone sidebar.refs/heads/release/1.4
+quit
+SCRIPT
+session
+test "$(git rev-parse main^2)" = "$release"
+test "$(git cat-file -t v1.4)" = tag
+test "$(git tag --list --format='%(contents:subject)' v1.4)" = "The fourth"
+test "$(git rev-parse develop^2)" = "$(git rev-parse main)"
+test "$(git log -1 --format=%s develop)" = "Merge tag 'v1.4' into develop"
+test -z "$(git branch --list release/1.4)"
 }
 
 # ---- the branches marked fully merged or stale, and their review ----

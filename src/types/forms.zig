@@ -163,15 +163,20 @@ pub const GitFlowFields = struct {
     }
 };
 
-/// The fields of a Finish of git-flow: whether the branch is deleted once merged
+/// The fields of a Finish of git-flow: the name and the message of the tag a release or a hotfix
+/// is given, which a feature and a bugfix leave out, and whether the branch is deleted once merged
 /// (docs/adr/0300-branches-follow-a-workflow.md).
 pub const GitFlowFinishFields = struct {
+    tagName: ?[]const u8 = null,
+    tagMessage: ?[]const u8 = null,
     deleteBranch: ?bool = null,
 
     pub const initial: GitFlowFinishFields = .{ .deleteBranch = true };
 
     pub fn label(field: std.meta.FieldEnum(GitFlowFinishFields)) []const u8 {
         return switch (field) {
+            .tagName => "Tag Name",
+            .tagMessage => "Tag Message",
             .deleteBranch => "Delete the branch",
         };
     }

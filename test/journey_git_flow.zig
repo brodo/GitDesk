@@ -179,6 +179,45 @@ test "Finish Feature names the feature checked out, merges it into its base and 
     try expect(!kept_branch.deleteBranch);
 }
 
+test "Finish Release names its tag by the version tag's prefix, merges into main, and the tag into develop" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const started: []const []const u8 = &.{ "main", "develop", "release/1.4", "feature/login" };
+    var tagged = flow;
+    tagged.prefixes.versionTag = "v";
+    j.notify(.{ .status = j.status(.{ .branch = "feature/login", .branches = started, .gitFlow = tagged }) });
+    // A feature's sheet has no tag.
+    j.send(.@"gitflow.finish.open", {});
+    try expectEqual(false, (try j.shown()).top().view_model.GitFlowFinishDialog.finishTags.?);
+    try expect((try j.form(.GitFlowFinishDialog)).valid());
+    j.send(.@"dialog.cancel", {});
+    // The release's, from its row's menu, names v1.4.
+    j.send(.@"branch.contextMenu", .{ .branch = "release/1.4" });
+    const menu = (try j.shown()).top().view_model.BranchContextMenu;
+    try expectEqualStrings("Finish Release \u{201c}1.4\u{201d}\u{2026}", menu.gitFlowFinish.?);
+    j.send(.@"gitflow.finish.open", {});
+    const model = (try j.shown()).top().view_model.GitFlowFinishDialog;
+    try expectEqualStrings("Finish Release \u{201c}1.4\u{201d}", model.title);
+    try expect(model.finishTags.?);
+    try expectEqualStrings(
+        "Merges release/1.4 into main and tags it, merges the tag into develop, and deletes the branch.",
+        model.message.?,
+    );
+    try expectEqualStrings("v1.4", j.app.forms.get(.GitFlowFinishDialog).?.tagName.?);
+    // Its name is required.
+    j.edit(.{ .GitFlowFinishDialog = .{ .tagName = "" } });
+    try expectEqualStrings("Required", (try j.form(.GitFlowFinishDialog)).errors.tagName.?);
+    j.edit(.{ .GitFlowFinishDialog = .{ .tagName = "v1.4", .tagMessage = "The fourth" } });
+    j.send(.@"dialog.submit", {});
+    const finish = try j.step(.@"Op.FinishGitFlowBranch", .@"Git.FinishGitFlowBranch");
+    try expectEqualStrings("release/1.4", finish.branch);
+    try expectEqualStrings("main", finish.base);
+    try expectEqualStrings("v1.4", finish.tag.?.name);
+    try expectEqualStrings("The fourth", finish.tag.?.message);
+    try expectEqualStrings("develop", finish.tag.?.into);
+    try expect(finish.deleteBranch);
+}
+
 test "a Finish stopped by a conflict shows the conflicts, and a branch's menu finishes it once they are committed" {
     const j = try Journey.start(.{});
     defer j.destroy();

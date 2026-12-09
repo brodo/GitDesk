@@ -622,13 +622,25 @@ enum FormFields {
                 guard let model = gd_model_GitFlowStartDialog(shown.top)?.pointee else { return nil }
                 return optional(model.has_namePrefix, model.namePrefix)
             }, edit: gd_edit_GitFlowStartDialog_name)]
-        // Whether a Finish deletes the branch it merged.
+        // The tag a Finish of a release or a hotfix makes, shown while the model says it tags, and
+        // whether a Finish deletes the branch it merged.
         case GD_FORM_GitFlowFinishDialog:
             let f = Form(id: form, core: core, label: gd_GitFlowFinishDialog_label,
                          error: gd_GitFlowFinishDialog_error, hint: gd_GitFlowFinishDialog_hint,
                          fields: gd_form_GitFlowFinishDialog)
-            return [f.flag("deleteBranch", GD_GitFlowFinishDialog_deleteBranch, has: \.has_deleteBranch,
-                           value: \.deleteBranch, edit: gd_edit_GitFlowFinishDialog_deleteBranch)]
+            let tags: (Shown) -> Bool = { shown in
+                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return false }
+                return optional(model.has_finishTags, model.finishTags).map { $0 != 0 } ?? false
+            }
+            return [
+                f.text("tagName", GD_GitFlowFinishDialog_tagName, has: \.has_tagName, value: \.tagName,
+                       edit: gd_edit_GitFlowFinishDialog_tagName).shown(while: tags),
+                f.lines("tagMessage", GD_GitFlowFinishDialog_tagMessage, has: \.has_tagMessage,
+                        value: \.tagMessage, monospaced: false, height: 64,
+                        edit: gd_edit_GitFlowFinishDialog_tagMessage).shown(while: tags),
+                f.flag("deleteBranch", GD_GitFlowFinishDialog_deleteBranch, has: \.has_deleteBranch,
+                       value: \.deleteBranch, edit: gd_edit_GitFlowFinishDialog_deleteBranch),
+            ]
         case GD_FORM_RenameRemoteDialog:
             let f = Form(id: form, core: core, label: gd_RenameRemoteDialog_label,
                          error: gd_RenameRemoteDialog_error, hint: gd_RenameRemoteDialog_hint,

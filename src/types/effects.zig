@@ -381,15 +381,29 @@ pub const CreateBranchRequest = struct {
     gitFlow: bool = false,
 };
 
-/// What a Finish of git-flow does, as `git flow feature finish` does it: `branch` merged into
-/// `base`, which is checked out, then deleted where `deleteBranch` says so, with its key of git-flow.
-/// Each step that is done already is skipped, so a Finish stopped by a conflict goes on where it
-/// stopped once the merge is committed (docs/adr/0300-branches-follow-a-workflow.md).
+/// What a Finish of git-flow does, as `git flow <kind> finish` does it: `branch` merged into
+/// `base`, which is checked out; for a release and a hotfix, `base` tagged and the tag merged into
+/// the development branch; then `branch` deleted where `deleteBranch` says so, with its key of
+/// git-flow. Each step that is done already is skipped, so a Finish stopped by a conflict goes on
+/// where it stopped once the merge is committed (docs/adr/0300-branches-follow-a-workflow.md).
 pub const GitFlowFinish = struct {
     branch: []const u8,
-    /// The branch it is merged into: the base its Start kept, else the development branch.
+    /// The branch it is merged into: for a feature or a bugfix the base its Start kept, else the
+    /// development branch; for a release or a hotfix the production branch.
     base: []const u8,
+    /// A release's and a hotfix's: merged with a merge commit always, then tagged.
+    tag: ?GitFlowTag = null,
     deleteBranch: bool = true,
+};
+
+/// The annotated tag a Finish of a release or a hotfix makes on the production branch once the
+/// branch is merged, and the branch the tag is merged into after it, as `git flow release finish`
+/// merges it back.
+pub const GitFlowTag = struct {
+    name: []const u8,
+    message: []const u8,
+    /// The development branch.
+    into: []const u8,
 };
 
 pub const MergeRequest = struct {

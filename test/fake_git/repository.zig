@@ -1828,6 +1828,8 @@ pub fn mergeIn(
     /// `--no-ff`: a merge commit where a fast-forward would do (ADR 0300).
     no_ff: bool,
     summary: []const u8,
+    /// The body of the merge's message: the message of the annotated tag it merges (ADR 0300).
+    description: []const u8,
 ) Error!void {
     // Already up to date: nothing changes, and what the index holds stays, though another git
     // holds its lock.
@@ -1852,7 +1854,7 @@ pub fn mergeIn(
     // Neither overwrites a change of the working tree: git refuses first.
     try world.untouched(repo, touched.items, "merge");
     const message = if (squash) squashed else try world.keep(summary);
-    const log = if (squash) try squashLog(world, merging, ours) else "";
+    const log = if (squash) try squashLog(world, merging, ours) else try world.keep(description);
     if (merged.conflicts.len != 0) {
         const stopped = world.stop(repo, .merge, head.tree, merged);
         repo.orig_head = ours;
@@ -1888,6 +1890,7 @@ pub fn mergeIn(
         .parents = parents.items,
         .tree = tree,
         .summary = message,
+        .description = log,
         .author = world.madeBy(repo),
     });
     world.dropHidden(repo, tree);

@@ -285,7 +285,8 @@ pub fn formDialog(
             };
         },
         // The branch of the menu, else the one checked out, by its kind and its name after the
-        // prefix, and what the finish does with it, as the box says.
+        // prefix, and what the finish does with it, as the box says; a release and a hotfix are
+        // tagged, and their sheet has the tag's fields.
         .GitFlowFinishDialog => finish: {
             const branch = params.branch orelse s.branch;
             const flow = s.gitFlow orelse break :finish .{ .title = title, .primary = primary };
@@ -294,7 +295,14 @@ pub fn formDialog(
             break :finish .{
                 .title = texts.finishGitFlowBranch(a, kind, branch[flow.prefixes.of(kind).len..]),
                 .primary = texts.finishGitFlow(a, kind),
-                .message = texts.gitFlowFinishes(a, branch, flow.finishesInto(branch), values.deleteBranch orelse true),
+                .message = texts.gitFlowFinishes(
+                    a,
+                    branch,
+                    flow.finishesInto(branch),
+                    if (kind.released()) flow.development else null,
+                    values.deleteBranch orelse true,
+                ),
+                .finishTags = kind.released(),
             };
         },
         // The commits dropped and the one they were dropped on, each once.

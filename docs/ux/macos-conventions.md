@@ -1390,8 +1390,10 @@ Bugfix…, Start Release… and Start Hotfix…, and after another, the Finish o
 out, without keys: Set Up is dimmed once the repository is set up for git-flow, the others until
 it is, as a menu always shows the same items. The Finish names the branch as the core words it,
 Finish Feature “login”…, and is Finish Branch…, dimmed, on a branch of no kind; a branch's menu
-has the same item after Restack for a branch of a kind, and leaves it out for another
-([ADR 0300](../adr/0300-branches-follow-a-workflow.md)). Stash
+has the same item after Restack for a branch of a kind, and leaves it out for another. The
+Finish's sheet of a release or a hotfix has Tag Name, a text field, and Tag Message, a text view
+of a few lines, over the box Delete the branch; a feature's leaves them out, as a sheet hides a
+field that does not apply ([ADR 0300](../adr/0300-branches-follow-a-workflow.md)). Stash
 Checked Files, after Stash All Changes, stashes the files whose boxes are checked, and is disabled
 while none is or every one is; a changed file's menu has it after Stash File while it is offered.
 Create Patch… and Apply Patch…, after Stash Checked Files and Restore File, write the changes

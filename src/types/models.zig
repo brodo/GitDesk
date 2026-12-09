@@ -1094,6 +1094,10 @@ pub const FormDialogModel = struct {
     /// field: git-flow's prefix of the kind a Start makes, "feature/"; null for none
     /// (docs/adr/0300-branches-follow-a-workflow.md).
     namePrefix: ?[]const u8 = null,
+    /// Where the form finishes a branch of git-flow, whether the finish tags: true for a release and
+    /// a hotfix, whose fields `tagName` and `tagMessage` a shell shows only while it is true. Null
+    /// for another dialog (docs/adr/0300-branches-follow-a-workflow.md).
+    finishTags: ?bool = null,
     /// The branches its field `branch` offers to pick from, where the form has one: those of
     /// `AddWorktreeDialog` that no worktree has checked out. Null for a dialog that offers none.
     branches: ?[]const []const u8 = null,

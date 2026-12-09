@@ -9156,3 +9156,70 @@ test "git-flow: a Finish stopped by a conflict waits as a merge, the next delete
     try s.call(.@"Git.BranchDelete", repo, .{ .branch = "feature/gone", .deleteRemote = false });
     try expectEqual(null, try configValue(s, "work", "gitflow.branch.feature/gone.base"));
 }
+
+test "git-flow: a release's Finish merges into main with a merge commit, tags it, and merges the tag into develop" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    const prefixes: t.GitFlowPrefixes = .{ .versionTag = "v" };
+    try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = prefixes });
+    try s.call(.@"Git.Branch", repo, .{ .name = "release/1.4", .from = "develop", .gitFlow = true });
+    _ = try s.git("work", &.{ "switch", "--quiet", "release/1.4" });
+    try s.commitFile("work", "b.txt", "b\n", "Bump");
+    const release = try s.revParse("work", "release/1.4");
+    const finish: t.GitFlowFinish = .{
+        .branch = "release/1.4",
+        .base = "main",
+        .tag = .{ .name = "v1.4", .message = "The fourth", .into = "develop" },
+    };
+    try s.call(.@"Git.FinishGitFlowBranch", repo, finish);
+    // One commit, merged with a merge commit all the same, and tagged with an annotated tag.
+    try expectEqualStrings(release, try s.revParse("work", "main^2"));
+    try expectEqualStrings("tag\n", try s.git("work", &.{ "cat-file", "-t", "v1.4" }));
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "v1.4^{commit}"));
+    // The tag merged into develop, whose message has the tag's as its body.
+    try expectEqualStrings("develop", (try s.status(repo)).branch);
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "develop^2"));
+    const body = try s.git("work", &.{ "log", "-1", "--format=%B", "develop" });
+    try expectEqualStrings("Merge tag 'v1.4' into develop\n\nThe fourth\n\n", body);
+    try expect(!try hasBranch(s, "work", "release/1.4"));
+    try expectEqual(null, try configValue(s, "work", "gitflow.branch.release/1.4.base"));
+}
+
+test "git-flow: a hotfix's Finish stopped merging its tag into develop goes on past the tag once committed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = .{} });
+    try s.call(.@"Git.Branch", repo, .{ .name = "hotfix/1.4.1", .from = "main", .gitFlow = true });
+    _ = try s.git("work", &.{ "switch", "--quiet", "hotfix/1.4.1" });
+    try s.commitFile("work", "a.txt", "hot\n", "Fix");
+    _ = try s.git("work", &.{ "switch", "--quiet", "develop" });
+    try s.commitFile("work", "a.txt", "dev\n", "Change");
+    const finish: t.GitFlowFinish = .{
+        .branch = "hotfix/1.4.1",
+        .base = "main",
+        .tag = .{ .name = "1.4.1", .message = "", .into = "develop" },
+    };
+    _ = try s.expectFailure(.@"Git.FinishGitFlowBranch", repo, finish);
+    // Merged into main and tagged; the merge of the tag into develop waits.
+    const stopped = try s.status(repo);
+    try expectEqualStrings("develop", stopped.branch);
+    try expectEqual(.merge, stopped.operation.?);
+    const main = try s.revParse("work", "main");
+    const tag = try s.revParse("work", "1.4.1");
+    try expect(try hasBranch(s, "work", "hotfix/1.4.1"));
+    try s.write("work/a.txt", "both\n");
+    _ = try s.git("work", &.{ "add", "a.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--no-edit" });
+    // Finished again: main is merged and the tag there, each kept; the branch goes.
+    try s.call(.@"Git.FinishGitFlowBranch", repo, finish);
+    try expectEqualStrings(main, try s.revParse("work", "main"));
+    try expectEqualStrings(tag, try s.revParse("work", "1.4.1"));
+    try expectEqualStrings("Merge tag '1.4.1' into develop\n", try s.git("work", &.{ "log", "-1", "--format=%s" }));
+    try expect(!try hasBranch(s, "work", "hotfix/1.4.1"));
+}

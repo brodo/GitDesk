@@ -54,36 +54,64 @@ pub fn forgetBase(work: *Work, branch: []const u8) !void {
     if (unset.code != 0 and unset.code != 5) return r.failed(args, unset);
 }
 
-/// Finishes `request.branch` as `git flow feature finish` does: its base is checked out, the
-/// branch merged into it, fast-forwarded where it brings one commit and with a merge commit
-/// else, then deleted with its base where `request.deleteBranch` says so, the branches stacked on it
-/// stacked on its parent. A step done already is skipped: a branch merged is not merged again,
-/// and one deleted has nothing left to finish. A conflict stops it as it stops a merge.
+/// Finishes `request.branch` as `git flow <kind> finish` does: its base is checked out and the
+/// branch merged into it, a feature or a bugfix fast-forwarded where it brings one commit and any
+/// other with a merge commit. A release and a hotfix are then tagged on the base with an annotated
+/// tag, and the tag merged into the development branch with a merge commit. Last the branch is
+/// deleted with its base where `request.deleteBranch` says so, the branches stacked on it stacked
+/// on its parent. A step done already is skipped: a branch or a tag merged is not merged again, a
+/// tag there is kept, and a branch deleted has nothing left to finish. A conflict stops it as it
+/// stops a merge.
 pub fn finish(work: *Work, request: t.GitFlowFinish) !void {
     try work.inSubject();
     const r = &work.run;
     const a = work.arena;
-    const full = try a.print("refs/heads/{s}", .{request.branch});
-    if (!try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", full })) return;
-    // Named as the merge's message names it, by its full name where a tag has its name, which git
-    // would take first, as `branches.refOf` names it.
-    const tag = try a.print("refs/tags/{s}", .{request.branch});
-    const branch = if (try r.succeeds(&.{ "show-ref", "--verify", "--quiet", tag })) full else request.branch;
-    const current = try stash.currentBranch(r);
-    if (current == null or !std.mem.eql(u8, current.?, request.base)) {
-        _ = try r.out(&.{ "switch", "--quiet", "--end-of-options", request.base });
+    if (!try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", try a.print("refs/heads/{s}", .{request.branch}) })) {
+        return;
     }
+    try switchTo(work, request.base);
+    const branch = try mergedName(work, "heads", request.branch);
     if (!try r.succeeds(&.{ "merge-base", "--is-ancestor", branch, "HEAD" })) {
         const lacked = try a.print("HEAD..{s}", .{branch});
         const brought = try r.line(&.{ "rev-list", "--count", "--max-count=2", lacked });
-        const how = if (std.mem.eql(u8, brought, "1")) "--ff" else "--no-ff";
+        const how = if (request.tag == null and std.mem.eql(u8, brought, "1")) "--ff" else "--no-ff";
         _ = try r.out(&.{ "merge", "--no-edit", how, "--end-of-options", branch });
+    }
+    if (request.tag) |tag| {
+        const ref = try a.print("refs/tags/{s}", .{tag.name});
+        if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", ref })) {
+            const message = try a.print("--message={s}", .{tag.message});
+            _ = try r.out(&.{ "tag", "--annotate", message, "--end-of-options", tag.name, "HEAD" });
+        }
+        try switchTo(work, tag.into);
+        const merged = try mergedName(work, "tags", tag.name);
+        if (!try r.succeeds(&.{ "merge-base", "--is-ancestor", ref, "HEAD" })) {
+            _ = try r.out(&.{ "merge", "--no-edit", "--no-ff", "--end-of-options", merged });
+        }
     }
     if (!request.deleteBranch) return;
     try stack.beforeDelete(work, request.branch);
     // Merged into HEAD: its upstream, which `--delete` alone would ask about, may lack the merge.
     _ = try r.out(&.{ "branch", "--delete", "--force", "--end-of-options", request.branch });
     try forgetBase(work, request.branch);
+}
+
+/// Checks out the local branch `branch` where another is checked out.
+fn switchTo(work: *Work, branch: []const u8) !void {
+    const current = try stash.currentBranch(&work.run);
+    if (current != null and std.mem.eql(u8, current.?, branch)) return;
+    _ = try work.run.out(&.{ "switch", "--quiet", "--end-of-options", branch });
+}
+
+/// The name a merge is given of the ref `refs/<kind>/<name>`, which its message names: the name
+/// alone, or the full name where a ref of the other kind has the name, which git would take
+/// first or find ambiguous, as `branches.refOf` names it.
+fn mergedName(work: *Work, comptime kind: []const u8, name: []const u8) ![]const u8 {
+    const other = comptime if (std.mem.eql(u8, kind, "heads")) "tags" else "heads";
+    const a = work.arena;
+    const clash = try a.print("refs/" ++ other ++ "/{s}", .{name});
+    if (!try work.run.succeeds(&.{ "show-ref", "--verify", "--quiet", clash })) return name;
+    return a.print("refs/" ++ kind ++ "/{s}", .{name});
 }
 
 /// git-flow's key of the base of `branch`.

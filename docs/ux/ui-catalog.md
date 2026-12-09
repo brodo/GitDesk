@@ -1187,13 +1187,16 @@ the model section 8.4 names.
     out."
   - Primary: Start Feature, then the checkout as after New Branch…
 - `GitFlowFinishDialog`, of Branch › Git-Flow › Finish Feature “login”… and of a branch's menu
-  (`gitflow.finish.open`), for a feature or a bugfix
-  - Title: Finish Feature “login”
+  (`gitflow.finish.open`), for a branch of a kind
+  - Title: Finish Feature “login”, Finish Release “1.4”
   - Message: "Merges feature/login into develop and deletes it.", without "and deletes it" while
-    the box is off
-  - Fields / widgets: ☑ Delete the branch
-  - Primary: Finish Feature; a conflict shows the conflicts dialog, and Finish again, once the
-    merge is committed, deletes the branch
+    the box is off; for a release or a hotfix "Merges release/1.4 into main and tags it, merges
+    the tag into develop, and deletes the branch."
+  - Fields / widgets: for a release or a hotfix, Tag Name (the version tag's prefix and the
+    version, "v1.4"; required; a tag of that name already there is kept, as its hint says) and Tag
+    Message, several lines; ☑ Delete the branch
+  - Primary: Finish Feature, Finish Release; a conflict shows the conflicts dialog, and Finish
+    again, once the merge is committed, goes on past the steps done: the merges, the tag
 - `SwitchBranchDialog`
   - Title: Switch Branch
   - Fields / widgets: "You have changes on this branch. What would you like to do with them?" ◉
