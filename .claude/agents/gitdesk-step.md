@@ -68,6 +68,7 @@ hold for you; what follows is what a brief would otherwise repeat.
   same commit, and the issues of `git issue` after it (CLAUDE.md, "Issues").
 - Leave the workflow state of your issue and its closing to the main session.
 - Commit on `main`, or on the branch of the worktree the brief names: one commit, a subject of
-  72 characters at most, the rest in the body. Never push.
+  72 characters at most, the rest in the body, and the trailer `Issue: <id>` of the issue the
+  brief names at its end. Never push.
 - Report: what you built, what you fixed or took from a reference app on the way, the result
   of each check with its last lines and the commit it ran on, and what you left.

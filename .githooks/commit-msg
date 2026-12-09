@@ -1,0 +1,38 @@
+#!/bin/sh
+# git's commit-msg hook: a commit names the issues of `git issue` it builds, in a trailer.
+#
+#   Issue: 9f3a2f8             one issue, by its id or a prefix of seven characters or more
+#   Issue: 9f3a2f8, c291fa8    several, or a trailer each
+#   Issue: none                a commit that builds no issue
+#
+# It refuses a message without the trailer, and an id no issue has. A commit git writes for an
+# autosquash or a merge is let through. `git config core.hooksPath .githooks` turns it on, once a
+# clone; .githooks/commit-msg.test.sh holds what it refuses and what it lets through.
+set -eu
+
+refuse() {
+    printf 'commit-msg: %s\n' "$1" >&2
+    printf '  End the message with "Issue: <id>" for each issue the commit builds, or "Issue: none".\n' >&2
+    exit 1
+}
+
+subject=$(grep -v '^#' "$1" | grep -m 1 . || true)
+case $subject in
+'fixup! '* | 'squash! '* | 'amend! '* | 'Merge '*) exit 0 ;;
+esac
+
+values=$(git interpret-trailers --parse "$1" | awk -F ': *' 'tolower($1) == "issue" { print $2 }')
+[ -n "$values" ] || refuse 'the message names no issue.'
+
+ids=$(printf '%s\n' "$values" | tr ', ' '\n\n' | grep . || true)
+[ -n "$ids" ] || refuse 'the trailer "Issue:" is empty.'
+
+if printf '%s\n' "$ids" | grep -qx none; then
+    [ "$ids" = none ] || refuse '"none" stands alone, with no id beside it.'
+    exit 0
+fi
+
+for id in $ids; do
+    printf '%s' "$id" | grep -Eqx '[0-9a-f]{7,40}' || refuse "\"$id\" is no id of an issue."
+    git issue show "$id" >/dev/null 2>&1 || refuse "no issue has the id $id."
+done

@@ -152,7 +152,11 @@ zam . --only src -o zig-out/map/core.html --tangle-report=zig-out/map/core-tangl
   commit per step, and per step of an ADR that has steps. A commit of docs and
   comments alone needs no test run: `zig build` and `zig fmt --check` where it touches a code
   file. Its subject is 72 characters at most and says what changed; what else there is to say
-  is its body. Push only at a milestone's end or when asked (skill `milestone`).
+  is its body. It ends with the trailer `Issue: <id>` of each issue it builds, or
+  `Issue: none`: git's hook `.githooks/commit-msg` refuses a message without it, and is
+  turned on once a clone with `git config core.hooksPath .githooks`;
+  `.githooks/commit-msg.test.sh` is run after a change to it. Push only at a milestone's end
+  or when asked (skill `milestone`).
 - **A session that starts runs `git worktree list`** and tells the user of a worktree whose
   branch is in `main`, or that no agent works in. It puts the proposals that wait in
   `docs/adr/proposed/` to the user first, the oldest first.
