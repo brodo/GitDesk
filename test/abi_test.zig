@@ -294,14 +294,19 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     // The sidebar lists the areas, the changes selected with the count of the changed files, and
     // `area.select` goes to one with the area its payload names.
-    try expectEqual(3, seen.areas.len);
+    try expectEqual(5, seen.areas.len);
     try expectEqual(@as(u32, h.GD_Area_changes), seen.areas[0].area);
     try expect(seen.areas[0].selected and !seen.areas[1].selected);
     try expectEqualStrings("2", seen.areas[0].badge.?);
+    try expectEqual(@as(u32, h.GD_Area_history), seen.areas[1].area);
     try expectEqual(null, seen.areas[1].badge);
     // Issues, with no count before they were read (docs/adr/0286-issues-are-an-area-of-the-window.md).
     try expectEqual(@as(u32, h.GD_Area_issues), seen.areas[2].area);
     try expectEqual(null, seen.areas[2].badge);
+    // The repository has no stash: the Reflog follows the Issues, and Files is the last.
+    try expectEqual(@as(u32, h.GD_Area_reflog), seen.areas[3].area);
+    try expectEqual(@as(u32, h.GD_Area_files), seen.areas[4].area);
+    for (seen.areas[1..]) |item| try expect(!item.selected and item.badge == null);
     // Under them, the section Branches lists the branch checked out (ADR 0215).
     try expectEqualStrings("Branches", h.GD_TEXT_branches);
     try expectEqual(1, seen.branches.len);
