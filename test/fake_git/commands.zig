@@ -1841,6 +1841,8 @@ fn perform(
                 .gpgFormat => if (signing.key) |*key| {
                     key.format = std.meta.stringToEnum(t.SigningFormat, request.value) orelse .openpgp;
                 },
+                .gpgSshAllowedSignersFile => signing.allowedSigners =
+                    if (request.value.len == 0) null else try world.keep(request.value),
             }
             if (request.key == .userName or request.key == .userEmail) world.identity = identity;
         },
@@ -2179,6 +2181,7 @@ fn perform(
                 .commits = signing.commits,
                 .tags = signing.tags,
                 .key = if (signing.key) |key| .{ .format = key.format, .id = try world.keep(key.id) } else null,
+                .allowedSigners = if (signing.allowedSigners) |path| try world.keep(path) else null,
             } else null;
         },
         // A worktree is added from any worktree of the repository, with a branch no worktree has

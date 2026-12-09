@@ -1,7 +1,7 @@
 // The fields of the forms of the dialogs that have a `FormDialogModel`, as rows a `FormSheet`
 // draws: the label of each field is the form's (`gd_<Form>_label`), and so are its value, its
 // error and its hint. A text field sends each keystroke as an edit; a field that holds a path
-// has a button that picks a folder with the platform's panel, and sends it as an edit; a field
+// has a button that picks a folder or a file with the platform's panel, and sends it as an edit; a field
 // whose values the model offers is a combo box, which sends a choice picked as an edit too. A
 // flag is a checkbox, a text of several lines a text view, and an enum a popup or radio buttons,
 // each case worded by its `text`. Fields that belong together are a group. A field that applies
@@ -16,6 +16,12 @@ import CGitDesk
 
 @MainActor
 enum FormFields {
+    /// What the button Choose… of a field of a path picks with the platform's open panel.
+    enum Chooses {
+        case folder
+        case file
+    }
+
     /// A field of a form on screen.
     @MainActor
     final class Row {
@@ -89,12 +95,13 @@ enum FormFields {
             }, attach: attach)
         }
 
-        /// A text field; a `folder` also has a button that picks one. `editable` says from the
-        /// model whether the field can be edited; without it, it can. `content` tells password
+        /// A text field; one of a path also has a button that `chooses` a folder or a file, which
+        /// is sent as an edit, and applied in the settings. `editable` says from the model whether
+        /// the field, and its button, can be edited; without it, it can. `content` tells password
         /// AutoFill what the field holds. `prefix` gives from the model the text shown before the
         /// field, the prefix the dialog puts before what is typed, such as "feature/".
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
-                  value: KeyPath<Fields, UnsafePointer<CChar>?>, folder: Bool = false,
+                  value: KeyPath<Fields, UnsafePointer<CChar>?>, chooses: Chooses? = nil,
                   prefix: ((Shown) -> String?)? = nil,
                   editable: ((Shown) -> Bool)? = nil, content: NSTextContentType? = nil,
                   applies: gd_SettingsField? = nil, applying: (() -> Void)? = nil,
@@ -116,25 +123,27 @@ enum FormFields {
             let choose = ActionButton("Choose…", identifier: "field:\(name).choose") {
                 guard let window = host else { return }
                 let panel = NSOpenPanel()
-                panel.canChooseDirectories = true
-                panel.canChooseFiles = false
+                panel.canChooseDirectories = chooses == .folder
+                panel.canChooseFiles = chooses == .file
                 panel.allowsMultipleSelection = false
                 panel.prompt = "Choose"
                 panel.beginSheetModal(for: window) { response in
                     guard response == .OK, let url = panel.url else { return }
                     core.edit(id, url.path, edit)
+                    if let setting = applies { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
                 }
             }
             choose.controlSize = .large
             let before = GitDesk.label("")
             before.setAccessibilityIdentifier("field:\(name).prefix")
             before.setContentHuggingPriority(.required, for: .horizontal)
-            let control: NSView = folder ? GitDesk.row([input.field, choose])
+            let control: NSView = chooses != nil ? GitDesk.row([input.field, choose])
                 : prefix != nil ? GitDesk.row([before, input.field]) : input.field
             return row(name, field, control: control, named: input.field, input: input.field, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
                 input.field.isEnabled = editable?(shown) ?? true
+                choose.isEnabled = input.field.isEnabled
                 if let prefix { before.stringValue = prefix(shown) ?? "" }
             }, attach: { host = $0 })
         }
@@ -449,7 +458,7 @@ enum FormFields {
             return [
                 f.text("name", GD_CreateRepositoryDialog_name, has: \.has_name, value: \.name,
                        edit: gd_edit_CreateRepositoryDialog_name),
-                f.text("path", GD_CreateRepositoryDialog_path, has: \.has_path, value: \.path, folder: true,
+                f.text("path", GD_CreateRepositoryDialog_path, has: \.has_path, value: \.path, chooses: .folder,
                        edit: gd_edit_CreateRepositoryDialog_path),
                 f.text("description", GD_CreateRepositoryDialog_description, has: \.has_description,
                        value: \.description, edit: gd_edit_CreateRepositoryDialog_description),
@@ -466,7 +475,7 @@ enum FormFields {
             let f = Form(id: form, core: core, label: gd_AddLocalRepositoryDialog_label,
                          error: gd_AddLocalRepositoryDialog_error, hint: gd_AddLocalRepositoryDialog_hint,
                          fields: gd_form_AddLocalRepositoryDialog)
-            return [f.text("path", GD_AddLocalRepositoryDialog_path, has: \.has_path, value: \.path, folder: true,
+            return [f.text("path", GD_AddLocalRepositoryDialog_path, has: \.has_path, value: \.path, chooses: .folder,
                            edit: gd_edit_AddLocalRepositoryDialog_path)]
         case GD_FORM_CloneRepositoryDialog:
             let f = Form(id: form, core: core, label: gd_CloneRepositoryDialog_label,
@@ -475,7 +484,7 @@ enum FormFields {
             return [
                 f.text("source", GD_CloneRepositoryDialog_source, has: \.has_source, value: \.source,
                        edit: gd_edit_CloneRepositoryDialog_source),
-                f.text("path", GD_CloneRepositoryDialog_path, has: \.has_path, value: \.path, folder: true,
+                f.text("path", GD_CloneRepositoryDialog_path, has: \.has_path, value: \.path, chooses: .folder,
                        edit: gd_edit_CloneRepositoryDialog_path),
             ]
         case GD_FORM_RepositorySettingsDialog:
@@ -511,6 +520,9 @@ enum FormFields {
                        editable: identity, edit: gd_edit_RepositorySettingsDialog_signTags),
                 f.program("signingKey", GD_RepositorySettingsDialog_signingKey, items: keys, editable: identity,
                           edit: gd_edit_RepositorySettingsDialog_signingKey),
+                f.text("allowedSigners", GD_RepositorySettingsDialog_allowedSigners, has: \.has_allowedSigners,
+                       value: \.allowedSigners, chooses: .file, editable: identity,
+                       edit: gd_edit_RepositorySettingsDialog_allowedSigners),
             ]
         // git's questions (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md). The username is
         // asked for unless the URL names one, as the model says; AutoFill may fill the sign-in from
@@ -549,7 +561,7 @@ enum FormFields {
             return [
                 f.text("name", GD_AddWorktreeDialog_name, has: \.has_name, value: \.name,
                        edit: gd_edit_AddWorktreeDialog_name),
-                f.text("path", GD_AddWorktreeDialog_path, has: \.has_path, value: \.path, folder: true,
+                f.text("path", GD_AddWorktreeDialog_path, has: \.has_path, value: \.path, chooses: .folder,
                        edit: gd_edit_AddWorktreeDialog_path),
                 // The branches no worktree has checked out.
                 f.combo("branch", GD_AddWorktreeDialog_branch, has: \.has_branch, value: \.branch, choices: { shown in
@@ -918,6 +930,9 @@ enum FormFields {
                        applies: GD_SettingsField_signTags, edit: gd_edit_AppSettingsDialog_signTags),
                 f.program("signingKey", GD_AppSettingsDialog_signingKey, items: signingKeys,
                           applies: GD_SettingsField_signingKey, edit: gd_edit_AppSettingsDialog_signingKey),
+                f.text("allowedSigners", GD_AppSettingsDialog_allowedSigners, has: \.has_allowedSigners,
+                       value: \.allowedSigners, chooses: .file, applies: GD_SettingsField_allowedSigners,
+                       edit: gd_edit_AppSettingsDialog_allowedSigners),
                 button(GD_TEXT_edit_git_config, identifier: "settings.editGitConfig",
                        action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
             ],

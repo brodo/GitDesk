@@ -82,11 +82,13 @@ pub const RemoteFields = struct {
     name: ?[]const u8 = null,
     email: ?[]const u8 = null,
     /// How the repository's own config signs, while `gitConfig` is `local`: commits, tags, and the
-    /// key of the choices `FormDialogModel.signingKeys` lists, by its id; `default` names none
+    /// key of the choices `FormDialogModel.signingKeys` lists, by its id; `default` names none; and
+    /// the file of the allowed signers an SSH signature is checked with, empty for none
     /// (docs/decisions.md).
     signCommits: ?bool = null,
     signTags: ?bool = null,
     signingKey: ?ProgramChoice = null,
+    allowedSigners: ?[]const u8 = null,
 
     pub const initial: RemoteFields = .{
         .remoteUrl = "",
@@ -97,6 +99,7 @@ pub const RemoteFields = struct {
         .signCommits = false,
         .signTags = false,
         .signingKey = .default,
+        .allowedSigners = "",
     };
 
     pub fn label(field: std.meta.FieldEnum(RemoteFields)) []const u8 {
@@ -109,6 +112,7 @@ pub const RemoteFields = struct {
             .signCommits => settings.sign_commits,
             .signTags => settings.sign_tags,
             .signingKey => settings.signing_key,
+            .allowedSigners => settings.allowed_signers,
         };
     }
 };

@@ -267,9 +267,10 @@ Not run by anyone:
   keys of `~/.ssh` and those of the agent (1Password's too, where `SSH_AUTH_SOCK` names it); a
   commit and a tag signed with a GPG key whose passphrase pinentry asks for, and one of SSH
   whose agent asks; a commit whose key gpg lacks, which fails with git's words; and the history
-  marking a GPG signature good, not trusted and of a missing key, and an SSH one good once
-  `gpg.ssh.allowedSignersFile` names the key; the smoke test signs with an SSH key of its own
-  that has no passphrase ([decisions](decisions.md))
+  marking a GPG signature good, not trusted and of a missing key, and an SSH one good once the
+  Allowed signers file picked with Choose… names the key; the smoke test signs with an SSH key of
+  its own that has no passphrase, and types the file's path, as it can't drive the open panel
+  ([decisions](decisions.md))
 
 ## What the app ships
 

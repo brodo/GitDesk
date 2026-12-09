@@ -685,6 +685,7 @@ fn appSettings(a: Allocator, app: *const Window) t.AppSettingsRequest {
         .signingKey = if (v.signingKey) |choice| .{
             .key = uim.typed.clone(a, forms.keyOf(choice, keys, shared.globalSigning().key)),
         } else null,
+        .allowedSigners = if (v.allowedSigners) |path| dupe(a, path) else null,
         // The groups of the repositories, which the saved state keeps beside the settings (ADR 0296).
         .repositoryGroups = if (shared.pending_groups.get()) |groups|
             .{ .groups = uim.typed.clone(a, groups) }
@@ -751,10 +752,12 @@ fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsP
     const was_signing: t.Signing = read.signing orelse shared.globalSigning();
     const keys = if (shared.signing_keys.get()) |found| found.keys else &.{};
     const named = if (read.signing) |signing| signing.key else shared.globalSigning().key;
+    const allowed = text(a, v.allowedSigners);
     const now_signing: ?t.Signing = if (local) .{
         .commits = v.signCommits orelse false,
         .tags = v.signTags orelse false,
         .key = uim.typed.clone(a, forms.keyOf(v.signingKey orelse .default, keys, named)),
+        .allowedSigners = if (allowed.len == 0) null else allowed,
     } else null;
     const same_signing = if (now_signing) |now| sameSigning(now, was_signing) else read.signing == null;
     if (!same_signing) out.localSigning = .{ .signing = now_signing };
@@ -766,9 +769,11 @@ fn repositorySettings(a: Allocator, app: *const Window, p: t.RepositorySettingsP
     return out;
 }
 
-/// Whether two configs sign alike: the same of commits and of tags, with the same key or none.
+/// Whether two configs sign alike: the same of commits and of tags, with the same file of the
+/// allowed signers or none, and the same key or none.
 fn sameSigning(one: t.Signing, other: t.Signing) bool {
     if (one.commits != other.commits or one.tags != other.tags) return false;
+    if (!core.eql(one.allowedSigners orelse "", other.allowedSigners orelse "")) return false;
     const key = one.key orelse return other.key == null;
     const was = other.key orelse return false;
     return key.format == was.format and core.eql(key.id, was.id);

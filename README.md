@@ -499,7 +499,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   merge from it, the settings with the editor and the terminal chosen among those installed
   ([ADR 0207](docs/adr/index.md#0207)), and the diff and the merge tool, and the default branch
   name for new repositories, the signing of commits and tags with a GPG or an SSH key picked among
-  those found, for all repositories or in a repository's settings for one, and a commit's
+  those found, and the file of the allowed signers SSH signatures are checked with, for all
+  repositories or in a repository's settings for one, and a commit's
   signature in the history's details, as git checks it ([decisions](docs/decisions.md)), a
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs

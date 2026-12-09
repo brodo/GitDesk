@@ -4070,15 +4070,15 @@ part_signing() {
 begin signing
 numbers_repo
 # A key of SSH in the part's home, with no passphrase, and a file of the allowed signers that names
-# it, so git checks its signatures; no agent of the person's is asked for keys, nor any gpg of theirs.
+# it; no agent of the person's is asked for keys, nor any gpg of theirs.
 unset SSH_AUTH_SOCK
 mkdir -p "$tmp/home/.ssh"
 ssh-keygen -q -t ed25519 -N "" -C ada@example.com -f "$tmp/home/.ssh/id_ed25519"
 echo "ada@example.com $(cut -d' ' -f1,2 "$tmp/home/.ssh/id_ed25519.pub")" > "$tmp/home/.ssh/allowed_signers"
-git config --global gpg.ssh.allowedSignersFile "$tmp/home/.ssh/allowed_signers"
 open_repo
-# The pane Git signs commits with the key picked: the box and the pop-up write git's global config
-# at once. A commit made then is signed, and the history's details say its signature is good.
+# The pane Git signs commits with the key picked, and checks SSH signatures with the file of the
+# allowed signers typed: the box, the pop-up and the field left write git's global config at once.
+# A commit made then is signed, and the history's details say its signature is good.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 key cmd+,
@@ -4094,6 +4094,11 @@ holds test "\$(git config --global commit.gpgSign)" = true
 choose field:signingKey ada@example.com
 holds test "\$(git config --global gpg.format)" = ssh
 holds test "\$(git config --global user.signingKey)" = $tmp/home/.ssh/id_ed25519.pub
+expect field:allowedSigners.hint Lists the SSH keys git checks a signature with
+expect field:allowedSigners.choose Choose…
+type field:allowedSigners $tmp/home/.ssh/allowed_signers
+leave field:allowedSigners
+holds test "\$(git config --global gpg.ssh.allowedSignersFile)" = $tmp/home/.ssh/allowed_signers
 $(light_and_dark $out/30a-signing-settings $out/30b-signing-settings-dark)
 key cmd+w
 gone field:signCommits
@@ -4117,6 +4122,8 @@ expect dialog.title Repository Settings
 state field:gitConfig:0 on
 state field:signCommits on
 disabled field:signCommits
+disabled field:allowedSigners
+expect field:allowedSigners $tmp/home/.ssh/allowed_signers
 click field:gitConfig:1
 state field:gitConfig:1 on
 click field:signCommits
@@ -4129,6 +4136,7 @@ SCRIPT
 session
 test "$(git config --local commit.gpgSign)" = false
 test "$(git config --local --get user.signingKey)" = "$tmp/home/.ssh/id_ed25519.pub"
+test "$(git config --local --get gpg.ssh.allowedSignersFile)" = "$tmp/home/.ssh/allowed_signers"
 }
 
 # ---- a commit with two tags ----

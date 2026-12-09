@@ -83,12 +83,13 @@ final class SettingsPanel: NSObject, Sheet, NSToolbarDelegate {
     }
 
     /// The window the view is drawn in takes the toolbar of the panes, in the system's style of a
-    /// settings window.
+    /// settings window, and the open panel of a field that picks a file is a sheet of it.
     func attach(to window: NSWindow) {
         host = window
         window.toolbarStyle = .preference
         window.toolbar = toolbar
         window.contentView = root
+        for rows in panes.values { for row in rows { row.attach(to: window) } }
     }
 
     func render(_ shown: Shown) {

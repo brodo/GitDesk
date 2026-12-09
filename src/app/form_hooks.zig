@@ -161,6 +161,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
                 .signCommits = signing.commits,
                 .signTags = signing.tags,
                 .signingKey = forms.keyChoiceOf(signing.key),
+                .allowedSigners = signing.allowedSigners orelse "",
             });
         },
         // What a dialog that makes or adds a repository made is not made yet. The dialog that
@@ -354,10 +355,10 @@ pub fn applySetting(app: *Window, field: t.SettingsField) void {
             const name = @tagName(f);
             if (@field(checked.errors, name) != null) return;
             const value = @field(values, name) orelse return;
-            // What git takes: the name and the email without the white space around them, the
-            // branch as it will be saved.
+            // What git takes: the name, the email and the path of the allowed signers without the
+            // white space around them, the branch as it will be saved.
             const normal = switch (f) {
-                .name, .email, .templateName, .groupName => forms.trimmed(value),
+                .name, .email, .allowedSigners, .templateName, .groupName => forms.trimmed(value),
                 .defaultBranch => forms.sanitizeRef(a, value),
                 else => value,
             };

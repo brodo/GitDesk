@@ -1,6 +1,7 @@
 //! Journeys of signing (docs/decisions.md): the pane Git of the settings signs commits and tags with
-//! a key picked among those found, in git's global config; the repository settings sign them in the
-//! repository's own; the history shows of the commit selected whether it is signed, by whom, and
+//! a key picked among those found, and checks SSH signatures with the file of the allowed signers
+//! picked, in git's global config; the repository settings do so in the repository's own; the
+//! history shows of the commit selected whether it is signed, by whom, and
 //! whether the signature holds.
 
 const std = @import("std");
@@ -85,9 +86,20 @@ test "the settings sign commits and tags with a key picked among those found, in
     value = try written(j);
     try expectEqual(.gpgFormat, value.key);
     try expectEqualStrings("ssh", value.value);
+    // The file of the allowed signers, as it is picked or typed, without the white space around it;
+    // GitDesk writes none of its lines.
+    try expectEqualStrings("Allowed signers file", journey.M.labelOf(.AppSettingsDialog, .allowedSigners).?);
+    form = try j.form(.AppSettingsDialog);
+    try expectEqualStrings("", form.fields.allowedSigners.?);
+    try expect(std.mem.startsWith(u8, form.hints.allowedSigners.?, "Lists the SSH keys git checks"));
+    applySetting(j, .{ .allowedSigners = " ~/.ssh/allowed_signers " }, .allowedSigners);
+    value = try written(j);
+    try expectEqual(.gpgSshAllowedSignersFile, value.key);
+    try expectEqualStrings("~/.ssh/allowed_signers", value.value);
     const signing = j.app.shared.signing.get().?;
     try expect(signing.commits and signing.tags);
     try expectEqual(.ssh, signing.key.?.format);
+    try expectEqualStrings("~/.ssh/allowed_signers", signing.allowedSigners.?);
 
     // The settings open with what was written.
     j.send(.@"window.close", {});
@@ -100,6 +112,16 @@ test "the settings sign commits and tags with a key picked among those found, in
     );
     form = try j.form(.AppSettingsDialog);
     try expect(form.fields.signCommits.? and form.fields.signTags.?);
+    try expectEqualStrings("~/.ssh/allowed_signers", form.fields.allowedSigners.?);
+
+    // Emptied, the file is unset; left as it was, nothing is written.
+    applySetting(j, .{ .allowedSigners = "" }, .allowedSigners);
+    value = try written(j);
+    try expectEqual(.gpgSshAllowedSignersFile, value.key);
+    try expectEqualStrings("", value.value);
+    try expectEqual(null, j.app.shared.signing.get().?.allowedSigners);
+    applySetting(j, .{ .allowedSigners = "" }, .allowedSigners);
+    try expectEqual(0, j.unresolved());
 
     // None unsets the key and its kind.
     applySetting(j, .{ .signingKey = .default }, .signingKey);
@@ -160,6 +182,7 @@ test "the repository settings sign in the repository's own config, and unset it 
         .gitConfig = .local,
         .signCommits = false,
         .signingKey = .{ .program = ssh_key.key.id },
+        .allowedSigners = " /work/allowed_signers ",
     } });
     model = (try j.shown()).top().view_model.RepositorySettingsDialog;
     try expectEqual(true, model.identityEditable);
@@ -173,6 +196,7 @@ test "the repository settings sign in the repository's own config, and unset it 
     try expect(!local.commits and !local.tags);
     try expectEqual(.ssh, local.key.?.format);
     try expectEqualStrings(ssh_key.key.id, local.key.?.id);
+    try expectEqualStrings("/work/allowed_signers", local.allowedSigners.?);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
 
     // Opened again on a repository whose own config signs and has no name: a local config, whose
@@ -180,11 +204,12 @@ test "the repository settings sign in the repository's own config, and unset it 
     j.send(.@"repository.settings.open", {});
     try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.SigningKeys" = keys });
     try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{
-        .signing = .{ .tags = true, .key = ssh_key.key },
+        .signing = .{ .tags = true, .key = ssh_key.key, .allowedSigners = "/work/allowed_signers" },
     } });
     form = try j.form(.RepositorySettingsDialog);
     try expectEqual(.local, form.fields.gitConfig.?);
     try expect(!form.fields.signCommits.? and form.fields.signTags.?);
+    try expectEqualStrings("/work/allowed_signers", form.fields.allowedSigners.?);
     j.send(.@"dialog.submit", {});
     var request = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
     try expectEqual(null, request.localConfig);

@@ -219,6 +219,7 @@ pub const Shared = struct {
             .signCommits = signing.commits,
             .signTags = signing.tags,
             .signingKey = forms.keyChoiceOf(signing.key),
+            .allowedSigners = signing.allowedSigners orelse "",
             .branchSwitchBehavior = shared.settings.branchSwitchBehavior,
         };
         inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
@@ -573,6 +574,7 @@ pub const Shared = struct {
                 const format = std.meta.stringToEnum(t.SigningFormat, written.value) orelse .openpgp;
                 signing.key = .{ .format = format, .id = key.id };
             },
+            .gpgSshAllowedSignersFile => signing.allowedSigners = if (written.value.len == 0) null else written.value,
         }
         shared.signing.set(shared.gpa, signing);
     }

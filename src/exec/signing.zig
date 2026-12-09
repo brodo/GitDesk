@@ -196,17 +196,19 @@ fn publicKey(text: []const u8) ?PublicKey {
 }
 
 /// What the config of `scope`, `--global` or `--local`, says of signing; null where it sets none of
-/// its four keys.
+/// its five keys. The file of the allowed signers is the path as it is written, `~` and all.
 pub fn configured(r: *git.Run, scope: []const u8) !?t.Signing {
     const commits = try r.configLine(&.{ "config", scope, "--type=bool", "--get", "commit.gpgSign" });
     const tags = try r.configLine(&.{ "config", scope, "--type=bool", "--get", "tag.gpgSign" });
     const key = try r.configLine(&.{ "config", scope, "--get", "user.signingKey" });
     const format = try r.configLine(&.{ "config", scope, "--get", "gpg.format" });
-    if (commits == null and tags == null and key == null and format == null) return null;
+    const allowed = try r.configLine(&.{ "config", scope, "--get", "gpg.ssh.allowedSignersFile" });
+    if (commits == null and tags == null and key == null and format == null and allowed == null) return null;
     return .{
         .commits = if (commits) |on| std.mem.eql(u8, on, "true") else false,
         .tags = if (tags) |on| std.mem.eql(u8, on, "true") else false,
         .key = if (key) |id| (if (id.len == 0) null else .{ .format = formatOf(format), .id = id }) else null,
+        .allowedSigners = if (allowed) |path| (if (path.len == 0) null else path) else null,
     };
 }
 
@@ -223,6 +225,7 @@ pub fn valueOf(signing: t.Signing, key: t.ConfigKey) []const u8 {
         .tagGpgSign => if (signing.tags) "true" else "false",
         .userSigningKey => if (signing.key) |k| k.id else "",
         .gpgFormat => if (signing.key) |k| @tagName(k.format) else "",
+        .gpgSshAllowedSignersFile => signing.allowedSigners orelse "",
         .userName, .userEmail, .initDefaultBranch => unreachable,
     };
 }
@@ -237,13 +240,17 @@ pub fn nameOf(key: t.ConfigKey) []const u8 {
         .tagGpgSign => "tag.gpgSign",
         .userSigningKey => "user.signingKey",
         .gpgFormat => "gpg.format",
+        .gpgSshAllowedSignersFile => "gpg.ssh.allowedSignersFile",
     };
 }
 
-/// Sets `key` of the config of `scope` to `value`; an empty value of the key or its kind unsets it,
-/// and unsetting one that is not set is nothing.
+/// Sets `key` of the config of `scope` to `value`; an empty value of the key, its kind or the file
+/// of the allowed signers unsets it, and unsetting one that is not set is nothing.
 pub fn write(r: *git.Run, scope: []const u8, key: t.ConfigKey, value: []const u8) !void {
-    const unsets = value.len == 0 and (key == .userSigningKey or key == .gpgFormat);
+    const unsets = value.len == 0 and switch (key) {
+        .userSigningKey, .gpgFormat, .gpgSshAllowedSignersFile => true,
+        else => false,
+    };
     if (!unsets) {
         _ = try r.out(&.{ "config", scope, nameOf(key), value });
         return;
@@ -255,9 +262,11 @@ pub fn write(r: *git.Run, scope: []const u8, key: t.ConfigKey, value: []const u8
 }
 
 /// The keys of signing, in the order they are written.
-const signing_keys = [_]t.ConfigKey{ .commitGpgSign, .tagGpgSign, .userSigningKey, .gpgFormat };
+const signing_keys = [_]t.ConfigKey{
+    .commitGpgSign, .tagGpgSign, .userSigningKey, .gpgFormat, .gpgSshAllowedSignersFile,
+};
 
-/// Sets the repository's own signing, or unsets its four keys for none, so that git's global config
+/// Sets the repository's own signing, or unsets its five keys for none, so that git's global config
 /// says.
 pub fn setLocal(work: *Work, request: t.LocalSigning) !void {
     try work.inSubject();
@@ -274,8 +283,8 @@ pub fn setLocal(work: *Work, request: t.LocalSigning) !void {
 }
 
 /// The signature of the commit `sha`, as git checks it; null where it is not signed. git checks no
-/// SSH signature without `gpg.ssh.allowedSignersFile`, and says `N` of it as of a commit that is
-/// not signed: the commit's own header says it is.
+/// SSH signature without `gpg.ssh.allowedSignersFile`, which the settings set, and says `N` of it
+/// as of a commit that is not signed: the commit's own header says it is.
 pub fn signatureOf(r: *git.Run, sha: []const u8) !?t.Signature {
     const raw = try r.out(&.{ "cat-file", "commit", sha });
     const format = signedWith(raw) orelse return null;

@@ -1512,9 +1512,11 @@ button, closes it, after the field being edited is applied, and so does Escape. 
 wide, as Templates. Git holds the Name, the Email and the default branch of git's global config,
 then the boxes Sign commits and Sign tags and the pop-up button Signing key, "None" first, then
 each key found by its name with its kind and what tells it apart as the item's subtitle ("GPG ·
-4AEE18F83AFDEB23", "SSH · ~/.ssh/id_ed25519.pub"), as the tools' pop-ups mark theirs; the
-repository's settings have the same three under Name and Email, dimmed as they are while the
-global config is picked (docs/decisions.md). What the sidebar shows is no setting of a pane:
+4AEE18F83AFDEB23", "SSH · ~/.ssh/id_ed25519.pub"), as the tools' pop-ups mark theirs, and the
+field Allowed signers file, a path with Choose…, an open panel of files alone with Choose, a sheet
+of the window, whose pick applies at once as a field left does, and which an emptied field unsets;
+the repository's settings have the same four under Name and Email, dimmed, Choose… too, as they
+are while the global config is picked (docs/decisions.md). What the sidebar shows is no setting of a pane:
 View's checked items show and hide its parts ([The menu bar](#the-menu-bar)). Templates is a
 list of the commit templates beside the Name and the Message of the one selected, and
 Repositories a list of the groups of the
@@ -1690,7 +1692,7 @@ repository open, and show none.
   applications can be chosen, with Open.
 
 GitDesk: a folder's field has Choose…, an open panel of folders alone with Choose, a sheet of the
-dialog (see
+dialog, and the field of a file the settings name, the allowed signers', one of files alone (see
 [Buttons, text fields, pop-up buttons and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)).
 Repository › Open With… ⌥⇧⌘A opens the chooser of a program (`ProgramChooser` in
 `Effects.swift`) as Finder's Open With › Other… does: titled Choose Application, on the
@@ -1755,7 +1757,8 @@ the type patch, proposing the repository's folder's name and `changes`, `gitdesk
 GitDesk: a form's field has its label over it and its error and hint under it (`Forms.swift`),
 and the list of a dialog that picks a branch has the error of the branch picked under it, in red
 as a field's, apart from what a submit does with it, in secondary text (`Sheets.swift`). A form
-has large controls, a text field at least 300 points wide; a folder's field has Choose…. A text of
+has large controls, a text field at least 300 points wide; a field of a folder or a file has
+Choose…. A text of
 several lines is a text view in a box drawn as a text field's, on the text's background in a thin
 border, monospaced for patterns of files and in the system font for prose, such as the squash's
 description; the commit's description beside the diff, which has no field over it, is a filled

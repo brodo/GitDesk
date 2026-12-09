@@ -1112,7 +1112,8 @@ the model section 8.4 names.
   - Fields / widgets: Side tabs: *Remote* (Primary Remote Repository (origin) URL), *Ignored Files*
     (`.gitignore` editor), *Git Config* (◉ Use my global Git config / ○ Use a local Git config,
     Name, Email, Sign commits, Sign tags and Signing key, a choice of
-    `FormDialogModel.signingKeys` as the settings' pane Git words it; `GitConfigScope.text`;
+    `FormDialogModel.signingKeys` as the settings' pane Git words it, and Allowed signers file, a
+    path with Choose…, as the pane words it; `GitConfigScope.text`;
     they are read-only while the global config is picked, and show its values, as
     `FormDialogModel.identityEditable` says:
     [ADR 0143](../adr/index.md#0143); docs/decisions.md).
@@ -1489,9 +1490,12 @@ and `Op.OpenInMergeTool` open a file in the tool chosen (docs/decisions.md).
 `FormDialogModel.signingKeys`: "None" first, then the keys found, each by its name, marked with
 its kind and what tells it from the others ("GPG · 4AEE18F83AFDEB23", "SSH · ~/.ssh/id_ed25519.pub",
 "SSH · Agent"), and a key git's config names that none found is, by its id, marked "Not found";
+"Allowed signers file" (`allowedSigners`), a path typed or picked with Choose…, an open panel of
+files, whose hint says what the file is for, as GitDesk writes none of its lines;
 then "Edit Your Global Git Config File…" (`git.config.edit`). The signing is git's global config's,
-`commit.gpgSign`, `tag.gpgSign`, `user.signingKey` and `gpg.format`, which `Git.Identity` reads and
-`Git.SetGlobalConfig` writes, None unsetting the key and its kind; `Op.ListPrograms` reads the
+`commit.gpgSign`, `tag.gpgSign`, `user.signingKey`, `gpg.format` and `gpg.ssh.allowedSignersFile`,
+which `Git.Identity` reads and `Git.SetGlobalConfig` writes, None unsetting the key and its kind,
+and an empty path the file; `Op.ListPrograms` reads the
 keys first (`Git.SigningKeys`: GPG's secret keys that sign, the SSH keys of `~/.ssh/*.pub` and
 those the agent alone holds; none where the read fails) (docs/decisions.md). "Prompts" with the boxes, under the label
 `GD_TEXT_show_confirmation_before`, and the branch switch. The settings have no pane of

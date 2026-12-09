@@ -275,6 +275,11 @@ pub fn cloneName(source: []const u8) ?[]const u8 {
 /// What the source of a clone says where it names no folder the clone could make.
 pub const names_no_folder = "Names no folder to clone into";
 
+/// What the field of the allowed signers says under it, in the settings and the repository
+/// settings: GitDesk writes none of the file's lines (docs/decisions.md).
+pub const allowed_signers_hint = "Lists the SSH keys git checks a signature with, a line per signer. " ++
+    "Without it, git checks no SSH signature.";
+
 /// The folder `path` is in, as `lastPart` names what is in it: "/" for a path at the top, "" for a
 /// path of one part.
 pub fn folderOf(path: []const u8) []const u8 {
@@ -390,6 +395,8 @@ fn check(
                     break :taken null;
                 };
             };
+            // The file of the allowed signers says what it is for: GitDesk writes none of its lines.
+            if (form == .AppSettingsDialog) hints.allowedSigners = allowed_signers_hint;
             // The message says how a pick reads it: its first line is the summary, a comment is
             // taken out, and the placeholders of the starter are the person's to fill.
             if (form == .AppSettingsDialog) hints.templateText = "The first line is the summary. Lines that start " ++
@@ -435,6 +442,7 @@ fn check(
         .RepositorySettingsDialog => {
             // A URL that was there and is emptied removes the remote (ADR 0121).
             if (facts.remoteUrl != null and blank(v.remoteUrl)) hints.remoteUrl = "Saving removes the remote origin";
+            hints.allowedSigners = allowed_signers_hint;
             if (v.gitConfig != .local) return;
             errors.name = required(v.name);
             errors.email = emailError(v.email);

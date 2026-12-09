@@ -240,8 +240,8 @@ pub const MaybeIdentity = struct {
 
 /// A value of git's global config GitDesk writes: `user.name`, `user.email`,
 /// `init.defaultBranch`, the branch a new repository starts on, and those of signing,
-/// `commit.gpgSign` and `tag.gpgSign`, `true` or `false`, and `user.signingKey` and `gpg.format`,
-/// which an empty value unsets (docs/decisions.md).
+/// `commit.gpgSign` and `tag.gpgSign`, `true` or `false`, and `user.signingKey`, `gpg.format` and
+/// `gpg.ssh.allowedSignersFile`, which an empty value unsets (docs/decisions.md).
 pub const ConfigKey = enum {
     userName,
     userEmail,
@@ -250,6 +250,7 @@ pub const ConfigKey = enum {
     tagGpgSign,
     userSigningKey,
     gpgFormat,
+    gpgSshAllowedSignersFile,
 };
 
 pub const ConfigValue = struct {
@@ -722,7 +723,8 @@ pub const RepositorySettings = struct {
     /// git's global config names the author. One it doesn't set is empty.
     identity: ?Identity = null,
     /// How the repository's own config signs; null where it sets none of `commit.gpgSign`,
-    /// `tag.gpgSign`, `user.signingKey` and `gpg.format`, and git's global config says.
+    /// `tag.gpgSign`, `user.signingKey`, `gpg.format` and `gpg.ssh.allowedSignersFile`, and git's
+    /// global config says.
     signing: ?Signing = null,
 };
 
@@ -733,7 +735,8 @@ pub const LocalConfig = struct {
 };
 
 /// How a repository's own config signs: `Git.SetLocalSigning` sets `commit.gpgSign`, `tag.gpgSign`,
-/// and the key, unsetting `user.signingKey` and `gpg.format` where it names none; or unsets all four
+/// the key, unsetting `user.signingKey` and `gpg.format` where it names none, and the file of the
+/// allowed signers, unsetting `gpg.ssh.allowedSignersFile` where it names none; or unsets all five
 /// for null, so that git's global config says.
 pub const LocalSigning = struct {
     signing: ?Signing = null,

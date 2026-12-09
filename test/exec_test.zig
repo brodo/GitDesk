@@ -6634,11 +6634,13 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     var signature = (try signatureIn(s, repo, head)).?;
     try expectEqual(.ssh, signature.format);
     try expectEqual(.unchecked, signature.check);
-    // With one that names the key, it holds, by its principal and the key's fingerprint.
+    // With one set that names the key, written from the home as the settings may have it, it
+    // holds, by its principal and the key's fingerprint.
     const data = std.mem.trim(u8, try s.read("home/.ssh/id_ed25519.pub"), "\n");
     try s.write("home/.ssh/allowed_signers", try std.mem.concat(s.arena(), u8, &.{ "ada@example.com ", data, "\n" }));
-    const allowed = try s.path("home/.ssh/allowed_signers");
-    _ = try s.git("work", &.{ "config", "--global", "gpg.ssh.allowedSignersFile", allowed });
+    const allowed = "~/.ssh/allowed_signers";
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .gpgSshAllowedSignersFile, .value = allowed });
+    try expectEqualStrings(allowed, (try s.call(.@"Git.Identity", null, {})).signing.allowedSigners.?);
     signature = (try signatureIn(s, repo, head)).?;
     try expectEqual(.good, signature.check);
     try expectEqualStrings("ada@example.com", signature.signer.?);
@@ -6655,6 +6657,10 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     _ = try s.commit(repo, commitOf("Not signed"), &.{"b.txt"});
     const unsigned = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
     try expectEqual(null, try signatureIn(s, repo, unsigned));
+    // Its own file of the allowed signers is read back as it was written.
+    try s.call(.@"Git.SetLocalSigning", repo, .{ .signing = .{ .allowedSigners = allowed } });
+    try expectEqualStrings(allowed, (try s.call(.@"Git.RepositorySettings", repo, {})).signing.?.allowedSigners.?);
+    try expectEqual(.good, (try signatureIn(s, repo, head)).?.check);
     // Unset, twice as once, git's global config signs again.
     try s.call(.@"Git.SetLocalSigning", repo, .{});
     try s.call(.@"Git.SetLocalSigning", repo, .{});
@@ -6665,6 +6671,11 @@ test "signing lists the keys of ~/.ssh, signs with the one the config names, and
     try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .gpgFormat, .value = "" });
     try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userSigningKey, .value = "" });
     try expectEqual(null, (try s.call(.@"Git.Identity", null, {})).signing.key);
+    // No file of the allowed signers, unset twice as once: git checks no SSH signature.
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .gpgSshAllowedSignersFile, .value = "" });
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .gpgSshAllowedSignersFile, .value = "" });
+    try expectEqual(null, (try s.call(.@"Git.Identity", null, {})).signing.allowedSigners);
+    try expectEqual(.unchecked, (try signatureIn(s, repo, head)).?.check);
 }
 
 /// The message of a plain commit whose summary is `summary`.

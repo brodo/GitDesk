@@ -151,10 +151,13 @@ pub const AppSettingsFields = struct {
     /// The branch a new repository starts on, `init.defaultBranch` of git's global config.
     defaultBranch: ?[]const u8 = null,
     /// git's global config signs commits and tags, with the key of the choices
-    /// `FormDialogModel.signingKeys` lists, by its id; `default` names none (docs/decisions.md).
+    /// `FormDialogModel.signingKeys` lists, by its id; `default` names none; and checks an SSH
+    /// signature with the file of the allowed signers, by its path, empty for none
+    /// (docs/decisions.md).
     signCommits: ?bool = null,
     signTags: ?bool = null,
     signingKey: ?ProgramChoice = null,
+    allowedSigners: ?[]const u8 = null,
     removingRepositories: ?bool = null,
     discardingChanges: ?bool = null,
     discardingStash: ?bool = null,
@@ -180,6 +183,7 @@ pub const AppSettingsFields = struct {
         .signCommits = false,
         .signTags = false,
         .signingKey = .default,
+        .allowedSigners = "",
         .templateName = "",
         .templateText = "",
         .groupName = "",
@@ -199,6 +203,7 @@ pub const AppSettingsFields = struct {
             .signCommits => sign_commits,
             .signTags => sign_tags,
             .signingKey => signing_key,
+            .allowedSigners => allowed_signers,
             .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
             .templateName => "Name",
             .templateText => "Message",
@@ -212,6 +217,7 @@ pub const AppSettingsFields = struct {
 pub const sign_commits = "Sign commits";
 pub const sign_tags = "Sign tags";
 pub const signing_key = "Signing key";
+pub const allowed_signers = "Allowed signers file";
 
 /// Which confirmations are shown, a field per `Prompt`: each is, until it is turned off.
 pub const StatePrompts = struct {
@@ -465,6 +471,9 @@ pub const AppSettingsRequest = struct {
     signCommits: ?bool = null,
     signTags: ?bool = null,
     signingKey: ?SigningPick = null,
+    /// `gpg.ssh.allowedSignersFile` of git's global config, the path of the file of the allowed
+    /// signers, where the settings changed it; empty unsets it.
+    allowedSigners: ?[]const u8 = null,
     /// Every group of the repositories, where a change of them waits
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).
     repositoryGroups: ?RepositoryGroups = null,
@@ -570,6 +579,7 @@ pub const SettingsField = enum {
     signCommits,
     signTags,
     signingKey,
+    allowedSigners,
     removingRepositories,
     discardingChanges,
     discardingStash,
@@ -615,12 +625,15 @@ pub const SigningFormat = enum {
 
 /// What a git config says of signing: whether commits are signed, `commit.gpgSign`, and tags,
 /// `tag.gpgSign`, and the key they are signed with, `user.signingKey` with `gpg.format`; none where
-/// it names no key, and git's own way finds one, as GPG's key of the committer's email
-/// (docs/decisions.md).
+/// it names no key, and git's own way finds one, as GPG's key of the committer's email. And the
+/// file of the allowed signers an SSH signature is checked with, `gpg.ssh.allowedSignersFile`, as
+/// it is written; none where it names none, and git checks no SSH signature. GitDesk writes no
+/// line of that file (docs/decisions.md).
 pub const Signing = struct {
     commits: bool = false,
     tags: bool = false,
     key: ?SigningKeyId = null,
+    allowedSigners: ?[]const u8 = null,
 };
 
 /// A key git signs with, as git's config names it: its kind, and `user.signingKey`, the

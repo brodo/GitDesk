@@ -73,6 +73,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             // The key, then its kind, each unset for none.
             if (r.signingKey) |pick| global(.userSigningKey, if (pick.key) |key| key.id else "") else null,
             if (r.signingKey) |pick| global(.gpgFormat, if (pick.key) |key| @tagName(key.format) else "") else null,
+            // The file of the allowed signers, unset where it is emptied.
+            if (r.allowedSigners) |path| global(.gpgSshAllowedSignersFile, path) else null,
             if (r.repositoryGroups) |groups| .{ .@"State.RepositoryGroups" = groups } else null,
             if (r.settings) |settings| .{ .@"State.Settings" = settings } else null,
         },
