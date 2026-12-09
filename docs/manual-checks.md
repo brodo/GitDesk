@@ -95,8 +95,9 @@ in dark mode. What was done once says so.
   scrolled by a trackpad to its end, and VoiceOver reading each box with its branch, then its
   marks and when it was last committed to
 - [ ] The snapshots of a smoke run in the second user's session (`zig build smoke`), its runner a
-  LaunchAgent of that user: the window drawn with its glass and sidebar, as on this display, and
-  no question of the system left open in that session, such as one to record the screen
+  LaunchAgent of that user: the window drawn with its glass and sidebar, as on this display, an
+  open menu's picture with its items, on glass with nothing behind it, and no question of the
+  system left open in that session, such as one to record the screen
 
 ## To do with a real mouse
 

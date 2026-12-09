@@ -185,7 +185,7 @@
 //                        <name>.png, and none of the app's windows behind it; its sheet as
 //                        <name>.sheet.png, its popover as <name>.popover.png, the open list of a
 //                        combo box as <name>.list.png and an open menu as <name>.menu.png, where
-//                        the menu is a window of the app; each as the screen shows it, so a
+//                        the menu is a window of the app; each as the window server shows it, so a
 //                        sheet's picture has its window under it, and the window's its sheet. It
 //                        waits until two pictures of them in a row are the same, what moves in
 //                        them done, for 2 seconds at most; it fails where it has no picture of the
@@ -549,8 +549,11 @@ final class UIScript {
     /// `<name>.png`, a sheet to `<name>.sheet.png`, a popover to `<name>.popover.png`, the open list
     /// of a combo box to `<name>.list.png` and an open menu to `<name>.menu.png`. The app's other
     /// windows, behind it, are left out.
-    /// A window is captured from the screen, as the window server draws it, with its glass; where
-    /// the system gives no picture of it, its views draw themselves, which leaves the glass blank.
+    /// A window is captured from the screen, as the window server draws it, with its glass. Where
+    /// `screencapture` gives no picture, as in a session that is not on the display, the window
+    /// server's picture of the window is taken instead, its glass with nothing behind it, which
+    /// shows a menu's items: they are drawn out of the app's process. Where neither gives one, its
+    /// views draw themselves, which leaves the glass, and a menu's items, blank.
     private func snapshot(_ name: String) {
         for (file, png) in pictures(name) { try? png.write(to: URL(fileURLWithPath: file)) }
     }
@@ -573,7 +576,7 @@ final class UIScript {
                 : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? ".menu"
                 : ""
             let file = name + over + ".png"
-            if let png = capture(window) {
+            if let png = capture(window) ?? windowImage(window) {
                 pictures[file] = png
                 continue
             }
@@ -614,6 +617,24 @@ final class UIScript {
         run.waitUntilExit()
         return run.terminationStatus == 0 ? FileManager.default.contents(atPath: file) : nil
     }
+
+    /// A picture of `window` as the window server holds it, without its shadow, as a PNG, which
+    /// `CGWindowListCreateImage` takes of a window of the app's own without the right to record the
+    /// screen, in a session that is not on the display too. Nil where it gives none.
+    private func windowImage(_ window: NSWindow) -> Data? {
+        guard let create = Self.createWindowImage,
+            let image = create(
+                .null, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber),
+                CGWindowImageOption.boundsIgnoreFraming.rawValue
+            )?.takeRetainedValue()
+        else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+
+    /// `CGWindowListCreateImage`, which the SDK keeps from Swift and the system still has, found by
+    /// its name; nil where the system has none.
+    private static let createWindowImage = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
+        .map { unsafeBitCast($0, to: (@convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?).self) }
 
     /// The rows of `box`'s list as text, from its items or from its data source.
     private func comboRows(_ box: NSComboBox) -> [String] {

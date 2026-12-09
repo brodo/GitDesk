@@ -180,13 +180,18 @@ The levels are the library's. GitDesk's tests at each level:
     `zig build test`: it needs a session of the window server, where a sheet that follows
     another shows, and leaves a folder in the user's Trash
     ([ADR 0140](adr/index.md#0140)). Its PNGs are captured from the screen with `screencapture`,
-    glass and sidebar as the window server draws them; where the system gives no picture, such
-    as to a process that may not record the screen, the views draw themselves and the glass is
-    blank. Another app made active while it runs closes a popover
-    or a menu the app shows, as a person's choice of another app does, and a command after it
-    fails: the UI script then names the app and the command it was made active at, and ends the
-    app with exit code 86, at which the script runs the part again from nothing, three times at
-    most, keeping what the disturbed run left as `<part>.disturbed-<n>`. No part starts while
+    glass and sidebar as the window server draws them. Where it gives no picture, as to a process
+    that may not record the screen, such as the app in the second user's session, the window is
+    taken from the window server with `CGWindowListCreateImage`, which a process may do for its
+    own windows without that right: glass and sidebar with nothing behind them, and a menu's
+    items, which are drawn out of the app's process into the menu's window. The SDK keeps that
+    function from Swift, and the UI script finds it by its name. Where the system gives neither,
+    the views draw themselves: the glass is blank, and a menu is its shape with nothing in it.
+    Another app made active while it runs closes a popover or a menu the app shows, as a
+    person's choice of another app does, and a command after it fails: the UI script then names
+    the app and the command it was made active at, and ends the app with exit code 86, at which
+    the script runs the part again from nothing, three times at most, keeping what the disturbed
+    run left as `<part>.disturbed-<n>`. No part starts while
     another GitDesk of the same user runs, such as the app of another worktree: the script names
     it and fails
   - Where: in the session of a second user of the Mac, logged in by fast user switching and left
