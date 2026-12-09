@@ -22,12 +22,22 @@
 # gitdesk-sim-<name or time> and labelled purpose=gitdesk-sim, in the project of the context, and
 # can be deleted in Hetzner's console as well.
 #
-# On the server the folder is a git repository of its own with Zig of the version of this machine
-# on the PATH: /root/work, or for a kept server one folder for each local folder, so that two
-# worktrees keep their caches apart. Two commands at once for the same folder would write the
-# same files: run one after the other. The command runs there through `bash -lc`, and its
-# output is shown and kept in <out>/run.log. The script ends with the command's status.
+# The server runs Debian 13, set up as the tests against git need it: git of the version pinned
+# below, git-lfs and an ssh server. The command runs as the user `gitdesk`, not as root, whom
+# the disk refuses nothing. In the user's home the folder is a git repository of its own with
+# Zig of the version of this machine on the PATH: ~/work, or for a kept server one folder for
+# each local folder, so that two worktrees keep their caches apart. Two commands at once for the
+# same folder would write the same files: run one after the other. The command runs there
+# through `bash -lc`, and its output is shown and kept in <out>/run.log. The script ends with
+# the command's status.
 set -u
+
+# git of the version on this Mac, which the tests against git pass with, built from the
+# release's tarball, whose SHA-256 kernel.org lists in sha256sums.asc.
+git_version=2.54.0
+git_sha256=f689162364c10de79ef89aa8dbf48731eb057e34edbbd20aca510ce0154681a3
+# The version of the setup below: a kept server set up by another one is not used.
+setup=2
 
 type=cx23
 location=fsn1
@@ -95,10 +105,10 @@ if [ -n "$keep" ]; then
     # it at as `_`, and a sum of its path.
     whole=$(cd "$dir" && pwd)
     part=$(basename "$whole" | tr -c 'A-Za-z0-9._\n-' '_')
-    work=/root/work-$part-$(printf '%s' "$whole" | cksum | cut -d' ' -f1)
+    work=/home/gitdesk/work-$part-$(printf '%s' "$whole" | cksum | cut -d' ' -f1)
 else
     name=gitdesk-sim-$(date +%s)
-    work=/root/work
+    work=/home/gitdesk/work
 fi
 known=$state/known_hosts-$name
 # The file of known hosts in double quotes, which ssh's options take a path with a space in.
@@ -138,7 +148,7 @@ if [ -n "$keep" ] && hcloud server describe "$name" >/dev/null 2>&1; then
 else
     echo "cloud-run: creating $name, a $type in $location" >&2
     made=yes
-    if ! hcloud server create --name "$name" --type "$type" --location "$location" --image ubuntu-24.04 \
+    if ! hcloud server create --name "$name" --type "$type" --location "$location" --image debian-13 \
         --ssh-key gitdesk-sim --label purpose=gitdesk-sim >/dev/null; then
         # Another command of the same name may have made it in between: then it is used.
         [ -n "$keep" ] && hcloud server describe "$name" >/dev/null 2>&1 || exit 1
@@ -159,48 +169,76 @@ done
 [ "$reached" = yes ] || { echo "cloud-run: $name at $ip does not answer" >&2; exit 1; }
 
 if [ "$made" = yes ]; then
-    # Zig of this machine's version, from the list ziglang.org publishes, and what the copy needs.
-    ssh "${ssh_options[@]}" "root@$ip" bash -s "$zig_version" <<'REMOTE' || exit 1
+    # Zig of this machine's version, from the list ziglang.org publishes; git of the version
+    # pinned above, built from git's own release, as git's tests need one as new as this Mac's
+    # (Debian's is older); git-lfs and the ssh server of Debian, which the tests of LFS and of
+    # ssh run; and the user `gitdesk`, who takes the key of root's login.
+    ssh "${ssh_options[@]}" "root@$ip" bash -s "$zig_version" "$git_version" "$git_sha256" "$setup" <<'REMOTE' || exit 1
 set -eu
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
 cloud-init status --wait >/dev/null 2>&1 || true
 apt-get update -qq >/dev/null
-apt-get install -y -qq xz-utils rsync git curl python3 >/dev/null
+apt-get install -y -qq xz-utils rsync curl python3 git-lfs openssh-server make gcc libc6-dev \
+    libcurl4-openssl-dev libexpat1-dev libssl-dev zlib1g-dev >/dev/null
 arch=$(uname -m)
 url=$(curl -fsSL https://ziglang.org/download/index.json | python3 -I -c "
 import json, sys
 print(json.load(sys.stdin)['$1']['$arch-linux']['tarball'])")
 mkdir -p /opt/zig
 curl -fsSL "$url" | tar -xJ -C /opt/zig --strip-components=1
-echo 'export PATH=/opt/zig:$PATH' >/root/.bash_profile
 /opt/zig/zig version
-touch /root/.ready
+build=$(mktemp -d)
+curl -fsSL -o "$build/git.tar.xz" "https://mirrors.edge.kernel.org/pub/software/scm/git/git-$2.tar.xz"
+echo "$3  $build/git.tar.xz" | sha256sum --check --quiet
+tar -xJ -C "$build" --strip-components=1 -f "$build/git.tar.xz"
+make -C "$build" -j"$(nproc)" prefix=/usr/local NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install >/dev/null
+rm -rf "$build"
+/usr/local/bin/git --version
+id gitdesk >/dev/null 2>&1 || useradd --create-home --shell /bin/bash gitdesk
+install -d -o gitdesk -g gitdesk -m 700 /home/gitdesk/.ssh
+install -o gitdesk -g gitdesk -m 600 /root/.ssh/authorized_keys /home/gitdesk/.ssh/authorized_keys
+echo 'export PATH=/opt/zig:$PATH' >/home/gitdesk/.bash_profile
+chown gitdesk:gitdesk /home/gitdesk/.bash_profile
+touch "/root/.ready-$4"
 REMOTE
 else
-    # A server another command is still setting up is waited for.
+    # A server another command is still setting up is waited for; one set up otherwise, by
+    # another version of this script, is not used.
     ready=no
     for _ in $(seq 1 60); do
-        if ssh "${ssh_options[@]}" "root@$ip" test -f /root/.ready; then
-            ready=yes
-            break
-        fi
+        marks=$(ssh "${ssh_options[@]}" "root@$ip" 'ls /root/.ready* 2>/dev/null')
+        case $marks in
+        *"/root/.ready-$setup"*) ready=yes ;;
+        ?*) ready=other ;;
+        esac
+        [ "$ready" = no ] || break
         sleep 5
     done
-    [ "$ready" = yes ] || { echo "cloud-run: $name was never set up" >&2; exit 1; }
+    case $ready in
+    yes) ;;
+    other)
+        echo "cloud-run: $name was set up by another version of this script: delete it with -x $keep" >&2
+        exit 1
+        ;;
+    *)
+        echo "cloud-run: $name was never set up" >&2
+        exit 1
+        ;;
+    esac
 fi
 
 echo "cloud-run: copying $dir to $work" >&2
-ssh "${ssh_options[@]}" "root@$ip" mkdir -p "$work" || exit 1
+ssh "${ssh_options[@]}" "gitdesk@$ip" mkdir -p "$work" || exit 1
 rsync -rlptz --delete --exclude .git --exclude .zig-cache --exclude zig-out --exclude "$out" \
-    -e "$rsh" "$dir/" "root@$ip:$work/" || exit 1
-ssh "${ssh_options[@]}" "root@$ip" "cd $work && chown -R root:root . && git init -q && git add -A &&
+    -e "$rsh" "$dir/" "gitdesk@$ip:$work/" || exit 1
+ssh "${ssh_options[@]}" "gitdesk@$ip" "cd $work && git init -q && git add -A &&
     git -c user.name=cloud -c user.email=cloud@localhost commit -q --allow-empty -m copied" || exit 1
 
-echo "cloud-run: running on $(ssh "${ssh_options[@]}" "root@$ip" nproc) cores: $*" >&2
+echo "cloud-run: running on $(ssh "${ssh_options[@]}" "gitdesk@$ip" nproc) cores: $*" >&2
 command=$(printf '%q ' "$@")
 remote="cd $work && mkdir -p out && timeout ${minutes}m bash -lc $(printf '%q' "$command")"
-ssh "${ssh_options[@]}" "root@$ip" "$remote" 2>&1 | tee "$out/run.log"
+ssh "${ssh_options[@]}" "gitdesk@$ip" "$remote" 2>&1 | tee "$out/run.log"
 status=${PIPESTATUS[0]}
 
-rsync -az -e "$rsh" "root@$ip:$work/out/" "$out/" || echo "cloud-run: nothing fetched" >&2
+rsync -az -e "$rsh" "gitdesk@$ip:$work/out/" "$out/" || echo "cloud-run: nothing fetched" >&2
 exit "$status"

@@ -8596,7 +8596,9 @@ test "a submodule update clones one not initialized, and a submodule is removed 
     try expectEqual(.current, (try s.status(repo)).submodules[0].state);
     try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
 
-    // Another commit checked out in it goes back to the one recorded.
+    // Another commit checked out in it goes back to the one recorded. The clone of the submodule
+    // has no identity of its own.
+    try s.identify("work/libs/core");
     try s.commitFile("work/libs/core", "core.txt", "two\n", "Core two");
     try expectEqual(.newCommits, (try s.status(repo)).submodules[0].state);
     try s.call(.@"Git.SubmoduleUpdate", repo, .{ .path = "libs/core" });
@@ -8638,7 +8640,9 @@ test "discarding a submodule's change checks out the commit recorded in it" {
     _ = try s.git("work", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
     _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add core" });
 
-    // Another commit in it, the change of the file it is: the discard of the file goes back.
+    // Another commit in it, the change of the file it is: the discard of the file goes back. The
+    // clone of the submodule has no identity of its own.
+    try s.identify("work/libs/core");
     try s.commitFile("work/libs/core", "core.txt", "two\n", "Core two");
     try expectEqual(.newCommits, (try s.status(repo)).submodules[0].state);
     try s.call(.@"Git.ResetIndex", repo, .{ .path = "libs/core" });

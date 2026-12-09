@@ -446,6 +446,13 @@ suite so too, in its own job; uim takes no package. These jobs and the smoke tes
 where the full runs happen: a milestone ends when they pass for its commit of `main`, and a
 Mac runs a step's checks alone (`CLAUDE.md`, "Commands").
 
+`tools/cloud-run.sh` runs a command on a server rented at Hetzner Cloud, such as
+`zig build test` or `zig build test-git`: Debian 13, with git of the version this Mac's tests
+pass with, built from its release and pinned in the script, Debian's git-lfs and `sshd`, so
+that the tests of Git LFS and of ssh run there too. The command runs as a user that is not
+root, so that the disk refuses a test what it refuses a person. A test against git gives each
+repository it commits in an identity of its own: Linux makes none up from the host's name.
+
 The job `.github/workflows/smoke-test.yml` runs the smoke test of the macOS shell on each push
 to `main`, and by hand from the Actions page, where it takes the parts to run, on GitHub's
 hosted runner `xcode-27`, on Apple silicon: the shell is built with the SDK of macOS 27, which

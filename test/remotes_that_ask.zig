@@ -18,6 +18,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
+const Allocator = std.mem.Allocator;
 const Env = std.process.Environ.Map;
 const http_remote = @import("http_remote");
 const sandbox = @import("sandbox.zig");
@@ -103,6 +104,8 @@ pub const SshServer = struct {
     port: u16,
     /// The key's fingerprint, as ssh prints it: `SHA256:…`.
     host_fingerprint: []const u8,
+    /// The line of ssh's question that names the fingerprint, in the words of the ssh git starts.
+    fingerprint_line: []const u8,
     /// The absolute path of the user's key, which has the passphrase `passphrase`.
     user_key: []const u8,
     /// The URL of the bare repository `r.git` of the sandbox over ssh.
@@ -127,6 +130,10 @@ pub const SshServer = struct {
         var fields = std.mem.tokenizeScalar(u8, listed, ' ');
         _ = fields.next();
         const fingerprint = fields.next().?;
+        // The ssh git starts says the fingerprint in the words of its version.
+        const ssh = try sandbox.findProgram(a, s.io, search, "ssh") orelse return error.SkipZigTest;
+        _ = try run(s, &.{ ssh, "-V" });
+        const fingerprint_line = try fingerprintLine(a, try s.read("stderr"), fingerprint);
 
         _ = try s.git("", &.{ "init", "--quiet", "--bare", "r.git" });
         try s.write("sshd_config", try a.print(
@@ -179,6 +186,7 @@ pub const SshServer = struct {
             .child = child,
             .port = free,
             .host_fingerprint = try a.dupe(u8, fingerprint),
+            .fingerprint_line = fingerprint_line,
             .user_key = user_key,
             .url = try a.print("ssh://{s}@127.0.0.1:{d}{s}", .{ try userName(s), free, try s.path("r.git") }),
         };
@@ -272,11 +280,26 @@ pub const SshServer = struct {
     pub fn hostQuestion(server: *SshServer) ![]const u8 {
         return server.s.arena().print(
             "The authenticity of host '[127.0.0.1]:{d} ([127.0.0.1]:{d})' can't be established.\n" ++
-                "ED25519 key fingerprint is: {s}\n" ++
+                "{s}\n" ++
                 "This key is not known by any other names.\n" ++
                 "Are you sure you want to continue connecting (yes/no/[fingerprint])? ",
-            .{ server.port, server.port, server.host_fingerprint },
+            .{ server.port, server.port, server.fingerprint_line },
         );
+    }
+
+    /// The line of the question that names the host key's `fingerprint`, as the OpenSSH whose
+    /// `ssh -V` printed `version` words it: `ED25519 key fingerprint is: SHA256:…` from 10.1 on,
+    /// `ED25519 key fingerprint is SHA256:….` before.
+    fn fingerprintLine(a: Allocator, version: []const u8, fingerprint: []const u8) ![]const u8 {
+        // `OpenSSH_10.5p1, LibreSSL 3.3.6`
+        const name = (std.mem.find(u8, version, "OpenSSH_") orelse return error.TestUnknownSsh) + "OpenSSH_".len;
+        var numbers = std.mem.tokenizeAny(u8, version[name..], ".p, ");
+        const major = try std.fmt.parseInt(u32, numbers.next() orelse return error.TestUnknownSsh, 10);
+        const minor = try std.fmt.parseInt(u32, numbers.next() orelse return error.TestUnknownSsh, 10);
+        return if (major > 10 or (major == 10 and minor >= 1))
+            a.print("ED25519 key fingerprint is: {s}", .{fingerprint})
+        else
+            a.print("ED25519 key fingerprint is {s}.", .{fingerprint});
     }
 
     /// The first 100 characters of the user's key's path, which is all ssh names of it.

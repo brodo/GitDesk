@@ -312,6 +312,9 @@ test "a quit during a rebase held in a hook, taken on its dialog, waits, and eve
     _ = c.host.?.send(added, .@"branch.rebase.open", {}, null);
     try c.awaitView(.RebaseDialog);
     _ = c.host.?.edit(added, .{ .RebaseDialog = .{ .branch = "feature" } }, null);
+    // The check for conflicts the branch starts is over before the rebase: the quit waits for
+    // the rebase alone.
+    try c.awaitView(.RebaseDialog);
     _ = c.host.?.send(added, .@"dialog.submit", {}, null);
     try awaitFile(s.io, try s.path(began));
     try expect(try s.exists("work/.git/rebase-merge"));
@@ -830,10 +833,11 @@ test "a search of the history typed over kills the git of the one before, which 
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.commitFile("work", "b.txt", "b\n", "Fix b");
     try s.welcome("Ada Lovelace", "ada@example.com");
-    // A git that holds the walk of the history for the first text, "fi", and no other.
+    // A git that holds the walk of the history for the first text, "fi", and no other, and writes
+    // the id of its process.
     try writeScript(s, "held-git", try s.arena().print(
-        "case \" $* \" in *' --grep=fi '*) {s};; esac\nexec '{s}' \"$@\"",
-        .{ try holdLine(s), s.git_program },
+        "case \" $* \" in *' --grep=fi '*) {s}; {s};; esac\nexec '{s}' \"$@\"",
+        .{ try s.pidLine("held"), try holdLine(s), s.git_program },
     ));
     s.git_program = try s.path("held-git");
     try s.restart();
@@ -850,6 +854,9 @@ test "a search of the history typed over kills the git of the one before, which 
     // the walk of "fi" waits still.
     _ = c.host.?.send(added, .@"history.search", .{ .search = "fix" }, null);
     try c.awaitView(.HistoryView);
+    // The search of "fix" may end before the poll of the one before sees it stopped: its git is
+    // gone soon after, before it is let go.
+    try s.expectGone("held");
     letGo(s.io, try s.path(go));
     try s.io.sleep(.fromMilliseconds(200), .awake);
     try expect(!try s.exists(ended));
