@@ -3399,6 +3399,24 @@ fn perform(
             }
             if (missing) |tag| return world.fail("error: tag '{s}' not found.", .{tag});
         },
+        // The parent a branch is stacked on, as `stack.setParent` writes it: the base kept where it
+        // is in the branch's history, else the commit the two last shared (ADR 0299).
+        .@"Git.SetParent" => {
+            const repo = try world.subjectRepo(subject);
+            const tip = refIn(repo.git.branches.items, request.branch) orelse
+                return world.fail("fatal: Needed a single revision", .{});
+            const parent = request.parent orelse
+                return repo_file.keepParent(world, repo.git, request.branch, null, "");
+            const parent_tip = refIn(repo.git.branches.items, parent) orelse
+                return world.fail("fatal: Needed a single revision", .{});
+            if (repo_file.stackedOf(repo.git, request.branch)) |s| {
+                if (s.base.len != 0 and try world.isAncestor(a, s.base, tip)) {
+                    return repo_file.keepParent(world, repo.git, request.branch, parent, s.base);
+                }
+            }
+            const shared = try world.mergeBase(a, parent_tip, tip);
+            try repo_file.keepParent(world, repo.git, request.branch, parent, if (shared) |c| c.sha else "");
+        },
 
         // ---- commits written to a file the save panel picked, which the world doesn't hold ----
         .@"Git.Archive" => {

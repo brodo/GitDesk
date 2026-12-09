@@ -67,6 +67,7 @@ pub fn of(
                 .lfsExtension = items.extension,
             };
         },
+        .BranchContextMenu => .{ .parents = parentItems(a, app, params.branch) },
         .CommitContextMenu => .{
             .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
             .deleteTag = texts.deleteTags(a, app.tagsOf(params.sha)),
@@ -150,7 +151,25 @@ fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
+        .parentBranches = if (app.st().tip == .branch) parentItems(a, app, app.st().branch) else &.{},
     };
+}
+
+/// The items of the submenu Parent Branch of `branch`: None, then each other local branch it can
+/// be stacked on, in git's order, the parent it is on checked
+/// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+fn parentItems(a: Allocator, app: *const Window, branch: []const u8) []const t.BranchParentItem {
+    if (!forms.contains(app.st().branches, branch)) return &.{};
+    const parent = app.parentOf(branch);
+    var items: std.ArrayList(t.BranchParentItem) = .empty;
+    must(items.append(a, .{ .branch = branch, .title = M.texts.none, .checked = parent == null }));
+    for (app.st().branches) |name| if (app.canStackOn(branch, name)) must(items.append(a, .{
+        .branch = branch,
+        .parent = name,
+        .title = name,
+        .checked = if (parent) |p| core.eql(p, name) else false,
+    }));
+    return items.items;
 }
 
 /// The remote's button of the toolbar, which a main view's `Chrome` carries

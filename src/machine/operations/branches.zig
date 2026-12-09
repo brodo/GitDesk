@@ -129,6 +129,16 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // The branch a branch is stacked on, or none, in git's config
+    // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    .{
+        .name = .@"Op.SetParentBranch",
+        .effects = &.{ .@"Git.SetParent", .@"Git.Status" },
+        .then = .back,
+        .request = t.BranchParentPick,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // Merge / squash-merge / rebase-merge the chosen branch into the current one. A comparison
     // asked for is read again after it, as after every operation that lists `Git.Compare`
     // (docs/adr/index.md#0149).

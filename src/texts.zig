@@ -163,6 +163,9 @@ pub const remote_branches = "Remote Branches";
 pub const pinned = "Pinned";
 pub const pin = "Pin";
 pub const unpin = "Unpin";
+// The submenu of a branch's menu and of the Branch menu that stacks it on another branch, whose
+// first item is `none` (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub const parent_branch = "Parent Branch";
 
 // The help of the toolbar's buttons: the current repository (`repositoryList.toggle`), the button of
 // the remote's menu (`remoteMenu.toggle`) and the diff settings (`diffSettings.open`). The help of

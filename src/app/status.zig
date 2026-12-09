@@ -143,6 +143,25 @@ pub fn branchTip(app: *const Window, branch: []const u8) ?t.BranchTip {
     return null;
 }
 
+/// The branch the local branch `branch` is stacked on, its parent, as git's config names it; null
+/// for none (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub fn parentOf(app: *const Window, branch: []const u8) ?[]const u8 {
+    return (branchTip(app, branch) orelse return null).parent;
+}
+
+/// Whether `branch` can be stacked on `parent`: another local branch, not stacked on `branch`,
+/// itself or through others, as a stack has no loop.
+pub fn canStackOn(app: *const Window, branch: []const u8, parent: []const u8) bool {
+    if (eql(branch, parent) or !forms.contains(app.st().branches, parent)) return false;
+    var at: []const u8 = parent;
+    // Each step goes down to a parent; a loop in git's config, which GitDesk wrote not, ends it.
+    for (0..app.st().branchTips.len + 1) |_| {
+        at = parentOf(app, at) orelse return true;
+        if (eql(at, branch)) return false;
+    }
+    return false;
+}
+
 /// The tip `tip` was committed `stale_after` or more before the model's time.
 pub fn isStale(app: *const Window, tip: t.BranchTip) bool {
     return tip.committed != 0 and app.shared.now -| tip.committed *| std.time.ms_per_s >= stale_after;

@@ -290,6 +290,9 @@ pub const Chrome = struct {
     /// Branch" while it shows none
     /// (docs/adr/index.md#0215).
     checkoutSelected: []const u8 = "",
+    /// The items of Branch › Parent Branch, for the branch checked out; none on no branch
+    /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    parentBranches: []const BranchParentItem = &.{},
 };
 
 pub const ChangesModel = struct {
@@ -604,6 +607,24 @@ pub const CommitMenuModel = struct {
     /// An item per tag of the commit that exports the files of that tag: "Export v1.0 as ZIP…". It
     /// sends `tag.exportZip` with the tag.
     exportTags: []const TagItem = &.{},
+};
+
+/// The view model of the menu of a local branch. Its other items are texts of the machine.
+pub const BranchMenuModel = struct {
+    /// The items of its submenu Parent Branch (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    parents: []const BranchParentItem = &.{},
+};
+
+/// An item of the submenu Parent Branch: None, then each local branch the branch can be stacked
+/// on, the parent it is on checked. It sends `branch.parent.set` with the branch and `parent`.
+pub const BranchParentItem = struct {
+    /// The branch the item stacks.
+    branch: []const u8,
+    /// The branch the item stacks it on; null for None.
+    parent: ?[]const u8 = null,
+    /// "None", "feature/api".
+    title: []const u8,
+    checked: bool = false,
 };
 
 /// An item of a menu that acts on one tag: the tag its action carries, and the item's words.

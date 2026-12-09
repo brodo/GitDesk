@@ -56,6 +56,7 @@ pub const views: []const uim.def.View = &.{
         .global = true,
         .requires = over_repository,
         .params = t.Branch,
+        .view_model = t.BranchMenuModel,
         .actions = &.{
             .{ .name = .@"branch.checkoutInWorktree", .do = .to(.AddWorktreeDialog) },
             // Pin and Unpin, one of the two, keep the branch at the top of the sidebar or not

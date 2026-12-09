@@ -55,6 +55,70 @@ test "a branch made from a commit or a detached HEAD is stacked on none" {
     try expectEqual(null, (try d.request(.@"Op.CreateBranch")).request.@"Op.CreateBranch".parent);
 }
 
+/// The tips of the stack: `feature/api` on `main`, `feature/ui` on `feature/api`.
+const stacked_tips: []const t.BranchTip = &.{
+    .{ .branch = "main", .committed = 0 },
+    .{ .branch = "feature/api", .committed = 0, .parent = "main" },
+    .{ .branch = "feature/ui", .committed = 0, .parent = "feature/api" },
+};
+
+/// The titles of `items` and which is checked: "None, *main, feature/ui".
+fn itemsSaid(j: *Journey, items: []const t.BranchParentItem) ![]const u8 {
+    var out: std.Io.Writer.Allocating = .init(j.arena.allocator());
+    for (items, 0..) |item, i| {
+        try out.writer.print("{s}{s}{s}", .{ if (i == 0) "" else ", ", if (item.checked) "*" else "", item.title });
+    }
+    return out.written();
+}
+
+test "Parent Branch offers None and the branches that make no loop, the parent checked, and keeps a choice" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const on_api = j.status(.{ .branches = branches, .branch = "feature/api", .branchTips = stacked_tips });
+    j.notify(.{ .status = on_api });
+    // feature/ui is stacked on feature/api, which is not offered the branch stacked on it.
+    j.send(.@"branch.contextMenu", .{ .branch = "feature/api" });
+    const menu = (try j.shown()).top().view_model.BranchContextMenu;
+    try expectEqualStrings("None, *main", try itemsSaid(j, menu.parents));
+    j.send(.@"branch.contextMenu", .{ .branch = "feature/ui" });
+    const ui = (try j.shown()).top().view_model.BranchContextMenu;
+    try expectEqualStrings("None, main, *feature/api", try itemsSaid(j, ui.parents));
+    try expectEqualStrings("feature/api", ui.parents[2].parent.?);
+    // The Branch menu has the items of the branch checked out.
+    const chrome = (try j.modelOf(.ChangesView)).chrome;
+    try expectEqualStrings("None, *main", try itemsSaid(j, chrome.parentBranches));
+    try expectEqualStrings("feature/api", chrome.parentBranches[1].branch);
+
+    // A choice is kept at once, by git's config, and the status read again.
+    j.send(.@"branch.parent.set", .{ .branch = "feature/ui", .parent = "main" });
+    const set = try j.step(.@"Op.SetParentBranch", .@"Git.SetParent");
+    try expectEqualStrings("feature/ui", set.branch);
+    try expectEqualStrings("main", set.parent.?);
+    try j.finishWith(.@"Op.SetParentBranch", on_api);
+    try j.expectStack(&.{.ChangesView});
+    // None, from the Branch menu, for the branch checked out.
+    j.send(.@"branch.parent.set", .{ .branch = "feature/api" });
+    try expectEqual(null, (try j.step(.@"Op.SetParentBranch", .@"Git.SetParent")).parent);
+}
+
+test "Parent Branch refuses a loop, and a branch the repository lacks, asking git nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = branches, .branchTips = stacked_tips }) });
+    for ([_]t.BranchParentPick{
+        .{ .branch = "feature/api", .parent = "feature/ui" },
+        .{ .branch = "main", .parent = "feature/ui" },
+        .{ .branch = "feature/ui", .parent = "feature/ui" },
+        .{ .branch = "feature/ui", .parent = "gone" },
+        .{ .branch = "gone", .parent = "main" },
+    }) |pick| {
+        j.send(.@"branch.parent.set", pick);
+        try expectEqual(0, j.unresolved());
+        try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+        j.send(.@"dialog.submit", {});
+    }
+}
+
 test "a row is marked behind its parent where the status counts commits of the parent it lacks" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -130,6 +130,8 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.SyncIssues", 1 },
     .{ .@"Git.Reword", 1 },
     .{ .@"Git.SetLocalSigning", 1 },
+    // Taken by a case alone: drawn, the seeds part at differences of other effects first.
+    .{ .@"Git.SetParent", 0 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -357,9 +359,16 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         },
         .@"Git.Clean" => .{ .path = if (s.a % 2 == 0) null else view.change(s, s.b) orelse return null },
         .@"Git.RestoreFile" => .{ .path = view.change(s, s.a) orelse return null },
+        // One made on the branch checked out is stacked on it, as the app core asks (ADR 0299).
         .@"Git.Branch" => .{
             .name = branch_names[s.a % branch_names.len],
             .from = if (s.b % 3 == 0) view.sha(s, s.b, 4) else null,
+            .parent = if (s.b % 3 != 0 and s.c % 2 == 0 and view.status.tip == .branch) view.status.branch else null,
+        },
+        // A branch stacked on another, or on none, or on one the repository lacks.
+        .@"Git.SetParent" => .{
+            .branch = view.branch(s, s.a),
+            .parent = if (s.c % 3 == 0) null else view.branch(s, s.b),
         },
         // One switch in three makes a branch of a remote's name from it, tracking it, which git
         // refuses where the name is taken (ADR 0215).
@@ -589,6 +598,12 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     for (try sorted(a, s.branches)) |b| try w.print(" {s}", .{b});
     try w.writeAll("\npublished:");
     for (try sorted(a, s.published)) |b| try w.print(" {s}", .{b});
+    // The branches stacked on others, with the commits of their parents they lack (ADR 0299).
+    try w.writeAll("\nstacked:");
+    for (try sorted(a, s.branches)) |b| for (s.branchTips) |tip| {
+        if (!std.mem.eql(u8, tip.branch, b)) continue;
+        if (tip.parent) |parent| try w.print(" {s} on {s} behind {d},", .{ b, parent, tip.behindParent });
+    };
     try w.print("\nremote {any} {?s}, ahead {d}, behind {d}, fetched {any}\n", .{
         s.remote, s.remoteName, s.ahead, s.behind, s.lastFetched != null,
     });
@@ -1603,6 +1618,18 @@ var done_to_conflicted: std.EnumSet(M.Effect) = .empty;
 /// Sequences in which the fake answered otherwise than git, each taken before the seeds, which
 /// draw other sequences when the effects drawn change.
 const cases = [_][]const Step{
+    // Branches stacked as they are made, on one another, on none, renamed and deleted (ADR 0299).
+    &.{
+        .{ .effect = .@"Git.Branch", .a = 0, .b = 1, .c = 2 },
+        .{ .effect = .@"Git.Branch", .a = 1, .b = 1, .c = 4 },
+        .{ .effect = .@"Git.SetParent", .a = 0, .b = 1, .c = 1 },
+        .{ .effect = .@"Git.SetParent", .a = 1, .b = 2, .c = 1 },
+        .{ .effect = .@"Git.SetParent", .a = 2, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.SetParent", .a = 1, .b = 0, .c = 8 },
+        .{ .effect = .@"Git.BranchRename", .a = 0, .b = 3, .c = 1 },
+        .{ .effect = .@"Git.BranchDelete", .a = 1, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.SetParent", .a = 0, .b = 1, .c = 3 },
+    },
     // The top of a working tree in a folder that holds no repository, and is not there.
     &.{.{ .effect = .@"Git.TopLevel", .a = 240, .b = 45, .c = 173 }},
     // A stash pop with an untracked file of the stash in the way brings back the other one.

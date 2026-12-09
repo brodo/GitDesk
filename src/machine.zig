@@ -948,6 +948,15 @@ pub const machine: uim.Machine = .{
         // Branch › Review Branches…: the branches fully merged and stale, as Tower's Branches Review
         // lists them (docs/decisions.md).
         .{ .name = .@"branch.review.open", .do = .to(.BranchesReviewDialog), .when = .repositoryOpen },
+        // Parent Branch, a submenu of a branch's menu and of the Branch menu for the branch checked
+        // out: the branch it is stacked on, or none, kept in git's config
+        // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+        .{
+            .name = .@"branch.parent.set",
+            .do = .to(.@"Op.SetParentBranch"),
+            .when = .repositoryOpen,
+            .payload = t.BranchParentPick,
+        },
         .{
             .name = .@"branch.merge.open",
             .do = .to(.MergeDialog),
@@ -1458,6 +1467,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.StashDrop" },
         .{ .name = .@"Git.Tag", .request = t.TagRequest },
         .{ .name = .@"Git.TagDelete", .request = t.Tags },
+        // The parent a branch is stacked on, in git's config, or none
+        // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+        .{ .name = .@"Git.SetParent", .request = t.BranchParentPick },
         // ---- the remote: each command that talks to one ends with git's question while git waits
         // for the answer, which `Git.Answer` hands it, or `Git.GiveUp` refuses (ADR 0252) ----
         .{ .name = .@"Git.Fetch", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },

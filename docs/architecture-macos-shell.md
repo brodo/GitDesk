@@ -142,13 +142,16 @@ Why: [ADR 0045](adr/index.md#0045).
   words (`GD_TEXT_fully_merged`, `GD_TEXT_stale`, `GD_TEXT_behind_parent`). The review of the
   branches (`BranchesReviewSheet` of `Sheets.swift`) draws `BranchesReviewModel`: a box per
   row, which sends `branchesReview.toggle` with its branch and shows what the core says is
-  picked. The sidebar reads the rows of its
-  groups, and draws its rows again, only where the model's `Sidebar.rowsKey` differs from that of
-  the rows drawn; it reads the areas, which are few, in every event, as which one is selected is
-  not in the key. The history reads its commits past the first page with `gd_slice`, a range of
-  200 at a time, and keeps the ranges read and the rows drawn while the model's
-  `CommitList.rowsKey` is that of the rows drawn; it differs where a row may have changed: a commit
-  selected, a page loaded, other commits read, a tag that waits for the push, a minute passed.
+  picked. The submenu Parent Branch of a local branch's menu draws `BranchMenuModel.parents`, and
+  Branch › Parent Branch the main view's `Chrome.parentBranches`, made again where they changed:
+  each item sends `branch.parent.set` with the branch and the parent it carries (`ParentPick`).
+  The sidebar reads the rows of its groups, and draws its rows again, only where the model's
+  `Sidebar.rowsKey` differs from that of the rows drawn; it reads the areas, which are few, in
+  every event, as which one is selected is not in the key. The history reads its commits past the
+  first page with `gd_slice`, a range of 200 at a time, and keeps the ranges read and the rows
+  drawn while the model's `CommitList.rowsKey` is that of the rows drawn; it differs where a row
+  may have changed: a commit selected, a page loaded, other commits read, a tag that waits for
+  the push, a minute passed.
   The details of the commit selected draw its description in a box of eight lines that scrolls,
   or whole where the model's `toggle` says it is expanded, with a disclosure button beside it
   while the model has `toggle`, which sends `commitDescription.toggle`

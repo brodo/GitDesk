@@ -8774,6 +8774,41 @@ test "stacked branches: a branch made on another is stacked on it, and the statu
     try expectEqual(null, (try tipIn(try s.status(repo), "outside")).parent);
 }
 
+test "stacked branches: Parent Branch keeps the base where it is in the branch's history, else where the two met" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.call(.@"Git.Branch", repo, .{ .name = "feature/api", .parent = "main" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "feature/api" });
+    try s.commitFile("work", "b.txt", "b\n", "Api");
+    const api = try s.revParse("work", "feature/api");
+    try s.call(.@"Git.Branch", repo, .{ .name = "feature/ui", .parent = "feature/api" });
+    try s.call(.@"Git.Branch", repo, .{ .name = "other", .from = try s.revParse("work", "main") });
+    _ = try s.git("work", &.{ "switch", "--quiet", "other" });
+    try s.commitFile("work", "o.txt", "o\n", "Other");
+
+    // Stacked on another, the base kept is in the branch's history and stays.
+    try s.call(.@"Git.SetParent", repo, .{ .branch = "feature/ui", .parent = "other" });
+    try expectEqualStrings("other", (try configValue(s, "work", "branch.feature/ui.gitdeskParent")).?);
+    try expectEqualStrings(api, (try configValue(s, "work", "branch.feature/ui.gitdeskBase")).?);
+    // None unsets both keys.
+    try s.call(.@"Git.SetParent", repo, .{ .branch = "feature/ui" });
+    try expectEqual(null, try configValue(s, "work", "branch.feature/ui.gitdeskParent"));
+    try expectEqual(null, try configValue(s, "work", "branch.feature/ui.gitdeskBase"));
+    // Without a base, the commit the branch and its parent last shared is.
+    try s.call(.@"Git.SetParent", repo, .{ .branch = "feature/ui", .parent = "other" });
+    const first = try s.revParse("work", "main");
+    try expectEqualStrings(first, (try configValue(s, "work", "branch.feature/ui.gitdeskBase")).?);
+    const status = try s.status(repo);
+    try expectEqualStrings("other", (try tipIn(status, "feature/ui")).parent.?);
+    try expectEqual(1, (try tipIn(status, "feature/ui")).behindParent);
+    // A branch the repository lacks fails, and writes nothing.
+    _ = try s.expectFailure(.@"Git.SetParent", repo, .{ .branch = "feature/ui", .parent = "nowhere" });
+    try expectEqualStrings("other", (try configValue(s, "work", "branch.feature/ui.gitdeskParent")).?);
+}
+
 test "stacked branches: a key of a branch's own in git's config goes with it as git renames, copies and deletes it" {
     const s = try Sandbox.create();
     defer s.destroy();

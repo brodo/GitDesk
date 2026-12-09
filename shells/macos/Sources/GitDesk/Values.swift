@@ -167,6 +167,7 @@ struct RepositoryModel {
     let remote: gd_RemoteButton
     let updateFromDefault: String
     let checkoutSelected: String
+    let parentBranches: [ParentPick]
 
     /// Of the main view of `entry`; nil for a main view of no repository.
     init?(_ entry: UnsafePointer<gd_open_view>) {
@@ -182,6 +183,7 @@ struct RepositoryModel {
         remote = chrome.remote
         updateFromDefault = text(chrome.updateFromDefault)
         checkoutSelected = text(chrome.checkoutSelected)
+        parentBranches = list(chrome.parentBranches, chrome.parentBranches_len).map(ParentPick.init)
     }
 }
 

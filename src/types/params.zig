@@ -45,6 +45,13 @@ pub const Branch = struct {
     branch: []const u8,
 };
 
+/// A local branch and the branch it is to be stacked on, its parent, or none
+/// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub const BranchParentPick = struct {
+    branch: []const u8,
+    parent: ?[]const u8 = null,
+};
+
 /// The branch HEAD is on when a fetch is made, whose remote it fetches; null while HEAD is on no
 /// branch, where it fetches the remote a repository has without one
 /// (docs/adr/0277-the-status-says-what-head-is-on.md).

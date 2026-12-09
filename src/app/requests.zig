@@ -203,6 +203,23 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         },
         // The branch of the row's menu (ADR 0293).
         .@"Op.PinBranch", .@"Op.UnpinBranch" => .{ .branch = dupe(a, p.branch) },
+        // A local branch, and another it can be stacked on, or none
+        // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+        .@"Op.SetParentBranch" => pick: {
+            const pick = switch (call.action) {
+                .@"branch.parent.set" => |picked| picked,
+            };
+            if (!forms.contains(app.st().branches, pick.branch)) {
+                return invalid(op, "the repository has no such branch");
+            }
+            if (pick.parent) |parent| if (!app.canStackOn(pick.branch, parent)) {
+                return invalid(op, "the branch can't be stacked on that one");
+            };
+            break :pick .{
+                .branch = dupe(a, pick.branch),
+                .parent = if (pick.parent) |parent| dupe(a, parent) else null,
+            };
+        },
         // The branches the review picked that it lists, in its order (docs/decisions.md).
         .@"Op.DeleteBranches" => picked: {
             const picks = app.reviewPicks(a);

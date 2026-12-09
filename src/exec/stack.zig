@@ -11,6 +11,7 @@ const branch_config = @import("branch_config.zig");
 const Work = @import("work.zig").Work;
 const Run = git.Run;
 const Stacked = branch_config.Stacked;
+const t = @import("shared.zig").t;
 
 /// The keys of a branch's section, as GitDesk writes them; git lists them in lower case.
 const parent_key = "gitdeskParent";
@@ -32,6 +33,30 @@ pub fn keep(work: *Work, branch: []const u8, parent: ?[]const u8, base: ?[]const
     if (parent != null and base != null) {
         _ = try r.out(&.{ "config", base_name, base.? });
     } else try unset(r, base_name);
+}
+
+/// Stacks `request.branch` on `request.parent`, or on none: its base stays where it is in the
+/// branch's history, and is otherwise the commit the branch and the parent last shared.
+pub fn setParent(work: *Work, request: t.BranchParentPick) !void {
+    try work.inSubject();
+    const parent = request.parent orelse return keep(work, request.branch, null, null);
+    const a = work.arena;
+    const branch_ref = try a.print("refs/heads/{s}", .{request.branch});
+    const parent_ref = try a.print("refs/heads/{s}", .{parent});
+    // Both are branches of the repository, as `git branch` would say.
+    _ = try work.run.out(&.{ "rev-parse", "--verify", "--quiet", branch_ref });
+    _ = try work.run.out(&.{ "rev-parse", "--verify", "--quiet", parent_ref });
+    const kept = for (try read(work)) |s| {
+        if (std.mem.eql(u8, s.branch, request.branch)) break s.base;
+    } else null;
+    if (kept) |base| {
+        if (try work.run.succeeds(&.{ "merge-base", "--is-ancestor", base, branch_ref })) {
+            return keep(work, request.branch, parent, base);
+        }
+    }
+    const shared_base = try work.run.exec(&.{ "merge-base", parent_ref, branch_ref });
+    const base = if (shared_base.code == 0) std.mem.trim(u8, shared_base.stdout, " \r\n") else null;
+    try keep(work, request.branch, parent, base);
 }
 
 /// The parents and bases of the repository's branches, as its config names them.

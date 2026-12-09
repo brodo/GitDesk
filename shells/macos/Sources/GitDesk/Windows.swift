@@ -199,6 +199,7 @@ final class Windows: NSObject, NSMenuItemValidation {
             if let shell = key as? Shell { focus(shell) }
             return
         }
+        if let pick = entry.pick { return pick(core, item) }
         entry.send(core)
     }
 }

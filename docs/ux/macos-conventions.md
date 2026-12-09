@@ -1281,10 +1281,14 @@ and a branch's Check Out in New Worktree…, Pin, Unpin and Export as ZIP…, ar
 menu bar, as their rows and lines have no selection, nor is a commit's Export … as ZIP… of a tag
 ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
-New Worktree…; Rename…, Copy Branch Name, Pin, or Unpin for a branch pinned, and Export as ZIP…;
-Delete…, absent
+New Worktree…; Rename…, Copy Branch Name, Pin, or Unpin for a branch pinned, the submenu Parent
+Branch, and Export as ZIP…; Delete…, absent
 for the default branch. Check Out
-is absent for the branch checked out. A remote's branch's menu, from its row, has two groups:
+is absent for the branch checked out. Parent Branch, a submenu one level deep as the guidelines
+allow, lists None, then the local branches the branch can be stacked on, the parent it is on
+checked, as a menu of choices of one value marks the value taken; Branch has it too, for the branch
+checked out, with no submenu and dimmed on no branch
+([ADR 0299](../adr/0299-a-branch-is-stacked-on-its-parent.md)). A remote's branch's menu, from its row, has two groups:
 Check Out, which checks out the local branch that tracks it or makes one, and Copy Branch Name,
 which copies the remote's name before the branch's; it has no Delete…. A worktree's menu, from
 its row in the sidebar, has two
@@ -1369,7 +1373,8 @@ with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login",
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
 Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
-Name, after Rename…, copies the current branch's name, as a branch's menu copies its own. Stash
+Name, after Rename…, copies the current branch's name, as a branch's menu copies its own; the
+submenu Parent Branch, after Review Branches…, is a branch's menu's for the current branch. Stash
 Checked Files, after Stash All Changes, stashes the files whose boxes are checked, and is disabled
 while none is or every one is; a changed file's menu has it after Stash File while it is offered.
 Create Patch… and Apply Patch…, after Stash Checked Files and Restore File, write the changes

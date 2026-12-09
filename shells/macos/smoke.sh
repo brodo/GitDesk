@@ -93,6 +93,8 @@
 #   stacked              New Branch… stacking the new branch on the one checked out, in git's
 #                        config, the mark Behind parent, light and dark, and the stack kept
 #                        through a rename
+#   parent-branch        Parent Branch of a branch's menu and of the Branch menu: its choices,
+#                        the parent checked, and a pick kept in git's config
 #   review-branches      the marks Fully merged and Stale, light and dark; Branch › Review
 #                        Branches… with the merged branch picked, the warning of a branch not
 #                        fully merged, nothing picked, both deleted, and a review that lists none
@@ -273,7 +275,7 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
-review-branches worktrees submodules submodule-changes issues hidden-issues
+parent-branch review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
@@ -2257,7 +2259,8 @@ item menu.checkoutInWorktree
 item menu.renameBranch Rename
 item menu.copyBranchName Copy Branch Name
 item menu.pinBranch Pin
-menu 6
+item menu.parentBranch Parent Branch
+menu 8
 pick menu.checkOut
 expect dialog.title Switch Branch
 click choice:1
@@ -2268,7 +2271,7 @@ select sidebar.changes
 expect changes.branchLabel Branch: main
 rightclick sidebar.refs/heads/feature/b/c
 item menu.deleteBranch Delete
-menu 8
+menu 10
 closemenu
 # Branch › Check Out by its key checks out the branch shown, which stays selected.
 click sidebar.refs/heads/feature/b/c
@@ -2318,7 +2321,7 @@ wait sidebar.refs/heads/release/2026-12
 rightclick sidebar.refs/heads/release/2026-12
 item menu.copyBranchName Copy Branch Name
 item menu.pinBranch Pin
-menu 8
+menu 10
 snapshot $out/31a-branch-menu-pin
 pick menu.pinBranch
 expect sidebar.pinned Pinned
@@ -2339,7 +2342,7 @@ wait sidebar.refs/heads/release/2026-12
 gone sidebar.refs/heads/release/
 rightclick sidebar.refs/heads/release/2026-12
 item menu.unpinBranch Unpin
-menu 8
+menu 10
 snapshot $out/31c-branch-menu-unpin
 pick menu.renameBranch
 expect dialog.title Rename
@@ -2410,6 +2413,45 @@ SCRIPT
 session
 test "$(git config branch.feature/ui.gitdeskParent)" = "feature/server"
 test "$(git config branch.feature/server.gitdeskParent)" = "main"
+}
+
+# ---- Parent Branch, of a branch's menu and of the Branch menu ----
+part_parent_branch() {
+begin parent-branch
+history_repo
+git branch feature/api
+git config branch.feature/api.gitdeskParent main
+git branch feature/ui feature/api
+git config branch.feature/ui.gitdeskParent feature/api
+git checkout -q feature/ui
+open_repo
+# The submenu of feature/api offers None and main, checked, and not feature/ui, which is stacked
+# on it; a pick stacks feature/ui on main. Branch › Parent Branch, for feature/ui checked out,
+# stacks it on feature/api again, then on none.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/feature/ui.current
+rightclick sidebar.refs/heads/feature/api
+item menu.parentBranch Parent Branch
+checked menu.parentBranch:main
+unchecked menu.parentBranch:
+snapshot $out/61a-parent-branch-menu
+closemenu
+rightclick sidebar.refs/heads/feature/ui
+checked menu.parentBranch:feature/api
+pick menu.parentBranch:main
+holds test "\$(git config branch.feature/ui.gitdeskParent)" = main
+menubarmenu Branch
+item menubar.branch.parent Parent Branch
+snapshot $out/61b-parent-branch-menubar
+closemenu
+menubartitle menubar.branch.parent.set.feature/api feature/api
+menubar menubar.branch.parent.set.feature/api
+holds test "\$(git config branch.feature/ui.gitdeskParent)" = feature/api
+menubar menubar.branch.parent.set.
+holds ! git config branch.feature/ui.gitdeskParent
+quit
+SCRIPT
+session
 }
 
 # ---- the branches marked fully merged or stale, and their review ----
@@ -4946,10 +4988,10 @@ sidebarwidth 280
 expect sidebar.refs/heads/main.default Default
 gone sidebar.refs/heads/main.notPublished
 sidebarwidth 200
-# Check Out and Check Out in New Worktree…, Rename…, Copy Branch Name, Pin and Export as ZIP…: no
-# Delete… for the default branch.
+# Check Out and Check Out in New Worktree…, Rename…, Copy Branch Name, Pin, Parent Branch and Export
+# as ZIP…: no Delete… for the default branch.
 rightclick sidebar.refs/heads/main
-menu 7
+menu 8
 item menu.checkOut Check Out
 item menu.renameBranch Rename
 closemenu

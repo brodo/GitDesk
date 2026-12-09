@@ -982,7 +982,8 @@ fn branchTipsOf(world: *World, a: Allocator, repo: *const Repo) ![]const t.Branc
         // lacks, counted where it is not the default branch (ADR 0299).
         var parent: ?[]const u8 = null;
         var behind: u32 = 0;
-        for (repo.git.parents.items) |s| if (eql(s.branch, ref.name)) {
+        // A parent the same as its branch is none, as the executor reads git's config.
+        for (repo.git.parents.items) |s| if (eql(s.branch, ref.name) and !eql(s.parent, ref.name)) {
             const parent_tip = refIn(repo.git.branches.items, s.parent) orelse break;
             parent = s.parent;
             if (!eql(s.parent, default))

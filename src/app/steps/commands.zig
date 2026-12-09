@@ -231,6 +231,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             pinsSaved(op, kept),
         },
         .@"Op.PinBranch", .@"Op.UnpinBranch" => &.{pinsSaved(op, kept)},
+        .@"Op.SetParentBranch" => &.{.{ .@"Git.SetParent" = r }},
         // A deletion of each branch the review picked, then the pins (docs/decisions.md).
         .@"Op.DeleteBranches" => {
             if (i < r.branches.len) {

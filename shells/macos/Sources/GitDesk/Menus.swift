@@ -174,6 +174,22 @@ enum Menus {
             item.keyEquivalentModifierMask = .option
         }
 
+        /// Adds the items `build` adds as the submenu `title`, where it adds any.
+        func addSubmenu(_ title: String, id: String, build: () -> Void) {
+            let start = menu.items.count
+            build()
+            let items = Array(menu.items[start...])
+            guard !items.isEmpty else { return }
+            items.forEach(menu.removeItem)
+            let submenu = NSMenu(title: title)
+            submenu.autoenablesItems = false
+            items.forEach(submenu.addItem)
+            let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            parent.identifier = NSUserInterfaceItemIdentifier(id)
+            parent.submenu = submenu
+            menu.addItem(parent)
+        }
+
         /// A separator, where items come before it.
         func separate() {
             if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
@@ -297,6 +313,18 @@ enum Menus {
             }
             open.add(GD_TEXT_unpin, id: "menu.unpinBranch", action: GD_ACTION_branch_unpin, in: shown) {
                 core.send(gd_send_branch_unpin)
+            }
+            // The branch it is stacked on, or none, the one it is on checked.
+            if let model = gd_model_BranchContextMenu(top)?.pointee {
+                open.addSubmenu(GD_TEXT_parent_branch, id: "menu.parentBranch") {
+                    for item in list(model.parents, model.parents_len) {
+                        let pick = ParentPick(item)
+                        open.add(pick.title, id: "menu.parentBranch:\(pick.parent ?? "")",
+                                 action: GD_ACTION_branch_parent_set, in: shown, on: pick.checked) {
+                            pick.send(core)
+                        }
+                    }
+                }
             }
             open.add(GD_TEXT_export_as_zip_ellipsis, id: "menu.exportZip", action: GD_ACTION_branch_exportZip,
                      in: shown) { core.send(gd_send_branch_exportZip) }
@@ -549,6 +577,40 @@ enum Menus {
     }
 }
 
+/// An item of the submenu Parent Branch: it sends `branch.parent.set` with its branch and the
+/// parent it stacks it on, or none.
+final class ParentPick: NSObject {
+    let branch: String
+    let parent: String?
+    let title: String
+    let checked: Bool
+
+    /// What an item shows and sends, by which the menu bar knows its items changed.
+    struct Key: Equatable {
+        let branch: String
+        let parent: String?
+        let title: String
+        let checked: Bool
+    }
+
+    var key: Key { Key(branch: branch, parent: parent, title: title, checked: checked) }
+
+    init(_ item: gd_BranchParentItem) {
+        branch = text(item.branch)
+        parent = optional(item.has_parent, item.parent)
+        title = text(item.title)
+        checked = item.checked != 0
+    }
+
+    @MainActor
+    func send(_ core: Core) {
+        core.send(gd_send_branch_parent_set) { text in
+            let (hasParent, parent) = text.optional(self.parent)
+            return gd_BranchParentPick(branch: text(branch), has_parent: hasParent, parent: parent)
+        }
+    }
+}
+
 /// The filter at the top of the list of repositories: a search field in an item of its own, with
 /// the core's placeholder "Filter", which takes the focus as the list opens, its text selected, as
 /// GitHub Desktop's does. It sends `repositoryList.filter` at each keystroke, and Return picks the
@@ -647,6 +709,8 @@ enum MainMenu {
         var history: ((gd_HistoryModel) -> Bool)?
         /// Whether the item has a checkmark, which the model sets.
         var checks: Bool { section != nil || history != nil }
+        /// What an item of a submenu the models fill sends in place of `send`, of the item picked.
+        var pick: ((Core, NSMenuItem) -> Void)?
         /// What the item does in the window in place of sending, where it only moves the focus: it is
         /// enabled while the event offers `action`, which the control it focuses sends.
         var focus: ((Shell) -> Void)?
@@ -685,6 +749,36 @@ enum MainMenu {
         let history = main.flatMap { gd_model_HistoryView($0) }?.pointee
         reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
+        renderParents(model?.parentBranches ?? [])
+    }
+
+    /// Branch › Parent Branch, its items those the model of the main view gives for the branch
+    /// checked out; with none, the item has no submenu and is dimmed. Its items are made again
+    /// only where they changed, as each item validated renders the menu bar.
+    private static var parentBranch: NSMenuItem?
+    private static var parentTag = 0
+    private static var parentsShown: [ParentPick.Key] = []
+
+    private static func renderParents(_ picks: [ParentPick]) {
+        guard let parentBranch else { return }
+        let shown = picks.map(\.key)
+        guard shown != parentsShown else { return }
+        parentsShown = shown
+        guard !picks.isEmpty else {
+            parentBranch.submenu = nil
+            return
+        }
+        let submenu = NSMenu(title: GD_TEXT_parent_branch)
+        for pick in picks {
+            let item = NSMenuItem(title: pick.title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
+            item.target = parentBranch.target
+            item.tag = parentTag
+            item.representedObject = pick
+            item.state = pick.checked ? .on : .off
+            item.identifier = NSUserInterfaceItemIdentifier("menubar.branch.parent.set.\(pick.parent ?? "")")
+            submenu.addItem(item)
+        }
+        parentBranch.submenu = submenu
     }
 
     /// Branch › Ignore All *.txt Files, Commit › Reorder Commit and Delete Tag, whose titles the
@@ -978,6 +1072,17 @@ enum MainMenu {
         branch.addItem(item(GD_TEXT_delete_ellipsis, GD_ACTION_branch_delete_open, gd_send_branch_delete_open,
                             key: "d", modifiers: shifted))
         branch.addItem(item(GD_TEXT_review_branches_ellipsis, GD_ACTION_branch_review_open, gd_send_branch_review_open))
+        // The submenu of a branch's menu, for the branch checked out; its items send the pick each
+        // carries.
+        entries.append(Entry(action: GD_ACTION_branch_parent_set, send: { _ in }, pick: { core, item in
+            (item.representedObject as? ParentPick)?.send(core)
+        }))
+        parentTag = entries.count
+        let parentItem = NSMenuItem(title: GD_TEXT_parent_branch, action: nil, keyEquivalent: "")
+        parentItem.target = windows
+        parentItem.identifier = NSUserInterfaceItemIdentifier("menubar.branch.parent")
+        parentBranch = parentItem
+        branch.addItem(parentItem)
         branch.addItem(.separator())
         branch.addItem(item(GD_TEXT_discard_all_changes_ellipsis, GD_ACTION_changes_discardAll,
                             gd_send_changes_discardAll, key: "\u{8}", modifiers: shifted))

@@ -923,13 +923,14 @@ final class UIScript {
         case "pick":
             if closing == nil {
                 guard let open = menu() else { return retry("no menu is open") }
-                guard let index = open.items.firstIndex(where: { $0.identifier?.rawValue == argument }) else {
+                // An item of the menu, or of a submenu of it.
+                guard let item = menuBarItem(argument, in: open), let owner = item.menu else {
                     fail("the menu has no item \(argument)")
                 }
-                if !open.items[index].isEnabled { return retry("\(argument) is disabled") }
+                if !item.isEnabled { return retry("\(argument) is disabled") }
                 closing = (open, nil)
                 open.cancelTracking()
-                open.performActionForItem(at: index)
+                owner.performActionForItem(at: owner.index(of: item))
             }
             // The menu's own event loop has ended, which takes the clicks until then.
             if let left = closing, menu() === left.menu {
@@ -938,7 +939,7 @@ final class UIScript {
             }
             closing = nil
         case "item":
-            guard let item = menu()?.items.first(where: { $0.identifier?.rawValue == argument }) else {
+            guard let item = menuBarItem(argument, in: menu()) else {
                 return retry("the menu has no item \(argument)")
             }
             let words = [item.title, item.subtitle ?? "", item.badge?.stringValue ?? ""]
@@ -946,12 +947,12 @@ final class UIScript {
                 return retry("\(argument) says \(words), not \"\(rest)\"")
             }
         case "checked":
-            guard let item = menu()?.items.first(where: { $0.identifier?.rawValue == argument }) else {
+            guard let item = menuBarItem(argument, in: menu()) else {
                 return retry("the menu has no item \(argument)")
             }
             if item.state != .on { return retry("\(argument) is not checked") }
         case "unchecked":
-            guard let item = menu()?.items.first(where: { $0.identifier?.rawValue == argument }) else {
+            guard let item = menuBarItem(argument, in: menu()) else {
                 return retry("the menu has no item \(argument)")
             }
             if item.state != .off { return retry("\(argument) is checked") }
