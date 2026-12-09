@@ -3,8 +3,11 @@
 # agents that work side by side don't run more of them at once than the machine carries:
 #
 #   tools/slot.sh test zig build test --summary all     two at a time
-#   tools/slot.sh smoke zig build smoke                 one at a time, the screen woken first;
-#                                                       fails with 69 behind a locked screen
+#   tools/slot.sh smoke zig build smoke                 one at a time, in the session of the
+#                                                       second user, the Mac kept awake
+#   tools/slot.sh smoke zig build smoke -Dsmoke-display  one at a time too, on this display, the
+#                                                       screen woken first; fails with 69 behind
+#                                                       a locked screen
 #
 # A slot is a lock on a file, held by lockf(1) for as long as the command runs and released
 # when it ends or dies. A command that finds no slot free waits for one, about
@@ -105,15 +108,25 @@ test)
     done
     ;;
 smoke)
-    # The display is woken once the slot is this command's, and kept awake for the run, with no
-    # screen saver. Behind a locked screen, or a screen saver, no app comes to the front and the
-    # smoke test fails at its first item of the menu bar that the window answers. So the screen
-    # is woken again, ten times a second apart, while the login window is in front, and the
-    # command is not run where it stays there: 69. A screen saver that runs does not end when
-    # the screen is woken, and does when the display wakes from being off: so the display is
-    # turned off first where one runs. The display is kept awake for as long as the
-    # command runs, by a caffeinate that holds none of its output: one that kept a pipe open
-    # would keep whatever reads the command's output waiting after the command has ended.
+    # The Mac is kept from sleeping for as long as the command runs, and its display awake, by a
+    # caffeinate that holds none of the command's output: one that kept a pipe open would keep
+    # whatever reads the output waiting after the command has ended. A run in the session of the
+    # second user (shells/macos/smoke.sh) needs no more: that the display is kept awake for it
+    # is untried, and kept until it is.
+    case " $* " in
+    *" -Dsmoke-display "* | *" -Dsmoke-display=true "*) ;;
+    *)
+        locked "$wait" "$slots/smoke" 'caffeinate -d -i -w $$ >/dev/null 2>&1 & exec "$@"' "$@"
+        finish "$status"
+        ;;
+    esac
+    # A run on this display, `-Dsmoke-display`: the display is woken once the slot is this
+    # command's, with no screen saver. Behind a locked screen, or a screen saver, no app comes to
+    # the front and the smoke test fails at its first item of the menu bar that the window
+    # answers. So the screen is woken again, ten times a second apart, while the login window is
+    # in front, and the command is not run where it stays there: 69. A screen saver that runs
+    # does not end when the screen is woken, and does when the display wakes from being off: so
+    # the display is turned off first where one runs.
     locked "$wait" "$slots/smoke" '
         caffeinate -d -u -w $$ >/dev/null 2>&1 &
         awake=$!

@@ -715,7 +715,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   the test of the tokeniser (`tools/syntax_reference.js`), the rules of GitDesk's layers, which
   the app
   core's test and the test of the layers read, the script that runs a suite in a slot and logs
-  how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the planter of faults in
+  how long each waited and ran (`~/Library/Caches/GitDesk/slots.tsv`), the runner of the smoke
+  test in the session of a second user (`tools/smoke-runner.sh`), the planter of faults in
   the app core and the scripts that run the tests on each, those that run a command on a
   rented server, and a remote over HTTP that asks for a password (`tools/http_remote.zig`),
   which the tests against git and the smoke test serve a repository with
@@ -816,8 +817,22 @@ stopped at patches, a patch of the changes created and applied, the dialogs, the
 what the menus copy, the Help menu, the windows of the keyboard shortcuts and About, what
 VoiceOver is told, a clone cancelled and the list of repositories, to git's questions through
 the askpass helper of the bundle and a quit as the app starts. The head of the script says what
-each part drives. It needs the display awake. `zig build smoke -- <part> …` runs the parts
-named alone, such as `split` or `history`, and `shells/macos/smoke.sh --list` names them all.
+each part drives. `zig build smoke -- <part> …` runs the parts named alone, such as `split` or
+`history`, and `shells/macos/smoke.sh --list` names them all.
+
+It runs them in the session of a second user of the Mac, so the app takes no focus from you:
+`gitdesk-smoke`, or the user `-Dsmoke-user=<name>` names. Make it once, a standard user, in
+System Settings › Users & Groups, then stage its runner and install it:
+
+```bash
+zig build smoke-runner
+```
+
+prints the one command to run in that user's Terminal, logged in by fast user switching. Switch
+back and leave it logged in: the parts run there, and their output, status and snapshots come
+back here. Where it has no session, or the runner is not installed, `zig build smoke` fails at
+once and says what to do. `zig build smoke -Dsmoke-display` runs the parts on your own display
+instead, where the app takes the focus and needs the display awake.
 A failure names the part, the command of `smoke.sh` that failed and the folder of the part, and
 a failed session the command of its UI script and why, with a PNG of the window. A job of GitHub
 Actions runs it on each push to `main` (`.github/workflows/smoke-test.yml`), on a Mac GitHub

@@ -1161,6 +1161,8 @@ final class UIScript {
             if (view as? NSControl)?.isEnabled == false { return retry("\(argument) is disabled") }
             // A sheet that is still closing takes the clicks of its window.
             if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
+            // So may a popover the app closed, by a click under it or for the core, while it closes.
+            if shell?.popoverClosing == true { return retry("a popover is still closing") }
             let at = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
             // The click lands on the view: one that still covers it, such as the screen it replaces,
             // or a view under it while it is not laid out yet takes it otherwise. A table takes the

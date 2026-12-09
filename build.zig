@@ -427,19 +427,39 @@ pub fn build(b: *std.Build) void {
             copy.step.dependOn(&remove.step);
             install_app.dependOn(&copy.step);
         } else install_app.dependOn(&b.addFail("install-app needs HOME, where ~/Applications is").step);
-        // Not a part of `test`: the app draws on the screen, so the display must be awake.
-        // The script serves the remote that asks for a password with the program it is handed,
-        // and runs the parts named after `--`, or all of them: `zig build smoke -- history`.
+        // Not a part of `test`: the app draws on a screen. The script serves the remote that asks
+        // for a password with the program it is handed, and runs the parts named after `--`, or
+        // all of them: `zig build smoke -- history`. It runs them in the session of a second
+        // user, by the runner `smoke-runner` stages, so that the app takes no focus here; on this
+        // display where `-Dsmoke-display` asks for it, as the job of CI does, whose runner has no
+        // second user. A build option and not an argument of the script's: the slot's script,
+        // which wakes the display for such a run alone, finds it among the arguments of
+        // `zig build`, and `zig build --help` names it.
+        const smoke_display = b.option(
+            bool,
+            "smoke-display",
+            "Run the smoke test on this display, not in the session of the user -Dsmoke-user names",
+        ) orelse false;
+        const smoke_user = b.option(
+            []const u8,
+            "smoke-user",
+            "The user whose session runs the smoke test (default: gitdesk-smoke)",
+        ) orelse "gitdesk-smoke";
+        // The runner's folder, named after its user, which the user installing it and this user
+        // both reach.
+        const runner_dir = b.pathJoin(&.{ "/Users/Shared/GitDesk", smoke_user });
         const smoke = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
         smoke.setCwd(b.path("."));
+        if (!smoke_display) smoke.addArgs(&.{ "--runner", runner_dir });
         smoke.addArtifactArg2(http_remote, .{});
         smoke.addPassthruArgs();
         smoke.step.dependOn(&build_shell.step);
         smoke.has_side_effects = true;
         b.step(
             "smoke",
-            "Build the macOS shell and run its smoke test: needs an awake display",
+            "Build the macOS shell and run its smoke test in a second user's session, or on this display",
         ).dependOn(&smoke.step);
+        addSmokeRunner(b, runner_dir, smoke_user);
     }
 
     // GitDesk's layers, read from its source, the askpass helper's and the library's, whose `.zig`
@@ -621,6 +641,72 @@ fn gitLfs(b: *std.Build) ?std.Build.LazyPath {
         lipo.addFileArg(thin);
     }
     return program;
+}
+
+/// The step `smoke-runner`: stages the runner of the smoke test, `tools/smoke-runner.sh`, and its
+/// LaunchAgent in `dir`, with the folders the host hands it jobs in, of the group staff, which both
+/// users are in; and prints the command `user` runs once in its Terminal to install it.
+fn addSmokeRunner(b: *std.Build, dir: []const u8, user: []const u8) void {
+    const plist = b.addWriteFiles().add("runner.plist", b.fmt(
+        \\<?xml version="1.0" encoding="UTF-8"?>
+        \\<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        \\<plist version="1.0">
+        \\<dict>
+        \\    <key>Label</key>
+        \\    <string>org.gitdesk.smoke-runner</string>
+        \\    <key>ProgramArguments</key>
+        \\    <array>
+        \\        <string>{0s}/smoke-runner.sh</string>
+        \\    </array>
+        \\    <key>QueueDirectories</key>
+        \\    <array>
+        \\        <string>{0s}/queue</string>
+        \\    </array>
+        \\    <key>LimitLoadToSessionType</key>
+        \\    <string>Aqua</string>
+        \\    <key>ProcessType</key>
+        \\    <string>Interactive</string>
+        \\    <key>ThrottleInterval</key>
+        \\    <integer>2</integer>
+        \\    <key>StandardOutPath</key>
+        \\    <string>{0s}/runner.log</string>
+        \\    <key>StandardErrorPath</key>
+        \\    <string>{0s}/runner.log</string>
+        \\</dict>
+        \\</plist>
+        \\
+    , .{dir}));
+    const folders = b.addSystemCommand(&.{ "install", "-d", "-m", "775", "-g", "staff", dir });
+    folders.addArgs(&.{ b.pathJoin(&.{ dir, "queue" }), b.pathJoin(&.{ dir, "jobs" }) });
+    folders.has_side_effects = true;
+    const runner = b.addSystemCommand(&.{ "install", "-m", "755" });
+    runner.addFileArg(b.path("tools/smoke-runner.sh"));
+    runner.addArg(b.pathJoin(&.{ dir, "smoke-runner.sh" }));
+    runner.has_side_effects = true;
+    runner.step.dependOn(&folders.step);
+    const agent = b.addSystemCommand(&.{ "install", "-m", "644" });
+    agent.addFileArg(plist);
+    agent.addArg(b.pathJoin(&.{ dir, "runner.plist" }));
+    agent.has_side_effects = true;
+    agent.step.dependOn(&runner.step);
+    const say = b.addSystemCommand(&.{
+        "echo",
+        b.fmt(
+            \\The runner of the smoke test is staged in {0s}. Install it once, and again where
+            \\`zig build smoke` says it is not the one staged last: log in as {1s} by fast user
+            \\switching, run in its Terminal
+            \\
+            \\    {0s}/smoke-runner.sh install
+            \\
+            \\and switch back. {1s} stays logged in for `zig build smoke`.
+        , .{ dir, user }),
+    });
+    say.has_side_effects = true;
+    say.step.dependOn(&agent.step);
+    b.step(
+        "smoke-runner",
+        "Stage the runner of the smoke test for the user -Dsmoke-user names, and say how to install it",
+    ).dependOn(&say.step);
 }
 
 fn addModules(

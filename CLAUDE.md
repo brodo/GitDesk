@@ -113,7 +113,11 @@ no git. It runs no full suite and not the whole smoke test. Beside it:
   alone: `tools/slot.sh smoke zig build smoke -- <part> …`, the parts of
   `shells/macos/smoke.sh` that drive it, not the whole script. `shells/macos/smoke.sh --list`
   names the parts ([docs/architecture-testing.md](docs/architecture-testing.md)), and a new
-  feature gets a part of its own;
+  feature gets a part of its own. It runs in the session of the second user, `gitdesk-smoke`,
+  logged in by fast user switching, and takes no focus; where that user has no session or its
+  runner is not installed it fails at once and says what the user is to do (`zig build
+  smoke-runner` stages the runner and prints the command that installs it). `-Dsmoke-display`
+  runs it on this display instead, for a person who asks for it and for CI;
 - a step that changes uim runs the library's suite in `~/repos/uim`, the one run the library
   has, and GitDesk's checks with `--fork=/Users/brodo/repos/uim` (above).
 
@@ -285,11 +289,15 @@ after a change to it.
 - Run a suite, the smoke test and an end-to-end test of one feature in a slot, never bare:
   `tools/slot.sh test zig build test-git -Dtest-filter=<words>`, in `~/repos/uim`
   `/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test`, and
-  `tools/slot.sh smoke …` for what drives the app on the display, such as
-  `tools/slot.sh smoke zig build smoke -- split`. The script waits where no
-  slot is free, so run it in the background and wait for its notification. For a run on the
-  display it wakes the display, ends a screen saver and keeps the display awake. Never judge
-  whether the screen is locked yourself: `loginwindow` in front and `CGSSessionScreenIsLocked`
-  are true under a screen saver too. Run the command through the slot: only its exit code 69
-  means the screen is locked, which is the user's to unlock: say so and wait.
+  `tools/slot.sh smoke …` for what drives the app, such as
+  `tools/slot.sh smoke zig build smoke -- split`, which runs it in the second user's session.
+  The script waits where no slot is free, so run it in the background and wait for its
+  notification. A smoke test that fails at once, saying the second user has no session or its
+  runner is not installed (`zig build` names the status, 67 or 78), waits for the user: say so
+  and stop; don't run it on the display instead unasked. For a run on this display,
+  `-Dsmoke-display`, the slot wakes the display, ends a screen saver and keeps the display
+  awake. Never judge whether the screen is locked yourself: `loginwindow` in front and
+  `CGSSessionScreenIsLocked` are true under a screen saver too. Run the command through the
+  slot: only its exit code 69 means the screen is locked, which is the user's to unlock: say so
+  and wait.
 - Commands the user runs are for nushell: `;` between commands, not `&&`.

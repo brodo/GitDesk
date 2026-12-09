@@ -104,10 +104,12 @@ jobs:
           zig build shell --color off 2>&1 | tee "$SMOKE/build.log"
           echo "$(($(date +%s) - started))" > "$SMOKE/build.seconds"
 
-      # The test runs bare, not through tools/slot.sh: the slot is a lock that keeps the
-      # worktrees of one Mac from running two at once, and the runner runs this job alone; and its
-      # wake fails with 69 where the login window is in front, before a part has run. What the
-      # wake is for, a display awake, is held by the caffeinate each part runs under.
+      # The test runs on the runner's display, `-Dsmoke-display`: a hosted runner has no second
+      # user, in whose session a Mac runs it. It runs bare, not through tools/slot.sh: the slot is
+      # a lock that keeps the worktrees of one Mac from running two at once, and the runner runs
+      # this job alone; and its wake fails with 69 where the login window is in front, before a
+      # part has run. What the wake is for, a display awake, is held by the caffeinate each part
+      # runs under.
       # smoke.sh ends a run at the first part that fails, so each part is a run of its own: smoke.sh
       # puts its run in `mktemp -d`, which macOS makes in the user's temporary folder whatever
       # TMPDIR says, so the part's folder is moved from there beside the part's log, where the
@@ -135,7 +137,8 @@ jobs:
             began=$(date +%s)
             set +e
             caffeinate -d -i -u \
-              gtimeout --kill-after=30 420 zig build smoke --color off -- "$part" 2>&1 | tee "$SMOKE/$part.log"
+              gtimeout --kill-after=30 420 zig build smoke -Dsmoke-display --color off -- "$part" 2>&1 |
+              tee "$SMOKE/$part.log"
             status=${PIPESTATUS[0]}
             set -e
             # The run that holds the part's folder: the folder becomes the part's in the artifact,

@@ -262,8 +262,31 @@
 #                        no windows over those saved
 #
 #   smoke.sh --list                      the names of the parts, in the order of a whole run
-#   smoke.sh <http-remote>                every part, in that order
-#   smoke.sh <http-remote> <part> ...     the parts named, in the order named
+#   smoke.sh <http-remote>                every part, in that order, on this display
+#   smoke.sh <http-remote> <part> ...     the parts named, in the order named, on this display
+#   smoke.sh --in <folder> <http-remote> [<part> ...]
+#                                         so, with the run in the empty folder named
+#   smoke.sh --runner <folder> <http-remote> [<part> ...]
+#                                         so, in the session of another user, by the runner the
+#                                         folder holds (below)
+#
+# On this display the app takes the focus from whoever works at the Mac, and a key typed meanwhile
+# fails a part. So `zig build smoke` hands the run to a second user logged in by fast user
+# switching, `gitdesk-smoke` or the one `-Dsmoke-user` names, and `zig build smoke
+# -Dsmoke-display` runs it here, as the job of CI does, whose runner has no second user. The
+# runner is tools/smoke-runner.sh, a LaunchAgent of that user, which `zig build smoke-runner`
+# stages in /Users/Shared/GitDesk/<user>, the folder named after the user, and that user installs
+# once. This script hands it the app, http-remote, itself and what it reads of the repository in a
+# job of the folder's jobs/, and a ticket in its queue/, which launchd starts the runner on; prints
+# the run's output as it comes, from the job's pipe `output`; and moves the run, which the runner
+# makes in the job, into a folder of this user's, which the output names in place of the job's.
+# The job's pipe `cancel`, open here for as long as this script runs, ends the run where it ends.
+# It fails at once, with one line that says what to do, where the run can't go there:
+#   67  there is no such user, or it has no session: not logged in since the Mac started
+#   78  the runner is not installed, or is not the one staged last
+#   76  the runner did not take the job in 30 seconds
+#   70  the runner ended without the run's status
+#   124 the run took longer than 7 minutes a part, and was ended
 #
 # Each part is a function `part_<name>`, dashes as underscores, and starts from nothing: a folder
 # of its own in the run's, with a repository, a state and a home of its own, where git, the app's
@@ -294,13 +317,19 @@ diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
 quit-at-start"
 usage() {
-    echo "usage: smoke.sh --list | smoke.sh <http-remote> [part ...]; the parts:" $parts >&2
+    echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote> [part ...];" \
+        "the parts:" $parts >&2
     exit 64
 }
 if [ "${1:-}" = --list ]; then
     printf '%s\n' $parts
     exit 0
 fi
+run= runner=
+case ${1:-} in
+--in) [ $# -ge 2 ] || usage; run=$2; shift 2 ;;
+--runner) [ $# -ge 2 ] || usage; runner=$2; shift 2 ;;
+esac
 [ $# -ge 1 ] || usage
 app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
 # The bundle carries the third-party notices among its resources, as the repository has them,
@@ -316,7 +345,94 @@ chosen="${*:-$parts}"
 for part in $chosen; do
     case " $(echo $parts) " in *" $part "*) ;; *) echo "smoke: no part $part" >&2 && usage ;; esac
 done
-out="$(cd "$(mktemp -d)" && pwd -P)"
+
+# ---- the run in another user's session, by its runner (at the top) ----
+if [ -n "$runner" ]; then
+    user="$(basename "$runner")"
+    instead="or run the parts on this display: zig build smoke -Dsmoke-display"
+    if ! id -u "$user" > /dev/null 2>&1; then
+        echo "smoke: there is no user $user: make it, a standard user, in System Settings › Users &" \
+            "Groups, and run zig build smoke-runner; $instead" >&2
+        exit 67
+    fi
+    if [ "$(stat -f %Su "$runner/installed.plist" 2>/dev/null)" != "$user" ] ||
+        ! cmp -s "$runner/installed.plist" "$runner/runner.plist"; then
+        echo "smoke: the runner in $user's session is not installed, or not the one staged last: run" \
+            "zig build smoke-runner, which says how; $instead" >&2
+        exit 78
+    fi
+    if ! pgrep -qx -U "$user" Dock; then
+        echo "smoke: $user has no session: log in as $user by fast user switching, and switch back;" \
+            "$instead" >&2
+        exit 67
+    fi
+    # The job: the app, the remote, this script and what it reads of the repository, the parts.
+    job="$(mktemp -d "$runner/jobs/XXXXXX")"
+    chmod 775 "$job"
+    back="$(cd "$(mktemp -d)" && pwd -P)"
+    why="$(mktemp)"
+    reader= watch=
+    # What is left of the job and the wait at the end, however it comes.
+    leave() {
+        [ -z "$reader" ] || kill "$reader" 2> /dev/null || true
+        [ -z "$watch" ] || kill -- "-$watch" 2> /dev/null || true
+        rm -rf "$job" "$why" 2> /dev/null || true
+    }
+    trap leave EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+    mkdir -p "$job/tree/shells/macos/.build"
+    cp -cR "$(cd "$(dirname "$app")/../.." && pwd)" "$job/tree/shells/macos/.build/GitDesk.app"
+    cp "$0" "$job/tree/shells/macos/smoke.sh"
+    cp "$(dirname "$0")/../../THIRD_PARTY_NOTICES.md" "$(dirname "$0")/../../build.zig.zon" "$job/tree/"
+    cp "$remote" "$job/tree/http-remote"
+    echo $chosen > "$job/parts"
+    [ -z "${GITDESK_UI_TRACE:-}" ] || : > "$job/trace"
+    mkfifo -m 660 "$job/output" "$job/cancel"
+    # Open while this script runs: its end, however it comes, ends the run.
+    exec 3<> "$job/cancel"
+    # The output as it comes, the job's run named as the folder it is moved into. The watch below
+    # may end it while it waits to open the pipe, which says nothing then.
+    sed -l "s|$job/run|$back|g" 2> /dev/null < "$job/output" 3>&- &
+    reader=$!
+    # The wait's bounds: the job taken in 30 seconds, and the run ended in 7 minutes a part, as
+    # the job of CI ends a part. The watch is a process group of its own, which ends whole.
+    bound=$((420 * $(echo $chosen | wc -w)))
+    set -m
+    (
+        sleep 30
+        [ -e "$job/taken" ] || { echo untaken > "$why"; kill "$reader"; exit; }
+        sleep "$bound"
+        echo late > "$why"
+        kill "$reader"
+    ) > /dev/null 2>&1 3>&- &
+    watch=$!
+    set +m
+    : > "$runner/queue/$(basename "$job")"
+    wait "$reader" || true
+    case $(cat "$why") in
+    untaken)
+        rm -f "$runner/queue/$(basename "$job")"
+        echo "smoke: the runner in $user's session did not take the job in 30 seconds: its log is" \
+            "$runner/runner.log" >&2
+        exit 76
+        ;;
+    late)
+        echo "smoke: the run in $user's session took longer than $bound seconds, and was ended" >&2
+        exit 124
+        ;;
+    esac
+    if ! status="$(cat "$job/status" 2>/dev/null)"; then
+        echo "smoke: the runner in $user's session ended without the run's status: its log is" \
+            "$runner/runner.log" >&2
+        exit 70
+    fi
+    [ ! -d "$job/run" ] || { rmdir "$back" && mv "$job/run" "$back"; }
+    exit "$status"
+fi
+
+out="$(cd "${run:-$(mktemp -d)}" && pwd -P)"
 
 # The folder of a part, $tmp, in the run's: the repository, the state of the app and a home of
 # its own, where git, the app's and that of this script, finds its global config. git reads no
@@ -7214,10 +7330,11 @@ test "$(grep -c -e '"State.Windows"' -e '"Op.OpenWindow"' "$out/quit-at-start.lo
 cmp "$tmp/state/state.json" "$tmp/saved.json"
 }
 
-# Another GitDesk on the display, such as the app of another worktree, takes the activation and
-# the clipboard from the one a part drives: no part starts beside one.
+# Another GitDesk of this user, such as the app of another worktree, takes the activation and the
+# clipboard from the one a part drives: no part starts beside one. One of another user's session
+# takes neither.
 alone() {
-    others="$(pgrep -x GitDesk || true)"
+    others="$(pgrep -x -U "$(id -u)" GitDesk || true)"
     [ -z "$others" ] && return
     echo "smoke: $part: another GitDesk runs, which a part does not start beside:" >&2
     ps -o pid=,command= -p $others >&2

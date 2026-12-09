@@ -177,8 +177,8 @@ The levels are the library's. GitDesk's tests at each level:
     command on the machine. It gives the app a state and a home of its own, and
     `GIT_CONFIG_NOSYSTEM=1`, so git reads no config of the person's or the machine's
     ([ADR 0250](adr/0250-a-setting-turns-gits-system-config-off.md)). It is not part of
-    `zig build test`: it needs an awake display and an unlocked screen, where a sheet that
-    follows another shows, and leaves a folder in the user's Trash
+    `zig build test`: it needs a session of the window server, where a sheet that follows
+    another shows, and leaves a folder in the user's Trash
     ([ADR 0140](adr/index.md#0140)). Its PNGs are captured from the screen with `screencapture`,
     glass and sidebar as the window server draws them; where the system gives no picture, such
     as to a process that may not record the screen, the views draw themselves and the glass is
@@ -187,12 +187,36 @@ The levels are the library's. GitDesk's tests at each level:
     fails: the UI script then names the app and the command it was made active at, and ends the
     app with exit code 86, at which the script runs the part again from nothing, three times at
     most, keeping what the disturbed run left as `<part>.disturbed-<n>`. No part starts while
-    another GitDesk runs, such as the app of another worktree: the script names it and fails
+    another GitDesk of the same user runs, such as the app of another worktree: the script names
+    it and fails
+  - Where: in the session of a second user of the Mac, logged in by fast user switching and left
+    there, so that the app takes no focus from the person at the Mac and a key they type fails
+    no part. The user is `gitdesk-smoke`, a standard user the person makes once, or the one
+    `-Dsmoke-user` names. Its runner, `tools/smoke-runner.sh`, is a LaunchAgent of that user,
+    which `zig build smoke-runner` stages in `/Users/Shared/GitDesk/<user>` with the command
+    that user runs once in its Terminal to install it. `smoke.sh --runner <folder>`, which
+    `zig build smoke` runs, hands it a job in the folder's `jobs/`: the app and `http-remote`
+    built here, `smoke.sh` itself, `THIRD_PARTY_NOTICES.md`, `build.zig.zon` and the parts; and a
+    ticket in its `queue/`, the folder launchd starts the runner on. The runner runs the job's
+    `smoke.sh` with its run in the job, and its output into the job's named pipe `output`,
+    which the host prints as it comes; it leaves the run's status in the job before it closes
+    the pipe, and the host moves the run into a folder of its own, which the output names, as
+    `ok: <folder>` names it on this display. The job's pipe `cancel`, which the host holds open,
+    ends the run where the host ends. Where the user has no session, the runner is not
+    installed or not the one staged last, the runner takes no job in 30 seconds or the run
+    takes longer than 7 minutes a part, the run fails at once with a status of its own and a
+    line that says what to do (the top of `smoke.sh` lists them; `zig build` reports it as
+    "process exited with code N"); it never falls back to this display.
+    `zig build smoke -Dsmoke-display` runs the parts on this display, for a person who asks for
+    it and for the job of CI, whose runner has no second user
   - Parts: the script is in named parts, a feature each, such as `split`, `hunk-controls` or
     `history`; the comment at its top says what each drives, and `shells/macos/smoke.sh --list`
     names them. `zig build smoke` runs them all, one after the other, and
     `tools/slot.sh smoke zig build smoke -- <part> …` the parts named alone, in the order named:
-    the end-to-end test of a step that changes what the shell draws or reports. A part starts
+    the end-to-end test of a step that changes what the shell draws or reports. The smoke slot
+    holds one run at a time, in the second user's session or on this display; it keeps the Mac
+    awake while one runs, and for `-Dsmoke-display` alone wakes the display first and fails with
+    69 behind a locked screen. A part starts
     from nothing, in a folder of its own: it builds its repository with git and the script's
     shared functions, finishes the onboarding and adds the repository in a first session, and
     sets the saved state it needs, such as the diffs' layout. So each part passes alone and in
@@ -207,7 +231,8 @@ The levels are the library's. GitDesk's tests at each level:
     on what was there
   - Waits: the UI script waits for what it checks, never for a time. A check, such as `expect`,
     or `holds`, which runs a shell command, tries again until it holds, and a command that acts
-    on a view until the view is there, enabled and not covered, each for 15 seconds before it
+    on a view until the view is there, enabled and not covered, a click also until no sheet and
+    no popover the app closed is still closing, each for 15 seconds before it
     fails with what it waited for. A command that acts settles before the next runs: the main run
     loop is about to wait, and the core answered it, or answered nothing for a tenth of a second,
     and runs none of the calls it began but those that ask the person or wait for the shell. The
@@ -405,7 +430,8 @@ hosted runner `xcode-27`, on Apple silicon: the shell is built with the SDK of m
 the runner `macos-26` lacks. A newer push cancels the run of the same branch that is still
 going. It prints what the runner has first, the versions, the display, the session and the app
 in front, and the screen. It builds the app once, then runs each part as a
-`zig build smoke -- <part>` of its own, with no slot and with the trace on, so that a part that
+`zig build smoke -Dsmoke-display -- <part>` of its own, on the runner's display, with no slot and
+with the trace on, so that a part that
 fails ends no other: the whole takes some 40 minutes, a part is ended after 7, and an app a part
 left is ended after it. The job is green only where every part passed. Its artifact
 `smoke-test`, kept 30 days whether the run passed or failed, holds each part's log as
@@ -416,7 +442,7 @@ session that hung left, and the same of a run that was disturbed, in
 of every part for the commit of `main`. The
 job's summary says each part's outcome and time, and of each part that failed the lines of the
 UI script and of `smoke.sh` that say why, and `tools/slot.sh smoke zig build smoke -- <part>`,
-which runs it alone.
+which runs it alone on a Mac.
 
 The daily job, the full suite's and the smoke test's fetch through `.github/actions/zig-packages`, which keeps
 Zig's packages between runs in a cache of GitHub Actions: the archives of Zig's global cache,

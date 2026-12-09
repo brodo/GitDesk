@@ -313,7 +313,22 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
     private func closePopover() {
         guard let open = popover else { return }
         popover = nil
+        closingPopover = open.popover
         open.popover.close()
+    }
+
+    /// The popover last closed, by the core or by a click outside it, until it is released: it is
+    /// shown until its animation of closing ends.
+    private weak var closingPopover: NSPopover?
+
+    /// Whether a popover is still closing, for the script that drives the app: its click waits for
+    /// that, as it waits for a sheet that is still closing.
+    var popoverClosing: Bool {
+        closingPopover?.isShown == true
+    }
+
+    func popoverWillClose(_ notification: Notification) {
+        closingPopover = notification.object as? NSPopover
     }
 
     /// The popover the user closed, with the revision of the event it showed in, while the core
