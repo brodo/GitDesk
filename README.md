@@ -478,7 +478,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   history with its commits beside the graph of their branches and merges, which View › Show
   Commit Graph hides and Sort Commits by Date or by Topology orders, as Tower does, and which
   its search field, which Edit › Find › Find… ⌘F reaches, searches by a message's text or a sha's
-  prefix, the whole history and not the pages loaded alone, and which a drag reorders and
+  prefix, the whole history and not the pages loaded alone, read again from the new tip after a
+  call that moves the branch, and which a drag reorders and
   squashes, the history of a file from its menu in the changes and in a commit, or File › Show
   File History, the commits that changed it, its renames followed, each with the file's diff,
   until Show All Commits, a squash with the message its dialog edits, which starts as GitHub Desktop's from

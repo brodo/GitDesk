@@ -33,9 +33,10 @@ The cycle is the library's. What GitDesk adds:
   turn comes, and keeps what the call needs of it, such as the repository a removal leaves open;
   each step asks whether the window still shows the working tree the call was made for; the
   status names the tags that wait for a push and the branches already counted; the reads after
-  the status read again the diff that is shown (§7.3), the comparison asked for and the first
-  page of the branch the history shows; and a failure is worded with the names the model holds,
-  such as the remote of the branch shown. The header of `src/app/steps.zig` lists them.
+  the status read again the diff that is shown (§7.3), the comparison asked for, the first
+  page of the branch the history shows and what a move of HEAD changed of what the window
+  shows; and a failure is worded with the names the model holds, such as the remote of the
+  branch shown. The header of `src/app/steps.zig` lists them.
   `prepare` changes nothing: what a call changes when it starts, such as the file it selects,
   its first step changes (`started` in `app/steps.zig`). A call that waits for another of its
   repository starts once that one ends, so its first step checks the request against the model

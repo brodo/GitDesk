@@ -383,6 +383,21 @@ fn searchAsked(app: *const Window, asked: t.HistoryPage) bool {
         app.history.search.found.get() == null;
 }
 
+/// Whether the page `asked` is the first of the search the history shows, by its text and of its
+/// file, read again from the newest commit of the history listed, which it started from no more
+/// (`searchAgain` of steps.zig).
+fn searchedAgain(app: *const Window, asked: t.HistoryPage) bool {
+    if (asked.search == null and asked.file == null) return false;
+    if (asked.offset != 0 or !app.searching()) return false;
+    if (!core.optionalEql(asked.search, app.searchText()) or !core.optionalEql(asked.file, app.fileHistory())) {
+        return false;
+    }
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const tip = app.searchFrom(arena.allocator()) orelse return false;
+    return eql(asked.from, tip) and !eql(asked.from, app.history.search.from.get() orelse "");
+}
+
 /// The paths of a file's history beside its commits `loaded`, then those of the commits of `page`
 /// they don't hold, in `gpa`, as `commit_list.joined` joins the commits: the path the page names
 /// of each, or the file's own where it names none.
@@ -433,6 +448,19 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
             defer app.gpa.free(paths);
             h.search.paths.set(app.gpa, paths);
         }
+        h.search.found.set(app.gpa, page.commits);
+        h.search.total = page.total;
+        h.consistent();
+        return;
+    }
+    // The search read again after a call that moved the history it lists starts from its newest
+    // commit: what it found takes the place of what it found before.
+    if (searchedAgain(app, asked)) {
+        const none: commit_list.CommitList = .{};
+        const paths = if (asked.file) |file| pathsJoined(app.gpa, &none, &.{}, page, file) else null;
+        defer if (paths) |each| app.gpa.free(each);
+        if (paths) |each| h.search.paths.set(app.gpa, each);
+        h.search.from.set(app.gpa, asked.from);
         h.search.found.set(app.gpa, page.commits);
         h.search.total = page.total;
         h.consistent();

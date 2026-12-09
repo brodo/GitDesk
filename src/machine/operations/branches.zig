@@ -5,6 +5,7 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
 const kept = @import("../kept.zig");
+const head_moves = @import("head_moves.zig");
 
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
 /// steps.
@@ -26,7 +27,7 @@ pub const operations: []const uim.def.Operation = &.{
     // (docs/adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md).
     .{
         .name = .@"Op.CheckoutBranch",
-        .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Reflog" },
+        .effects = head_moves.effects(&.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff", .@"Git.Reflog" }),
         .then = .back,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
         .params = t.CheckoutParams,
@@ -42,15 +43,14 @@ pub const operations: []const uim.def.Operation = &.{
     // switch's (ADR 0247).
     .{
         .name = .@"Op.StashAndCheckout",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.StashPush",
             .@"Git.Switch",
             .@"Git.StashPop",
             .@"Git.Status",
             .@"Git.Diff",
-            .@"Git.Log",
             .@"Git.Reflog",
-        },
+        }),
         .then = .home,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .to(.ChangesView) }},
         .params = t.CheckoutParams,
@@ -165,7 +165,7 @@ pub const operations: []const uim.def.Operation = &.{
     // goes on once the merge is committed.
     .{
         .name = .@"Op.FinishGitFlowBranch",
-        .effects = &.{ .@"Git.FinishGitFlowBranch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.FinishGitFlowBranch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
         .errors = &.{
             .{ .name = .@"Form.Invalid", .do = .stay },
@@ -181,7 +181,7 @@ pub const operations: []const uim.def.Operation = &.{
     // (docs/adr/index.md#0149).
     .{
         .name = .@"Op.Merge",
-        .effects = &.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
         .errors = &.{
             .{ .name = .@"Form.Invalid", .do = .stay },
@@ -221,7 +221,7 @@ pub const operations: []const uim.def.Operation = &.{
     // warning of a force push is confirmed.
     .{
         .name = .@"Op.Rebase",
-        .effects = &.{ .@"Git.Rebase", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Rebase", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
         // A base that is not valid any more is found only once the warning about the force push
         // is confirmed: the warning closes, and the dialog under it shows why (ADR 0093).
@@ -240,14 +240,14 @@ pub const operations: []const uim.def.Operation = &.{
     // after a rebase that fails without stopping (docs/adr/index.md#0218).
     .{
         .name = .@"Op.StashAndRebase",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.StashPush",
             .@"Git.Rebase",
             .@"Git.StashPop",
             .@"Git.Status",
             .@"Git.Diff",
             .@"Git.Compare",
-        },
+        }),
         .then = .home,
         // As `Op.Rebase`: the question closes, and the rebase dialog under it shows why; the
         // questions close, the one that overwrites the stash too (ADR 0247).
@@ -265,7 +265,7 @@ pub const operations: []const uim.def.Operation = &.{
     // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
     .{
         .name = .@"Op.Restack",
-        .effects = &.{ .@"Git.Restack", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Restack", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .params = t.RestackParams,
@@ -277,14 +277,14 @@ pub const operations: []const uim.def.Operation = &.{
     // stash, as `Op.StashAndRebase` does.
     .{
         .name = .@"Op.StashAndRestack",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.StashPush",
             .@"Git.Restack",
             .@"Git.StashPop",
             .@"Git.Status",
             .@"Git.Diff",
             .@"Git.Compare",
-        },
+        }),
         .then = .home,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.RestackParams,
@@ -295,7 +295,7 @@ pub const operations: []const uim.def.Operation = &.{
     // Cherry-pick commit(s) onto a branch.
     .{
         .name = .@"Op.CherryPick",
-        .effects = &.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
+        .effects = head_moves.effects(&.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .home,
         .errors = &.{
             .{ .name = .@"Form.Invalid", .do = .stay },
@@ -311,14 +311,13 @@ pub const operations: []const uim.def.Operation = &.{
     // nothing.
     .{
         .name = .@"Op.CreateBranchAndCherryPick",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.Branch",
             .@"Git.CherryPick",
             .@"Git.Status",
             .@"Git.Diff",
             .@"Git.Compare",
-            .@"Git.Log",
-        },
+        }),
         .then = .home,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"NewBranchPickConflict.Route") }},
         .params = t.CherryPickParams,

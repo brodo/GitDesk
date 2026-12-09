@@ -240,6 +240,48 @@ test "a search ends as a comparison is asked for or another branch shown, and is
     try expectEqualStrings("", (try j.modelOf(.HistoryView)).search);
 }
 
+test "a search is read again from the branch's new tip after a pull moves it, and stays found meanwhile" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.send(.@"history.search", .{ .search = "fix" });
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 2), .total = 2 } });
+
+    // A pull brings c71: the search reads again from it, as many as it found, and its text.
+    j.notify(.{ .status = j.status(.{ .commits = longStatus(j).commits, .totalCommits = 70, .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.SyncIssues" = .{} });
+    const a = j.arena.allocator();
+    const moved = try std.mem.concat(a, t.CommitInfo, &.{ named(j, "c", 71, 1), longStatus(j).commits[0..49] });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .commits = moved, .totalCommits = 71 }) });
+    const asked = try j.step(.@"Op.Pull", .@"Git.Log");
+    try expectEqualStrings("c71", asked.from);
+    try expectEqualStrings("fix", asked.search.?);
+    try expectEqual(null, asked.file);
+    try expectEqual(0, asked.offset);
+    try expectEqual(t.page_size, asked.limit);
+    // What it found shows until the new page arrives.
+    try expectEqual(2, (try j.modelOf(.HistoryView)).commits.?.loaded);
+
+    const again = try std.mem.concat(a, t.CommitInfo, &.{ named(j, "c", 71, 1), found(j, 1, 2) });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Log" = .{ .commits = again, .total = 3 } });
+    try j.finishWith(.@"Op.Pull", j.status(.{ .commits = moved, .totalCommits = 71 }));
+    try expectEqual(0, j.unresolved());
+    const model = try j.modelOf(.HistoryView);
+    try expectEqual(3, model.commits.?.loaded);
+    try expectEqualStrings("c71", model.commits.?.items[0].sha);
+    try expectEqualStrings("3 commits found", model.commitsLabel);
+
+    try expect(!j.state().history.hasMore);
+
+    // A refresh that moved nothing reads the search no more.
+    j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .commits = moved, .totalCommits = 71 }) });
+    try expectEqual(3, (try j.modelOf(.HistoryView)).commits.?.loaded);
+    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .commits = moved, .totalCommits = 71 }));
+    try j.expectRunning(&.{});
+}
+
 /// That the list of repositories, which no group divides, shows `expected`, by their paths, in its
 /// order: one section with no header, or none.
 fn expectListed(j: *Journey, expected: []const []const u8) !void {

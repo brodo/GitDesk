@@ -280,10 +280,13 @@ test "every effect has the types of its executor, every operation lists effects,
     const ops = @typeInfo(g.Operation).@"enum".field_names;
     try std.testing.expectEqual(ops.len, @typeInfo(g.OpRequest).@"union".field_names.len);
     // A commit turns its prompt off if its confirmation says so, and asks for the effects of its
-    // git commands, the status after them and the comparison shown.
+    // git commands, the status after them, the comparison shown, and what a move of HEAD changed.
     try std.testing.expectEqualSlices(
         []const u8,
-        &.{ "State.PromptOff", "Git.ResetIndex", "Git.Add", "Git.Apply", "Git.Commit", "Git.Status", "Git.Compare" },
+        &.{
+            "State.PromptOff", "Git.ResetIndex", "Git.Add",     "Git.Apply",
+            "Git.Commit",      "Git.Status",     "Git.Compare", "Git.Log",
+        },
         comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
     );
     try std.testing.expectEqual(types.CommitMessage, @FieldType(g.Next(.@"Op.Commit"), "Git.Commit"));

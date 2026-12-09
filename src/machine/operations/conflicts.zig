@@ -4,6 +4,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const kept = @import("../kept.zig");
+const head_moves = @import("head_moves.zig");
 
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
 /// steps.
@@ -46,7 +47,7 @@ pub const operations: []const uim.def.Operation = &.{
     // next step has done what it was asked (ADR 0187).
     .{
         .name = .@"Op.ContinueOperation",
-        .effects = &.{ .@"Git.Continue", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Continue", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.@"Stopped.Route"),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .keeps_of = kept.Of,
@@ -59,7 +60,7 @@ pub const operations: []const uim.def.Operation = &.{
     // docs/adr/index.md#0187).
     .{
         .name = .@"Op.SkipPatch",
-        .effects = &.{ .@"Git.Skip", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Skip", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.@"Stopped.Route"),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .keeps_of = kept.Of,
@@ -72,6 +73,6 @@ pub const operations: []const uim.def.Operation = &.{
         .then = .home,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.Abort", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Abort", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
     },
 };

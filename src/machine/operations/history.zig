@@ -6,6 +6,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const kept = @import("../kept.zig");
+const head_moves = @import("head_moves.zig");
 
 /// A save panel cancelled closes the menu it was asked from, with no error.
 const saved_cancelled: []const uim.def.ErrorRoute = &.{.{ .name = .Cancelled, .do = .back, .quiet = true }};
@@ -16,7 +17,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git reset --mixed to an unpushed commit.
     .{
         .name = .@"Op.ResetToCommit",
-        .effects = &.{ .@"Git.ResetMixed", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.ResetMixed", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.ChangesView),
         .params = t.Commit,
         .request = t.Commit,
@@ -26,7 +27,9 @@ pub const operations: []const uim.def.Operation = &.{
     // Detached checkout of a commit.
     .{
         .name = .@"Op.CheckoutCommit",
-        .effects = &.{ .@"State.PromptOff", .@"Git.CheckoutDetached", .@"Git.Status", .@"Git.Diff", .@"Git.Log" },
+        .effects = head_moves.effects(&.{
+            .@"State.PromptOff", .@"Git.CheckoutDetached", .@"Git.Status", .@"Git.Diff",
+        }),
         .then = .to(.ChangesView),
         .params = t.Commit,
         .request = t.Commit,
@@ -36,7 +39,7 @@ pub const operations: []const uim.def.Operation = &.{
     // git revert.
     .{
         .name = .@"Op.RevertCommit",
-        .effects = &.{ .@"Git.Revert", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Revert", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .back,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .params = t.Commit,
@@ -56,7 +59,7 @@ pub const operations: []const uim.def.Operation = &.{
     // is confirmed.
     .{
         .name = .@"Op.ReorderCommits",
-        .effects = &.{ .@"Git.Reorder", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Reorder", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .params = t.StashedDrop,
@@ -67,7 +70,7 @@ pub const operations: []const uim.def.Operation = &.{
     // Interactive rebase to squash commits, with the message of the squash dialog.
     .{
         .name = .@"Op.SquashCommits",
-        .effects = &.{ .@"Git.Squash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Squash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .params = t.SquashDrop,
@@ -79,14 +82,14 @@ pub const operations: []const uim.def.Operation = &.{
     // restore them; one that stops keeps the stash (ADR 0210).
     .{
         .name = .@"Op.StashAndReorder",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.StashPush",
             .@"Git.Reorder",
             .@"Git.StashPop",
             .@"Git.Status",
             .@"Git.Diff",
             .@"Git.Compare",
-        },
+        }),
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.StashedDrop,
@@ -96,14 +99,14 @@ pub const operations: []const uim.def.Operation = &.{
     },
     .{
         .name = .@"Op.StashAndSquash",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.StashPush",
             .@"Git.Squash",
             .@"Git.StashPop",
             .@"Git.Status",
             .@"Git.Diff",
             .@"Git.Compare",
-        },
+        }),
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.StashedDrop,
@@ -118,7 +121,7 @@ pub const operations: []const uim.def.Operation = &.{
     // stash, which hold it as they hold a drag's commits.
     .{
         .name = .@"Op.EditCommitMessage",
-        .effects = &.{ .@"Git.Reword", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Reword", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
         .params = t.MaybeSha,
         .request = t.MessageEdit,
@@ -129,14 +132,14 @@ pub const operations: []const uim.def.Operation = &.{
     // restore them; one that stops keeps the stash (ADR 0210).
     .{
         .name = .@"Op.StashAndEditMessage",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.StashPush",
             .@"Git.Reword",
             .@"Git.StashPop",
             .@"Git.Status",
             .@"Git.Diff",
             .@"Git.Compare",
-        },
+        }),
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .params = t.MaybeSha,
@@ -149,14 +152,14 @@ pub const operations: []const uim.def.Operation = &.{
     // message where it has a summary (docs/decisions.md).
     .{
         .name = .@"Op.CommitFixup",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.ResetIndex",
             .@"Git.Add",
             .@"Git.Apply",
             .@"Git.Commit",
             .@"Git.Status",
             .@"Git.Compare",
-        },
+        }),
         .then = .back,
         .params = t.Commit,
         .request = t.CommitRequest,
@@ -168,7 +171,7 @@ pub const operations: []const uim.def.Operation = &.{
     // `--autosquash` orders them (docs/decisions.md).
     .{
         .name = .@"Op.Autosquash",
-        .effects = &.{ .@"Git.Autosquash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{ .@"Git.Autosquash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
         .request = t.AutosquashRequest,
@@ -179,14 +182,14 @@ pub const operations: []const uim.def.Operation = &.{
     // keeps the stash (ADR 0210).
     .{
         .name = .@"Op.StashAndAutosquash",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.StashPush",
             .@"Git.Autosquash",
             .@"Git.StashPop",
             .@"Git.Status",
             .@"Git.Diff",
             .@"Git.Compare",
-        },
+        }),
         .then = .to(.HistoryView),
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
         .request = t.AutosquashRequest,
@@ -326,7 +329,9 @@ pub const operations: []const uim.def.Operation = &.{
     // The reflog is read again, which holds the reset as its newest entry.
     .{
         .name = .@"Op.ResetToEntry",
-        .effects = &.{ .@"Git.ResetKeep", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log", .@"Git.Reflog" },
+        .effects = head_moves.effects(&.{
+            .@"Git.ResetKeep", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Reflog",
+        }),
         .then = .back,
         .params = t.Commit,
         .request = t.Commit,

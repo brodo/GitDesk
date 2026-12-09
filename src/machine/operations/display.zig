@@ -4,6 +4,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const kept = @import("../kept.zig");
+const head_moves = @import("head_moves.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
 
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
@@ -21,7 +22,8 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.Diff", .@"Git.Status" },
     },
     // Read the status of the repository again, the diff that is shown, the reflog where it was
-    // read, and last the issues (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // read, what a change from outside that moved HEAD changed, and last the issues
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.RefreshStatus",
         .then = .stay,
@@ -29,7 +31,9 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
-        .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log", .@"Git.Reflog", .@"Git.Issues" },
+        .effects = head_moves.effects(&.{
+            .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Reflog", .@"Git.Issues",
+        }),
     },
     // Read the issues and milestones the repository keeps, as a window opens a working tree, once
     // the status shows: the window shows its views at once, and a read that fails says nothing

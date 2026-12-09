@@ -389,6 +389,12 @@ none crosses as JSON text.
   shown, for the comparison asked for, `HistoryModel.compare_asked`, as the diff is asked for
   ([ADR 0116](adr/index.md#0116)); one that
   fails leaves the comparison as it is.
+- **What HEAD moved, read again.** An operation that can move HEAD lists the reads that follow
+  it in one place, `head_moves.effects` (`src/machine/operations/head_moves.zig`), and asks
+  for each after its status, in the order of `ReadAgain` in `src/app/steps.zig`, where the
+  window holds what it reads: the search of the history listed, from the newest commit of the
+  history where the search started from another, as many commits as it found, its commits shown
+  until the page arrives. One that fails leaves what was read as it is.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
   with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
   concurrent call, to a notice

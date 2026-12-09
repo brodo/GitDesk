@@ -25,7 +25,8 @@
 //! - the reads after the status read again what the window shows then: the diff, as the selection
 //!   asks for it (`shownAgain`, docs/adr/index.md#0082), the comparison asked for
 //!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
-//!   (`branchAgain`, ADR 0215), the reflog where the window read it (`reflogAgain`) and, last,
+//!   (`branchAgain`, ADR 0215), the search of the history listed from its newest commit
+//!   (`searchAgain`), the reflog where the window read it (`reflogAgain`) and, last,
 //!   the issues (`issuesAgain`,
 //!   docs/adr/0286-issues-are-an-area-of-the-window.md). A call that only reads the repository
 //!   runs beside one that changes it, and what it read may be a state between two commands of
@@ -848,27 +849,61 @@ fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     return if (call.kept.failure) |failure| .{ .fail = failure } else .done;
 }
 
+/// The reads after the status that ends a call's commands, in their order: the diff that is
+/// shown, the comparison asked for, the first page of the branch the history shows, the search of
+/// the history listed, the reflog, and last the issues. Each is read where the call can have
+/// changed it and the window shows it.
+const ReadAgain = enum { diff, comparison, branch, search, reflog, issues };
+
 /// The read that follows `after`, the status that ends a call's commands or a read after it: the
-/// diff that is shown, then the comparison asked for, then the first page of the branch the history
-/// shows; the end of the call once none is wanted, or once the call is made for a working tree that
-/// is not open any more.
+/// first of the reads after the one that ended that is wanted; the end of the call once none is,
+/// or once the call is made for a working tree that is not open any more.
 fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.Effect) M.Next(op) {
     const dropped = app.dropped(op, call.subject);
     Sometimes.at(.dropped_after_its_status, dropped);
     if (dropped) return end(op, call);
-    if (comptime after == .@"Git.Status" and readsAgain(op)) if (shownAgain(op, call, app)) |diff| {
-        return .{ .@"Git.Diff" = diff };
-    };
-    if (comptime after == .@"Git.Status" or after == .@"Git.Diff") if (comparedAgain(op, call, app)) |next_read| {
-        return next_read;
-    };
-    const past_log = after == .@"Git.Log" or after == .@"Git.Reflog" or after == .@"Git.Issues";
-    if (comptime !past_log) if (branchAgain(op, call, app)) |next_read| return next_read;
-    if (comptime after != .@"Git.Reflog" and after != .@"Git.Issues") if (reflogAgain(op, app)) |next_read| {
-        return next_read;
-    };
-    if (comptime after != .@"Git.Issues") if (issuesAgain(op, call)) |next_read| return next_read;
+    const ended = readEnded(op, call, after);
+    inline for (comptime std.enums.values(ReadAgain)) |read| {
+        const follows = if (ended) |last| @backingInt(read) > @backingInt(last) else true;
+        if (follows) if (readAgain(app, op, call, read)) |next_read| return next_read;
+    }
     return end(op, call);
+}
+
+/// The read after the status that `after` is, the step that ended; null for the status itself.
+fn readEnded(comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.Effect) ?ReadAgain {
+    return switch (after) {
+        .@"Git.Diff" => .diff,
+        .@"Git.Compare" => .comparison,
+        // A page of the search names what it searches; one of the branch shown, nothing.
+        .@"Git.Log" => {
+            const page = call.step.?.@"Git.Log";
+            return if (page.search != null or page.file != null) .search else .branch;
+        },
+        .@"Git.Reflog" => .reflog,
+        .@"Git.Issues" => .issues,
+        else => null,
+    };
+}
+
+/// The step that reads `read` again for a call of `op`; null where it is not wanted.
+fn readAgain(
+    app: *const Window,
+    comptime op: M.Operation,
+    call: Rt.StepCall(op),
+    comptime read: ReadAgain,
+) ?M.Next(op) {
+    return switch (read) {
+        .diff => {
+            if (comptime !readsAgain(op)) return null;
+            return .{ .@"Git.Diff" = shownAgain(op, call, app) orelse return null };
+        },
+        .comparison => comparedAgain(op, call, app),
+        .branch => branchAgain(op, call, app),
+        .search => searchAgain(op, call, app),
+        .reflog => reflogAgain(op, app),
+        .issues => issuesAgain(op, call),
+    };
 }
 
 /// HEAD's reflog read again after the status of a call that can have moved HEAD, or of a refresh,
@@ -936,8 +971,29 @@ fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Wind
     } };
 }
 
-/// Whether a call of `op` reads the first page of the branch the history shows again after its
-/// status. Loading a page reads its own, and so do a search and a file's history.
+/// The first page of the search of the history listed, read again after the status of a call that
+/// can have moved HEAD or the branch the history shows, or after that branch's first page read
+/// again: from the newest commit of the history listed, where the search started from another. It
+/// reads as many commits as it found where more were, as `branchAgain` does. Null for another
+/// operation, and while no search is shown.
+fn searchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Window) ?M.Next(op) {
+    if (comptime !readsBranchAgain(op)) return null;
+    if (!app.searching()) return null;
+    const tip = app.searchFrom(call.keep) orelse return null;
+    if (eql(tip, app.history.search.from.get() orelse "")) return null;
+    const found: []const t.CommitInfo = app.history.search.found.get() orelse &.{};
+    return .{ .@"Git.Log" = .{
+        .from = keep(op, call, tip),
+        .offset = 0,
+        .limit = @max(t.page_size, @as(u32, @intCast(found.len))),
+        .search = if (app.searchText()) |text| keep(op, call, text) else null,
+        .file = if (app.fileHistory()) |path| keep(op, call, path) else null,
+    } };
+}
+
+/// Whether a call of `op` reads the first page of the branch the history shows, and the search of
+/// the history listed, again after its status: the operations that list `Git.Log` among their
+/// effects. Loading a page reads its own, and so do a search and a file's history.
 fn readsBranchAgain(comptime op: M.Operation) bool {
     return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and op != .@"Op.SearchHistory" and
         op != .@"Op.ShowFileHistory" and @hasField(M.Next(op), "Git.Log");

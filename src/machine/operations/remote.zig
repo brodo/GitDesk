@@ -5,6 +5,7 @@ const uim = @import("uim");
 const t = @import("../../types.zig");
 const asked_by_git = @import("../views/questions.zig").asked_by_git;
 const kept = @import("../kept.zig");
+const head_moves = @import("head_moves.zig");
 
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
 /// steps.
@@ -34,10 +35,10 @@ pub const operations: []const uim.def.Operation = &.{
     // before it.
     .{
         .name = .@"Op.Pull",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.Pull", .@"Git.Answer",  .@"Git.GiveUp", .@"Git.SyncIssues", .@"Git.Status",
-            .@"Git.Diff", .@"Git.Compare", .@"Git.Log",    .@"Git.Issues",
-        },
+            .@"Git.Diff", .@"Git.Compare", .@"Git.Issues",
+        }),
         .asks = asked_by_git,
         .then = .back,
         .errors = &.{
@@ -61,11 +62,10 @@ pub const operations: []const uim.def.Operation = &.{
     // question's (ADR 0247).
     .{
         .name = .@"Op.StashAndPull",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.StashPush",  .@"Git.Pull",   .@"Git.Answer", .@"Git.GiveUp",  .@"Git.StashPop",
-            .@"Git.SyncIssues", .@"Git.Status", .@"Git.Diff",   .@"Git.Compare", .@"Git.Log",
-            .@"Git.Issues",
-        },
+            .@"Git.SyncIssues", .@"Git.Status", .@"Git.Diff",   .@"Git.Compare", .@"Git.Issues",
+        }),
         .asks = asked_by_git,
         .then = .home,
         .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},

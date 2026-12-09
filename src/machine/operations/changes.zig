@@ -4,6 +4,7 @@
 const uim = @import("uim");
 const t = @import("../../types.zig");
 const kept = @import("../kept.zig");
+const head_moves = @import("head_moves.zig");
 
 /// The operations of the area, those with effects keeping what `kept.Of` gives between their
 /// steps.
@@ -52,7 +53,7 @@ pub const operations: []const uim.def.Operation = &.{
     // the index back before the status is read (ADR 0113).
     .{
         .name = .@"Op.Commit",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"State.PromptOff",
             .@"Git.ResetIndex",
             .@"Git.Add",
@@ -60,7 +61,7 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Commit",
             .@"Git.Status",
             .@"Git.Compare",
-        },
+        }),
         .then = .back,
         // A message that is not valid any more is found only once the confirmation about the
         // changes the filter hides is confirmed: it closes over the message (ADR 0093).
@@ -72,9 +73,9 @@ pub const operations: []const uim.def.Operation = &.{
     // git commit --amend.
     .{
         .name = .@"Op.AmendCommit",
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"Git.ResetIndex", .@"Git.Add", .@"Git.Apply", .@"Git.Commit", .@"Git.Status", .@"Git.Compare",
-        },
+        }),
         .then = .back,
         .request = t.CommitRequest,
         .keeps_of = kept.Of,
@@ -102,10 +103,10 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.UndoCommitRequest,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{
+        .effects = head_moves.effects(&.{
             .@"State.PromptOff", .@"Git.ResetSoft", .@"Git.UndoFirstCommit", .@"Git.Status", .@"Git.Diff",
             .@"Git.Compare",
-        },
+        }),
     },
     // git stash for the current branch, in place of the stash it had (ADR 0247): every change, or
     // the one file of the menu of a changed file, or the files whose boxes are checked, the others
@@ -167,7 +168,9 @@ pub const operations: []const uim.def.Operation = &.{
     },
     .{
         .name = .@"Op.ApplyPatch",
-        .effects = &.{ .@"External.PickFile", .@"Git.ApplyPatch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .effects = head_moves.effects(&.{
+            .@"External.PickFile", .@"Git.ApplyPatch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare",
+        }),
         .then = .back,
         .errors = picked_cancelled,
         .request = t.PickFile,
