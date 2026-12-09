@@ -461,12 +461,14 @@ none crosses as JSON text.
   page loads. The app core holds the search (`HistoryModel.search`): its text, its `from`, and
   the commits found, which the history lists while it is (`history.searching`), "Loading…" until
   the first page arrives and "12 commits found" after it. The next pages are `Op.LoadHistory`'s,
-  of the same text from the same `from`; a page of a text typed before another is dropped. An
+  of the same text from the same `from`; a page of a text typed before another is dropped. Each
+  keystroke's call replaces the one before, which the host tells to stop: its git is killed, and
+  only the walk of the text typed last runs to its end (`test/stop_git_test.zig`). An
   empty text ends the search and reads nothing, as does a history without a commit, which finds
   none. A comparison asked for, another branch shown, History selected and another working tree
   opened end it. The commits found are not reordered or squashed, whose place is among the rows
-  of the whole history (`ReorderWithheld.searching`). The search is of the history as it was
-  when it started: a call that moves the branch reads none of it again.
+  of the whole history (`ReorderWithheld.searching`). A call that moves the branch reads the
+  search again ("What HEAD moved, read again", above).
 - **The history of a file.** `file.history`, of the menu of a changed file, of a file of a commit
   and of File in the menu bar, is given the file (`MaybePath`) and runs `Op.ShowFileHistory`:
   concurrent, to the history, its one effect `Git.Log` with `file`, from the newest commit of the

@@ -21,6 +21,8 @@
 //!   command on a task of its own, which is shielded as the effect is: told to stop, the effect
 //!   waits for it; its task cancelled, the effect ends, the command goes on, and the executors,
 //!   destroyed, wait for it.
+//! - A search of the history that a newer search replaces, as the person types, is told to stop,
+//!   and its git is killed.
 //!
 //! A command is held where the test stops it by a hook, by the program that serves the fetch or
 //! receives the push, or by a git that waits before one command: each says it began in the file
@@ -817,4 +819,38 @@ test "a deletion on the remote that may ask, its task cancelled, runs to its end
     try s.restart();
     try expect(try s.exists(ended));
     try expectTopicDeleted(s);
+}
+
+// ---- 5. a search of the history that a newer one replaces ----
+
+test "a search of the history typed over kills the git of the one before, which lists nothing more" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Fix b");
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    // A git that holds the walk of the history for the first text, "fi", and no other.
+    try writeScript(s, "held-git", try s.arena().print(
+        "case \" $* \" in *' --grep=fi '*) {s};; esac\nexec '{s}' \"$@\"",
+        .{ try holdLine(s), s.git_program },
+    ));
+    s.git_program = try s.path("held-git");
+    try s.restart();
+
+    const c = try Core.create(s);
+    defer c.destroy();
+    defer letGo(s.io, s.path(go) catch "");
+    try c.open(repo);
+    _ = c.host.?.send(added, .@"area.select", .{ .area = .history }, null);
+    try c.awaitView(.HistoryView);
+    _ = c.host.?.send(added, .@"history.search", .{ .search = "fi" }, null);
+    try awaitFile(s.io, try s.path(began));
+    // The next keystroke replaces the search: its git is killed, and the search of "fix" ends while
+    // the walk of "fi" waits still.
+    _ = c.host.?.send(added, .@"history.search", .{ .search = "fix" }, null);
+    try c.awaitView(.HistoryView);
+    letGo(s.io, try s.path(go));
+    try s.io.sleep(.fromMilliseconds(200), .awake);
+    try expect(!try s.exists(ended));
 }

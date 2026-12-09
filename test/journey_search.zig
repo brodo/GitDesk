@@ -126,6 +126,9 @@ test "a search typed over another shows the last one's commits, and none found s
     j.send(.@"history.search", .{ .search = "fi" });
     const first = try j.idOf(.@"Op.SearchHistory");
     j.send(.@"history.search", .{ .search = "fix" });
+    // The search of the text before is replaced: no longer in flight, which a host tells to stop,
+    // and its git is killed (test/stop_git_test.zig).
+    try expect(!j.rt.isInFlight(first));
     try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } });
     // The commits of the text typed before arrive late: they are dropped.
     j.resolve(first, .{ .result = .{ .@"Git.Log" = .{ .commits = found(j, 1, 3), .total = 3 } } });
