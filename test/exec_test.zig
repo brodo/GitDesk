@@ -8945,3 +8945,85 @@ test "stacked branches: a restack aborted on a conflict leaves every branch of i
     try expectEqualStrings(b_commit, try s.revParse("work", "b"));
     try expectEqualStrings(c_commit, try s.revParse("work", "c"));
 }
+
+/// The restack of `branch`, as the app core asks for it of the status: the branches of its line,
+/// the lowest first, and `back` to check out again.
+fn restackOf(s: *Sandbox, repo: []const u8, branch: []const u8, back: ?[]const u8) !t.RestackRequest {
+    const status = try s.status(repo);
+    var steps: std.ArrayList(t.RestackStep) = .empty;
+    var at = branch;
+    while (true) {
+        const tip = try tipIn(status, at);
+        const parent = tip.parent orelse break;
+        try steps.insert(s.arena(), 0, .{ .branch = at, .parent = parent, .base = tip.base });
+        if ((try tipIn(status, parent)).parent == null) break;
+        at = parent;
+    }
+    return .{ .steps = steps.items, .back = back };
+}
+
+test "stacked branches: Restack brings a line onto its parents, keeps where each went, and checks out again" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "x.txt", "0\n", "Base");
+    try s.call(.@"Git.Branch", repo, .{ .name = "a", .parent = "main" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "a" });
+    try s.commitFile("work", "x.txt", "1\n", "A1");
+    try s.commitFile("work", "x.txt", "2\n", "A2");
+    try s.call(.@"Git.Branch", repo, .{ .name = "b", .parent = "a" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "b" });
+    try s.commitFile("work", "y.txt", "y\n", "B");
+    try s.call(.@"Git.Branch", repo, .{ .name = "c", .parent = "b" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "c" });
+    try s.commitFile("work", "z.txt", "z\n", "C");
+    // `a` is squashed into `main` and deleted in GitDesk, which stacks `b` on `main`.
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    _ = try s.git("work", &.{ "merge", "--quiet", "--squash", "a" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "A (#1)" });
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "a", .deleteRemote = false });
+
+    try s.call(.@"Git.Restack", repo, try restackOf(s, repo, "c", "main"));
+    // Each brings its own commit alone, `b` onto `main` and `c` onto `b`.
+    try expectEqualStrings("1\n", try s.git("work", &.{ "rev-list", "--count", "main..b" }));
+    try expectEqualStrings("1\n", try s.git("work", &.{ "rev-list", "--count", "b..c" }));
+    try expect(try isAncestor(s, "work", "main", "b"));
+    try expect(try isAncestor(s, "work", "b", "c"));
+    try expectEqualStrings("main\n", try s.git("work", &.{ "branch", "--show-current" }));
+    // Each keeps the tip of its parent as its base, and is up to date with it.
+    try expectEqualStrings(try s.revParse("work", "main"), (try configValue(s, "work", "branch.b.gitdeskBase")).?);
+    try expectEqualStrings(try s.revParse("work", "b"), (try configValue(s, "work", "branch.c.gitdeskBase")).?);
+    const status = try s.status(repo);
+    try expectEqual(0, (try tipIn(status, "c")).behindParent);
+    try expectEqualStrings(try s.revParse("work", "b"), (try tipIn(status, "c")).base.?);
+}
+
+test "stacked branches: a restack stopped at a conflict and aborted leaves every branch and base where it was" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "x.txt", "0\n", "Base");
+    try s.call(.@"Git.Branch", repo, .{ .name = "b", .parent = "main" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "b" });
+    try s.commitFile("work", "y.txt", "y\n", "B");
+    try s.call(.@"Git.Branch", repo, .{ .name = "c", .parent = "b" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "c" });
+    try s.commitFile("work", "x.txt", "c\n", "C");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "x.txt", "main\n", "Main");
+    const b_commit = try s.revParse("work", "b");
+    const c_commit = try s.revParse("work", "c");
+    const b_base = (try configValue(s, "work", "branch.b.gitdeskBase")).?;
+    const c_base = (try configValue(s, "work", "branch.c.gitdeskBase")).?;
+
+    // `C` conflicts with `main`'s change of x.txt, after `B` was picked: the rebase waits.
+    _ = try s.expectFailure(.@"Git.Restack", repo, try restackOf(s, repo, "c", "main"));
+    try expectEqual(.rebase, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.Abort", repo, {});
+    try expectEqualStrings(b_commit, try s.revParse("work", "b"));
+    try expectEqualStrings(c_commit, try s.revParse("work", "c"));
+    try expectEqualStrings(b_base, (try configValue(s, "work", "branch.b.gitdeskBase")).?);
+    try expectEqualStrings(c_base, (try configValue(s, "work", "branch.c.gitdeskBase")).?);
+}

@@ -84,12 +84,13 @@ pub fn confirmation(
         else
             app.tagsOf(params.sha) },
         // The base the rebase dialog under it holds, or the compared branch.
+        // A restack's is of the branch of a branch's menu, else of the current one.
         .ConfirmRebaseForcePushDialog => .{ .rebaseForcePush = .{
-            .branch = s.branch,
+            .branch = if (params.stashFor == .restack) params.branch orelse s.branch else s.branch,
             .base = switch (params.stashFor) {
                 .rebase => if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
                 .rebaseOntoCompared => app.history.compare_branch.get(),
-                .reorder, .squash, .editMessage, .autosquash, .pull, .pullMerge, .stash, .checkout => null,
+                .reorder, .squash, .editMessage, .autosquash, .restack, .pull, .pullMerge, .stash, .checkout => null,
             },
             .rewrite = params.stashFor,
         } },

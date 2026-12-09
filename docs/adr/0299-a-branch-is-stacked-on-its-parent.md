@@ -104,18 +104,19 @@ well (`gitflow.branch.<name>.base`), and which every worktree of the repository 
   and its own as its base, before git's deletion.
 - **The views.** `t.BranchRow.behindParent: bool`, marked "Behind parent"
   (`texts.behind_parent`); the history's model gets `behindParent: ?t.BehindParentBar`, the
-  sentence and the branch, while the branch it shows is behind its parent.
+  sentence, while the branch it shows is behind its parent.
 - **Restack.** The actions `branch.restack` of `BranchContextMenu` and of the bar, and Branch ›
   Restack; `Restack.Route` warns of a force push and asks to stash as `Rebase.Route` does, then
   `Op.Restack` or `Op.StashAndRestack` run `Git.Restack` with `t.RestackRequest = { steps:
   []const RestackStep, back: ?[]const u8 }`, `RestackStep = { branch, parent, base }`, the lowest
   first, and the branch to check out again. The executor writes the steps of one interactive
-  rebase as `rewrite.zig` writes them for a reorder: before each branch's commits an `exec` that
-  keeps the commit it is now on as its `gitdeskBase`, then its own commits, `git rev-list
+  rebase as `rewrite.zig` writes them for a reorder: each branch's own commits, `git rev-list
   --reverse --no-merges <branch> ^<parent> ^<base>`, each a `pick`, then `update-ref
-  refs/heads/<branch>` for every branch but the last, which the rebase itself moves; `git rebase
+  refs/heads/<branch>` for every branch but the last, which the rebase itself moves, a `label`
+  where each but the lowest starts, and at the end one `exec` that keeps as each one's
+  `gitdeskBase` the commit it went onto: its label, the parent's tip for the lowest; `git rebase
   -i --onto <parent of the lowest> <last> <last>` runs them. git writes the refs of `update-ref`
-  once the rebase ends, so Abort leaves them all as they were
+  once the rebase ends, and the `exec` runs last, so Abort leaves every branch and base as it was
   ([test/exec_test.zig](../../test/exec_test.zig), "stacked branches: after its parent is
   squashed into the trunk, a stack restacks by the commits it was on" and "a restack aborted on a
   conflict leaves every branch of it where it was"). A stop on a conflict is the rebase that

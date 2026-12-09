@@ -334,6 +334,17 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                 .primary = "Begin Autosquash",
                 .destructive = false,
             },
+            // As a rebase's, of the line of branches it rewrites (ADR 0299).
+            .restack => .{
+                .title = "Restack Will Require Force Push",
+                .message = must(a.print(
+                    "{s} or a branch under it is on the remote. Restacking rewrites their commits, so you will " ++
+                        "need to force push them afterwards.",
+                    .{rebase.branch},
+                )),
+                .primary = "Begin Restack",
+                .destructive = false,
+            },
             // The warning is of a rewrite of the branch alone.
             .pull, .pullMerge, .stash, .checkout => unreachable,
         },
@@ -425,6 +436,7 @@ fn stashBeforeRebase(
         .squash => .{ "Stash Changes and Squash", "squash" },
         .editMessage => .{ "Stash Changes and Edit Message", "edit" },
         .autosquash => .{ "Stash Changes and Autosquash", "autosquash" },
+        .restack => .{ "Stash Changes and Restack", "restack" },
         .pull, .pullMerge => .{ "Stash Changes and Pull", "pull" },
         // The dialog asks before a rewrite or a pull alone; a stash of its own or before a switch asks nothing
         // there (ADR 0247).

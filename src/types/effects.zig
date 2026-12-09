@@ -816,6 +816,22 @@ pub const FixupOf = struct {
     sha: []const u8,
 };
 
+/// A restack: the branches of a line brought each onto its parent, the lowest first, in one rebase,
+/// and the branch or the commit checked out again after it, null where the rebase ends on it
+/// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub const RestackRequest = struct {
+    steps: []const RestackStep,
+    back: ?[]const u8 = null,
+};
+
+/// A branch of a restack, brought onto `parent` with its own commits alone: those neither `parent`
+/// nor `base`, the commit it was last on its parent at, has; with none, those `parent` lacks.
+pub const RestackStep = struct {
+    branch: []const u8,
+    parent: []const u8,
+    base: ?[]const u8 = null,
+};
+
 /// The commits an autosquash folds into the commits they fix up, each into the one its summary
 /// names: the commits named and those after them up to HEAD are written again, and every other
 /// commit keeps its place.

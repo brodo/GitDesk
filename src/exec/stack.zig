@@ -1,13 +1,14 @@
 //! The branches stacked on one another, as making, renaming and deleting a branch write them: the
 //! parent each local branch is stacked on, and the commit it was last on its parent at, in git's
 //! config as `branch.<name>.gitdeskParent` and `branch.<name>.gitdeskBase`, which the status reads
-//! (`branch_config.zig`) (docs/adr/0299-a-branch-is-stacked-on-its-parent.md,
-//! docs/architecture-executors.md).
+//! (`branch_config.zig`); and the restack that brings a line of them onto their parents
+//! (docs/adr/0299-a-branch-is-stacked-on-its-parent.md, docs/architecture-executors.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const git = @import("git.zig");
 const branch_config = @import("branch_config.zig");
+const rewrite = @import("rewrite.zig");
 const Work = @import("work.zig").Work;
 const Run = git.Run;
 const Stacked = branch_config.Stacked;
@@ -57,6 +58,76 @@ pub fn setParent(work: *Work, request: t.BranchParentPick) !void {
     const shared_base = try work.run.exec(&.{ "merge-base", parent_ref, branch_ref });
     const base = if (shared_base.code == 0) std.mem.trim(u8, shared_base.stdout, " \r\n") else null;
     try keep(work, request.branch, parent, base);
+}
+
+/// Restacks the branches of `request.steps`, the lowest first, each onto its parent with its own
+/// commits alone: those neither its parent nor its base has, merges left out. It is one
+/// interactive rebase of the last branch onto the lowest one's parent, whose steps GitDesk writes
+/// as `rewrite.zig` writes a reorder's: each branch's commits, an `update-ref` of each but the
+/// last, which the rebase itself moves, and a `label` where each but the lowest starts, which an
+/// `exec` at the end keeps as its base, the lowest one's being its parent's tip. git writes the
+/// refs of `update-ref` once the rebase ends, and the `exec` runs last, so a rebase that stops at
+/// a conflict and is aborted leaves every branch and base as it was. The branch or commit
+/// `request.back` is checked out again after it, where it doesn't stop.
+pub fn restack(work: *Work, request: t.RestackRequest) !void {
+    try work.inSubject();
+    const r = &work.run;
+    const a = work.arena;
+    if (request.steps.len == 0) return r.fail("no branch to restack is named", .{});
+    const lowest = request.steps[0];
+    const last = request.steps[request.steps.len - 1].branch;
+    const onto = std.mem.trim(u8, try r.out(&.{
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        try a.print("refs/heads/{s}^{{commit}}", .{lowest.parent}),
+    }), " \r\n");
+
+    var todo: std.Io.Writer.Allocating = .init(a);
+    const w = &todo.writer;
+    var bases: std.Io.Writer.Allocating = .init(a);
+    for (request.steps, 0..) |step, i| {
+        if (i != 0) try w.print("label gitdesk-restack-{d}\n", .{i});
+        if (i != 0) try bases.writer.writeAll(" && ");
+        try bases.writer.print("git config {s} ", .{try quoted(a, try keyOf(a, step.branch, base_key))});
+        if (i == 0) {
+            try bases.writer.writeAll(onto);
+        } else try bases.writer.print("\"$(git rev-parse refs/rewritten/gitdesk-restack-{d})\"", .{i});
+        for (try ownCommits(work, step)) |sha| try w.print("pick {s}\n", .{sha});
+        if (i + 1 != request.steps.len) try w.print("update-ref refs/heads/{s}\n", .{step.branch});
+    }
+    try w.print("exec {s}\n", .{bases.written()});
+    try rewrite.rebaseOf(work, &.{ "--onto", onto, try a.print("refs/heads/{s}", .{last}), last }, todo.written());
+    if (request.back) |back| _ = try r.out(&.{ "checkout", "--quiet", back, "--" });
+}
+
+/// The commits of `step.branch` its parent and its base lack, oldest first, by their full shas,
+/// merges left out.
+fn ownCommits(work: *Work, step: t.RestackStep) ![]const []const u8 {
+    const a = work.arena;
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(a, &.{
+        "rev-list",
+        "--reverse",
+        "--no-merges",
+        try a.print("refs/heads/{s}", .{step.branch}),
+        try a.print("^refs/heads/{s}", .{step.parent}),
+    });
+    if (step.base) |base| try args.append(a, try a.print("^{s}", .{base}));
+    try args.append(a, "--");
+    var commits: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.tokenizeAny(u8, try work.run.out(args.items), "\r\n");
+    while (lines.next()) |sha| try commits.append(a, sha);
+    return commits.items;
+}
+
+/// `text` as one word of the shell that runs a rebase's `exec`, in single quotes.
+fn quoted(a: Allocator, text: []const u8) Allocator.Error![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try out.append(a, '\'');
+    for (text) |c| if (c == '\'') try out.appendSlice(a, "'\\''") else try out.append(a, c);
+    try out.append(a, '\'');
+    return out.items;
 }
 
 /// The parents and bases of the repository's branches, as its config names them.

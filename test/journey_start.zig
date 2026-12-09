@@ -195,7 +195,7 @@ test "a failed start shows the error and can be tried again" {
 test "a git older than GitDesk runs with ends the start, which says so, and starts once git is updated" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.gitFound(.{ .major = 2, .minor = 35, .patch = 9 });
+    try j.gitFound(.{ .major = 2, .minor = 37, .patch = 9 });
     // Nothing else is asked of git.
     try j.expectSteps(&.{.@"Git.Version"});
     try expectEqual(0, j.unresolved());
@@ -203,7 +203,7 @@ test "a git older than GitDesk runs with ends the start, which says so, and star
     const shown = try j.shown();
     try expectEqual(.@"Git.TooOld", shown.@"error".?.name);
     try expectEqualStrings(
-        "The git at /usr/bin/git is version 2.35.9, and GitDesk needs git 2.36.0 or newer. " ++
+        "The git at /usr/bin/git is version 2.37.9, and GitDesk needs git 2.38.0 or newer. " ++
             "Update git, then try again.",
         shown.@"error".?.cause,
     );
@@ -218,19 +218,19 @@ test "a git older than GitDesk runs with ends the start, which says so, and star
     try expectEqualStrings(demo, j.app.current.get().?);
 }
 
-test "git 2.36.0, the oldest GitDesk runs with, starts" {
-    const oldest: t.Version = .{ .major = 2, .minor = 36, .patch = 0 };
+test "git 2.38.0, the oldest GitDesk runs with, starts" {
+    const oldest: t.Version = .{ .major = 2, .minor = 38, .patch = 0 };
     try expectEqual(oldest, gitdesk_app.oldest_git);
     const j = try Journey.begin();
     defer j.destroy();
     try j.load(.{ .git = oldest });
     try j.expectView(.ChangesView);
     // A newer minor version with a lower patch, and a newer major one, are newer.
-    const minor: t.Version = .{ .major = 2, .minor = 37, .patch = 0 };
+    const minor: t.Version = .{ .major = 2, .minor = 39, .patch = 0 };
     const major: t.Version = .{ .major = 3, .minor = 0, .patch = 0 };
-    try expectEqual(.gt, minor.order(.{ .major = 2, .minor = 36, .patch = 5 }));
+    try expectEqual(.gt, minor.order(.{ .major = 2, .minor = 38, .patch = 5 }));
     try expectEqual(.gt, major.order(oldest));
-    try expectEqual(.lt, oldest.order(.{ .major = 2, .minor = 36, .patch = 1 }));
+    try expectEqual(.lt, oldest.order(.{ .major = 2, .minor = 38, .patch = 1 }));
 }
 
 test "a git that is not there ends the start with Git.Missing, which says what ends it, on the same view" {

@@ -145,9 +145,12 @@ Why: [ADR 0045](adr/index.md#0045).
   picked. The submenu Parent Branch of a local branch's menu draws `BranchMenuModel.parents`, and
   Branch › Parent Branch the main view's `Chrome.parentBranches`, made again where they changed:
   each item sends `branch.parent.set` with the branch and the parent it carries (`ParentPick`).
-  The sidebar reads the rows of its groups, and draws its rows again, only where the model's
-  `Sidebar.rowsKey` differs from that of the rows drawn; it reads the areas, which are few, in
-  every event, as which one is selected is not in the key. The history reads its commits past the
+  Restack of the branch's menu, of Branch and of the bar of the history, which draws
+  `HistoryModel.behindParent`, sends `branch.restack`, which acts on the branch of the menu
+  while it is open and on the current branch otherwise. The sidebar reads the rows of its groups,
+  and draws its rows again, only where the model's `Sidebar.rowsKey` differs from that of the rows
+  drawn; it reads the areas, which are few, in every event, as which one is selected is not in the
+  key. The history reads its commits past the
   first page with `gd_slice`, a range of 200 at a time, and keeps the ranges read and the rows
   drawn while the model's `CommitList.rowsKey` is that of the rows drawn; it differs where a row
   may have changed: a commit selected, a page loaded, other commits read, a tag that waits for

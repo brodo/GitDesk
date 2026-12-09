@@ -108,10 +108,10 @@ pub const auto_fetch_every: uim.Every = .minutes(5);
 /// docs/adr/index.md#0158).
 pub const minute: uim.Every = uim.Every.minutes(1).atOnce();
 
-/// The oldest git GitDesk runs with: the status lists the worktrees with
-/// `git worktree list --porcelain -z`. The start ends with `Git.TooOld` on an older one
-/// (docs/adr/index.md#0162).
-pub const oldest_git: t.Version = .{ .major = 2, .minor = 36, .patch = 0 };
+/// The oldest git GitDesk runs with: a restack writes the step `update-ref` of a rebase
+/// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md). The start ends with `Git.TooOld` on an
+/// older one (docs/adr/index.md#0162).
+pub const oldest_git: t.Version = .{ .major = 2, .minor = 38, .patch = 0 };
 
 /// What the model holds of a repository before its first status arrives.
 pub const empty_status: t.Status = .{
@@ -805,6 +805,8 @@ pub const Window = struct {
                 .pullRebases = s.pullRebases,
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
+                .restack = app.restackWithheld(acts_on),
+                .restackRewritesUpstream = app.restackRewritesUpstream(acts_on),
                 .selectedIsCurrent = if (app.selectedBranch()) |selected|
                     selected.remote == null and eql(selected.branch, s.branch)
                 else
@@ -1110,6 +1112,9 @@ pub const Window = struct {
     pub const branchTip = taken_status.branchTip;
     pub const parentOf = taken_status.parentOf;
     pub const canStackOn = taken_status.canStackOn;
+    pub const restackLine = taken_status.restackLine;
+    pub const restackWithheld = taken_status.restackWithheld;
+    pub const restackRewritesUpstream = taken_status.restackRewritesUpstream;
     pub const isStale = taken_status.isStale;
     pub const reviewedBranches = taken_status.reviewedBranches;
     pub const reviewPicks = taken_status.reviewPicks;
@@ -1246,6 +1251,7 @@ pub const Window = struct {
             .canSyncIssues => texts.syncIssuesWithheld(reason),
             .canRenameBranch => texts.renameBranchWithheld(reason),
             .canDeleteBranch => texts.deleteBranchWithheld(reason),
+            .canRestack => texts.restackWithheld(a, reason, app.st().operation),
             .onBranchWithCommit, .canRebaseBranch => texts.mergeWithheld(a, reason, action, app.st().operation),
             .canCommit => texts.commitWithheld(a, reason, unresolved),
             .canMergeCompared => texts.mergeComparedWithheld(a, reason, app.st().operation),

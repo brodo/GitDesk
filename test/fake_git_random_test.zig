@@ -132,6 +132,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.SetLocalSigning", 1 },
     // Taken by a case alone: drawn, the seeds part at differences of other effects first.
     .{ .@"Git.SetParent", 0 },
+    .{ .@"Git.Restack", 0 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -369,6 +370,23 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.SetParent" => .{
             .branch = view.branch(s, s.a),
             .parent = if (s.c % 3 == 0) null else view.branch(s, s.b),
+        },
+        // The line of a branch, as the app core asks for it of the status, and the branch checked
+        // out to check out again one time in two (ADR 0299).
+        .@"Git.Restack" => restack: {
+            var steps: std.ArrayList(t.RestackStep) = .empty;
+            var branch = view.branch(s, s.a);
+            for (view.status.branchTips) |_| {
+                const tip = for (view.status.branchTips) |tip| {
+                    if (std.mem.eql(u8, tip.branch, branch)) break tip;
+                } else break;
+                const parent = tip.parent orelse break;
+                try steps.insert(a, 0, .{ .branch = branch, .parent = parent, .base = tip.base });
+                branch = parent;
+            }
+            if (steps.items.len == 0) return null;
+            const back = s.b % 2 == 0 and view.status.tip == .branch;
+            break :restack .{ .steps = steps.items, .back = if (back) view.status.branch else null };
         },
         // One switch in three makes a branch of a remote's name from it, tracking it, which git
         // refuses where the name is taken (ADR 0215).
@@ -1629,6 +1647,15 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.BranchRename", .a = 0, .b = 3, .c = 1 },
         .{ .effect = .@"Git.BranchDelete", .a = 1, .b = 0, .c = 1 },
         .{ .effect = .@"Git.SetParent", .a = 0, .b = 1, .c = 3 },
+    },
+    // A stack made and restacked onto its parents, from the branch checked out and from another.
+    &.{
+        .{ .effect = .@"Git.Branch", .a = 0, .b = 1, .c = 2 },
+        .{ .effect = .@"Git.Branch", .a = 1, .b = 1, .c = 4 },
+        .{ .effect = .@"Git.SetParent", .a = 1, .b = 0, .c = 1 },
+        .{ .effect = .@"Git.Restack", .a = 1, .b = 0, .c = 0 },
+        .{ .effect = .@"Git.Restack", .a = 0, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.Restack", .a = 2, .b = 2, .c = 0 },
     },
     // The top of a working tree in a folder that holds no repository, and is not there.
     &.{.{ .effect = .@"Git.TopLevel", .a = 240, .b = 45, .c = 173 }},

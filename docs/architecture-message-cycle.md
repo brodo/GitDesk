@@ -55,11 +55,11 @@ The cycle is the library's. What GitDesk adds:
   core raises. Such an error carries no data: the status is the model's already.
 - **The start checks git's version first.** `Op.LoadAppState` asks for `Git.Version` before any
   other effect of git: the path of the program the settings name and the three numbers of
-  `git --version`. The oldest git GitDesk runs with, 2.36, is the constant `oldest_git` of the app
+  `git --version`. The oldest git GitDesk runs with, 2.38, is the constant `oldest_git` of the app
   core; an older one ends the start with `Git.TooOld`, which only the app core raises and whose
   data are the program and its version. `StartErrorView` says which git was found, at which path,
   and which version GitDesk needs: "The git at /usr/bin/git is version 2.34.1, and GitDesk needs
-  git 2.36.0 or newer. Update git, then try again." Trying again asks for the version again. A
+  git 2.38.0 or newer. Update git, then try again." Trying again asks for the version again. A
   git that can't be started ends the start with `Git.Missing`, and one whose version can't be
   read with `Git.Failed` and its words, on the same view. Nothing after the start asks for the
   version. The start runs in no window: once git's version, the saved state and the identity are

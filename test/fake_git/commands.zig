@@ -187,6 +187,7 @@ pub fn endOperation(repo: *Repo) void {
     repo.merge_head = null;
     repo.todo.clearRetainingCapacity();
     repo.stopped_at = null;
+    repo.restack = null;
     repo.orig_head = null;
     repo.head_name = null;
     repo.abort_safety = null;
@@ -436,8 +437,17 @@ fn runTodo(
             }
             return e;
         };
+        try marked(world, repo, pick.marks);
     }
     finish(world, repo, operation) catch |e| return e;
+}
+
+/// The steps `marks` names were done, with the `update-ref` and the `label` after them: HEAD is
+/// where those branches of the restack in progress go (`Restacking`).
+fn marked(world: *World, repo: *Repo, marks: []const []const u8) !void {
+    const restack = if (repo.restack) |*r| r else return;
+    const head = tipOf(repo) orelse return;
+    for (marks) |branch| try restack.at.append(world.w(), .{ .name = branch, .sha = head });
 }
 
 /// The cherry-pick or revert `operation` of `picks` onto HEAD of `repo`, by git's sequencer
@@ -464,6 +474,18 @@ fn pickAll(
 /// The rebase, cherry-pick or revert of `repo` applied its last step: a rebase sets the branch it
 /// rebases to HEAD, and checks it out.
 fn finish(world: *World, repo: *Repo, operation: t.Operation) !void {
+    if (operation == .rebase) if (repo.restack) |restack| {
+        // The refs of `update-ref`, which git writes once the rebase ends, and the `exec` at its
+        // end, which keeps where each branch went onto its parent as its base.
+        for (restack.branches, 0..) |branch, i| {
+            const parent = if (repo_file.stackedOf(repo.git, branch)) |s| s.parent else continue;
+            const base = if (i == 0) restack.onto else refIn(restack.at.items, restack.branches[i - 1]) orelse continue;
+            try repo_file.keepParent(world, repo.git, branch, parent, base);
+            if (i + 1 == restack.branches.len) continue;
+            const at = refIn(restack.at.items, branch) orelse continue;
+            try setRef(world.w(), &repo.git.branches, branch, at);
+        }
+    };
     if (operation == .rebase) if (repo.head_name) |branch| {
         if (tipOf(repo)) |tip| try setRef(world.w(), &repo.git.branches, branch, tip);
         repo.branch = branch;
@@ -3016,6 +3038,7 @@ fn perform(
             // rebase by the apply backend too. Either way the continue went past its step, and has
             // done what it was asked (ADR 0187).
             if (patches and stopped_at == null) return nextPatches(world, repo);
+            if (stopped_at) |pick| try marked(world, repo, pick.marks);
             // A revert a hook refused names no commit it stopped at: the continue is not past it.
             runTodo(world, a, repo, operation, effect, true) catch |e| switch (e) {
                 error.Failed => if (repo.operation == null or (operation == .revert and repo.stopped_at == null))
@@ -3048,8 +3071,9 @@ fn perform(
             repo.after_am = null;
             // A rebase by the apply backend leaves out the commit it stopped at, and goes on with
             // those left.
-            if (repo.stopped_at == null) return nextPatches(world, repo);
+            const skipped = repo.stopped_at orelse return nextPatches(world, repo);
             repo.stopped_at = null;
+            try marked(world, repo, skipped.marks);
             runTodo(world, a, repo, .rebase, effect, true) catch |e| switch (e) {
                 error.Failed => if (repo.operation == null) return e,
                 else => |other| return other,
@@ -3416,6 +3440,62 @@ fn perform(
             }
             const shared = try world.mergeBase(a, parent_tip, tip);
             try repo_file.keepParent(world, repo.git, request.branch, parent, if (shared) |c| c.sha else "");
+        },
+        // A restack, as `stack.restack` writes its rebase: each branch's own commits picked onto
+        // the lowest one's parent, with where each goes marked after them; the branch checked out
+        // before is checked out again where it doesn't stop (ADR 0299).
+        .@"Git.Restack" => {
+            const repo = try world.subjectRepo(subject);
+            if (request.steps.len == 0) return world.refuse("no branch to restack is named", .{});
+            const branches = repo.git.branches.items;
+            const onto = refIn(branches, request.steps[0].parent) orelse
+                return world.fail("fatal: Needed a single revision", .{});
+            const last = request.steps[request.steps.len - 1].branch;
+            const last_tip = refIn(branches, last) orelse
+                return world.fail("fatal: invalid upstream 'refs/heads/{s}'", .{last});
+            try world.noRebase(repo);
+            try world.noTrackedChanges(repo, "rebase");
+            try world.identified(repo);
+            var picks: std.ArrayList(Pick) = .empty;
+            var leading: std.ArrayList([]const u8) = .empty;
+            const names = try world.w().alloc([]const u8, request.steps.len);
+            for (request.steps, names) |step, *name| {
+                name.* = try world.keep(step.branch);
+                const tip = refIn(branches, step.branch) orelse
+                    return world.fail("fatal: bad revision 'refs/heads/{s}'", .{step.branch});
+                const parent_tip = refIn(branches, step.parent) orelse
+                    return world.fail("fatal: bad revision '^refs/heads/{s}'", .{step.parent});
+                if (step.base) |base| if (world.commitOf(base) == null)
+                    return world.fail("fatal: bad revision '^{s}'", .{base});
+                const theirs = try world.reach(a, if (step.base) |base| &.{ parent_tip, base } else &.{parent_tip});
+                const mine = try world.walk(a, &.{tip}, 0, std.math.maxInt(usize));
+                var i = mine.len;
+                while (i > 0) {
+                    i -= 1;
+                    if (theirs.has(mine[i]) or mine[i].merge()) continue;
+                    try picks.append(a, .{ .commit = mine[i] });
+                }
+                if (picks.items.len == 0) {
+                    try leading.append(a, name.*);
+                } else {
+                    const after = &picks.items[picks.items.len - 1];
+                    after.marks = try std.mem.concat(world.w(), []const u8, &.{ after.marks, &.{name.*} });
+                }
+            }
+            // git's rebase checks out the last branch, and goes to `onto` naming none.
+            try world.indexFree(a, repo);
+            try world.checkout(a, repo, onto, null);
+            endOperation(repo);
+            repo.head_name = names[names.len - 1];
+            repo.orig_head = last_tip;
+            repo.restack = .{ .onto = onto, .branches = names };
+            try marked(world, repo, leading.items);
+            try repo.todo.appendSlice(world.w(), picks.items);
+            try runTodo(world, a, repo, .rebase, effect, false);
+            if (request.back) |back| {
+                const at = refIn(repo.git.branches.items, back) orelse back;
+                try world.checkout(a, repo, at, if (refIn(repo.git.branches.items, back) != null) back else null);
+            }
         },
 
         // ---- commits written to a file the save panel picked, which the world doesn't hold ----

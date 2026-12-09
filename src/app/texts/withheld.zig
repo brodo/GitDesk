@@ -185,6 +185,18 @@ pub fn deleteBranchWithheld(reason: t.DeleteBranchWithheld) []const u8 {
     };
 }
 
+/// Why Restack is not offered, with the `operation` that waits
+/// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub fn restackWithheld(a: Allocator, reason: t.RestackWithheld, operation: ?t.Operation) []const u8 {
+    return switch (reason) {
+        .noRepository => no_repository,
+        .waiting => continueOrAbortFirst(a, operation),
+        .noParent => "The branch is stacked on no other: pick its parent in Parent Branch first",
+        .inWorktree => "A branch of the stack is checked out in another worktree",
+        .upToDate => "Each branch of the stack is on its parent already",
+    };
+}
+
 /// Why `action`, a merge, a squash and merge or a rebase of the current branch, is not offered,
 /// with the `operation` that waits.
 pub fn mergeWithheld(a: Allocator, reason: t.MergeWithheld, action: M.Action, operation: ?t.Operation) []const u8 {

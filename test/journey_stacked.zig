@@ -119,6 +119,104 @@ test "Parent Branch refuses a loop, and a branch the repository lacks, asking gi
     }
 }
 
+/// A stack whose middle moved on: `feature/api` on `main` at `m1`, its tip, and `feature/ui` on
+/// `feature/api` at `a1`, which is at `a2` now.
+const behind_tips: []const t.BranchTip = &.{
+    .{ .branch = "main", .committed = 0 },
+    .{ .branch = "feature/api", .committed = 0, .parent = "main", .base = "m1" },
+    .{ .branch = "feature/ui", .committed = 0, .parent = "feature/api", .base = "a1", .behindParent = 1 },
+};
+const behind_counts: []const t.BranchCount = &.{
+    .{ .branch = "main", .tip = "m1" },
+    .{ .branch = "feature/api", .tip = "a2" },
+    .{ .branch = "feature/ui", .tip = "u1" },
+};
+
+test "Restack brings a branch and those under it onto their parents, the lowest first, and checks out again" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const on_main = j.status(.{
+        .branches = branches,
+        .branchTips = behind_tips,
+        .branchCounts = behind_counts,
+        .changes = &.{},
+    });
+    j.notify(.{ .status = on_main });
+    j.send(.@"branch.contextMenu", .{ .branch = "feature/ui" });
+    try expect(try j.can(.@"branch.restack"));
+    j.send(.@"branch.restack", {});
+    const restack = try j.step(.@"Op.Restack", .@"Git.Restack");
+    try expectEqual(2, restack.steps.len);
+    try expectEqualStrings("feature/api", restack.steps[0].branch);
+    try expectEqualStrings("main", restack.steps[0].parent);
+    try expectEqualStrings("m1", restack.steps[0].base.?);
+    try expectEqualStrings("feature/ui", restack.steps[1].branch);
+    try expectEqualStrings("feature/api", restack.steps[1].parent);
+    try expectEqualStrings("a1", restack.steps[1].base.?);
+    try expectEqualStrings("main", restack.back.?);
+    try j.finishWith(.@"Op.Restack", on_main);
+    try j.expectStack(&.{.ChangesView});
+
+    // feature/api alone is on its parent's tip, and so up to date; main is stacked on none.
+    j.send(.@"branch.contextMenu", .{ .branch = "feature/api" });
+    try expectWithheld(j, .upToDate);
+    j.send(.dismiss, {});
+    try expectWithheld(j, .noParent);
+}
+
+test "Restack is withheld while a branch of the stack is checked out in another worktree" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{
+        .branches = branches,
+        .branchTips = behind_tips,
+        .branchCounts = behind_counts,
+        .worktrees = &.{
+            .{ .path = "/repo", .branch = "main", .main = true },
+            .{ .path = "/repo-api", .branch = "feature/api" },
+        },
+    }) });
+    j.send(.@"branch.contextMenu", .{ .branch = "feature/ui" });
+    try expectWithheld(j, .inWorktree);
+}
+
+/// Restack is withheld for `reason`.
+fn expectWithheld(j: *Journey, reason: t.RestackWithheld) !void {
+    const held = (try j.withheld(.@"branch.restack")) orelse return error.TestExpectedWithheld;
+    try expectEqual(journey.M.reasonOf(.canRestack, reason), held.reason);
+}
+
+test "the history's bar restacks the current branch, warning of the force push and stashing the changes first" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const on_ui = j.status(.{
+        .branches = branches,
+        .branch = "feature/ui",
+        .published = &.{ "main", "feature/api" },
+        .branchTips = behind_tips,
+        .branchCounts = behind_counts,
+    });
+    j.notify(.{ .status = on_ui });
+    j.send(.@"area.select", .{ .area = .history });
+    const bar = (try j.modelOf(.HistoryView)).behindParent.?;
+    try expectEqualStrings("feature/ui is 1 commit behind its parent feature/api.", bar.text);
+    // feature/api is on the remote: the warning first, then the question to stash the changes.
+    j.send(.@"branch.restack", {});
+    try j.expectStack(&.{ .HistoryView, .ConfirmRebaseForcePushDialog });
+    const warned = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
+    try expectEqualStrings("Restack Will Require Force Push", warned.title);
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    j.send(.@"dialog.submit", {});
+    const restack = (try j.request(.@"Op.StashAndRestack")).request.@"Op.StashAndRestack";
+    try expectEqual(2, restack.steps.len);
+    // The rebase ends on feature/ui, which needs no checkout after it.
+    try expectEqual(null, restack.back);
+    try j.answer(.@"Op.StashAndRestack", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.finishWith(.@"Op.StashAndRestack", on_ui);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Restack", .@"Git.StashPop", .@"Git.Status" });
+}
+
 test "a row is marked behind its parent where the status counts commits of the parent it lacks" {
     const j = try Journey.start(.{});
     defer j.destroy();

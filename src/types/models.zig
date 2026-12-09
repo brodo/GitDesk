@@ -483,6 +483,16 @@ pub const HistoryModel = struct {
     /// The commits moved by the keyboard and where they would go, while a move goes on; null
     /// otherwise.
     moving: ?Moving = null,
+    /// The bar over the commits while the history shows the current branch and it is behind its
+    /// parent, with the button Restack (`branch.restack`); null otherwise.
+    behindParent: ?BehindParentBar = null,
+};
+
+/// The bar over the history of a branch behind its parent
+/// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub const BehindParentBar = struct {
+    /// "feature/ui is 2 commits behind its parent feature/api."
+    text: []const u8,
 };
 
 /// Commits moved by the keyboard in the history: the app core holds which and where, and a shell

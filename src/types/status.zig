@@ -453,6 +453,10 @@ pub const BranchTip = struct {
     /// where the repository has that branch; null for none
     /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
     parent: ?[]const u8 = null,
+    /// The commit it was last on its parent at, as git's config names it
+    /// (`branch.<name>.gitdeskBase`), which a restack leaves out with the parent's commits; null
+    /// for none.
+    base: ?[]const u8 = null,
     /// The commits of `parent` it lacks, which mark its row "Behind parent": counted where the
     /// parent is another branch than the default one, 0 otherwise.
     behindParent: u32 = 0,

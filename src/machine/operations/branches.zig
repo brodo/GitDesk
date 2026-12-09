@@ -223,6 +223,38 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // Restack a branch and those under it onto their parents, in one rebase that stops at a
+    // conflict as `Op.Rebase` does, and check out again the branch checked out before
+    // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    .{
+        .name = .@"Op.Restack",
+        .effects = &.{ .@"Git.Restack", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .then = .home,
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .params = t.RestackParams,
+        .request = t.RestackRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Stash the changes, restack as `Op.Restack` does, and restore them; one that stops keeps the
+    // stash, as `Op.StashAndRebase` does.
+    .{
+        .name = .@"Op.StashAndRestack",
+        .effects = &.{
+            .@"Git.StashPush",
+            .@"Git.Restack",
+            .@"Git.StashPop",
+            .@"Git.Status",
+            .@"Git.Diff",
+            .@"Git.Compare",
+        },
+        .then = .home,
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .params = t.RestackParams,
+        .request = t.RestackRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // Cherry-pick commit(s) onto a branch.
     .{
         .name = .@"Op.CherryPick",

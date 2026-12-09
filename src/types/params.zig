@@ -350,6 +350,9 @@ pub const StashFor = enum {
     editMessage,
     /// The autosquash of the current branch's `fixup!` and `squash!` commits.
     autosquash,
+    /// The restack of a branch and those under it onto their parents
+    /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    restack,
     /// Stash All Changes: the stash and nothing after it.
     stash,
     /// A switch of branches that leaves the changes on the branch left.
@@ -378,15 +381,23 @@ pub const OverwriteStashParams = struct {
 };
 
 /// The params of `StashBeforeRebaseDialog`: what it was opened for, the commits a drag dropped
-/// and where, for a reorder or a squash a drag asked for, and the commit whose message is edited.
-/// A move by the keyboard is the app core's, and names neither. `ConfirmRebaseForcePushDialog`
-/// holds them too, of the rewrite it warns of, one of the rebases, a reorder, a squash or an edit
-/// of a message, which hands them to the question that follows it.
+/// and where, for a reorder or a squash a drag asked for, the commit whose message is edited, and
+/// the branch a restack is of, that of a branch's menu, null for the current branch. A move by the
+/// keyboard is the app core's, and names neither. `ConfirmRebaseForcePushDialog` holds them too, of
+/// the rewrite it warns of, one of the rebases, a reorder, a squash, an edit of a message or a
+/// restack, which hands them to the question that follows it.
 pub const StashBeforeRebaseParams = struct {
     stashFor: StashFor,
     shas: ?[]const []const u8 = null,
     dropTarget: ?DropTarget = null,
     sha: ?[]const u8 = null,
+    branch: ?[]const u8 = null,
+};
+
+/// The params of `Op.Restack` and `Op.StashAndRestack`: the branch of a branch's menu, null for
+/// the current branch (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub const RestackParams = struct {
+    branch: ?[]const u8 = null,
 };
 
 /// The params of `Op.StashAndRebase`: whether its base is the rebase dialog's or the compared branch.

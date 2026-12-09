@@ -82,7 +82,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   …), to a temporary file that is synced to the disk and then takes its place. It lives in the
   folder the shell names in
   `gd_settings`, which must be absolute. At the start the app core asks for git's version, and
-  ends the start on a git older than 2.36 (§2), then reads it, then the identity,
+  ends the start on a git older than 2.38 (§2), then reads it, then the identity,
   then the status of the repository that was current, then of each other one until one opens: a
   repository whose folder is gone stays in the list. A repository with a worktree open is read
   in that worktree first, and in its own folder if the worktree's is gone

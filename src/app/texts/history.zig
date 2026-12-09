@@ -47,6 +47,12 @@ pub fn commitCount(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
 }
 
+/// The bar over the history of a branch behind its parent: "feature/ui is 2 commits behind its
+/// parent feature/api." (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub fn behindParent(a: Allocator, branch: []const u8, count: usize, parent: []const u8) []const u8 {
+    return must(a.print("{s} is {s} behind its parent {s}.", .{ branch, commitCount(a, count), parent }));
+}
+
 /// What the history lists while it lists the commits that changed a file: "History of
 /// src/app.zig".
 pub fn fileHistory(a: Allocator, path: []const u8) []const u8 {

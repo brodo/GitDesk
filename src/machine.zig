@@ -427,6 +427,19 @@ pub const machine: uim.Machine = .{
             .window(.@"history.autosquashRewritesUpstream"),
             .state(.@"settings.prompts.forcePushing"),
         } },
+        // Restack: the branch of a branch's menu, else the current one, and those under it onto
+        // their parents, where one of them is not on its parent's tip; it warns of the force push
+        // as a rebase does (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+        .{ .name = .canRestack, .reads = &.{
+            .view,
+            .window(.@"repo.restack"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        }, .why = t.RestackWithheld },
+        .{ .name = .restackWarnsOfForcePush, .reads = &.{
+            .window(.@"repo.restackRewritesUpstream"),
+            .state(.@"settings.prompts.forcePushing"),
+        } },
         .{ .name = .editWarnsOfForcePush, .reads = &.{
             .projection(.messageEditRewritesPushed),
             .state(.@"settings.prompts.forcePushing"),
@@ -700,6 +713,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForEditMessage, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForAutosquash, .reads = &.{.param(.stashFor)} },
+        .{ .name = .stashesForRestack, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForRebase, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForPull, .reads = &.{.param(.stashFor)} },
         .{ .name = .stashesForCheckout, .reads = &.{.param(.stashFor)} },
@@ -957,6 +971,9 @@ pub const machine: uim.Machine = .{
             .when = .repositoryOpen,
             .payload = t.BranchParentPick,
         },
+        // Restack, of a branch's menu, of the bar of its history and Branch › Restack: the branch
+        // and those under it onto their parents, in one rebase.
+        .{ .name = .@"branch.restack", .do = .to(.@"Restack.Route"), .when = .canRestack },
         .{
             .name = .@"branch.merge.open",
             .do = .to(.MergeDialog),
@@ -1169,6 +1186,19 @@ pub const machine: uim.Machine = .{
                 .params = .of(.{ .stashFor = .autosquash }),
             },
         }, .otherwise = .to(.@"Op.Autosquash") },
+        // Restack: as `Rebase.Route` does (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+        .{ .name = .@"Restack.Route", .cases = &.{
+            .{
+                .when = .restackWarnsOfForcePush,
+                .do = .to(.ConfirmRebaseForcePushDialog),
+                .params = .of(.{ .stashFor = .restack }),
+            },
+            .{
+                .when = .changesOnBranch,
+                .do = .to(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .restack }),
+            },
+        }, .otherwise = .to(.@"Op.Restack") },
         // The comparison's button: a rebase warns of the force push first, as `Rebase.Route`
         // does, and one over changes asks to stash them after it (ADR 0210).
         .{ .name = .@"CompareMerge.Route", .cases = &.{
@@ -1191,6 +1221,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
             .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
             .{ .when = .stashesForAutosquash, .do = .to(.@"Op.StashAndAutosquash") },
+            .{ .when = .stashesForRestack, .do = .to(.@"Op.StashAndRestack") },
             .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
         }, .otherwise = .to(.@"Op.StashAndRebase") },
         // Stash All Changes: where the branch has a stash, it asks first to overwrite it (ADR 0247).
@@ -1204,6 +1235,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
             .{ .when = .stashesForEditMessage, .do = .to(.@"Op.StashAndEditMessage") },
             .{ .when = .stashesForAutosquash, .do = .to(.@"Op.StashAndAutosquash") },
+            .{ .when = .stashesForRestack, .do = .to(.@"Op.StashAndRestack") },
             .{ .when = .stashesForRebase, .do = .to(.@"Op.StashAndRebase") },
             .{ .when = .stashesForPull, .do = .to(.@"Op.StashAndPull") },
             .{ .when = .stashesForCheckout, .do = .to(.@"Op.StashAndCheckout") },
@@ -1317,6 +1349,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .stashesForSquash, .do = .to(.@"Op.SquashCommits") },
             .{ .when = .stashesForEditMessage, .do = .to(.@"Op.EditCommitMessage") },
             .{ .when = .stashesForAutosquash, .do = .to(.@"Op.Autosquash") },
+            .{ .when = .stashesForRestack, .do = .to(.@"Op.Restack") },
         }, .otherwise = .to(.@"Op.Rebase") },
         // After a continue or a skip: the conflicts dialog shows the next stop where something is
         // left to resolve or skip; otherwise everything closes, as when the operation is over or
@@ -1470,6 +1503,7 @@ pub const machine: uim.Machine = .{
         // The parent a branch is stacked on, in git's config, or none
         // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
         .{ .name = .@"Git.SetParent", .request = t.BranchParentPick },
+        .{ .name = .@"Git.Restack", .request = t.RestackRequest },
         // ---- the remote: each command that talks to one ends with git's question while git waits
         // for the answer, which `Git.Answer` hands it, or `Git.GiveUp` refuses (ADR 0252) ----
         .{ .name = .@"Git.Fetch", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },

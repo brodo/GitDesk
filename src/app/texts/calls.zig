@@ -64,6 +64,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.StashAndSquash" => "Couldn't squash the commits",
         .@"Op.StashAndEditMessage" => "Couldn't edit the commit message",
         .@"Op.StashAndAutosquash" => "Couldn't autosquash",
+        .@"Op.StashAndRestack" => "Couldn't restack",
         .@"Op.StashAndPull" => "Couldn't pull",
         else => "Something went wrong",
     };
@@ -210,6 +211,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.EditCommitMessage", .@"Op.StashAndEditMessage" => "Couldn't Edit the Commit Message",
         .@"Op.CommitFixup" => "Couldn't Commit",
         .@"Op.Autosquash", .@"Op.StashAndAutosquash" => "Couldn't Autosquash",
+        .@"Op.Restack", .@"Op.StashAndRestack" => "Couldn't Restack",
         .@"Op.StashAll" => "Couldn't Stash the Changes",
         .@"Op.StopAmend" => "Couldn't Stop the Amend",
         .@"Op.SwitchWorktree" => "Couldn't Switch Worktree",
@@ -507,6 +509,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.StashAndSquash",
         .@"Op.StashAndEditMessage",
         .@"Op.StashAndAutosquash",
+        .@"Op.StashAndRestack",
         => switch (waits_for) {
             .@"Git.StashPush" => "Stashing the changes\u{2026}",
             .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
@@ -515,6 +518,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
                 .@"Op.StashAndSquash" => "Squashing the commits\u{2026}",
                 .@"Op.StashAndEditMessage" => "Editing the commit message\u{2026}",
                 .@"Op.StashAndAutosquash" => "Folding in the fixup commits\u{2026}",
+                .@"Op.StashAndRestack" => "Restacking\u{2026}",
                 else => "Rebasing\u{2026}",
             },
         },
@@ -617,6 +621,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.EditCommitMessage" => "Editing the commit message\u{2026}",
         .@"Op.CommitFixup" => "Committing\u{2026}",
         .@"Op.Autosquash" => "Folding in the fixup commits\u{2026}",
+        .@"Op.Restack" => "Restacking\u{2026}",
         .@"Op.CreateTag" => "Creating the tag\u{2026}",
         .@"Op.DeleteTag" => "Deleting the tag\u{2026}",
         .@"Op.ExportArchive" => "Exporting the files\u{2026}",
@@ -734,7 +739,7 @@ test "a git too old is named by its path and version, beside the version GitDesk
     defer arena.deinit();
     const found: t.GitVersion = .{ .program = "/usr/bin/git", .version = .{ .major = 2, .minor = 34, .patch = 1 } };
     try std.testing.expectEqualStrings(
-        "The git at /usr/bin/git is version 2.34.1, and GitDesk needs git 2.36.0 or newer. " ++
+        "The git at /usr/bin/git is version 2.34.1, and GitDesk needs git 2.38.0 or newer. " ++
             "Update git, then try again.",
         gitTooOld(arena.allocator(), found, core.oldest_git),
     );

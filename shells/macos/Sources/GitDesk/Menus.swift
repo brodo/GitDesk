@@ -326,6 +326,11 @@ enum Menus {
                     }
                 }
             }
+            // The branch and those under it onto their parents, where one of them is not on its
+            // parent's tip.
+            open.add(GD_TEXT_restack, id: "menu.restack", action: GD_ACTION_branch_restack, in: shown) {
+                core.send(gd_send_branch_restack)
+            }
             open.add(GD_TEXT_export_as_zip_ellipsis, id: "menu.exportZip", action: GD_ACTION_branch_exportZip,
                      in: shown) { core.send(gd_send_branch_exportZip) }
             open.separate()
@@ -1083,6 +1088,7 @@ enum MainMenu {
         parentItem.identifier = NSUserInterfaceItemIdentifier("menubar.branch.parent")
         parentBranch = parentItem
         branch.addItem(parentItem)
+        branch.addItem(item(GD_TEXT_restack, GD_ACTION_branch_restack, gd_send_branch_restack))
         branch.addItem(.separator())
         branch.addItem(item(GD_TEXT_discard_all_changes_ellipsis, GD_ACTION_changes_discardAll,
                             gd_send_changes_discardAll, key: "\u{8}", modifiers: shifted))

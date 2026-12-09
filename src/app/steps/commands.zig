@@ -319,6 +319,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
         .@"Op.EditCommitMessage" => &.{.{ .@"Git.Reword" = r }},
         .@"Op.Autosquash" => &.{.{ .@"Git.Autosquash" = r }},
+        .@"Op.Restack" => &.{.{ .@"Git.Restack" = r }},
         // The changes are stashed, the branch written again, and the changes restored: a rewrite
         // that fails, or stops at a conflict, ends the commands, and the stash stays
         // (docs/adr/index.md#0210); restored only where `Git.StashPush` made a stash (ADR 0218).
@@ -327,6 +328,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, popped(op, kept) },
         .@"Op.StashAndEditMessage" => &.{ .@"Git.StashPush", .{ .@"Git.Reword" = r }, popped(op, kept) },
         .@"Op.StashAndAutosquash" => &.{ .@"Git.StashPush", .{ .@"Git.Autosquash" = r }, popped(op, kept) },
+        .@"Op.StashAndRestack" => &.{ .@"Git.StashPush", .{ .@"Git.Restack" = r }, popped(op, kept) },
         // The place the person picks first, then the file written there.
         .@"Op.ExportArchive" => &.{
             .{ .@"External.SaveAs" = r.save },

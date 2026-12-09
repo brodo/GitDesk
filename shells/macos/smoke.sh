@@ -95,6 +95,9 @@
 #                        through a rename
 #   parent-branch        Parent Branch of a branch's menu and of the Branch menu: its choices,
 #                        the parent checked, and a pick kept in git's config
+#   restack              the bar of a branch behind its parent, light and dark, its Restack with
+#                        the changes stashed, and Restack of a branch's menu, which checks out
+#                        the branch checked out again
 #   review-branches      the marks Fully merged and Stale, light and dark; Branch › Review
 #                        Branches… with the merged branch picked, the warning of a branch not
 #                        fully merged, nothing picked, both deleted, and a review that lists none
@@ -275,7 +278,7 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
-parent-branch review-branches worktrees submodules submodule-changes issues hidden-issues
+parent-branch restack review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
@@ -2452,6 +2455,80 @@ holds ! git config branch.feature/ui.gitdeskParent
 quit
 SCRIPT
 session
+}
+
+# ---- Restack, of the bar of the history, of a branch's menu and of the Branch menu ----
+part_restack() {
+begin restack
+lines_repo
+git checkout -q -b feature/api
+echo api > api.txt
+git add api.txt
+git commit -qm "Api"
+git config branch.feature/api.gitdeskParent main
+git config branch.feature/api.gitdeskBase "$(git rev-parse main)"
+git checkout -q -b feature/ui
+echo ui > ui.txt
+git add ui.txt
+git commit -qm "Ui"
+git config branch.feature/ui.gitdeskParent feature/api
+git config branch.feature/ui.gitdeskBase "$(git rev-parse feature/api)"
+git checkout -q feature/api
+echo fix > fix.txt
+git add fix.txt
+git commit -qm "Review fixes"
+git checkout -q feature/ui
+echo notes > notes.txt
+open_repo
+# The history of feature/ui says it is behind feature/api; its Restack stashes the changes first,
+# brings it onto feature/api, and the bar and the mark go. Branch › Restack is dimmed then.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/feature/ui.current
+select sidebar.history
+expect history.behindParent feature/ui is 1 commit behind its parent feature/api.
+$(light_and_dark $out/62a-restack-bar-light $out/62a-restack-bar-dark)
+click history.restack
+expect dialog.title Stash Changes and Restack
+snapshot $out/62b-restack-stash
+click dialog.submit
+gone dialog.title
+gone history.behindParent
+gone sidebar.refs/heads/feature/ui.behindParent
+menubardisabled menubar.branch.restack
+quit
+SCRIPT
+session
+test "$(git rev-list --count feature/api..feature/ui)" = 1
+git merge-base --is-ancestor feature/api feature/ui
+test "$(git config branch.feature/ui.gitdeskBase)" = "$(git rev-parse feature/api)"
+test "$(git branch --show-current)" = feature/ui
+test -f notes.txt
+# Once main moves on, feature/api's menu restacks it onto main, and feature/ui is checked out
+# again; feature/ui, which feature/api left behind, is marked so.
+git checkout -q main
+echo main > main.txt
+git add main.txt
+git commit -qm "Main moves"
+git checkout -q feature/ui
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/feature/ui.current
+sidebarwidth 320
+rightclick sidebar.refs/heads/feature/api
+item menu.restack Restack
+snapshot $out/62c-restack-menu
+pick menu.restack
+expect dialog.title Stash Changes and Restack
+click dialog.submit
+gone dialog.title
+holds git merge-base --is-ancestor main feature/api
+expect sidebar.refs/heads/feature/ui.behindParent Behind parent
+quit
+SCRIPT
+session
+test "$(git branch --show-current)" = feature/ui
+test "$(git rev-list --count main..feature/api)" = 2
+test "$(git config branch.feature/api.gitdeskBase)" = "$(git rev-parse main)"
+test -f notes.txt
 }
 
 # ---- the branches marked fully merged or stale, and their review ----

@@ -385,6 +385,23 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             if (found.len == 0) return invalid(op, "the branch has no fixup or squash commit to fold in");
             break :autosquash .{ .folds = found };
         },
+        // The branch of a branch's menu, else the current one, and those under it, each onto its
+        // parent, the lowest first; the branch checked out before is checked out again after it
+        // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+        .@"Op.Restack", .@"Op.StashAndRestack" => restack: {
+            const s = app.st();
+            const branch = p.branch orelse s.branch;
+            const line = app.restackLine(a, branch);
+            if (line.len == 0) return invalid(op, "the branch is stacked on no other");
+            const steps = must(a.alloc(t.RestackStep, line.len));
+            for (steps, line) |*step, of| step.* = .{
+                .branch = dupe(a, of.branch),
+                .parent = dupe(a, of.parent),
+                .base = if (of.base) |base| dupe(a, base) else null,
+            };
+            const back = s.tip == .branch and !std.mem.eql(u8, s.branch, branch);
+            break :restack .{ .steps = steps, .back = if (back) dupe(a, s.branch) else null };
+        },
         .@"Op.StashAll" => .{ .paths = if (p.stashPath) |path|
             must(a.dupe([]const u8, &.{dupe(a, path)}))
         else if (p.stashChecked == true)
@@ -1031,7 +1048,7 @@ fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_
         .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)),
         .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
             return invalid(op, "no branch is compared")),
-        .reorder, .squash, .editMessage, .autosquash, .pull, .pullMerge, .stash, .checkout => return invalid(
+        .reorder, .squash, .editMessage, .autosquash, .restack, .pull, .pullMerge, .stash, .checkout => return invalid(
             op,
             "no rebase was asked for",
         ),

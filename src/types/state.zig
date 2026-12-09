@@ -156,6 +156,19 @@ pub const FixupWithheld = enum { moving, waiting, otherBranch, notOne, amending,
 /// `squash!` commit whose commit is among them (`noFixups`).
 pub const AutosquashWithheld = enum { moving, waiting, otherBranch, noFixups };
 
+/// The condition `canRestack`: what keeps a restack of the branch branch actions act on from
+/// starting (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+pub const RestackWithheld = enum {
+    noRepository,
+    waiting,
+    /// The branch is stacked on none.
+    noParent,
+    /// A branch of its line is checked out in another worktree.
+    inWorktree,
+    /// Every branch of its line is on its parent's tip.
+    upToDate,
+};
+
 /// The condition `selectedCommitsReorderable`: a merge commit is among those selected or after
 /// them up to HEAD.
 pub const ReorderWithheld = enum {
@@ -335,6 +348,12 @@ pub const Repo = struct {
     /// The branch that branch actions act on (the one of the open BranchContextMenu, else the
     /// current one) is the default branch.
     actsOnDefaultBranch: bool,
+    /// What keeps a restack of the branch that branch actions act on from starting; null where
+    /// nothing does (`RestackWithheld`).
+    restack: ?RestackWithheld = null,
+    /// A restack of that branch writes again a branch of its line that a remote has: it warns of
+    /// the force push it requires.
+    restackRewritesUpstream: bool = false,
     /// The branch selected, the one of the open BranchContextMenu or RemoteBranchContextMenu, else
     /// the one the history shows, is the current one, which a remote's branch never is; null while
     /// none is

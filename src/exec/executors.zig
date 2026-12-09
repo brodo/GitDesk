@@ -154,8 +154,9 @@ pub const routed = [_]M.Effect{
     .@"Git.StashDrop",
     .@"Git.Tag",
     .@"Git.TagDelete",
-    // The parent a branch is stacked on.
+    // The parent a branch is stacked on, and a restack onto the parents.
     .@"Git.SetParent",
+    .@"Git.Restack",
     // Commits written to a file the person picked: their files as a ZIP, and their patches.
     .@"Git.Archive",
     .@"Git.FormatPatch",
@@ -493,6 +494,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Tag" => tags.create(work, request),
         .@"Git.TagDelete" => tags.delete(work, request),
         .@"Git.SetParent" => stack.setParent(work, request),
+        .@"Git.Restack" => stack.restack(work, request),
         .@"Git.Archive" => exports.archive(work, request),
         .@"Git.FormatPatch" => exports.formatPatch(work, request),
         .@"Git.ChangesPatch" => patch_files.create(work, request),

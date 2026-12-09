@@ -52,8 +52,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 86 views, 143 operations,
-  104 effects, 27 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 86 views, 145 operations,
+  105 effects, 27 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` once for a change from outside, a start
   while it reads running it once more
@@ -557,7 +557,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   Review ([decisions](docs/decisions.md)), and "Behind parent" where the branch it is stacked
   on, not the default one, has commits it lacks: New Branch… stacks the new branch on the branch
   checked out, kept in git's config, Parent Branch of a row's menu and of the Branch menu changes
-  it, and a rename or a deletion in GitDesk keeps the stack
+  it, a rename or a deletion in GitDesk keeps the stack, and Restack of a row's menu, of the bar
+  over the history of a branch behind its parent and of the Branch menu brings the branch and
+  those under it onto their parents, each with its own commits alone, in one rebase
   ([ADR 0299](docs/adr/0299-a-branch-is-stacked-on-its-parent.md)),
   where a click shows a branch's history, titled by it, a double click checks it out, a right
   click opens its menu, commits dragged from the history onto a row are cherry-picked onto its
@@ -763,8 +765,9 @@ fails nothing.
 ### Running the app on macOS
 
 It needs macOS 26 or later and Xcode's Swift toolchain with the SDK of macOS 27. GitDesk runs
-with git 2.36 or newer, and its start says so where the git it finds is older
-([ADR 0162](docs/adr/index.md#0162)).
+with git 2.38 or newer, and its start says so where the git it finds is older
+([ADR 0162](docs/adr/index.md#0162),
+[ADR 0299](docs/adr/0299-a-branch-is-stacked-on-its-parent.md)).
 One command builds the core and the shell and runs GitDesk:
 
 ```bash
@@ -796,7 +799,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 72 parts, each in sessions of its own on a repository and a state of its
+without a person in 73 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
 history, its reorder, squash and fixup commits, the words the commit form completes, the branches,

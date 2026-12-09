@@ -54,6 +54,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let fileLabel = headerLabel("history.fileHistory")
     private let fileEnd: ActionButton
     private lazy var fileBar = paneHeader([symbol("doc.text"), fileLabel, fileEnd])
+    /// How far the branch is behind its parent, with the button that restacks it, which shows
+    /// while the current branch is behind its parent.
+    private let behindLabel = headerLabel("history.behindParent")
+    private let restack: ActionButton
+    private lazy var behindBar = paneHeader([symbol("arrow.triangle.branch"), behindLabel, restack])
     /// What commits moved by the keyboard are, with the buttons that drop them and end the move,
     /// which shows while a move goes on.
     private let moveHint = headerLabel("reorder.hint")
@@ -127,7 +132,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                                stands: GD_ACTION_fileHistory_end) {
             core.send(gd_send_fileHistory_end)
         }
-        for button in [moveCancel, moveDrop, fileEnd] {
+        restack = ActionButton(GD_TEXT_restack, identifier: "history.restack", stands: GD_ACTION_branch_restack) {
+            core.send(gd_send_branch_restack)
+        }
+        for button in [moveCancel, moveDrop, fileEnd, restack] {
             button.controlSize = .small
             button.setContentHuggingPriority(.required, for: .horizontal)
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -138,6 +146,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         fileLabel.textColor = .labelColor
         fileLabel.lineBreakMode = .byTruncatingMiddle
         fileLabel.setContentHuggingPriority(.init(1), for: .horizontal)
+        behindLabel.textColor = .labelColor
+        behindLabel.lineBreakMode = .byTruncatingMiddle
+        behindLabel.setContentHuggingPriority(.init(1), for: .horizontal)
         super.init()
         files.contextMenu = { [weak self] path in
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
@@ -182,10 +193,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let left = listPane
         let searchBar = row([search], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        let stack = column([searchBar, comparison.field, fileBar, countHeader, comparison.tabs, moveBar, scroll],
-                           spacing: 0)
+        let stack = column([searchBar, comparison.field, fileBar, behindBar, countHeader, comparison.tabs, moveBar,
+                            scroll], spacing: 0)
         moveBar.isHidden = true
         fileBar.isHidden = true
+        behindBar.isHidden = true
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
@@ -293,6 +305,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         fileBar.isHidden = fileHistory == nil
         fileLabel.stringValue = fileHistory ?? ""
         fileEnd.enable(shown)
+        // The branch behind its parent, and the button that restacks it.
+        let behind = optional(model.has_behindParent, model.behindParent).map { text($0.text) }
+        behindBar.isHidden = behind == nil
+        behindLabel.stringValue = behind ?? ""
+        restack.enable(shown)
         let comparing = comparison.render(optional(model.has_compare, model.compare), of: shown)
         countHeader.isHidden = comparing
         inset()

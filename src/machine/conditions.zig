@@ -557,6 +557,27 @@ pub fn Of(comptime M: type) type {
             return rewritesUpstream and promptIsOn;
         }
 
+        /// A restack can start: a repository is open, nothing waits, as no rewrite starts beside it
+        /// (`rewriteRefused`), and the app core holds nothing that keeps it from it
+        /// (`WindowState.repo.restack`).
+        pub fn canRestack(
+            view: View,
+            withheld: ?t.RestackWithheld,
+            operation: ?t.Operation,
+            open: bool,
+        ) uim.Holds(t.RestackWithheld) {
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
+            if (rewriteRefused(operation)) return .{ .no = .waiting };
+            if (withheld) |why| return .{ .no = why };
+            return .yes;
+        }
+
+        /// The restack writes again a branch a remote has, and Settings › Prompts says to confirm a
+        /// force push: it warns of the one it will require.
+        pub fn restackWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {
+            return rewritesUpstream and promptIsOn;
+        }
+
         /// The edit of a commit's message writes again a commit a remote holds, and Settings ›
         /// Prompts says to confirm a force push: it warns of the one it will require.
         pub fn editWarnsOfForcePush(rewritesPushed: ?bool, promptIsOn: bool) bool {
@@ -1200,6 +1221,11 @@ pub fn Of(comptime M: type) type {
         /// The dialog that stashes the changes first was opened for an autosquash.
         pub fn stashesForAutosquash(stashFor: t.StashFor) bool {
             return stashFor == .autosquash;
+        }
+
+        /// The dialog that stashes the changes first was opened for a restack.
+        pub fn stashesForRestack(stashFor: t.StashFor) bool {
+            return stashFor == .restack;
         }
 
         /// The dialog that stashes the changes was opened for a rebase, onto a base or the compared branch.

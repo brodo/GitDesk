@@ -162,6 +162,68 @@ pub fn canStackOn(app: *const Window, branch: []const u8, parent: []const u8) bo
     return false;
 }
 
+/// The branches a restack of `branch` brings onto their parents, the lowest first: `branch` and
+/// those under it, down to the first whose parent has no parent; none where `branch` has none.
+pub fn restackLine(app: *const Window, a: Allocator, branch: []const u8) []const t.RestackStep {
+    var line: std.ArrayList(t.RestackStep) = .empty;
+    var at = branch;
+    // Each step goes down to a parent; a loop in git's config, which GitDesk wrote not, ends it.
+    for (0..app.st().branchTips.len) |_| {
+        const tip = branchTip(app, at) orelse break;
+        const parent = tip.parent orelse break;
+        must(line.append(a, .{ .branch = at, .parent = parent, .base = tip.base }));
+        if (parentOf(app, parent) == null) break;
+        at = parent;
+    }
+    std.mem.reverse(t.RestackStep, line.items);
+    return line.items;
+}
+
+/// What keeps a restack of `branch` from starting: none to restack, a
+/// branch of its line checked out in another worktree, which git's rebase can't check out, or
+/// every branch of it on its parent's tip, at the commit it was last on its parent at; null where
+/// nothing does.
+pub fn restackWithheld(app: *const Window, branch: []const u8) ?t.RestackWithheld {
+    const s = app.st();
+    var at = branch;
+    if (parentOf(app, at) == null) return .noParent;
+    var behind = false;
+    // As `restackLine` walks it.
+    for (0..s.branchTips.len) |_| {
+        const tip = branchTip(app, at) orelse break;
+        const parent = tip.parent orelse break;
+        if (!eql(at, s.branch)) for (s.worktrees) |worktree| {
+            if (eql(worktree.branch orelse continue, at)) return .inWorktree;
+        };
+        if (!eql(tipOf(app, parent), tip.base orelse "")) behind = true;
+        if (parentOf(app, parent) == null) break;
+        at = parent;
+    }
+    return if (behind) null else .upToDate;
+}
+
+/// Whether a restack of `branch` writes again a branch of its line that tracks a branch of a
+/// remote, as a rebase warns of the force push a push of it then requires; false for none.
+pub fn restackRewritesUpstream(app: *const Window, branch: []const u8) bool {
+    const s = app.st();
+    var at = branch;
+    // As `restackLine` walks it.
+    for (0..s.branchTips.len) |_| {
+        const parent = parentOf(app, at) orelse break;
+        if (forms.contains(s.published, at)) return true;
+        if (parentOf(app, parent) == null) break;
+        at = parent;
+    }
+    return false;
+}
+
+/// The commit the local branch `branch` points to, as the status counted it; empty where it
+/// didn't.
+fn tipOf(app: *const Window, branch: []const u8) []const u8 {
+    for (app.st().branchCounts) |count| if (eql(count.branch, branch)) return count.tip;
+    return "";
+}
+
 /// The tip `tip` was committed `stale_after` or more before the model's time.
 pub fn isStale(app: *const Window, tip: t.BranchTip) bool {
     return tip.committed != 0 and app.shared.now -| tip.committed *| std.time.ms_per_s >= stale_after;

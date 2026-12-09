@@ -208,6 +208,16 @@ const Messages = union(enum) {
 /// with `steps` as its list of steps, and `messages` as the messages of the
 /// commits its squash steps make.
 fn rebase(work: *Work, base: ?[]const u8, steps: []const u8, messages: Messages) !void {
+    return rebaseWith(work, &.{base orelse "--root"}, steps, messages);
+}
+
+/// Rebases with `steps` as its list of steps, and `target` what `git rebase` is given after its
+/// options: the base, or `--onto` with its commit, its upstream and the branch it checks out.
+pub fn rebaseOf(work: *Work, target: []const []const u8, steps: []const u8) !void {
+    return rebaseWith(work, target, steps, .none);
+}
+
+fn rebaseWith(work: *Work, target: []const []const u8, steps: []const u8, messages: Messages) !void {
     const r = &work.run;
     const confined = r.env orelse return r.fail("no repository is open", .{});
     var env = try confined.clone(work.arena);
@@ -233,8 +243,8 @@ fn rebase(work: *Work, base: ?[]const u8, steps: []const u8, messages: Messages)
         .gits => &.{ "-c", "commit.cleanup=strip" },
     };
     // The user's `rebase.autoStash` would take changes of the working tree along; they make it refuse.
-    const rebasing: []const []const u8 = &.{ "rebase", "--interactive", "--no-autostash", base orelse "--root" };
-    _ = try r.out(try std.mem.concat(work.arena, []const u8, &.{ cleanup, rebasing }));
+    const rebasing: []const []const u8 = &.{ "rebase", "--interactive", "--no-autostash" };
+    _ = try r.out(try std.mem.concat(work.arena, []const u8, &.{ cleanup, rebasing, target }));
 }
 
 /// Whether `a` and `b` name the same commit: one is the other, or begins it.

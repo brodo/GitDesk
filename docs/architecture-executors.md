@@ -158,7 +158,8 @@ How an executor works:
   - the files of the commands, each a function of a `Work` and its request: `stash.zig` and the
     others that need no other, and those that build on them, such as `changes.zig` and
     `remote.zig`; `stack.zig` writes the parent of a branch and its base in git's config as a
-    branch is made, renamed and deleted
+    branch is made, renamed and deleted, and restacks a line of them by the steps of a rebase it
+    writes with `rewrite.zig`'s
     ([ADR 0299](adr/0299-a-branch-is-stacked-on-its-parent.md)); `tools.zig` finds the diff and
     merge tools GitDesk knows, and has git start one, `git difftool` beside GitDesk and `git
     mergetool` waited for, GitDesk's definition of the tool on their command line;

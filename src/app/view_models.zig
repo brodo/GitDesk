@@ -767,7 +767,18 @@ fn history(a: Allocator, app: *const Window, running: []const core.Running) t.Hi
         else
             .noCommitSelected,
         .moving = moving(a, app),
+        .behindParent = behindParent(a, app),
     };
+}
+
+/// The bar of the history of the current branch while it is behind its parent, as its row's mark
+/// says.
+fn behindParent(a: Allocator, app: *const Window) ?t.BehindParentBar {
+    const s = app.st();
+    if (s.tip != .branch or app.showsOther()) return null;
+    const tip = app.branchTip(s.branch) orelse return null;
+    if (tip.behindParent == 0) return null;
+    return .{ .text = texts.behindParent(a, s.branch, tip.behindParent, tip.parent orelse return null) };
 }
 
 /// The name of the branch the history shows, a remote's as `origin/feature/login`; null for History.

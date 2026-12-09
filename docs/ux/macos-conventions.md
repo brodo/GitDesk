@@ -454,6 +454,14 @@ ends it. The search field stays: its text searches the file's commits, and its c
 Escape list them all again. One commit selected shows the file's diff alone, without the list of
 its files, as Tower's list of a file shows its changeset.
 
+GitDesk: the history of the current branch while it is behind its parent has a bar of the same
+kind under the search field, over the count: the symbol of a branch (`arrow.triangle.branch`), the
+core's "feature/ui is 2 commits behind its parent feature/api." in the label's colour, its middle
+truncated, and at its trailing side the small button Restack, which restacks it as the item of its
+menu does. It is the notice of a state of the list, as the bar of a file's history is, and not an
+alert: nothing is asked until the button is clicked
+([ADR 0299](../adr/0299-a-branch-is-stacked-on-its-parent.md)).
+
 GitDesk: the list of repositories, which is a menu (see [Buttons, text fields, pop-up buttons
 and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)), has a search field at its top, in
 an item of its own as the Help menu has its search, inset as the menu's rows are, with the core's
@@ -1282,7 +1290,8 @@ menu bar, as their rows and lines have no selection, nor is a commit's Export �
 ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md)). A branch's menu, from
 its row in the sidebar, has three groups: Check Out and Checkout in
 New Worktree…; Rename…, Copy Branch Name, Pin, or Unpin for a branch pinned, the submenu Parent
-Branch, and Export as ZIP…; Delete…, absent
+Branch, Restack, where a branch of its stack is not on its parent's tip, and Export as ZIP…;
+Delete…, absent
 for the default branch. Check Out
 is absent for the branch checked out. Parent Branch, a submenu one level deep as the guidelines
 allow, lists None, then the local branches the branch can be stacked on, the parent it is on
@@ -1374,7 +1383,8 @@ Branch" while none is), as the main views' models word it, and "Check Out" while
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from
 Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
 Name, after Rename…, copies the current branch's name, as a branch's menu copies its own; the
-submenu Parent Branch, after Review Branches…, is a branch's menu's for the current branch. Stash
+submenu Parent Branch, after Review Branches…, and Restack after it, dimmed where a branch's menu
+leaves it out, are a branch's menu's for the current branch. Stash
 Checked Files, after Stash All Changes, stashes the files whose boxes are checked, and is disabled
 while none is or every one is; a changed file's menu has it after Stash File while it is offered.
 Create Patch… and Apply Patch…, after Stash Checked Files and Restore File, write the changes

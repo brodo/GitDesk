@@ -268,6 +268,8 @@ pub const Repo = struct {
     /// The commit the rebase, cherry-pick or revert in progress stopped at, whose message a
     /// continue commits the resolution with; null once it is committed or left out.
     stopped_at: ?Pick = null,
+    /// The restack the rebase in progress is, if it is one.
+    restack: ?Restacking = null,
     /// The commit HEAD named as the operation in progress began: giving it up goes back there.
     orig_head: ?[]const u8 = null,
     /// The branch the rebase in progress rebases, as git keeps it in `head-name`: HEAD names no
@@ -437,6 +439,19 @@ pub const Pick = struct {
     commit: *const Commit,
     how: enum { pick, revert, squash } = .pick,
     message: ?Rewrite.Message = null,
+    /// The branches of a restack whose `update-ref` and `label` follow the step: HEAD is where
+    /// each goes once it is done (`Restacking`).
+    marks: []const []const u8 = &.{},
+};
+
+/// A restack in progress, a rebase whose steps move the branches of a line
+/// (`stack.restack`): the commit the lowest goes onto, the branches the lowest first, and where
+/// HEAD was as the steps of each were done. Once the rebase ends, each but the last, which the
+/// rebase moves, goes there, and each keeps where the one under it went as its base.
+pub const Restacking = struct {
+    onto: []const u8,
+    branches: []const []const u8,
+    at: std.ArrayList(Ref) = .empty,
 };
 
 /// What a merge of three trees made (`mergeTrees`): the files of each path it merged, ours where
@@ -981,11 +996,13 @@ fn branchTipsOf(world: *World, a: Allocator, repo: *const Repo) ![]const t.Branc
         // Its parent, where the repository has that branch, and the commits of it the branch
         // lacks, counted where it is not the default branch (ADR 0299).
         var parent: ?[]const u8 = null;
+        var base: ?[]const u8 = null;
         var behind: u32 = 0;
         // A parent the same as its branch is none, as the executor reads git's config.
         for (repo.git.parents.items) |s| if (eql(s.branch, ref.name) and !eql(s.parent, ref.name)) {
             const parent_tip = refIn(repo.git.branches.items, s.parent) orelse break;
             parent = s.parent;
+            if (s.base.len != 0) base = s.base;
             if (!eql(s.parent, default))
                 behind = countNotIn(try world.reach(a, &.{parent_tip}), try world.reach(a, &.{ref.sha}));
             break;
@@ -995,6 +1012,7 @@ fn branchTipsOf(world: *World, a: Allocator, repo: *const Repo) ![]const t.Branc
             .committed = commit.time,
             .merged = merged,
             .parent = parent,
+            .base = base,
             .behindParent = behind,
         });
     }

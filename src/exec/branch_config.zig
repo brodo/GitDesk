@@ -230,6 +230,7 @@ pub fn markTips(
     const out = try a.dupe(t.BranchTip, tips);
     for (out) |*tip| for (stacked, 0..) |s, i| if (std.mem.eql(u8, s.branch, tip.branch)) {
         tip.parent = s.parent;
+        tip.base = s.base;
         tip.behindParent = if (i < behind.len) behind[i] else 0;
     };
     return out;

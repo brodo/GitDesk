@@ -1529,7 +1529,7 @@ issue made; a failure shows in `ErrorDialog` over the sheet, which keeps what wa
 git names no one it says so in git's words, as a commit's does.
 
 `StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, or the git it
-finds is older than 2.36, it shows the error with *Try Again* (`start.retry`) and *Quit*
+finds is older than 2.38, it shows the error with *Try Again* (`start.retry`) and *Quit*
 (`app.quit`)
 ([ADR 0162](../adr/index.md#0162)).
 
