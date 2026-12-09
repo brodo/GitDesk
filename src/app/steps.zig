@@ -1417,6 +1417,7 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
         .@"Op.SaveWindows",
         .@"Op.CompleteWelcome",
         .@"Op.SaveSettings",
+        .@"Op.CompareImages",
         .@"Op.ListPrograms",
         .@"Op.OpenExternal",
         .@"Op.OpenHelp",

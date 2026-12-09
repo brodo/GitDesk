@@ -231,9 +231,14 @@ test "the diff of an image shows its versions, compared as the tabs over them ch
     try expectEqualStrings("Diff: -1 KiB (50%)", shown.sizeChange.?);
     try expectEqual(.shrank, shown.sizeChanged);
 
-    // A swipe shows no sizes.
+    // A swipe shows no sizes. The tab chosen is saved, beside how diffs are shown, as the layout
+    // is (ADR 0302).
     try expect(try j.can(.@"diff.image.compare"));
     j.send(.@"diff.image.compare", .{ .compare = .swipe });
+    const saving = try j.step(.@"Op.CompareImages", .@"State.ShowDiffs");
+    try expectEqual(t.DiffSettings{ .layout = .unified, .hideWhitespace = false, .imageCompare = .swipe }, saving);
+    try j.answer(.@"Op.CompareImages", .{ .@"State.ShowDiffs" = {} });
+    try expectEqual(0, j.unresolved());
     shown = try diffOfImage(j);
     try expectEqual(.swipe, shown.compare);
     try expectEqual(null, shown.previous.?.caption);
@@ -257,6 +262,33 @@ test "the diff of an image shows its versions, compared as the tabs over them ch
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, two_hunks);
     try expect(!try j.can(.@"diff.image.compare"));
+
+    // A change of the layout keeps the tab in the saved state.
+    j.send(.@"diffSettings.open", {});
+    j.send(.@"diffSettings.layout.set", .{ .layout = .split });
+    try expectEqual(.swipe, (try j.step(.@"Op.SaveDiffSettings", .@"State.ShowDiffs")).imageCompare);
+    try j.answer(.@"Op.SaveDiffSettings", .{ .@"State.ShowDiffs" = {} });
+    try expectEqual(0, j.unresolved());
+}
+
+test "the images are compared as the saved state says at the start, and as before where saving fails" {
+    const j = try Journey.start(.{
+        .diff = .{ .layout = .unified, .hideWhitespace = false, .imageCompare = .difference },
+    });
+    defer j.destroy();
+    const image: t.Image = .{ .format = .png, .base64 = "iVBORw0KGgo=", .bytes = 8, .key = 8 };
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try showDiff(j, .{ .path = "notes.txt", .content = .image, .oldImage = image, .newImage = image });
+    const view = struct {
+        fn of(at: *const Journey) !t.ImageDiffView {
+            return (try at.shown()).top().view_model.ChangesView.diff.image;
+        }
+    }.of;
+    try expectEqual(.difference, (try view(j)).compare);
+    // The saved state isn't written: the tab stays as it was.
+    j.send(.@"diff.image.compare", .{ .compare = .onionSkin });
+    try j.fail(.@"Op.CompareImages", .{ .name = .@"Git.Failed", .cause = "The disk is full." });
+    try expectEqual(.difference, (try view(j)).compare);
 }
 
 test "a long diff shows its first rows, and the list has the rest" {

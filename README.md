@@ -172,7 +172,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   GIF, ICO, WebP, BMP or AVIF git takes as binary, shows the image, in the changes, the history
   and the stash: one added or deleted alone, one that changed 2-up, side by side with the width,
   the height and the size of each and the change of the size, by a swipe, one over the other or
-  by their difference, as GitHub Desktop compares them. The commit form, its message, options and amend mode,
+  by their difference, as GitHub Desktop compares them; the way chosen holds for the next image
+  and after a quit
+  ([ADR 0302](docs/adr/0302-how-images-are-compared-is-kept-between-launches.md)). The commit
+  form, its message, options and amend mode,
   is of the working tree it was written in: each repository and each worktree keeps its own
   while the app runs, which a switch back and a window that opens it show again, and two windows
   on one working tree show one. Amend mode ends once a status names another HEAD than the commit

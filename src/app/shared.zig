@@ -96,7 +96,9 @@ pub const Shared = struct {
     /// or off, and their order.
     history_options: t.HistoryOptions = .{},
     /// How the diff of an image that changed compares its two versions: side by side at the start,
-    /// as GitHub Desktop's default (`imageDiffTypeDefault`). The saved state doesn't keep it.
+    /// as GitHub Desktop's default (`imageDiffTypeDefault`), until the saved state says otherwise,
+    /// which keeps it with how diffs are shown
+    /// (docs/adr/0302-how-images-are-compared-is-kept-between-launches.md).
     image_compare: t.ImageCompare = .twoUp,
     /// The time, in milliseconds since 1970-01-01 00:00 UTC, the newest the core was told: when
     /// the shell started it, and from the first `minute` the time it carried. The times of the

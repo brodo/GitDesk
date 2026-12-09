@@ -223,7 +223,11 @@ The library's rule, applied to GitDesk:
     `Op.SaveSettings` ([decisions](decisions.md)).
     The diff settings are saved as `diff`, the layout Words as `unified` with `words: true`,
     which a GitDesk without Words reads as the unified layout, and the store reads back as Words
-    ([ADR 0289](adr/0289-the-diff-compares-by-words.md)).
+    ([ADR 0289](adr/0289-the-diff-compares-by-words.md)). The tab that compares the two versions
+    of an image, `Shared.image_compare`, is saved with them as `diff.imageCompare`, which saved
+    state without the key reads as `twoUp`; `Op.CompareImages` writes it with `State.ShowDiffs`,
+    as `Op.SaveDiffSettings` writes the layout, and the model takes it once it is written
+    ([ADR 0302](adr/0302-how-images-are-compared-is-kept-between-launches.md)).
     The editor and the terminal are among them, each a program by the shell's id and its name, or
     none for the default; which programs are installed is the shell's, which lists them each time
     the settings open

@@ -4609,7 +4609,7 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try s.call(.@"State.Open", null, .{ .repository = two });
     try s.call(.@"State.Open", null, .{ .repository = two }); // twice is once
     try s.call(.@"State.Rename", null, .{ .repository = one, .alias = "first" });
-    try s.call(.@"State.ShowDiffs", null, .{ .layout = .split, .hideWhitespace = true });
+    try s.call(.@"State.ShowDiffs", null, .{ .layout = .split, .hideWhitespace = true, .imageCompare = .difference });
     try expect((try s.call(.@"State.Read", null, {})).history.graph); // the graph is drawn at first
     try s.call(.@"State.HistoryOptions", null, .{ .graph = false, .order = .topology });
     try s.call(.@"State.TagsToPush", null, .{ .repository = one, .tags = &.{ "v1", "v2" } });
@@ -4633,6 +4633,8 @@ test "the repositories, the windows a quit saved, aliases, diff settings, tags t
     try expectEqualStrings("first", loaded.aliases[0].alias);
     try expectEqual(.split, loaded.diff.layout);
     try expect(loaded.diff.hideWhitespace);
+    // How images are compared, beside them (ADR 0302).
+    try expectEqual(.difference, loaded.diff.imageCompare);
     // The history's options, under a key of their own.
     try expect(!loaded.history.graph and loaded.history.order == .topology);
     try expect(std.mem.find(u8, try s.read("state/state.json"), "\"history\"") != null);

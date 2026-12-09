@@ -912,6 +912,10 @@ pub const DiffSettings = struct {
     /// fail its start. The store reads it back as the layout `words`, and the app core's settings
     /// have it false (docs/adr/0289-the-diff-compares-by-words.md).
     words: bool = false,
+    /// How the diff of an image that changed compares its two versions, in every window: a file
+    /// without the field reads as side by side
+    /// (docs/adr/0302-how-images-are-compared-is-kept-between-launches.md).
+    imageCompare: diff.ImageCompare = .twoUp,
 };
 
 /// How the history lists its commits, in every window: with the graph of its branches and merges

@@ -40,6 +40,7 @@ pub fn fold(
             shared.aliases.set(app.gpa, saved.aliases);
             shared.layout = saved.diff.layout;
             shared.hide_whitespace = saved.diff.hideWhitespace;
+            shared.image_compare = saved.diff.imageCompare;
             shared.history_options = saved.history;
             shared.keepSettings(saved.settings);
             // The settings open at the pane they showed last (ADR 0260).
@@ -85,6 +86,9 @@ pub fn fold(
             // part, as GitHub Desktop does (docs/decisions.md, "Hide Whitespace").
             if (app.shared.hide_whitespace != call.request.hideWhitespace) app.leavePartialOut();
             app.shared.hide_whitespace = call.request.hideWhitespace;
+        } else if (op == .@"Op.CompareImages") {
+            // How the images are compared is the app's, as the layout of a diff is (ADR 0302).
+            app.shared.image_compare = call.request.imageCompare;
         },
         // Every window lists its commits so from now on; the pages of another order a read brings
         // after it are dropped (`continues`, `takeStatus`).
@@ -176,8 +180,6 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             .@"commitDescription.toggle" => app.selection.description.expanded = !app.selection.description.expanded,
             .@"commitDescription.measured" => |measured| app.selection.description.overflows = measured.overflows,
         },
-        // How the images are compared is the app's, as the layout of a diff is.
-        .@"Op.CompareImages" => app.shared.image_compare = call.action.@"diff.image.compare".compare,
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
         // `prepare` refused a selection the diff shown can't hold (requests.zig), and all of a diff
         // without rows. The text of the layout Words names its rows.

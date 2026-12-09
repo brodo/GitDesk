@@ -72,7 +72,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   waits for the call of its repository before it like any other call.
 - **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
   is done, the repositories, the current one, their aliases, the worktree each has open in
-  place of its own folder, how a diff is shown, and the app's settings: which confirmations
+  place of its own folder, how a diff is shown and how the diff of an image compares its two
+  versions ([ADR 0302](adr/0302-how-images-are-compared-is-kept-between-launches.md)), and the
+  app's settings: which confirmations
   are shown, what a branch switch does with the changes, and the editor and the terminal. A file
   without the settings, or without one of them, has the defaults: every confirmation shown, a
   switch that asks, and the system's editor and terminal

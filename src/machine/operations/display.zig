@@ -219,8 +219,17 @@ pub const operations: []const uim.def.Operation = &.{
     // measured of it collapsed.
     .{ .name = .@"Op.ShowDescription", .then = .stay, .mode = .concurrent },
     // Compare the two versions of the image shown otherwise: side by side, by a swipe, one over the
-    // other, or by their difference.
-    .{ .name = .@"Op.CompareImages", .then = .stay, .mode = .concurrent },
+    // other, or by their difference. It writes the app's saved state, in that turn, as the layout of
+    // a diff is written, and reads nothing
+    // (docs/adr/0302-how-images-are-compared-is-kept-between-launches.md).
+    .{
+        .name = .@"Op.CompareImages",
+        .then = .stay,
+        .mode = .concurrent,
+        .effects = &.{.@"State.ShowDiffs"},
+        .request = t.DiffSettings,
+        .keeps_of = kept.Of,
+    },
     // Select text of the diff shown, or all of it; from its menu, the menu closes. A selection
     // of rows a diff read again no longer has selects nothing, and says nothing.
     .{

@@ -355,6 +355,13 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.SaveDiffSettings" => .{
             .layout = p.layout orelse app.shared.layout,
             .hideWhitespace = if (p.layout == null) !app.shared.hide_whitespace else app.shared.hide_whitespace,
+            .imageCompare = app.shared.image_compare,
+        },
+        // The tab it names, beside how diffs are shown, which the saved state keeps with it.
+        .@"Op.CompareImages" => .{
+            .layout = app.shared.layout,
+            .hideWhitespace = app.shared.hide_whitespace,
+            .imageCompare = call.action.@"diff.image.compare".compare,
         },
         // The order it names, or the graph shown the other way round.
         .@"Op.SaveHistoryOptions" => .{

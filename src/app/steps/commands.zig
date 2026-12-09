@@ -127,7 +127,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository, .alias = r.alias } }},
         // Saved with no alias, the repository is named by the last part of its path (ADR 0172).
         .@"Op.RemoveAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository } }},
-        .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
+        .@"Op.SaveDiffSettings", .@"Op.CompareImages" => &.{.{ .@"State.ShowDiffs" = r }},
         .@"Op.SaveHistoryOptions" => &.{.{ .@"State.HistoryOptions" = r }},
         .@"Op.LoadRepositorySettings" => &.{ .@"Git.SigningKeys", .@"Git.RepositorySettings" },
         .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
@@ -368,7 +368,6 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SetMergeStrategy",
         .@"Op.ShowCompareTab",
         .@"Op.ShowDescription",
-        .@"Op.CompareImages",
         .@"Op.BeginAmend",
         .@"Op.StopAmend",
         .@"Op.BeginReorder",

@@ -607,3 +607,26 @@ test "the layout Words is saved as the unified layout with a field of its own, a
     try expectEqual(t.DiffSettings{ .layout = .split, .hideWhitespace = false }, split);
     try expectEqual(split, onDisk(split));
 }
+
+test "how images are compared is saved in the diff settings, read back, and side by side without it" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var saved: Saved = .{};
+    try showDiffs(&saved, arena, .{ .layout = .split, .hideWhitespace = false, .imageCompare = .onionSkin });
+    const written = try std.json.Stringify.valueAlloc(arena, Saved{ .diff = onDisk(saved.diff) }, .{});
+    try expect(std.mem.find(u8, written, "\"imageCompare\":\"onionSkin\"") != null);
+    const back = shown((try std.json.parseFromSliceLeaky(Saved, arena, written, read_options)).diff);
+    try expectEqual(t.DiffSettings{ .layout = .split, .hideWhitespace = false, .imageCompare = .onionSkin }, back);
+    // A GitDesk that doesn't know the field skips it.
+    const Older = struct {
+        diff: struct { layout: enum { unified, split }, hideWhitespace: bool, words: bool = false },
+    };
+    const older = try std.json.parseFromSliceLeaky(Older, arena, written, read_options);
+    try expectEqual(.split, older.diff.layout);
+    // A file without it, as such a GitDesk writes it, compares the images side by side.
+    const before = try std.json.parseFromSliceLeaky(Saved, arena,
+        \\{"diff":{"layout":"unified","hideWhitespace":true}}
+    , read_options);
+    try expectEqual(.twoUp, shown(before.diff).imageCompare);
+}
