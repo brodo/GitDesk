@@ -72,8 +72,9 @@
 #                        in the history by a click, the second past the first page by a search
 #   reflog               the reflog: a commit undone listed and selected with its files and a
 #                        file's diff, its menu, a branch made at it, the branch reset to another
-#                        entry once that is confirmed, and the Reflog hidden by View's checked
-#                        item and shown again
+#                        entry by Commit › Reset to Entry… once that is confirmed, the Commit
+#                        menu's items dimmed with no entry selected, and the Reflog hidden by
+#                        View's checked item and shown again
 #   files               the area Files: the tree of the last commit, a folder opened, a file's
 #                        lines coloured beside the commits that last changed them, light and dark,
 #                        a binary file's sentence, and the menu of a file, whose Show File History
@@ -2018,6 +2019,9 @@ expect entry:0 reset: moving to HEAD~1
 expect entry:1 commit: Fix the parser
 expect reflog.placeholder No entry selected
 snapshot $out/reflog-1-list
+# The Commit menu has the items of an entry's menu, dimmed while no entry is selected.
+menubardisabled menubar.reflog.createBranch
+menubarhelp menubar.reflog.reset Select an entry of the reflog
 click entry:1
 selected reflog.entries 1
 expect history.summary Fix the parser
@@ -2041,8 +2045,15 @@ click dialog.submit
 gone dialog.title
 holds test "\$(git rev-parse parser)" = $lost
 rows reflog.entries 5
-rightclick entry:3
-pick menu.reflogReset
+# Commit › Reset to Entry… resets to the entry selected, as the entry's menu does.
+click entry:3
+selected reflog.entries 1
+menubarmenu Commit
+item menubar.reflog.createBranch Create Branch from Entry…
+item menubar.reflog.reset Reset to Entry…
+snapshot $out/reflog-3b-commit-menu
+closemenu
+menubar menubar.reflog.reset
 expect dialog.title Reset to Entry
 expect dialog.submit Reset
 snapshot $out/reflog-4-reset

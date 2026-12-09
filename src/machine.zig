@@ -554,6 +554,13 @@ pub const machine: uim.Machine = .{
         // HEAD is reset to an entry of the reflog while nothing waits, as git refuses a reset
         // --keep in the middle of one.
         .{ .name = .nothingWaits, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
+        // The items of an entry's menu in the menu bar: an entry is selected, and for a reset
+        // nothing waits, as the menu offers them (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
+        .{ .name = .entrySelected, .reads = &.{.param(.sha)}, .why = t.EntryWithheld },
+        .{ .name = .canResetToEntry, .reads = &.{
+            .param(.sha),
+            .window(.@"repo.operation"),
+        }, .why = t.ResetToEntryWithheld },
         .{ .name = .gutterRowsShown, .reads = &.{
             .window(.repositoryOpen),
             .window(.@"selection.diffOf"),

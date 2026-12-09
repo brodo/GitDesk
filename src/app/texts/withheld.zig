@@ -133,6 +133,17 @@ pub fn createBranchWithheld(reason: t.CreateBranchWithheld) []const u8 {
     };
 }
 
+/// Why Create Branch from Entry… and Reset to Entry… of the menu bar are not offered, with the
+/// `operation` that waits.
+pub fn entryWithheld(a: Allocator, comptime Reason: type, reason: Reason, operation: ?t.Operation) []const u8 {
+    return switch (reason) {
+        inline else => |r| if (comptime std.mem.eql(u8, @tagName(r), "waiting"))
+            continueOrAbortFirst(a, operation)
+        else
+            "Select an entry of the reflog",
+    };
+}
+
 /// Why Close Issue is not offered (docs/adr/0286-issues-are-an-area-of-the-window.md). The detail
 /// shows it for an open issue alone.
 pub fn closeIssueWithheld(reason: t.CloseIssueWithheld) []const u8 {

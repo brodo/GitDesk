@@ -476,6 +476,20 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
             compare_images,
             .{ .name = .@"reflog.entry.contextMenu", .do = .to(.ReflogEntryContextMenu), .payload = t.Commit },
+            // The items of the menu of an entry, in the menu bar: they are given the commit of the
+            // entry selected (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md, ADR 0267).
+            .{
+                .name = .@"reflog.createBranch",
+                .do = .to(.CreateBranchDialog),
+                .when = .entrySelected,
+                .given = t.SelectedStart,
+            },
+            .{
+                .name = .@"reflog.reset",
+                .do = .to(.ConfirmResetToEntryDialog),
+                .when = .canResetToEntry,
+                .given = commit,
+            },
         },
     },
     // The Files of the sidebar: the files of the last commit, or of one a commit's menu named, as a

@@ -475,6 +475,7 @@ pub const Window = struct {
     pub const takeReflog = area_reflog.takeReflog;
     pub const selectReflogEntry = area_reflog.selectReflogEntry;
     pub const selectedReflogEntry = area_reflog.selectedReflogEntry;
+    pub const selectedEntryCommit = area_reflog.selectedEntryCommit;
     pub const reflogHolds = area_reflog.reflogHolds;
     pub const clearReflog = area_reflog.clearReflog;
     pub const reflogEntry = area_reflog.reflogEntry;
@@ -927,8 +928,9 @@ pub const Window = struct {
     /// items, the file or the one commit selected, which their menus hold as their params; Create
     /// Branch from Commit… of a commit's menu and Create Branch from Entry… of an entry's of the
     /// reflog, its commit as the start; Stash File of a changed file's menu, its file as the one
-    /// the stash takes, and of the menu bar the one selected; the file of the stash selected; and
-    /// the dialog that creates
+    /// the stash takes, and of the menu bar the one selected; the file of the stash selected; the
+    /// commit of the entry of the reflog selected, the start of a branch made at it; and the dialog
+    /// that creates
     /// a repository, opened from the one that adds one, where that one's path says to start
     /// (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
     pub fn given(
@@ -956,6 +958,13 @@ pub const Window = struct {
                 => .{ .path = app.selectedCommitFile() },
                 .@"commit.createBranch" => .{ .sha = app.selectedCommit(), .startPoint = app.selectedCommit() },
                 else => .{ .sha = app.selectedCommit() },
+            },
+            .ReflogView => switch (action) {
+                .@"reflog.createBranch" => .{
+                    .sha = app.selectedEntryCommit(),
+                    .startPoint = app.selectedEntryCommit(),
+                },
+                else => .{ .sha = app.selectedEntryCommit() },
             },
             .CommitContextMenu, .ReflogEntryContextMenu => .{ .startPoint = params.sha },
             // Stash File of a changed file's menu: its file, the one the stash takes.
@@ -1277,6 +1286,9 @@ pub const Window = struct {
             .canCommitFixup,
             .canAutosquash,
             => texts.selectedCommitsWithheld(a, M.ReasonOf(condition), reason, app.st().operation),
+            .entrySelected,
+            .canResetToEntry,
+            => texts.entryWithheld(a, M.ReasonOf(condition), reason, app.st().operation),
             // Asked only for a condition that names its reasons.
             else => comptime unreachable,
         };

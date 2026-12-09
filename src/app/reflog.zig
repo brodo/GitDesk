@@ -37,6 +37,13 @@ pub fn selectedReflogEntry(app: *const Window) ?usize {
     return if (place < read.entries.len) place else null;
 }
 
+/// The commit of the entry selected, which the menu bar's items of an entry are given; null where
+/// none is (docs/adr/0267-an-action-takes-what-the-app-core-gives-it.md).
+pub fn selectedEntryCommit(app: *const Window) ?[]const u8 {
+    const entry = selectedEntry(app) orelse return null;
+    return entry.entry.commit.sha;
+}
+
 /// Whether the reflog read holds an entry of the commit `sha`.
 pub fn reflogHolds(app: *const Window, sha: []const u8) bool {
     const read = app.reflog.get() orelse return false;

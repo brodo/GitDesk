@@ -785,6 +785,19 @@ pub fn Of(comptime M: type) type {
             return open and held;
         }
 
+        /// An entry of the reflog is named: the one selected, which the menu bar's item is given.
+        pub fn entrySelected(sha: ?[]const u8) uim.Holds(t.EntryWithheld) {
+            return if (sha == null) .{ .no = .noEntry } else .yes;
+        }
+
+        /// An entry of the reflog is named, and nothing waits, which git refuses a reset --keep in
+        /// the middle of.
+        pub fn canResetToEntry(sha: ?[]const u8, operation: ?t.Operation) uim.Holds(t.ResetToEntryWithheld) {
+            if (operation != null) return .{ .no = .waiting };
+            if (sha == null) return .{ .no = .noEntry };
+            return .yes;
+        }
+
         /// Nothing waits: no merge, rebase, cherry-pick, revert or `git am`, and no conflicts a
         /// command left.
         pub fn nothingWaits(operation: ?t.Operation, open: bool) bool {

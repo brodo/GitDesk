@@ -147,6 +147,14 @@ pub const CheckoutCommitWithheld = enum { moving, notOne, head };
 /// The condition `commitNotPushed`.
 pub const ResetWithheld = enum { moving, otherBranch, notOne, pushed };
 
+/// The condition `entrySelected`, of the items of an entry of the reflog in the menu bar: no entry
+/// is selected (`noEntry`).
+pub const EntryWithheld = enum { noEntry };
+
+/// The condition `canResetToEntry`: an operation waits, or conflicted files are left, which git
+/// refuses a reset --keep beside (`waiting`).
+pub const ResetToEntryWithheld = enum { waiting, noEntry };
+
 /// The condition `canCommitFixup`: the commit is amended (`amending`), nothing is included to
 /// commit (`nothingIncluded`), or a merge commit is the commit or after it up to HEAD, which an
 /// autosquash writes no merge again past (`pastMerge`).

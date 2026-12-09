@@ -1310,9 +1310,11 @@ which copies the remote's name before the branch's; it has no Delete…. A workt
 its row in the sidebar, has two
 groups: Switch to Worktree, absent on the worktree open; Remove…, absent on the main worktree and
 the one open, and Show in Finder. An entry of the reflog has a menu of one group, from its row:
-Create Branch from Entry… and Reset to Entry…, absent while something waits; neither is in the
-menu bar, as the reflog's rows are no commits of a branch the Commit menu acts on (a gap,
-issue 423a53d). A file of the area Files has the menu of a file of a commit, from its row: Copy
+Create Branch from Entry… and Reset to Entry…, absent while something waits; the Commit menu has
+both, in a group of their own after the items of a commit of the history, for the entry the
+reflog has selected, as an entry is a commit HEAD was at and its items make a branch at it and
+reset to it as Create Branch from Commit… and Reset to Commit… do. A file of the area Files has
+the menu of a file of a commit, from its row: Copy
 File Path and Copy Relative File Path, then Reveal in Finder, Open in Editor, Open with Default Program and
 Show File History, each as the File menu has it. The list of repositories of the toolbar is a menu too, whose
 rows have no menu
@@ -1373,7 +1375,7 @@ Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lin
 Graph, Sort Commits by Date, Sort Commits by Topology; View Conflicts…), Repository, Branch,
 Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Edit Commit Message…,
 Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
-Tag…, Delete Tag; Copy SHA, Copy Tag), Window
+Tag…, Delete Tag; Copy SHA, Copy Tag; Create Branch from Entry…, Reset to Entry…), Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help (GitDesk Help; Show
 Keyboard Shortcuts, Report Issue…), which AppKit gives its search. AppKit adds AutoFill, Start
 Dictation… and Emoji & Symbols to Edit, and Show Tab
@@ -1411,10 +1413,11 @@ File's items after Close, Branch's Restore File, Discard Changes…, Stash File,
 to .gitignore), Ignore All *.txt Files (Add to .gitignore), Track with Git LFS and Track All *.psd
 Files with Git LFS, and Commit's act on what the key
 window has selected: a file of the stash, a changed file in the changes, a file of a commit or a
-commit in the history, as the item of its
+commit in the history, or an entry of the reflog, as the item of its
 context menu acts on its own. Each is disabled, not hidden, while nothing it acts on is
 selected, Commit's but Reorder while several commits are, and every one of Commit's while commits
-are moved by the keyboard; the one that ignores the extension says "Ignore All Files of Its
+are moved by the keyboard; Reset to Entry… while something waits, as the entry's menu leaves it
+out; the one that ignores the extension says "Ignore All Files of Its
 Extension (Add to .gitignore)" while no file with one is selected, and the one that tracks it with
 Git LFS "Track All Files of Its Extension with Git LFS"; the two of Git LFS say "Untrack …" where
 `.gitattributes` tracks the file selected so, as its context menu words them; Reorder counts the commits

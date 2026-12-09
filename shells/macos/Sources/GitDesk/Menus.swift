@@ -99,6 +99,14 @@ enum SharedItems {
         SharedItem(title: GD_TEXT_copy_tag, id: "copyTag", action: GD_ACTION_commit_copyTag,
                    send: gd_send_commit_copyTag),
     ]
+    /// An entry of the reflog's items: a branch made at its commit, and the current branch reset
+    /// to it.
+    static let reflogEntry = [
+        SharedItem(title: GD_TEXT_create_branch_from_entry_ellipsis, id: "reflogCreateBranch",
+                   action: GD_ACTION_reflog_createBranch, send: gd_send_reflog_createBranch),
+        SharedItem(title: GD_TEXT_reset_to_entry_ellipsis, id: "reflogReset", action: GD_ACTION_reflog_reset,
+                   send: gd_send_reflog_reset),
+    ]
 }
 
 @MainActor
@@ -406,10 +414,7 @@ enum Menus {
         } else if shown.view == GD_VIEW_ReflogEntryContextMenu {
             // A branch made at the entry's commit; the current branch reset to it, absent while
             // something waits.
-            open.add(GD_TEXT_create_branch_from_entry_ellipsis, id: "menu.reflogCreateBranch",
-                     action: GD_ACTION_reflog_createBranch, in: shown) { core.send(gd_send_reflog_createBranch) }
-            open.add(GD_TEXT_reset_to_entry_ellipsis, id: "menu.reflogReset", action: GD_ACTION_reflog_reset,
-                     in: shown) { core.send(gd_send_reflog_reset) }
+            open.add(SharedItems.reflogEntry, in: shown, core: core)
         } else if let model = gd_model_MergeStrategyMenu(top)?.pointee {
             for choice in list(model.strategies, model.strategies_len) {
                 let strategy = choice.strategy
@@ -1183,6 +1188,11 @@ enum MainMenu {
         commit.addItem(.separator())
         addShared(SharedItems.commitFiles, to: commit)
         addShared(SharedItems.commitCopies, to: commit)
+        // The items of an entry's menu for the entry the reflog has selected, its commit's, after
+        // those of a commit of the history, as Create Branch from Commit… and Reset to Commit… are
+        // of the commit the history has selected.
+        commit.addItem(.separator())
+        addShared(SharedItems.reflogEntry, to: commit)
 
         // The platform's Window menu with its standard items, to which AppKit adds the windows.
         let window = NSMenu(title: "Window")

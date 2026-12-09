@@ -541,7 +541,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   HEAD there over its commit's short sha, summary and when, the entry selected with its commit's
   details, its changed files and the diff of the one picked, as the history shows a commit, and
   a menu that makes a branch at the entry's commit or resets the current branch to
-  it, which asks first and keeps the changes, refusing where one is in the way; View's items
+  it, which asks first and keeps the changes, refusing where one is in the way, its items in the
+  Commit menu too for the entry selected; View's items
   Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog in Sidebar, each checked
   while its part is shown, hide and show the Issues with their count and milestones, the
   milestones alone and the Reflog in every window, kept with the settings, and a window that
