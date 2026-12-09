@@ -1536,11 +1536,12 @@ pub const World = struct {
 
     /// GitDesk's properties of a step, from the picture `before` the check before saw to `after`,
     /// in each window whose main view shows the same of the same working tree in both: the history
-    /// of a branch not checked out lists what it listed before, or a first page git gave since; a
-    /// comparison shows both sides as before, or as git gave them since; and the diff a main view
-    /// shows is the one it showed before, or one git gave since. "Since" is since the last step
-    /// that saw nothing in flight (`quiet`): an answer git gave before a picture may reach the core
-    /// after it. What a window showed is read of the app core as the step sees each picture.
+    /// of a branch not checked out, with no search shown, lists what it listed before, or a first
+    /// page git gave since; a comparison shows both sides as before, or as git gave them since; and
+    /// the diff a main view shows is the one it showed before, or one git gave since. "Since" is
+    /// since the last step that saw nothing in flight (`quiet`): an answer git gave before a
+    /// picture may reach the core after it. What a window showed is read of the app core as the
+    /// step sees each picture.
     pub fn checkStep(
         world: *World,
         quiet: bool,
@@ -1573,11 +1574,15 @@ pub const World = struct {
         world.diffs_since.clearRetainingCapacity();
     }
 
-    /// What the main view of `window` shows, as the app core `app` of it holds it now.
+    /// What the main view of `window` shows, as the app core `app` of it holds it now. While a
+    /// search or a file's history is shown, the history lists what it found, which its own
+    /// invariant holds to git's log (`checkSearch`): no list of a branch or a comparison.
     fn showingOf(a: Allocator, app: *const Window, window: *const Rt.OpenWindow) ?Showing {
         const tree = app.workTree() orelse return null;
         const compared = if (app.history.comparing) app.history.compare_branch.get() else null;
-        const list: ?Listed = if (app.showsOther())
+        const list: ?Listed = if (app.searching())
+            null
+        else if (app.showsOther())
             .{ .other = readKey(tree, .{ .log = app.shownRef(a).? }) }
         else if (compared) |branch|
             .{ .compare = readKey(tree, .{ .compare = branch }) }

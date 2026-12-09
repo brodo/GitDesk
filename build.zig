@@ -172,6 +172,7 @@ pub fn build(b: *std.Build) void {
         "a change from outside spares the worktree",
         "a fetch told to stop is killed",
         "a read of a call another replaced",
+        "a file's history ended over a branch",
     };
     brief_options.addOption([]const []const u8, "filters", brief_filters);
     const brief_tests = addSimulationTest(

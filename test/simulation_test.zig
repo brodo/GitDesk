@@ -317,6 +317,37 @@ test "a read of a call another replaced is shown nowhere, and the read before it
     try std.testing.expectEqual(null, w.mayShow(key));
 }
 
+// A file's history shown over a branch not checked out lists what the search found; Show All
+// Commits lists the branch's commits again, as git gave them before the file's history: the
+// property of a step holds the branch's list alone to its first page (seed 5, round 261).
+test "a file's history ended over a branch not checked out lists the branch as git gave it" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{ .name = "a file's history ends over feature-x", .steps = &.{
+        .settle,
+        .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .history } } } },
+        .settle,
+        .{ .send = .{ .action = .@"branch.show", .payload = .{ .Branch = .{ .branch = "feature-x" } } } },
+        .settle,
+        .{ .send = .{ .action = .@"commit.select" } },
+        .settle,
+        .{ .send = .{ .action = .@"commitFile.select" } },
+        .settle,
+        .{ .send = .{ .action = .@"file.history" } },
+        .settle,
+        .{ .send = .{ .action = .@"fileHistory.end" } },
+        .settle,
+    } };
+    const course = try S.courseScript(std.testing.allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     // Under the thread sanitizer, which makes it seven times as slow, the exploration runs in

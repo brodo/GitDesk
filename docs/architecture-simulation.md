@@ -624,7 +624,8 @@ from the calls the simulator hands it. GitDesk's part of it:
   of a step hold what a read that fails leaves as it was, from the picture the check before saw to
   this one (`checkStep`, [ADR 0285](adr/0285-a-world-may-hold-a-property-of-a-step.md)), in a
   window whose main view shows the same of the same working tree in both: the history of a branch
-  not checked out lists what it listed before, or a first page git gave since; the comparison
+  not checked out lists what it listed before, or a first page git gave since, while it shows no
+  search and no file's history, whose list the search's invariant holds; the comparison
   shows both sides as before, or as git gave them since; and the diff a main view shows is the one
   it showed before, or one git gave since, row for row. "Since" is since the last such step with
   nothing in flight, as an answer git gave before a picture may reach the core after it. What the
