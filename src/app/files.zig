@@ -186,6 +186,27 @@ fn readOfSelected(app: *const Window, path: []const u8, rev: []const u8) bool {
     return eql(selected, path) and ofShown(app, rev);
 }
 
+/// The tree of HEAD to read again after the status of a call that can have moved HEAD: where the
+/// area read HEAD's, and the commit it read is HEAD no more. Null where the area read none, shows a
+/// commit a commit's menu named, which no call moves, or read HEAD's as it is.
+pub fn treeAgain(app: *const Window) ?t.FilesRequest {
+    if (app.files.at.get() != null) return null;
+    const read = app.files.tree.get() orelse return null;
+    const commits = app.st().commits;
+    const now: ?[]const u8 = if (commits.len != 0) commits[0].sha else null;
+    if (core.optionalEql(read.commit, now)) return null;
+    return .{ .rev = head };
+}
+
+/// The file selected, of the commit of the tree read, to read again once that tree was read again;
+/// null where none is selected, or the tree is of no commit.
+pub fn fileAgain(a: Allocator, app: *const Window) ?t.FileAt {
+    const path = app.files.selected.get() orelse return null;
+    const commit = (app.files.tree.get() orelse return null).commit orelse return null;
+    if (!treeHolds(app, path)) return null;
+    return .{ .rev = must(a.dupe(u8, commit)), .path = must(a.dupe(u8, path)) };
+}
+
 /// Whether the tree read holds a file at `path`.
 pub fn treeHolds(app: *const Window, path: []const u8) bool {
     return entryOf(app.files.tree.get() orelse return false, path) != null;

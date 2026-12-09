@@ -194,6 +194,68 @@ test "a commit's menu shows the files as they were at it, with their blame, unti
     try expect(!try j.can(.@"files.end"));
 }
 
+test "a pull that moves HEAD while the area shows reads the tree and the file shown again; one that doesn't, nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const at_head: []const t.CommitInfo = &.{.{ .sha = head_sha, .summary = "Add c", .pushed = true, .tags = &.{} }};
+    j.notify(.{ .status = j.status(.{ .commits = at_head, .behind = 1 }) });
+    j.send(.@"area.select", .{ .area = .files });
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = tree });
+    j.send(.@"files.file.select", .{ .path = "src/app.js" });
+    try j.answer(.@"Op.ShowFile", .{ .@"Git.FileContent" = lines });
+    try j.answer(.@"Op.ShowFile", .{ .@"Git.Blame" = blame });
+
+    // A pull that brings a commit: the tree of HEAD is read again, then the file selected of it.
+    const new_sha = "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2";
+    const pulled: []const t.CommitInfo = &.{
+        .{ .sha = new_sha, .summary = "Add d", .pushed = true, .tags = &.{} },
+        at_head[0],
+    };
+    j.send(.@"remote.pull", {});
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.SyncIssues" = .{} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{ .commits = pulled }) });
+    try expectEqualStrings("HEAD", (try j.step(.@"Op.Pull", .@"Git.Files")).rev);
+    // What was read shows until the new reads arrive.
+    try expectEqual(3, (try j.modelOf(.FilesView)).file.lines.lines);
+    const moved: t.FileTree = .{ .rev = "HEAD", .commit = new_sha, .entries = tree.entries };
+    try j.answer(.@"Op.Pull", .{ .@"Git.Files" = moved });
+    const asked = try j.step(.@"Op.Pull", .@"Git.FileContent");
+    try expectEqualStrings(new_sha, asked.rev);
+    try expectEqualStrings("src/app.js", asked.path);
+    const four: t.FileContent = .{ .rev = new_sha, .path = "src/app.js", .lines = &.{
+        .{ .text = "const a = 1;" },
+        .{ .text = "const b = 2;" },
+        .{ .text = "const c = 3;" },
+        .{ .text = "const d = 4;" },
+    } };
+    try j.answer(.@"Op.Pull", .{ .@"Git.FileContent" = four });
+    try expectEqualStrings(new_sha, (try j.step(.@"Op.Pull", .@"Git.Blame")).rev);
+    const new_blame: t.Blame = .{
+        .rev = new_sha,
+        .path = "src/app.js",
+        .commits = &.{
+            .{ .sha = old_sha, .summary = "Start the app", .author = author },
+            .{ .sha = head_sha, .summary = "Add c", .author = author },
+            .{ .sha = new_sha, .summary = "Add d", .author = author },
+        },
+        .lines = &.{ 0, 0, 1, 2 },
+    };
+    try j.answer(.@"Op.Pull", .{ .@"Git.Blame" = new_blame });
+    try j.finishWith(.@"Op.Pull", j.status(.{ .commits = pulled }));
+    try expectEqual(0, j.unresolved());
+    const model = try j.modelOf(.FilesView);
+    try expectEqual(4, model.file.lines.lines);
+    try expectEqual(null, model.file.lines.blameNote);
+    try expectEqual(3, model.selectedRow.?);
+
+    // A refresh that finds HEAD where it was reads no tree.
+    j.asked.clearRetainingCapacity();
+    j.send(.@"app.activated", {});
+    try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .commits = pulled }));
+    for (j.asked.items) |step| try expect(step.effect != .@"Git.Files");
+}
+
 test "a folder, a file the tree lacks and a commit the blame doesn't name are refused, quiet" {
     const j = try Journey.start(.{});
     defer j.destroy();

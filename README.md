@@ -248,7 +248,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   it, and a reset to an entry, as `git reset --keep` does, is refused by git where a change is in
   the way ([decisions](docs/decisions.md)).
   The area Files reads the tree of HEAD's commit, or of the commit it shows, whole, as
-  `git ls-tree -r` lists it, each time it shows: what it costs is a line of each file in memory
+  `git ls-tree -r` lists it, each time it shows, and HEAD's again with its file selected after a
+  call that moved HEAD from the commit it read: what it costs is a line of each file in memory
   and the rows made once as it arrives, which the shell reads in ranges; a file selected is read
   of that commit, its first 1 MiB, with `git cat-file`, a binary, a larger and an empty one each
   saying so, and its blame after it, with `git blame --porcelain`, so its lines show before their

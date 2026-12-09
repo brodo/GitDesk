@@ -284,9 +284,9 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqualSlices(
         []const u8,
         &.{
-            "State.PromptOff", "Git.ResetIndex", "Git.Add",     "Git.Apply",
-            "Git.Commit",      "Git.Status",     "Git.Compare", "Git.Log",
-            "Git.Reflog",
+            "State.PromptOff", "Git.ResetIndex", "Git.Add",         "Git.Apply",
+            "Git.Commit",      "Git.Status",     "Git.Compare",     "Git.Log",
+            "Git.Reflog",      "Git.Files",      "Git.FileContent", "Git.Blame",
         },
         comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
     );

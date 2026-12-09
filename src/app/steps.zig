@@ -26,7 +26,9 @@
 //!   asks for it (`shownAgain`, docs/adr/index.md#0082), the comparison asked for
 //!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
 //!   (`branchAgain`, ADR 0215), the search of the history listed from its newest commit
-//!   (`searchAgain`), the reflog where the window read it (`reflogAgain`) and, last,
+//!   (`searchAgain`), the reflog where the window read it (`reflogAgain`), the tree of the area
+//!   Files and its file selected where HEAD moved from the commit it read (`treeAgain` of
+//!   files.zig) and, last,
 //!   the issues (`issuesAgain`,
 //!   docs/adr/0286-issues-are-an-area-of-the-window.md). A call that only reads the repository
 //!   runs beside one that changes it, and what it read may be a state between two commands of
@@ -851,9 +853,10 @@ fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 
 /// The reads after the status that ends a call's commands, in their order: the diff that is
 /// shown, the comparison asked for, the first page of the branch the history shows, the search of
-/// the history listed, the reflog, and last the issues. Each is read where the call can have
-/// changed it and the window shows it.
-const ReadAgain = enum { diff, comparison, branch, search, reflog, issues };
+/// the history listed, the reflog, the tree of the area Files with the content and the blame of its
+/// file selected, and last the issues. Each is read where the call can have changed it and the
+/// window shows it.
+const ReadAgain = enum { diff, comparison, branch, search, reflog, tree, content, blame, issues };
 
 /// The read that follows `after`, the status that ends a call's commands or a read after it: the
 /// first of the reads after the one that ended that is wanted; the end of the call once none is,
@@ -865,7 +868,7 @@ fn readAfter(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)
     const ended = readEnded(op, call, after);
     inline for (comptime std.enums.values(ReadAgain)) |read| {
         const follows = if (ended) |last| @backingInt(read) > @backingInt(last) else true;
-        if (follows) if (readAgain(app, op, call, read)) |next_read| return next_read;
+        if (follows) if (readAgain(app, op, call, read, ended)) |next_read| return next_read;
     }
     return end(op, call);
 }
@@ -881,18 +884,25 @@ fn readEnded(comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.
             return if (page.search != null or page.file != null) .search else .branch;
         },
         .@"Git.Reflog" => .reflog,
+        .@"Git.Files" => .tree,
+        .@"Git.FileContent" => .content,
+        .@"Git.Blame" => .blame,
         .@"Git.Issues" => .issues,
         else => null,
     };
 }
 
-/// The step that reads `read` again for a call of `op`; null where it is not wanted.
+/// The step that reads `read` again for a call of `op`, once `ended` did; null where it is not
+/// wanted. The file selected in the area Files is read right after its tree was read again, and its
+/// blame right after its content.
 fn readAgain(
     app: *const Window,
     comptime op: M.Operation,
     call: Rt.StepCall(op),
     comptime read: ReadAgain,
+    ended: ?ReadAgain,
 ) ?M.Next(op) {
+    if (comptime (read == .tree or read == .content or read == .blame) and !readsTreeAgain(op)) return null;
     return switch (read) {
         .diff => {
             if (comptime !readsAgain(op)) return null;
@@ -902,8 +912,24 @@ fn readAgain(
         .branch => branchAgain(op, call, app),
         .search => searchAgain(op, call, app),
         .reflog => reflogAgain(op, app),
+        .tree => .{ .@"Git.Files" = app.treeAgain() orelse return null },
+        .content => {
+            if (ended != .tree) return null;
+            return .{ .@"Git.FileContent" = Window.treeFileAgain(call.keep, app) orelse return null };
+        },
+        .blame => {
+            if (ended != .content) return null;
+            return .{ .@"Git.Blame" = Window.treeFileAgain(call.keep, app) orelse return null };
+        },
         .issues => issuesAgain(op, call),
     };
+}
+
+/// Whether a call of `op` reads the tree of the area Files, and its file selected, again after its
+/// status: the operations that list `Git.Files` among their effects, as `head_moves.effects` of the
+/// machine lists it. Showing the area reads its own, and so does a file selected.
+fn readsTreeAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.ShowFiles" and op != .@"Op.ShowFile" and @hasField(M.Next(op), "Git.Files");
 }
 
 /// HEAD's reflog read again after the status of a call that can have moved HEAD, or of a refresh,
@@ -1144,6 +1170,8 @@ fn stepFailed(
             (effect == .@"Git.Compare" and readsComparisonAgain(op)) or
             (effect == .@"Git.Log" and readsBranchAgain(op)) or
             (effect == .@"Git.Reflog" and readsReflogAgain(op)) or
+            ((effect == .@"Git.Files" or effect == .@"Git.FileContent" or effect == .@"Git.Blame") and
+                readsTreeAgain(op)) or
             (effect == .@"Git.Issues" and readsIssuesAgain(op));
         if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
@@ -1293,10 +1321,12 @@ fn stopped(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op), 
 }
 
 /// Whether the step of the name `name` is a read that follows a call's commands: the status, the
-/// diff shown, the comparison, the history, the reflog, the issues and the commits related to one.
+/// diff shown, the comparison, the history, the reflog, the files of the area Files, the issues and
+/// the commits related to one.
 fn readsOnly(comptime name: []const u8) bool {
     const reads = [_][]const u8{
-        "Git.Status", "Git.Diff", "Git.Log", "Git.Compare", "Git.Reflog", "Git.Issues", "Git.IssueCommits",
+        "Git.Status",      "Git.Diff",  "Git.Log",    "Git.Compare",      "Git.Reflog", "Git.Files",
+        "Git.FileContent", "Git.Blame", "Git.Issues", "Git.IssueCommits",
     };
     for (reads) |read| {
         if (std.mem.eql(u8, name, read)) return true;
