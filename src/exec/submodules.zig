@@ -1,6 +1,6 @@
 //! The executors of submodules: one updated from its row's menu, and those a checkout and a pull
-//! bring along to the commits the repository records for them, as GitHub Desktop and
-//! `git pull --recurse-submodules` do (docs/decisions.md). Each runs in the working tree of its
+//! bring along and a discard sets back to the commits the repository records for them, as GitHub
+//! Desktop and `git pull --recurse-submodules` do (docs/decisions.md). Each runs in the working tree of its
 //! call; what a checkout and a pull run does nothing where the working tree has no `.gitmodules`.
 //! git may clone a submodule or fetch its commits from its remote on the way, so a failure is the
 //! remote's (`Run.talk`).
@@ -35,6 +35,19 @@ pub fn bringAlong(r: *Run, how: Update) git.Error!void {
         .rebase => "--rebase",
     };
     _ = try r.talk(&.{ "submodule", "update", "--recursive", mode });
+}
+
+/// Checks out in the submodules of the working tree `r` runs in, those within them too, the commit
+/// recorded, throwing away the changes of their working trees, after a discard, as GitHub Desktop's
+/// `resetSubmodulePaths` runs it: the one at `path`, or all of them. A path that is no submodule, and
+/// one not initialized, are left as they are, as git does.
+pub fn reset(r: *Run, path: ?[]const u8) git.Error!void {
+    if (!try hasSubmodules(r)) return;
+    if (path) |one| {
+        _ = try r.out(&.{ git.literal, "submodule", "update", "--recursive", "--force", "--", one });
+    } else {
+        _ = try r.out(&.{ "submodule", "update", "--recursive", "--force" });
+    }
 }
 
 /// Updates the submodule at `request.path` of the working tree of the call's subject: cloned where

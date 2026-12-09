@@ -8567,6 +8567,46 @@ test "a submodule update clones one not initialized, and a submodule is removed 
     try expectEqual(.current, (try s.status(repo)).submodules[0].state);
 }
 
+test "discarding a submodule's change checks out the commit recorded in it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try allowLocalSubmodules(s);
+    _ = try s.init("core");
+    try s.commitFile("core", "core.txt", "one\n", "Core one");
+    const first = try headOf(s, "core");
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    _ = try s.git("work", &.{ "submodule", "add", "--quiet", "--", try s.path("core"), "libs/core" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add core" });
+
+    // Another commit in it, the change of the file it is: the discard of the file goes back.
+    try s.commitFile("work/libs/core", "core.txt", "two\n", "Core two");
+    try expectEqual(.newCommits, (try s.status(repo)).submodules[0].state);
+    try s.call(.@"Git.ResetIndex", repo, .{ .path = "libs/core" });
+    try s.call(.@"Git.RestoreFile", repo, .{ .path = "libs/core" });
+    try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+    try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
+    try expectEqual(0, (try s.status(repo)).changes.len);
+
+    // Staged, the same.
+    _ = try s.git("work/libs/core", &.{ "switch", "--quiet", "--detach", "HEAD@{1}" });
+    _ = try s.git("work", &.{ "add", "--", "libs/core" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .path = "libs/core" });
+    try s.call(.@"Git.RestoreFile", repo, .{ .path = "libs/core" });
+    try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+    try expectEqual(0, (try s.status(repo)).changes.len);
+
+    // All changes discarded: the submodule's commit and the changes of its working tree.
+    _ = try s.git("work/libs/core", &.{ "switch", "--quiet", "--detach", "HEAD@{1}" });
+    try s.write("work/libs/core/core.txt", "changed\n");
+    try s.write("work/a.txt", "changed\n");
+    try s.call(.@"Git.ResetHard", repo, {});
+    try s.call(.@"Git.Clean", repo, .{});
+    try expectEqualStrings(first, try headOf(s, "work/libs/core"));
+    try expectEqualStrings("one\n", try s.read("work/libs/core/core.txt"));
+    try expectEqual(0, (try s.status(repo)).changes.len);
+}
+
 // ---- Git LFS ----
 
 /// The repository `name`, whose files `*.bin` are stored with Git LFS, set up by the harness with

@@ -823,9 +823,11 @@ How an executor works:
   ([ADR 0253](adr/0253-a-tag-made-in-gitdesk-waits-for-the-next-push.md)).
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
   last commit has is restored from it, and a new one deleted, as the status the model holds
-  says. Lines and a hunk are a patch of the diff shown that `Git.Apply` takes back out of the
-  working tree with `git apply --reverse`, leaving the index; rows that hold every changed line
-  of a file discard the file (ADR 0113).
+  says. A submodule restored, or every one where all changes go, checks out the commit
+  recorded, its own changes thrown away, with `git submodule update --recursive --force`, as
+  GitHub Desktop does ([decisions](decisions.md)). Lines and a hunk are a patch of the diff
+  shown that `Git.Apply` takes back out of the working tree with `git apply --reverse`, leaving
+  the index; rows that hold every changed line of a file discard the file (ADR 0113).
 - **Told to stop**, by a cancel, the close of its call's window or a quit, and as it starts
   where its call asked for it while it stops
   ([ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)), an

@@ -592,7 +592,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   brings it back to the commit recorded, Remove… removes one, and a double click or Open in New
   Window opens one in a window of its own, the group's button and Repository › Add Submodule…
   adding one by its URL and its path; a clone, a pull and a checkout bring them along
-  to the commits recorded, as GitHub Desktop does ([decisions](docs/decisions.md)); a
+  to the commits recorded, and a discard of a submodule's change brings it back, as GitHub
+  Desktop does ([decisions](docs/decisions.md)); a
   toolbar of one section beside the sidebar's
   ([ADR 0219](docs/adr/index.md#0219)), whose items
   give way to the system's overflow menu as the window narrows: the

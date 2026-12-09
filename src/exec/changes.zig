@@ -13,6 +13,7 @@ const history_of = @import("history.zig");
 const what_waits = @import("waiting.zig");
 const patch_of = @import("patch.zig");
 const stash_of = @import("stash.zig");
+const submodules = @import("submodules.zig");
 const diff_syntax = @import("diff_syntax.zig");
 const images = @import("images.zig");
 const signing = @import("signing.zig");
@@ -597,13 +598,14 @@ pub fn undoFirstCommit(work: *Work, sha: []const u8) !void {
 
 // ---- discarding ----
 
-/// Sets the index and the tracked files back to the last commit: nothing is
-/// tracked on a branch without one.
+/// Sets the index and the tracked files back to the last commit, and the submodules to the commits
+/// it records: nothing is tracked on a branch without one.
 pub fn resetHard(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
     if (try hasHead(r)) {
         _ = try r.out(&.{ "reset", "--quiet", "--hard", "HEAD" });
+        try submodules.reset(r, null);
     } else {
         _ = try r.out(&.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", "." });
     }
@@ -619,10 +621,12 @@ pub fn clean(work: *Work, path: ?[]const u8) !void {
     }
 }
 
-/// The file at `path` as the last commit has it.
+/// The file at `path` as the last commit has it; a submodule there checks out the commit it
+/// records.
 pub fn restoreFile(work: *Work, path: []const u8) !void {
     try work.inSubject();
     _ = try work.run.out(&.{ literal, "checkout", "--quiet", "HEAD", "--", path });
+    try submodules.reset(&work.run, path);
 }
 
 // ---- files ----
