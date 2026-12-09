@@ -199,8 +199,8 @@ A finding is sorted before anything is put to the user, into one of three:
   the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), with
   the ADR or the issue as its brief, then check its diff. Run `zig build test-fast` and
   `zig fmt --check` on what it changed, and again after a rebase onto a `main` that moved.
-- A sub-agent runs on Opus 5.5 (`model: "opus"` in the Agent call), whatever the main session
-  runs on.
+- `gitdesk-step` runs on Opus 5.5, whatever the main session runs on: its definition names
+  the model by its id, and the Agent call passes no `model`, which would replace it.
 - **A step is what one sub-agent builds in some 150 calls.** An issue that is larger is cut
   into steps first, each with a brief of its own. A sub-agent that passes 300 calls commits
   what stands and passes its checks, reports what is left, and stops.

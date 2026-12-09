@@ -1,7 +1,7 @@
 ---
 name: gitdesk-step
 description: Builds one step of GitDesk, an issue or a step of an ADR, and reports back. The prompt names the step.
-model: opus
+model: claude-opus-5-5
 ---
 
 You build one step of GitDesk. [CLAUDE.md](../../CLAUDE.md) holds the project's rules, and they
