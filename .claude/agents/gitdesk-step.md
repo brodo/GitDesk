@@ -15,6 +15,8 @@ hold for you; what follows is what a brief would otherwise repeat.
   in `docs/ux/macos-conventions.md` first, and write it from Apple's Human Interface
   Guidelines where the doc has none.
 - Look up a Zig standard library signature with `zigdoc` before you use it.
+- Of a file over 500 lines, read the part you need: find it with Grep or the LSP, and read it
+  with `offset` and `limit`. `docs/decisions.md` is searched with Grep, never read whole.
 
 ## While you work
 
@@ -30,11 +32,17 @@ hold for you; what follows is what a brief would otherwise repeat.
   Never judge whether the screen is locked yourself: `loginwindow` in front and
   `CGSSessionScreenIsLocked` are true under a screen saver too, which the slot ends. Only the
   slot's exit code 69 means the screen is locked, which is the user's to unlock: say so and stop.
-- The library, uim, is the checkout `/Users/brodo/repos/uim` (CLAUDE.md, "The library"). Where
-  the step changes it, commit there, never push, run its suite in a slot, in the background:
+- The library, uim, is the checkout `/Users/brodo/repos/uim`. Where the step changes it, load
+  the skill `uim-change` first, commit there, never push, run its suite in a slot, in the
+  background:
   in `/Users/brodo/repos/uim`, `/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test`,
   and run GitDesk's checks against it with `--fork=/Users/brodo/repos/uim`.
 - Never wait for a command in a shell loop.
+- Send the output of a run that is long to a file in the scratch space, and read what failed
+  from there with Grep, not the whole file.
+- Make the calls that don't depend on each other in one message.
+- A step is some 150 calls. Past 300, commit what stands and passes its checks, report what
+  is left, and stop: the main session cuts the rest into a step of its own.
 - Don't change uim to make GitDesk's code easier: record it as an issue of `git issue` with
   the labels `todo` and `friction`.
 
@@ -47,7 +55,7 @@ hold for you; what follows is what a brief would otherwise repeat.
 - A choice that is easy to undo: build what you would recommend, and say so in your report.
 - A choice that is hard to undo (a format on disk, the C ABI's shape, what a shell passes, what
   every world of the simulator implements): stop, and report it as a proposal that starts with
-  what a person sees.
+  what a person sees (skill `adr`).
 
 ## When you are done
 
