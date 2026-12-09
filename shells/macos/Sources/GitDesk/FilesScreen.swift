@@ -10,9 +10,7 @@ import CGitDesk
 import UniformTypeIdentifiers
 
 @MainActor
-final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineViewDelegate,
-    NSTableViewDataSource, NSTableViewDelegate
-{
+final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineViewDelegate {
     /// The lines are read from the core this many at a time.
     private static let chunk = 2000
     private let listPane = NSView()
@@ -37,8 +35,8 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     private let name = headerLabel("files.name")
     private let blameNote = headerLabel("files.blameNote")
     private let fileHeader: NSView
-    private let linesScroll = NSScrollView()
-    private let lines = NSTableView()
+    /// The lines of the file, beside their gutter.
+    private let lines = FileLinesView()
     private let placeholder = label()
     private let placeholderView = NSView()
     /// The rows of the tree, as the model lists them, a folder before what it holds.
@@ -55,8 +53,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     private var expanded: Set<String> = []
     /// The row of the file selected as last drawn: its folders open where it is newly selected.
     private var marked: String?
-    /// The lines of the file shown, and what they were made of.
-    private var fileLines: [FileLine] = []
+    /// What the lines of the file shown were made of.
     private var linesShown: UInt64?
     /// The selection or the folders open are being set from an event, not by the user.
     private var applying = false
@@ -154,30 +151,8 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         name.textColor = .labelColor
         name.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         blameNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        for (id, width) in [("blame", BlameCell.width), ("number", 44), ("text", 100)] as [(String, CGFloat)] {
-            let column = NSTableColumn(identifier: .init(id))
-            column.width = width
-            column.resizingMask = id == "text" ? .autoresizingMask : []
-            lines.addTableColumn(column)
-        }
-        lines.headerView = nil
-        lines.style = .plain
-        lines.rowHeight = FilesScreen.rowHeight
-        lines.intercellSpacing = .zero
-        // The text's column fills the width the others leave, and is as wide as its widest line.
-        lines.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
-        lines.selectionHighlightStyle = .none
-        lines.gridStyleMask = []
-        lines.usesAutomaticRowHeights = false
-        lines.dataSource = self
-        lines.delegate = self
-        lines.setAccessibilityIdentifier("files.lines")
-        linesScroll.documentView = lines
-        linesScroll.hasVerticalScroller = true
-        linesScroll.hasHorizontalScroller = true
-        linesScroll.autohidesScrollers = true
-        linesScroll.borderType = .noBorder
-        linesScroll.backgroundColor = .textBackgroundColor
+        lines.gutter.picked = { [weak self] sha in self?.showCommit(sha) }
+        let linesScroll = lines.scroll
 
         let right = column([notice.view, fileHeader, linesScroll], spacing: 0)
         for part in [notice.view, fileHeader, linesScroll] {
@@ -213,9 +188,6 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             middle.widthAnchor.constraint(lessThanOrEqualTo: placeholderView.widthAnchor, constant: -40),
         ])
     }
-
-    /// How tall a line is, as a line of a diff.
-    static let rowHeight: CGFloat = DiffLines.rowHeight
 
     var content: ScreenContent {
         .panes(list: listPane, detail: detailPane, leastList: 220, leastDetail: 480)
@@ -309,18 +281,17 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
     private func showFile(_ model: gd_FilesModel) {
         guard model.file.tag == GD_FileArea_lines, let file = model.file.lines?.pointee else {
             fileHeader.isHidden = true
-            linesScroll.isHidden = true
+            lines.scroll.isHidden = true
             placeholderView.isHidden = false
             placeholder.stringValue = text(gd_FileArea_text(model.file.tag))
             if linesShown != nil {
                 linesShown = nil
-                fileLines = []
-                lines.reloadData()
+                lines.show([])
             }
             return
         }
         fileHeader.isHidden = false
-        linesScroll.isHidden = false
+        lines.scroll.isHidden = false
         placeholderView.isHidden = true
         let folderSaid = optional(file.has_folder, file.folder)
         folder.stringValue = folderSaid.map { $0 + "/" } ?? ""
@@ -333,14 +304,13 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         let firstShown = linesShown == nil
         linesShown = file.rowsKey
         readLines(Int(file.lines))
-        if firstShown { lines.scrollRowToVisible(0) }
+        if firstShown { lines.top() }
     }
 
     /// Reads the lines of the file shown anew, `count` of them, and draws them.
     private func readLines(_ count: Int) {
         var read: [FileLine] = []
         read.reserveCapacity(count)
-        var widest = 0
         var offset = 0
         while offset < count {
             guard let range = core.fileLineRows(offset: offset, limit: Self.chunk) else {
@@ -349,20 +319,10 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             }
             let items = list(gd_items_fileLines(range.c), range.c.pointee.items_len)
             if items.isEmpty { break }
-            for item in items {
-                let line = FilesScreen.line(item)
-                widest = max(widest, line.text.length)
-                read.append(line)
-            }
+            read.append(contentsOf: items.map(FilesScreen.line))
             offset += items.count
         }
-        fileLines = read
-        // The text's column is as wide as its widest line, which scrolls sideways.
-        let advance = ("0" as NSString).size(withAttributes: [.font: DiffLines.font]).width
-        let text = lines.tableColumns[2]
-        text.minWidth = CGFloat(widest) * advance + 2 * DiffLines.pad
-        text.width = max(text.minWidth, linesScroll.contentView.bounds.width - BlameCell.width - 44)
-        lines.reloadData()
+        lines.show(read)
     }
 
     /// A line of the core's, its text coloured by its language.
@@ -371,9 +331,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
             UnsafeBufferPointer(start: UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self), count: strlen($0))
         } ?? UnsafeBufferPointer(start: nil, count: 0)
         let string = String(decoding: bytes, as: UTF8.self)
-        let attributed = NSMutableAttributedString(string: string, attributes: [
-            .font: DiffLines.font, .foregroundColor: NSColor.labelColor,
-        ])
+        let attributed = NSMutableAttributedString(string: string, attributes: DiffLines.attributes)
         for part in list(row.syntax, row.syntax_len) {
             let start = Int(part.span.start)
             let end = Int(part.span.end)
@@ -493,30 +451,7 @@ final class FilesScreen: NSObject, Screen, NSOutlineViewDataSource, NSOutlineVie
         KeptRows.write(expanded, Self.key(repository))
     }
 
-    // ---- the lines ----
-
-    func numberOfRows(in table: NSTableView) -> Int {
-        table === lines ? fileLines.count : 0
-    }
-
-    func tableView(_ table: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        guard table === lines, row < fileLines.count, let column else { return nil }
-        let line = fileLines[row]
-        switch column.identifier.rawValue {
-        case "blame":
-            let cell = table.makeView(withIdentifier: BlameCell.id, owner: nil) as? BlameCell ?? BlameCell()
-            cell.show(line.blame, line: line.number) { [weak self] sha in self?.showCommit(sha) }
-            return cell
-        case "number":
-            let cell = table.makeView(withIdentifier: NumberCell.id, owner: nil) as? NumberCell ?? NumberCell()
-            cell.show(line.number)
-            return cell
-        default:
-            let cell = table.makeView(withIdentifier: LineCell.id, owner: nil) as? LineCell ?? LineCell()
-            cell.show(line.text, line: line.number)
-            return cell
-        }
-    }
+    // ---- the gutter ----
 
     private func showCommit(_ sha: String) {
         guard let shown, shown.can(GD_ACTION_files_blame_select) else { return }
@@ -578,8 +513,7 @@ final class TreeCell: NSTableCellView {
 
 /// The gutter of a line: who last changed it and when on the first line of a run of one commit,
 /// its short sha and summary on the second, a rule over the first; a click shows the commit.
-final class BlameCell: NSTableCellView {
-    static let id = NSUserInterfaceItemIdentifier("blame")
+final class BlameCell: NSView {
     static let width: CGFloat = 240
     private let button = NSButton(title: "", target: nil, action: nil)
     private let rule = separator(vertical: false)
@@ -588,7 +522,6 @@ final class BlameCell: NSTableCellView {
 
     init() {
         super.init(frame: .zero)
-        identifier = BlameCell.id
         wantsLayer = true
         button.isBordered = false
         button.alignment = .left
@@ -618,6 +551,10 @@ final class BlameCell: NSTableCellView {
         fatalError("not used")
     }
 
+    override var wantsUpdateLayer: Bool {
+        true
+    }
+
     override func updateLayer() {
         layer?.backgroundColor = NSColor.underPageBackgroundColor.withAlphaComponent(0.5).cgColor
     }
@@ -642,13 +579,11 @@ final class BlameCell: NSTableCellView {
 }
 
 /// The number of a line, in secondary text with digits of one width, at the trailing edge.
-final class NumberCell: NSTableCellView {
-    static let id = NSUserInterfaceItemIdentifier("lineNumber")
+final class NumberCell: NSView {
     private let number = NSTextField(labelWithString: "")
 
     init() {
         super.init(frame: .zero)
-        identifier = NumberCell.id
         number.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         number.textColor = .tertiaryLabelColor
         number.alignment = .right
@@ -668,35 +603,5 @@ final class NumberCell: NSTableCellView {
 
     func show(_ line: Int) {
         number.stringValue = String(line)
-    }
-}
-
-/// The text of a line, in the diff's font and its language's colours; its words can be selected.
-final class LineCell: NSTableCellView {
-    static let id = NSUserInterfaceItemIdentifier("lineText")
-    private let line = NSTextField(labelWithString: "")
-
-    init() {
-        super.init(frame: .zero)
-        identifier = LineCell.id
-        line.isSelectable = true
-        line.lineBreakMode = .byClipping
-        line.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(line)
-        NSLayoutConstraint.activate([
-            line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DiffLines.pad),
-            line.trailingAnchor.constraint(equalTo: trailingAnchor),
-            line.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder _: NSCoder) {
-        fatalError("not used")
-    }
-
-    func show(_ text: NSAttributedString, line number: Int) {
-        line.attributedStringValue = text
-        line.setAccessibilityIdentifier("line:\(number)")
     }
 }

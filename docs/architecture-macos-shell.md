@@ -66,7 +66,10 @@ Why: [ADR 0045](adr/index.md#0045).
     `CommitDetails.swift`, `Compare.swift` and `MovedCommits.swift`,
     `StashScreen.swift`, `CommittedFiles.swift`, the files of a commit or of the stash, and
     `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues, and `FilesScreen.swift`, the
-    area Files: the tree of a commit's files and the lines of one beside their commits
+    area Files: the tree of a commit's files and the lines of one beside their commits, with
+    `FileLines.swift`, the lines' text view, a line to a row (`RowLayout`), which selects, copies
+    and finds as a text view does, and its gutter of the commits and the numbers, the ruler of its
+    scroll view, whose cells are placed beside the lines in sight
   - the diff: `Diff.swift` (its pane), `DiffSides.swift` (a side, its scroll view and find bar),
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
     (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and

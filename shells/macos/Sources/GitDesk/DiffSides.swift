@@ -44,12 +44,20 @@ final class DiffSideView {
     }
 }
 
-/// The scroll view of a side of a diff, which holds the find bar of its text over the text and
-/// the gutter, and says when the bar shows, hides or changes its height. The bar hides as a
+/// The scroll view of a side of a diff, or of the lines of a file of the area Files, which holds
+/// the find bar of its text over the text and the gutter, and says when the bar shows, hides or
+/// changes its height. The bar hides as a
 /// person closes it, by Done or Escape: the focus goes back to the text, which the window would
 /// give to the next view in its key view loop.
 final class DiffScrollView: NSScrollView {
     var findBarChanged: (() -> Void)?
+    /// It laid out its parts again, as its size changed.
+    var tiled: (() -> Void)?
+
+    override func tile() {
+        super.tile()
+        tiled?()
+    }
 
     override var isFindBarVisible: Bool {
         willSet {
@@ -92,18 +100,23 @@ final class RowLayout: NSObject, @MainActor NSLayoutManagerDelegate {
     /// More of a text is laid out, as it scrolls into view or while the app is idle: its view
     /// widens to the widest line, once this layout is done.
     func layoutManager(_ layoutManager: NSLayoutManager, didCompleteLayoutFor _: NSTextContainer?, atEnd _: Bool) {
-        guard let text = layoutManager.firstTextView as? DiffTextView else { return }
+        guard let text = layoutManager.firstTextView as? RowText else { return }
         DispatchQueue.main.async { [weak text] in
-            guard let text else { return }
-            text.lines?.laidOut(text)
+            text?.laidOut()
         }
     }
+}
+
+/// A text laid out a row to a line (`RowLayout`), which widens to the widest line laid out.
+@MainActor
+protocol RowText: NSTextView {
+    func laidOut()
 }
 
 /// The text of a side of a diff, which can be selected and not edited. It sends what it selects to
 /// its `lines`, and shows what they say the core holds; it hands Copy, Select All and its menu to
 /// them, and draws under its text what they draw.
-final class DiffTextView: NSTextView {
+final class DiffTextView: NSTextView, RowText {
     weak var lines: DiffLines?
     let side: DiffSide
     /// While the core's selection is shown, or the text is replaced: what is selected then is not
@@ -139,6 +152,10 @@ final class DiffTextView: NSTextView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")
+    }
+
+    func laidOut() {
+        lines?.laidOut(self)
     }
 
     /// What is selected is sent once the selecting ends: a drag of the mouse sends where it let go,

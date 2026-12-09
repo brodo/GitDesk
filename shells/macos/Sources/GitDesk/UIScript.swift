@@ -735,6 +735,26 @@ final class UIScript {
         return points
     }
 
+    /// Where the line `number` of `view`, from 1, starts, or with `end` just past its end, in the
+    /// window; nil where the view doesn't show it.
+    private func linePoint(_ view: NSTextView, _ number: Int, end: Bool) -> NSPoint? {
+        guard let manager = view.layoutManager, number >= 1 else { return nil }
+        let string = view.string as NSString
+        var start = 0
+        for _ in 1 ..< number {
+            let next = string.range(of: "\n", range: NSRange(location: start, length: string.length - start))
+            if next.location == NSNotFound { return nil }
+            start = next.location + 1
+        }
+        guard start < string.length else { return nil }
+        let fragment = manager.lineFragmentUsedRect(forGlyphAt: manager.glyphIndexForCharacter(at: start),
+                                                    effectiveRange: nil)
+        let origin = view.textContainerOrigin
+        let at = NSPoint(x: origin.x + (end ? fragment.maxX + 4 : 1), y: origin.y + fragment.midY)
+        guard view.visibleRect.contains(at) else { return nil }
+        return view.convert(at, to: nil)
+    }
+
     /// Posts mouse events of `types` to `window`, at `points` in turn: the first event at the first
     /// point, the last at the last; each a click of `clicks`.
     private func post(_ types: [NSEvent.EventType], at points: [NSPoint], in window: NSWindow, clicks: Int = 1) {
@@ -1290,6 +1310,27 @@ final class UIScript {
                 post([.leftMouseDown] + points.dropFirst().map { _ in .leftMouseDragged } + [.leftMouseUp],
                      at: points, in: window)
             }
+        case "textline":
+            // The line of a text view whose number, from 1, starts `rest`, is the words after it.
+            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let number = parts.first.flatMap({ Int($0) }) else { fail("textline needs a line's number") }
+            guard let view = find(argument) as? NSTextView else { return retry("no text \(argument)") }
+            let shownLines = view.string.components(separatedBy: "\n")
+            let wanted = parts.count > 1 ? parts[1] : ""
+            let line = number >= 1 && number <= shownLines.count ? shownLines[number - 1] : nil
+            if line != wanted {
+                return retry("line \(number) of \(argument) is \"\(line ?? "none")\", not \"\(wanted)\"")
+            }
+        case "linedrag":
+            // A drag over a text view from the start of one line to the end of another, from 1.
+            let numbers = rest.split(separator: " ").compactMap { Int($0) }
+            guard numbers.count == 2 else { fail("linedrag needs two lines") }
+            guard let view = find(argument) as? NSTextView, let window = view.window else {
+                return retry("no text \(argument)")
+            }
+            guard let from = linePoint(view, numbers[0], end: false), let to = linePoint(view, numbers[1], end: true)
+            else { return retry("\(argument) does not show the lines \(rest)") }
+            post([.leftMouseDown, .leftMouseDragged, .leftMouseUp], at: [from, to], in: window)
         case "textselected", "textunselected":
             guard let lines = find(argument) as? DiffLines, let (row, side, _) = UIScript.sideOf(Substring(rest)) else {
                 return retry("no diff \(argument)")

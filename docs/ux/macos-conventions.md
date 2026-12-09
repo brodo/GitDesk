@@ -850,11 +850,17 @@ hold the file selected open as it is selected. A click on a file shows it in the
 click opens its menu (["Context menus"](#context-menus)).
 
 The detail is the file selected, its folder in secondary text and its name over its lines, and
-the lines in a table of three columns that scrolls both ways: the gutter of the commits, 240
-points, its fill the page's background under the text's; the line's number, in tertiary text
-with digits of one width, at its trailing edge; and the line, in the diff's monospaced font, 20
-points a row, coloured by its language as the diff is (["The colours of a diff's
-text"](#the-colours-of-a-diffs-text)). In the gutter, a run of lines of one commit says who wrote
+the lines in one text view that scrolls both ways, beside a gutter that stays as it scrolls
+sideways, as a side of a diff has its gutter: in the gutter the commits, 240 points, their fill the
+page's background under the text's, and the line's number, in tertiary text with digits of one
+width, at its trailing edge; then the lines, in the diff's monospaced font, 20 points a row,
+coloured by their language as the diff is (["The colours of a diff's
+text"](#the-colours-of-a-diffs-text)). The text selects characters as a text view does (see
+[Selecting and copying a diff's text](#selecting-and-copying-a-diffs-text)), across lines too,
+never the gutter; Edit › Copy copies the characters selected, Select All selects every line, and
+Edit › Find finds in the platform's find bar over the lines (see
+[Finding in a view of text](#finding-in-a-view-of-text)), all the text view's own, as the lines
+are the file's text and nothing else. In the gutter, a run of lines of one commit says who wrote
 it and when on its first line ("Ada Lovelace · 3 days ago"), its short sha and summary on its
 second, nothing on the rest, in small secondary text, with a rule over the run where it starts, as
 Tower's column has its runs and Xcode's Authors view its blocks; the help of each line of the run
@@ -863,8 +869,7 @@ gutter of a run shows its commit selected in the history, as a click on Tower's 
 commit. While the commits are read the header says "Loading the blame…" at its trailing end, and
 the lines show without them. A file that is not text, or larger than 1 MiB, or empty, shows the
 core's sentence of why, in secondary text in the middle of the detail under the icon of Files, as
-the reflog's placeholder does. The words of a line can be selected and copied, a line at a time
-(a selection across lines is the gap of issue ab16c95).
+the reflog's placeholder does.
 
 View Repository at Commit, in a commit's menu and the Commit menu, shows the area Files at that
 commit, as Tower's Historic File Trees opens a commit's tree: its tree, and a file's lines with

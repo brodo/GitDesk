@@ -77,8 +77,9 @@
 #                        View's checked item and shown again
 #   files               the area Files: the tree of the last commit, a folder opened, a file's
 #                        lines coloured beside the commits that last changed them, light and dark,
-#                        a binary file's sentence, and the menu of a file, whose Show File History
-#                        shows its history
+#                        two lines selected by a drag and copied, found in the find bar over them,
+#                        a binary file's sentence, and
+#                        the menu of a file, whose Show File History shows its history
 #   blame                a file of a repository named from outside, as `gitdesk blame` names it,
 #                        shown in the area Files, and a click in its gutter, which shows the
 #                        commit selected in the history
@@ -2115,12 +2116,24 @@ rows files.tree 6
 select treeFile:src/app.js
 expect files.name app.js
 expect files.folder src/
-expect line:2 function two() {
+textline files.lines 2 function two() {
 wait blame:1
 expect blame:1 Ada Lovelace
 expect blame:2 Add the app
 help blame:3 Add the app
 $(light_and_dark $out/files-2-file $out/files-2a-file-dark)
+# A drag from the first line to the end of the second selects across them, beside their gutter;
+# Copy copies the two lines.
+run printf nothing | pbcopy
+linedrag files.lines 1 2
+key cmd+c
+pasteboard const one = 1;\nfunction two() {
+snapshot $out/files-2b-selection
+# Edit › Find… opens the find bar over the lines, which finds as a person types.
+menubar menubar.edit.find
+findtype two
+snapshot $out/files-2c-find
+key escape
 select treeFile:logo.bin
 expect files.placeholder This is a binary file
 snapshot $out/files-3-binary
@@ -2151,7 +2164,7 @@ rows changes.files 1
 handed x-gitdesk://open?path=$tmp/repo/lines.txt&show=blame
 wait files.lines
 expect files.name lines.txt
-expect line:5 6
+textline files.lines 5 6
 wait blame:1
 expect blame:2 Add lines
 help blame:3 Add lines
@@ -2187,14 +2200,14 @@ wait files.tree
 expect files.atCommit Files of $short Add lines
 expect files.end Show Current Files
 select treeFile:lines.txt
-expect line:5 5
+textline files.lines 5 5
 wait blame:1
 expect blame:2 Add lines
 $(light_and_dark $out/files-at-commit-2-file $out/files-at-commit-2a-file-dark)
 click files.end
 gone files.atCommit
 expect files.name lines.txt
-expect line:5 6
+textline files.lines 5 6
 snapshot $out/files-at-commit-3-current
 quit
 SCRIPT
