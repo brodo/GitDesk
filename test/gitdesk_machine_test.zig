@@ -447,10 +447,10 @@ const World = struct {
     }
 };
 
-// The stash requires a stash, and leads to the changes, which require the repository. The menu of
-// a file, of a commit, of a file of the area Files and of a diff's gutter requires the repository
-// and the row it is of. The
-// Reflog requires the repository and the settings that show it, and leads to the history.
+// The stash requires a stash, and leads to the changes, which require the repository; the menu of
+// a file of it requires a stash too. The menu of a file, of a commit, of a file of the area Files and of a diff's
+// gutter requires the repository and the row it is of. The Reflog and the Issues require the
+// repository and the settings that show them, and lead to the history and the changes.
 test "a view that shows the repository requires it, and is left where it is gone" {
     inline for (gitdesk.machine.views) |v| {
         const view = @field(g.View, @tagName(v.name));
@@ -460,7 +460,8 @@ test "a view that shows the repository requires it, and is left where it is gone
                 return error.TestExpectedRequires;
             };
             const holds = switch (view) {
-                .StashView => .hasStash,
+                .StashView, .StashFileContextMenu => .hasStash,
+                .IssuesView => .issuesShown,
                 .ChangedFileContextMenu => .changedFileListed,
                 .CommittedFileContextMenu => .commitFileListed,
                 .CommitContextMenu => .commitListed,

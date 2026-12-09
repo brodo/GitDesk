@@ -106,11 +106,13 @@ test "a branch renamed keeps its pin, and one deleted loses it" {
     j.send(.@"branch.rename.open", {});
     j.edit(.{ .RenameBranchDialog = .{ .name = "release/2026-12-1" } });
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.RenameBranch", .{ .@"Git.BranchRename" = {} });
+    // Each step's report that comes a second time, late, is refused.
+    try j.answerTwice(.@"Op.RenameBranch", .{ .@"Git.BranchRename" = {} });
     const renamed = try j.step(.@"Op.RenameBranch", .@"State.PinnedBranches");
     try expectEqual(2, renamed.branches.len);
     try expectEqualStrings("feature-x", renamed.branches[0]);
     try expectEqualStrings("release/2026-12-1", renamed.branches[1]);
+    try j.answerTwice(.@"Op.RenameBranch", .{ .@"State.PinnedBranches" = {} });
     const after: []const []const u8 = &.{ "main", "feature-x", "release/2026-12-1", "release/2027-01" };
     try j.finishWith(.@"Op.RenameBranch", j.status(.{ .branches = after }));
     try expectEqualStrings("release/2026-12-1", (try sidebar(j)).pinnedBranches[1].name);

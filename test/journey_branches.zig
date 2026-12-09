@@ -1705,6 +1705,8 @@ test "a changed file is stashed alone, and a file of the stash restored with the
     try j.expectView(.StashFileContextMenu);
     j.send(.@"stashFile.restore", {});
     try expectEqualStrings("app.js", (try j.step(.@"Op.RestoreStashFile", .@"Git.StashRestoreFile")).path);
+    // A second report of the restore comes late, and changes nothing.
+    try j.answerTwice(.@"Op.RestoreStashFile", .{ .@"Git.StashRestoreFile" = {} });
     try j.finishWith(.@"Op.RestoreStashFile", j.status(.{ .stash = true, .stashFiles = stashed }));
     try j.expectStack(&.{.StashView});
     j.send(.@"stashFile.select", .{ .path = "app.js" });
@@ -1751,6 +1753,70 @@ test "the files whose boxes are checked are stashed, the others left" {
     try j.expectView(.ConfirmOverwriteStashDialog);
     j.send(.@"dialog.submit", {});
     try expectPaths(&.{"notes.txt"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
+}
+
+test "under the stash and the menu of a file of it, the menu bar stashes the files checked and says why not" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const stashed = journey.app_js_modified;
+    // A repository with no remote, whose branch has a stash.
+    const no_remote = j.status(.{
+        .remote = false,
+        .remoteName = null,
+        .published = &.{},
+        .remotes = &.{},
+        .remoteBranches = &.{},
+        .stash = true,
+        .stashFiles = stashed,
+    });
+    j.notify(.{ .status = no_remote });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    j.send(.@"area.select", .{ .area = .stash });
+    try j.expectView(.StashView);
+    try expect(try j.can(.@"changes.stashChecked"));
+    j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
+    try j.expectView(.StashFileContextMenu);
+    try expectEqual(.noRemote, (try j.withheld(.@"remote.fetch")).?.reason.canFetch);
+    try expectEqual(.noRemote, (try j.withheld(.@"remote.pull")).?.reason.canPull);
+    // The branch has a stash: Stash Checked Files asks first, as it does from the changes.
+    j.send(.@"changes.stashChecked", {});
+    try j.expectView(.ConfirmOverwriteStashDialog);
+    j.send(.@"dialog.cancel", {});
+
+    // No file checked: neither the stash nor the menu of a file of it stashes.
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
+    j.send(.@"area.select", .{ .area = .stash });
+    try expectEqual(.noneChecked, (try j.withheld(.@"changes.stashChecked")).?.reason.checkedStashable);
+    j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
+    try expectEqual(.noneChecked, (try j.withheld(.@"changes.stashChecked")).?.reason.checkedStashable);
+    j.send(.dismiss, {});
+
+    // A merge that waits, with the stash of the branch: nothing is stashed or patched.
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
+    j.send(.@"area.select", .{ .area = .stash });
+    j.notify(.{ .status = j.status(.{
+        .stash = true,
+        .stashFiles = stashed,
+        .operation = .merge,
+        .mergedBranch = "feature-x",
+    }) });
+    j.send(.@"stashFile.contextMenu", .{ .path = "app.js" });
+    try j.expectView(.StashFileContextMenu);
+    try expectEqual(.waiting, (try j.withheld(.@"changes.stashAll")).?.reason.changesOnBranch);
+    try expectEqual(.waiting, (try j.withheld(.@"changes.stashChecked")).?.reason.checkedStashable);
+    try expectEqual(.waiting, (try j.withheld(.@"changes.createPatch")).?.reason.changesPatchable);
+    try expectEqual(.waiting, (try j.withheld(.@"changes.applyPatch")).?.reason.patchApplicable);
+    // A rebase that waits, of a branch checked out where it is: no branch is made.
+    j.notify(.{ .status = j.status(.{
+        .stash = true,
+        .stashFiles = stashed,
+        .operation = .rebase,
+        .rebasedBranch = "feature-x",
+    }) });
+    try j.expectView(.StashFileContextMenu);
+    try expectEqual(.rebasing, (try j.withheld(.@"branch.new.open")).?.reason.canCreateBranch);
 }
 
 /// That `paths` are `expected`, in order.

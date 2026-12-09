@@ -192,8 +192,9 @@ pub fn listedCommitFiles(app: *const Window) ?[]const t.ChangedFile {
 }
 
 /// The files the Reflog lists of the commit of the entry selected: those its diff named, while it
-/// shows them; null while it shows none.
+/// shows them; null while it shows none, or is not open.
 pub fn entryCommitFiles(app: *const Window) ?[]const t.ChangedFile {
+    if (!app.reflog_open) return null;
     return if (app.entryShowsSelectedCommit()) app.selection.commit_files.get() else null;
 }
 

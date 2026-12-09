@@ -177,6 +177,10 @@ pub const RestackWithheld = enum {
     upToDate,
 };
 
+/// What the app core holds keeps a restack from starting, of the reasons of `RestackWithheld`: those
+/// of the branch's line, where a repository is open and nothing waits.
+pub const RestackHeld = enum { noParent, inWorktree, upToDate };
+
 /// The condition `selectedCommitsReorderable`: a merge commit is among those selected or after
 /// them up to HEAD.
 pub const ReorderWithheld = enum {
@@ -361,8 +365,8 @@ pub const Repo = struct {
     /// current one) is the default branch.
     actsOnDefaultBranch: bool,
     /// What keeps a restack of the branch that branch actions act on from starting; null where
-    /// nothing does (`RestackWithheld`).
-    restack: ?RestackWithheld = null,
+    /// nothing does (`RestackHeld`).
+    restack: ?RestackHeld = null,
     /// A restack of that branch writes again a branch of its line that a remote has: it warns of
     /// the force push it requires.
     restackRewritesUpstream: bool = false,

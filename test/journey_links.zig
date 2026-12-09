@@ -307,6 +307,12 @@ test "a commit an issue lists is selected in the history, by a search of its sha
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .issues });
     j.send(.@"issue.select", .{ .issue = linked_id });
+    // A search that fails lists none of its commits.
+    try j.fail(.@"Op.ReadIssueCommits", .{ .name = .@"Git.Failed", .cause = "git log failed" });
+    try expectEqual(0, (try j.modelOf(.IssuesView)).issue.?.commits.len);
+    j.send(.@"issue.select", .{ .issue = mirrored_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    j.send(.@"issue.select", .{ .issue = linked_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{ .commits = &.{ linked[0], older } } });
 
     // A commit it doesn't list selects nothing, and says nothing.
@@ -321,6 +327,11 @@ test "a commit an issue lists is selected in the history, by a search of its sha
     j.send(.@"file.history", {});
     try j.answer(.@"Op.ShowFileHistory", .{ .@"Git.Log" = .{ .commits = &.{linked[0]}, .total = 1 } });
     try expectEqualStrings("History of app.js", (try j.modelOf(.HistoryView)).fileHistory.?);
+    // The menu of a commit of a file's history edits no message: the list is no branch's.
+    j.send(.@"commit.contextMenu", .{ .sha = linked[0].sha });
+    const held = (try j.withheld(.@"commit.editMessage")) orelse return error.TestExpectedWithheld;
+    try expectEqual(journey.M.reasonOf(.canEditMessage, .fileHistory), held.reason);
+    j.send(.dismiss, {});
     j.send(.@"area.select", .{ .area = .issues });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{ .commits = &.{ linked[0], older } } });
 

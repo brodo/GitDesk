@@ -271,6 +271,33 @@ test "the diff of an image shows its versions, compared as the tabs over them ch
     try expectEqual(0, j.unresolved());
 }
 
+test "the image of a commit's file and of the stash's are compared as a change's is" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const image: t.Image = .{ .format = .png, .base64 = "iVBORw0KGgo=", .bytes = 8, .key = 8 };
+    const shown: t.LoadedDiff = .{ .path = "logo.png", .content = .image, .oldImage = image, .newImage = image };
+    const logo: []const t.ChangedFile = &.{.{ .path = "logo.png", .kind = .modified }};
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = logo } }, j.status(.{}));
+    j.send(.@"commitFile.select", .{ .path = "logo.png" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = shown }, j.status(.{}));
+    try expectEqual(.twoUp, (try j.modelOf(.HistoryView)).diff.image.compare);
+    j.send(.@"diff.image.compare", .{ .compare = .swipe });
+    try j.finishWith(.@"Op.CompareImages", j.status(.{}));
+    try expectEqual(.swipe, (try j.modelOf(.HistoryView)).diff.image.compare);
+
+    const status = j.status(.{ .stash = true, .stashFiles = logo });
+    j.notify(.{ .status = status });
+    j.send(.@"area.select", .{ .area = .stash });
+    j.send(.@"stashFile.select", .{ .path = "logo.png" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = shown }, status);
+    try j.expectStack(&.{.StashView});
+    j.send(.@"diff.image.compare", .{ .compare = .onionSkin });
+    try j.finishWith(.@"Op.CompareImages", status);
+    try expectEqual(.onionSkin, (try j.modelOf(.StashView)).diff.image.compare);
+}
+
 test "the images are compared as the saved state says at the start, and as before where saving fails" {
     const j = try Journey.start(.{
         .diff = .{ .layout = .unified, .hideWhitespace = false, .imageCompare = .difference },
@@ -1769,6 +1796,8 @@ test "undoing the first commit of a branch leaves it without a commit, the files
     alone.tip = .unborn;
     alone.commits = &.{};
     alone.totalCommits = 0;
+    // A second report of the undo comes late, and changes nothing.
+    try j.answerTwice(.@"Op.UndoCommit", .{ .@"Git.UndoFirstCommit" = {} });
     try j.finishWith(.@"Op.UndoCommit", j.status(alone));
     try j.expectStack(&.{.ChangesView});
     const form = (try j.form(.CommitMessageForm)).fields;
@@ -2060,6 +2089,8 @@ test "the path of a context menu reaches the discard" {
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
     try expectEqualStrings("app.js", (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFile")).path);
+    // A second report of the restore comes late, and changes nothing.
+    try j.answerTwice(.@"Op.DiscardChanges", .{ .@"Git.RestoreFile" = {} });
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
 }
 

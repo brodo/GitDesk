@@ -183,7 +183,7 @@ pub fn restackLine(app: *const Window, a: Allocator, branch: []const u8) []const
 /// branch of its line checked out in another worktree, which git's rebase can't check out, or
 /// every branch of it on its parent's tip, at the commit it was last on its parent at; null where
 /// nothing does.
-pub fn restackWithheld(app: *const Window, branch: []const u8) ?t.RestackWithheld {
+pub fn restackWithheld(app: *const Window, branch: []const u8) ?t.RestackHeld {
     const s = app.st();
     var at = branch;
     if (parentOf(app, at) == null) return .noParent;

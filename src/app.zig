@@ -199,6 +199,9 @@ pub const Window = struct {
     /// was shown in it. The entry selected, by its place, which a read keeps where it holds it.
     reflog: Held(t.Reflog) = .{},
     reflog_selected: ?u32 = null,
+    /// The area Reflog is open in the window: the files of its entry are listed while it is, and
+    /// not while the history shows a list that lacks the entry's commit.
+    reflog_open: bool = false,
     /// The tree of the area Files and the file selected of it, read of the working tree open: none
     /// until the area was shown in it.
     files: area_files.FilesArea = .{},

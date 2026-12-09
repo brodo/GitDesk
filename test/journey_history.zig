@@ -1761,6 +1761,22 @@ test "an older commit's message edited over changes asks to stash them first; HE
     try j.expectStack(&.{.HistoryView});
 }
 
+test "while the last commit is amended, no fixup or squash of a commit is made" {
+    const head: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1 }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.amend", {});
+    try expect(j.state().repo.amending);
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{"c3"} });
+    try expectEqual(.amending, (try j.withheld(.@"commit.createFixup")).?.reason.canCommitFixup);
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    try expectEqual(.amending, (try j.withheld(.@"commit.createSquash")).?.reason.canCommitFixup);
+}
+
 test "a commit's menu commits the changes checked as its fixup or its squash, and Autosquash folds them in" {
     const j = try Journey.start(no_force_push_prompt);
     defer j.destroy();
@@ -1857,9 +1873,40 @@ test "a fixup is withheld without changes checked, and Autosquash over changes s
     const folds = (try j.request(.@"Op.StashAndAutosquash")).request.@"Op.StashAndAutosquash".folds;
     try expectEqualStrings("b2", folds[0].onto);
     try j.answer(.@"Op.StashAndAutosquash", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    // A second report of the autosquash comes late, and changes nothing.
+    try j.answerTwice(.@"Op.StashAndAutosquash", .{ .@"Git.Autosquash" = {} });
     try j.finishWith(.@"Op.StashAndAutosquash", j.status(.{}));
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Autosquash", .@"Git.StashPop", .@"Git.Status" });
     try j.expectStack(&.{.HistoryView});
+}
+
+test "Autosquash of commits not pushed over changes and a stash asks to stash and to overwrite it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 3, .totalCommits = 3, .stash = true, .commits = &.{
+        .{ .sha = "c3", .summary = "fixup! Add app.js", .pushed = false, .tags = &.{} },
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = false, .tags = &.{} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = false, .tags = &.{} },
+    } }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    // No commit is on the remote: no warning of a force push, the question of the stash at once.
+    j.send(.@"history.autosquash", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    j.send(.@"dialog.submit", {});
+    // The branch has a stash, which the new one would overwrite.
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndAutosquash", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    const stopped = j.status(.{
+        .changes = no_changes,
+        .stash = true,
+        .operation = .rebase,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndAutosquash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Autosquash", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
 }
 
 /// The commits moved by the keyboard and the commit their place is right before, the one of the
@@ -2471,6 +2518,8 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.revert", {});
     try expectEqualStrings("a1", (try j.request(.@"Op.RevertCommit")).request.@"Op.RevertCommit".sha);
+    // A second report of the revert comes late, and changes nothing.
+    try j.answerTwice(.@"Op.RevertCommit", .{ .@"Git.Revert" = {} });
     try j.finishWith(.@"Op.RevertCommit", j.status(.{ .ahead = 1 }));
 
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
@@ -3509,6 +3558,24 @@ test "the reflog lists where HEAD was, and an entry selected shows its commit an
     try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .changes = no_changes }));
     try expectEqual(0, j.unresolved());
     try expectEqualStrings("lost", (try j.modelOf(.ReflogView)).commit.?.sha);
+}
+
+test "the files of an entry's commit are listed in the Reflog, and not in a history that lacks it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const clean = j.status(.{ .changes = no_changes });
+    j.notify(.{ .status = clean });
+    j.send(.@"area.select", .{ .area = .reflog });
+    try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+    j.send(.@"reflog.entry.select", .{ .entry = 1 });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .files = journey.app_js_modified } }, clean);
+    try expectEqual(1, (try j.modelOf(.ReflogView)).files.?.len);
+    // The history of HEAD lists no commit `lost`, nor its files: a file of it has no menu.
+    j.send(.@"area.select", .{ .area = .history });
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(null, (try j.modelOf(.HistoryView)).files);
+    j.send(.@"commitFile.contextMenu", .{ .path = "app.js" });
+    try j.expectStack(&.{.HistoryView});
 }
 
 test "a commit made while the reflog was read reads it again, and one before it was read reads none" {

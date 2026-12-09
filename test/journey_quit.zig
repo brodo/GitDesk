@@ -159,7 +159,8 @@ test "a quit during the removal of the current repository forgets it once its fo
     try quit(j, &.{"/r/other"});
     try expect((try j.shown()).quit == .waiting);
     // The folder is in the trash: the saved state forgets the repository, and no status is read.
-    try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
+    // A second report of the trash comes late, and changes nothing.
+    try j.answerTwice(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/other", forget.repository);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });

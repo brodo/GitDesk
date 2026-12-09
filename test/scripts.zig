@@ -513,6 +513,16 @@ const diverged_over_stash: []const S.Step = &.{
     } },
 };
 
+/// Add Submodule… open with its URL and path written: its submit clones the submodule, which asks
+/// where a round aims it at a question, as a fetch does.
+const submodule_to_add: []const S.Step = &.{
+    .settle,
+    opened,
+    .{ .send = .{ .action = .@"submodule.add.open", .window = .Repository } },
+    .settle,
+    .{ .edit = .{ .fields = .{ .AddSubmoduleDialog = .{ .url = "https://example.com/ada/lib.git", .path = "lib" } } } },
+};
+
 pub const all = [_]S.Script{
     .{ .name = "the repository settings remove the remote", .steps = settings_without_url },
     .{ .name = "the repository settings give the repository its first remote", .steps = first_remote },
@@ -540,4 +550,5 @@ pub const all = [_]S.Script{
     .{ .name = "the history shows a description longer than its box", .steps = described_commit },
     .{ .name = "the filter hides the one changed file", .steps = filter_hides_the_one },
     .{ .name = "two branches changed app.js each its own way, over a stash", .steps = diverged_over_stash },
+    .{ .name = "Add Submodule… holds a URL and a path", .steps = submodule_to_add },
 };

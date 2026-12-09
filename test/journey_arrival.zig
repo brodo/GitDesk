@@ -190,6 +190,93 @@ test "a folder from the Dock opens as gitdesk does, and gitdesk clone opens Clon
     try expectEqualStrings("https://example.com/a.git", (try j.form(.CloneRepositoryDialog)).fields.source.?);
 }
 
+test "a folder from the Dock that git can't look into says why, and opens nothing" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    j.sendIn(null, .@"app.openFolder", .{ .path = "/r/locked" });
+    try j.fail(.@"Op.OpenFromOutside", .{ .name = .@"Git.Failed", .cause = "Permission denied" });
+    // It acted in no window: the app says it, over the window that is there.
+    try expect(j.last.?.app_error_model != null);
+    try expectEqual(1, j.windows().len);
+    try j.expectStack(&.{.NoRepositoriesView});
+    try expectEqual(0, j.unresolved());
+}
+
+/// Hands the folder of the repository open in `repository` to the app in the window `in`, and
+/// answers its `Git.Locate`: the window of the repository comes to the front as it is.
+fn handFolder(j: *Journey, in: u64, repository: u64) !void {
+    j.sendIn(in, .@"app.openFolder", .{ .path = demo });
+    try expectEqualStrings(demo, (try j.step(.@"Op.OpenFromOutside", .@"Git.Locate")).path);
+    try j.answer(.@"Op.OpenFromOutside", .{ .@"Git.Locate" = .{ .top = demo } });
+    try expectEqual(repository, j.window.?);
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "a folder from the Dock over About, Keyboard Shortcuts or the settings brings its window to the front" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const repository = j.window.?;
+    // About comes to the front as it was left, over the window of the repository.
+    j.send(.@"app.about.open", {});
+    try j.expectStack(&.{.AboutDialog});
+    try handFolder(j, j.window.?, repository);
+    j.send(.@"app.about.open", {});
+    j.send(.@"about.releaseNotes.open", {});
+    try j.expectStack(&.{ .AboutDialog, .ReleaseNotesDialog });
+    try handFolder(j, j.window.?, repository);
+    j.send(.@"app.about.open", {});
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"about.notices.open", {});
+    try j.expectStack(&.{ .AboutDialog, .ThirdPartyNoticesDialog });
+    try handFolder(j, j.window.?, repository);
+
+    j.send(.@"app.keyboardShortcuts.open", {});
+    try j.expectStack(&.{.KeyboardShortcutsDialog});
+    try handFolder(j, j.window.?, repository);
+
+    try j.openSettings(.{});
+    try handFolder(j, j.window.?, repository);
+    j.send(.@"app.settings.open", {});
+    j.send(.@"customTools.open", {});
+    try j.expectStack(&.{ .AppSettingsDialog, .CustomToolsDialog });
+    try handFolder(j, j.window.?, repository);
+}
+
+test "a folder from the Dock over the start's error offers to add the repository it holds" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try j.gitFound(journey.new_git);
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = "the settings can't be read" });
+    try j.expectView(.StartErrorView);
+    j.sendIn(j.window, .@"app.openFolder", .{ .path = demo });
+    try expectEqualStrings(demo, (try j.step(.@"Op.OpenFromOutside", .@"Git.Locate")).path);
+    try j.answer(.@"Op.OpenFromOutside", .{ .@"Git.Locate" = .{ .top = demo } });
+    // The start read no list of repositories, which knows none: the window adds it.
+    try expectEqual(1, j.windows().len);
+    try j.expectView(.AddLocalRepositoryDialog);
+    try expectEqualStrings(demo, (try j.form(.AddLocalRepositoryDialog)).fields.path.?);
+}
+
+test "a folder from the Dock over a repository gone opens its repository" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", demo };
+    saved.windows = &.{"/r/gone"};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    _ = try j.step(.@"Op.OpenWindow", .@"Git.Status");
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.expectView(.MissingRepositoryView);
+    j.sendIn(j.window, .@"app.openFolder", .{ .path = demo });
+    try expectEqualStrings(demo, (try j.step(.@"Op.OpenFromOutside", .@"Git.Locate")).path);
+    try j.answer(.@"Op.OpenFromOutside", .{ .@"Git.Locate" = .{ .top = demo } });
+    // A window of its own opens on it, beside the one whose repository is gone.
+    try expectEqual(2, j.windows().len);
+    try expectEqualStrings(demo, (try j.step(.@"Op.OpenWindow", .@"Git.Status")).worktree);
+}
+
 test "a URL the app can't read is the app's error" {
     const j = try Journey.start(.{});
     defer j.destroy();

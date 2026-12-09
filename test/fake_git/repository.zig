@@ -357,8 +357,8 @@ pub const Repo = struct {
     /// The linked worktrees, by their paths: of a main worktree, each a repository of the world
     /// whose `main` is this one; empty for a linked one.
     worktrees: std.ArrayList([]const u8) = .empty,
-    /// The submodules its working tree records, as `git submodule status` lists them; none in a
-    /// world the simulator makes, and those a test gives it.
+    /// The submodules its working tree records, as `git submodule status` lists them: those a
+    /// session added, `vendor/lib` in some worlds the simulator makes, and those a test gives it.
     submodules: std.ArrayList(t.SubmoduleInfo) = .empty,
     /// The main worktree a linked one belongs to; null for a main one. A linked worktree has a
     /// working tree, an index, a HEAD and what waits of its own.

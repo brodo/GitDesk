@@ -160,6 +160,8 @@ test "Finish Feature names the feature checked out, merges it into its base and 
     try expect(finish.deleteBranch);
     const finished: []const []const u8 = &.{ "main", "develop", "feature/api" };
     const after = j.status(.{ .branch = "develop", .branches = finished, .gitFlow = kept });
+    // A second report of the finish comes late, and changes nothing.
+    try j.answerTwice(.@"Op.FinishGitFlowBranch", .{ .@"Git.FinishGitFlowBranch" = {} });
     try j.finishWith(.@"Op.FinishGitFlowBranch", after);
     try j.expectStack(&.{.ChangesView});
     // On develop, of no kind, the item names no branch and is dimmed.
@@ -249,4 +251,18 @@ test "a Finish stopped by a conflict shows the conflicts, and a branch's menu fi
     const again = try j.step(.@"Op.FinishGitFlowBranch", .@"Git.FinishGitFlowBranch");
     try expectEqualStrings("bugfix/crash", again.branch);
     try expectEqualStrings("develop", again.base);
+}
+
+test "Finish of the branch checked out refuses a branch checked out elsewhere meanwhile, and says why" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const started: []const []const u8 = &.{ "main", "develop", "feature/login" };
+    j.notify(.{ .status = j.status(.{ .branch = "feature/login", .branches = started, .gitFlow = flow }) });
+    j.send(.@"gitflow.finish.open", {});
+    try j.expectStack(&.{ .ChangesView, .GitFlowFinishDialog });
+    // develop is checked out from the command line while the sheet is open: it finishes nothing.
+    j.notify(.{ .status = j.status(.{ .branch = "develop", .branches = started, .gitFlow = flow }) });
+    j.send(.@"dialog.submit", {});
+    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqual(0, j.unresolved());
 }

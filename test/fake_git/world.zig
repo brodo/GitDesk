@@ -656,8 +656,15 @@ pub const World = struct {
         const tip = tipOf(first).?;
         try setRef(a, &first.git.branches, "feature-x", tip);
         first.branch = "feature-x";
-        _ = try world.commitOn(first, "Commit 1 of feature-x", &.{"README.md"}, other_author);
+        const feature = try world.commitOn(first, "Commit 1 of feature-x", &.{"README.md"}, other_author);
         first.branch = "main";
+        // HEAD's reflog holds where it was: the clone, the commit of feature-x and main checked
+        // out again.
+        try first.reflog.appendSlice(a, &.{
+            .{ .sha = tip, .subject = "clone: from " ++ demo_url },
+            .{ .sha = feature.sha, .subject = "commit: Commit 1 of feature-x" },
+            .{ .sha = tip, .subject = "checkout: moving from feature-x to main" },
+        });
         try first.changes.append(a, .{ .path = "app.js", .kind = .modified });
         try first.changes.append(a, .{ .path = "notes.txt", .kind = .new });
         const origin = try world.makeRemote(demo_url);
@@ -956,6 +963,48 @@ pub const World = struct {
             try sim.commit();
             repo.git.issues = store;
         }
+        try world.workflows(repo);
+        // The folder `vendor/lib`, which the first commit records as a submodule, is one its
+        // working tree lists, cloned or not yet, now and then. Drawn apart, as the programs are.
+        var submodules_prng: std.Random.DefaultPrng = .init(world.seed ^ 0x9b05688c2b3e6c1f);
+        const sm = submodules_prng.random();
+        if (one(sm, 3)) try repo.submodules.append(a, .{
+            .path = "vendor/lib",
+            .sha = tipOf(repo) orelse "",
+            .state = if (sm.boolean()) .notInitialized else .current,
+        });
+    }
+
+    /// The branches of `repo` follow a workflow now and then, drawn apart as the programs are:
+    /// git-flow is set up, `develop` made from `main`, and now and then a feature started from it
+    /// checked out (docs/adr/0300-branches-follow-a-workflow.md); and `feature-x` is stacked on
+    /// `main` at the commit it was made on, which `main` has moved past now and then, so that a
+    /// restack is due, and is checked out in a linked worktree now and then
+    /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
+    fn workflows(world: *World, repo: *Repo) !void {
+        const a = world.w();
+        var prng: std.Random.DefaultPrng = .init(world.seed ^ 0x510e527fade682d1);
+        const r = prng.random();
+        const at_rest = repo.operation == null and repo.conflicts.items.len == 0;
+        if (one(r, 4)) if (refIn(repo.git.branches.items, "main")) |main| {
+            try setRef(a, &repo.git.branches, "develop", main);
+            repo.git.git_flow = .{ .production = "main", .development = "develop", .prefixes = .{} };
+            if (one(r, 2)) {
+                try setRef(a, &repo.git.branches, "feature/login", main);
+                try repo.git.flow_bases.append(a, .{ .branch = "feature/login", .base = "develop" });
+                if (at_rest and eql(repo.branch, "main")) repo.branch = "feature/login";
+            }
+        };
+        if (one(r, 3)) if (refIn(repo.git.branches.items, "feature-x")) |tip| {
+            const base = world.commitOf(tip).?.parents[0];
+            try repo_file.keepParent(world, repo.git, "feature-x", "main", base);
+            if (at_rest and eql(repo.branch, "main") and one(r, 2))
+                _ = try world.commitOn(repo, "Commit of main after feature-x", &.{"src/main.zig"}, world.madeBy(repo));
+            if (!eql(repo.branch, "feature-x") and one(r, 3)) if (world.find("/r/wt-1")) |linked| {
+                linked.branch = "feature-x";
+                linked.detached_at = "";
+            };
+        };
     }
 
     /// True one time in `n`.

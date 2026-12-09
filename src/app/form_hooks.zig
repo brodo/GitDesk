@@ -220,6 +220,7 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         },
         // The detail's form opens with no text edited (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .IssuesView => app.issues_area.editing = .empty,
+        .ReflogView => app.reflog_open = true,
         .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
         .RemoteBranchContextMenu => app.menu_remote_branch.set(app.gpa, params),
         .SwitchBranchDialog => app.switch_asked = true,
@@ -305,6 +306,7 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
         }
     }
     switch (view) {
+        .ReflogView => app.reflog_open = false,
         .BranchContextMenu => app.menu_branch.clear(),
         .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
         .RenameRemoteDialog, .EditRemoteUrlDialog => app.edited_remote.clear(),

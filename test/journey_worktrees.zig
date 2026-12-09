@@ -385,6 +385,8 @@ test "a worktree is added with a branch no worktree has checked out" {
     j.send(.@"dialog.submit", {});
     const added = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
     try expectEqualStrings("topic", added.branch);
+    // A second report of the worktree added comes late, and changes nothing.
+    try j.answerTwice(.@"Op.AddWorktree", .{ .@"Git.WorktreeAdd" = {} });
     try j.finishWith(.@"Op.AddWorktree", j.status(.{ .worktrees = &worktrees }));
 }
 
@@ -408,6 +410,8 @@ test "a worktree is removed by its own menu, after another's menu and as the lis
     j.send(.@"dialog.submit", {});
     const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
     try expectEqualStrings(review, removed.worktree);
+    // A second report of the removal comes late, and changes nothing.
+    try j.answerTwice(.@"Op.RemoveWorktree", .{ .@"Git.WorktreeRemove" = {} });
     try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = &.{ worktrees[0], worktrees[2] } }));
 }
 

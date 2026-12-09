@@ -91,6 +91,37 @@ fn rowOf(comptime path: []const u8) t.Submodule {
     return .{ .submodule = path, .repository = journey.demo ++ "/" ++ path };
 }
 
+test "an update of a submodule asks with the dialog of each of git's questions, answered or cancelled" {
+    const host: t.GitPrompt = .{ .host = .{
+        .host = "example.com",
+        .keyType = "ED25519",
+        .fingerprint = "SHA256:abc",
+    } };
+    const code: t.GitPrompt = .{ .other = .{ .text = "Verification code: " } };
+    inline for (.{ host, code }) |prompt| {
+        inline for (.{ true, false }) |answered| {
+            const j = try withSubmodules();
+            defer j.destroy();
+            j.send(.@"submodule.contextMenu", rowOf("vendor/ui"));
+            j.send(.@"submodule.update", {});
+            try j.answer(.@"Op.UpdateSubmodule", .{ .@"Git.SubmoduleUpdate" = .{ .prompt = prompt } });
+            const dialog: journey.M.View = if (prompt == .host) .TrustHostDialog else .GitQuestionDialog;
+            try j.expectStack(&.{ .ChangesView, dialog });
+            if (answered) {
+                if (prompt == .other) j.edit(.{ .GitQuestionDialog = .{ .answer = .{ .text = "123456" } } });
+                j.send(.@"dialog.submit", {});
+                _ = try j.step(.@"Op.UpdateSubmodule", .@"Git.Answer");
+                try j.answer(.@"Op.UpdateSubmodule", .{ .@"Git.Answer" = .{} });
+            } else {
+                j.send(.@"dialog.cancel", {});
+                _ = try j.step(.@"Op.UpdateSubmodule", .@"Git.GiveUp");
+            }
+            try j.finishWith(.@"Op.UpdateSubmodule", j.status(.{ .submodules = &submodules }));
+            try j.expectStack(&.{.ChangesView});
+        }
+    }
+}
+
 test "a submodule's menu updates it, and opens one initialized in a window of its own" {
     const j = try withSubmodules();
     defer j.destroy();

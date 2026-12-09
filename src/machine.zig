@@ -336,8 +336,10 @@ pub const machine: uim.Machine = .{
         // That file, and a diff tool the settings name; the merge tool they name, which opens a
         // conflicted file (docs/decisions.md).
         .{ .name = .fileForDiffTool, .reads = &.{
+            .view,
             .param(.path),
             .window(.repositoryOpen),
+            .window(.@"selection.diffOf"),
             .state(.@"settings.diffTool"),
         } },
         .{ .name = .mergeToolChosen, .reads = &.{.state(.@"settings.mergeTool")} },
@@ -621,12 +623,14 @@ pub const machine: uim.Machine = .{
         // Create Patch…: changes are included, as a commit would take them, none is conflicted and
         // nothing waits; Apply Patch…: none is conflicted and nothing waits (docs/decisions.md).
         .{ .name = .changesPatchable, .reads = &.{
+            .view,
             .window(.repositoryOpen),
             .window(.@"repo.hasIncludedChanges"),
             .window(.@"repo.conflicted"),
             .window(.@"repo.operation"),
         }, .why = t.ChangesPatchWithheld },
         .{ .name = .patchApplicable, .reads = &.{
+            .view,
             .window(.repositoryOpen),
             .window(.@"repo.conflicted"),
             .window(.@"repo.operation"),

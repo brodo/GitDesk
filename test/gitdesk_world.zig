@@ -87,13 +87,24 @@ pub const Core = struct {
         return createSharing(gpa, null);
     }
 
+    /// What the app core of the simulation is created with: a shell that can do every case, so
+    /// every action is explored (ADR 0175), and that ships the command line tool, as an app in
+    /// its bundle does, so Install Command Line Tool… is offered.
+    pub const given: App.Given = given: {
+        var g: App.Given = .every(world_file.started);
+        g.command_line_tool = .{
+            .tool = "/Applications/GitDesk.app/Contents/Helpers/gitdesk",
+            .link = "/usr/local/bin/gitdesk",
+        };
+        break :given g;
+    };
+
     /// A core whose world takes the ordinary history from `histories`, and keeps it there.
     pub fn createSharing(gpa: Allocator, histories: ?*world_file.Histories) !*Core {
         const core = try gpa.create(Core);
         errdefer gpa.destroy(core);
         core.counted = .{ .parent = gpa };
-        // A shell that can do every case, so every action is explored (ADR 0175).
-        const app = App.create(core.counted.allocator(), .every(world_file.started));
+        const app = App.create(core.counted.allocator(), given);
         errdefer app.destroy();
         const git: World = try .init(gpa, app, histories);
         core.* = .{
@@ -149,6 +160,9 @@ pub const Core = struct {
         // 1d4a815 too: the sheet Review Branches, a row of every local branch but the default and
         // those checked out, with no range.
         .BranchesReviewDialog,
+        // 1d4a815 too: the submenu Parent Branch of a branch's menu, an item of every other local
+        // branch it can be stacked on, with no range.
+        .BranchContextMenu,
         // 3c445a8 "The area Issues and the sheet New Issue build every issue with each event": a
         // row of every issue the filter shows, and every label, milestone and issue the sheet can
         // pick, with no range.
@@ -575,14 +589,16 @@ pub const Maker = struct {
     /// The points no round can reach, by what the app core does: an exploration takes them as
     /// settled, and a round that reaches one is a violation
     /// (docs/adr/index.md#0205).
-    /// A merge and a cherry-pick check their form again as their request is built, but each is
-    /// made from its dialog only by a submit that needs the form valid, in the same message and on
+    /// A merge, a cherry-pick and a finish of git-flow check their form again as their request is
+    /// built, but each is made from its dialog only by a submit that needs the form valid, in the
+    /// same message and on
     /// the same model, or by an action that submits no form: no confirmation comes between. So is a
     /// new issue, made from its sheet by a submit that needs the form valid, and a comment, written
     /// by an action that needs it valid; a close and a reopen of an issue are offered only while the
     /// issue selected is in the other state, which their request checks again in the same message.
     /// The identity is the last step of the start, which reads no status: its call ends with it, so
-    /// no report of it comes once the call went on
+    /// no report of it comes once the call went on. So is the look for the repository of a folder
+    /// or a URL from outside the one step of its call
     /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
     /// The windows About and Keyboard Shortcuts start with their view and offer only to close it,
     /// and an app action acts in no window: no call of them runs, so no close of them waits for one.
@@ -592,7 +608,11 @@ pub const Maker = struct {
     /// bar gives for no commit selected and for a move are never the menu's.
     /// The machine's relations rule out the reasons of HEAD off a branch in Stashed Changes, and
     /// that of no change in the menu of a changed file, which are no points
-    /// (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md). The menu of a file
+    /// (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md). Stash Checked Files
+    /// reads more values than the library tries a condition with under the relations, so the
+    /// relation of the stash doesn't rule out its reason of HEAD off a branch in Stashed Changes and
+    /// in the menu of a file of it, nor the relation of the changes its reason of no change in the
+    /// menu of a changed file, where no round gives them. The menu of a file
     /// of commits requires a file of a commit the history lists, and a comparison lists another
     /// branch's on a branch without a commit, so it gives that branch's reasons
     /// (test/journey_history.zig, "on a branch without a commit, the menu of a file of a compared
@@ -611,13 +631,25 @@ pub const Maker = struct {
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotPushed = .notOne } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsNotHead = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitIsNotHead = .notOne } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canEditMessage = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canEditMessage = .notOne } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCommitFixup = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canCommitFixup = .notOne } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canAutosquash = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotMerge = .moving } } },
+        .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotMerge = .notOne } } },
+        .{ .reason = .{ .view = .StashView, .reason = .{ .checkedStashable = .notOnBranch } } },
+        .{ .reason = .{ .view = .StashFileContextMenu, .reason = .{ .checkedStashable = .notOnBranch } } },
+        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .checkedStashable = .noChanges } } },
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
+        .{ .op_error = .{ .op = .@"Op.FinishGitFlowBranch", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CreateIssue", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CommentOnIssue", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CloseIssue", .@"error" = .@"Input.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.ReopenIssue", .@"error" = .@"Input.Invalid" } },
         .{ .stale = .@"Git.Identity" },
+        .{ .stale = .@"Git.Locate" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
     };

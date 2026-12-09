@@ -69,6 +69,11 @@ test "a search lists the commits of the whole history it found, in pages, and an
     try expectEqualStrings("f1", model.commits.?.items[0].sha);
     try expectEqualStrings("60 commits found", model.commitsLabel);
     try expect(j.state().history.searching and j.state().history.hasMore);
+    // The menu of a commit found edits no message: the search lists no branch to write again.
+    j.send(.@"commit.contextMenu", .{ .sha = "f1" });
+    const held = (try j.withheld(.@"commit.editMessage")) orelse return error.TestExpectedWithheld;
+    try expectEqual(journey.M.reasonOf(.canEditMessage, .searching), held.reason);
+    j.send(.dismiss, {});
     // A commit found is selected, and shows its details; it is not reordered in the search.
     try expect(!model.commits.?.items[0].rewritable);
     j.send(.@"commit.select", .{ .shas = &.{"f3"} });

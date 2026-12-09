@@ -457,6 +457,7 @@ pub const ReorderWithheld = state.ReorderWithheld;
 pub const FixupWithheld = state.FixupWithheld;
 pub const AutosquashWithheld = state.AutosquashWithheld;
 pub const RestackWithheld = state.RestackWithheld;
+pub const RestackHeld = state.RestackHeld;
 pub const EditMessageWithheld = state.EditMessageWithheld;
 pub const TagWithheld = state.TagWithheld;
 pub const PatchWithheld = state.PatchWithheld;

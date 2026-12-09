@@ -229,7 +229,8 @@ test "a pull that moves HEAD while the area shows reads the tree and the file sh
         .{ .text = "const c = 3;" },
         .{ .text = "const d = 4;" },
     } };
-    try j.answer(.@"Op.Pull", .{ .@"Git.FileContent" = four });
+    // A second report of the lines comes late, and changes nothing.
+    try j.answerTwice(.@"Op.Pull", .{ .@"Git.FileContent" = four });
     try expectEqualStrings(new_sha, (try j.step(.@"Op.Pull", .@"Git.Blame")).rev);
     const new_blame: t.Blame = .{
         .rev = new_sha,

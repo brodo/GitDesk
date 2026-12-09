@@ -871,17 +871,28 @@ fn diffTool(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.OpenInDiffTool
     const program = app.shared.settings.diffTool orelse return invalid(op, "the settings name no diff tool");
     const tool = compareTool(a, app, .diffTool, program) orelse return invalid(op, notAdded(a, program));
     const path = call.params.path orelse return invalid(op, "no file is named");
-    const of: t.DiffToolOf = switch (call.view orelse return invalid(op, "no view names the file")) {
-        .ChangesView, .ChangedFileContextMenu => working: {
+    const view = call.view orelse return invalid(op, "no view names the file");
+    const of_commit = switch (view) {
+        .ChangesView, .ChangedFileContextMenu => false,
+        .HistoryView, .CommittedFileContextMenu => true,
+        // The gutter's menu is over the diff shown.
+        .DiffGutterContextMenu => switch (app.diffShownOf() orelse return invalid(op, "no diff is shown")) {
+            .working => false,
+            .commit => true,
+            .stash => return invalid(op, "a file of the stash has nothing to be compared with"),
+        },
+        else => return invalid(op, "the view shows no file to compare"),
+    };
+    const of: t.DiffToolOf = switch (of_commit) {
+        false => working: {
             if (!app.isChanged(path)) return invalid(op, "the file is no change");
             break :working .{ .working = .{ .path = dupe(a, path) } };
         },
-        .HistoryView, .CommittedFileContextMenu => commit: {
+        true => commit: {
             if (!app.listsCommitFile(path)) return invalid(op, "the history lists no such file");
             const shas = app.selection.commits.get() orelse return invalid(op, "no commit is selected");
             break :commit .{ .commit = .{ .shas = uim.typed.clone(a, shas), .path = dupe(a, path) } };
         },
-        else => return invalid(op, "the view shows no file to compare"),
     };
     return .{ .request = .{ .tool = tool, .of = of } };
 }

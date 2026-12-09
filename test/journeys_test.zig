@@ -35,5 +35,6 @@ test {
     _ = @import("journey_windows.zig");
     _ = @import("journey_notices.zig");
     _ = @import("journey_withheld.zig");
+    _ = @import("journey_menu_bar.zig");
     _ = @import("journey_waiting.zig");
 }

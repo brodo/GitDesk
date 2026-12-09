@@ -1195,6 +1195,17 @@ test "Sync Issues is withheld without a remote, asks as a fetch does, and fails 
     try expectEqual(0, j.unresolved());
     try expectEqual(null, (try j.shown()).@"error");
     try j.expectStack(&.{.IssuesView});
+    // Answered, the passphrase goes to git, and the sync goes on.
+    j.send(.@"issues.sync", {});
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.SyncIssues" = .{ .prompt = .{ .passphrase = .{
+        .key = "/Users/ada/.ssh/id_ed25519",
+    } } } });
+    j.edit(.{ .PassphraseDialog = .{ .passphrase = .{ .text = "pass phrase" } } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.Answer" = .{} });
+    try j.answer(.@"Op.SyncIssues", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+    j.asked.clearRetainingCapacity();
 
     // While a fetch in the background talks to the remote, Sync Issues waits for it, and says so.
     try j.startTask(.AutoFetch);

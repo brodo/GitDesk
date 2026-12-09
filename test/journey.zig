@@ -795,6 +795,17 @@ pub const Journey = struct {
         j.resolve(id, .{ .result = result });
     }
 
+    /// The step the newest call of `op` waits for ends with `result`, and its report comes again
+    /// once the call went on, as an executor's may: the second is refused as stale. The call must
+    /// go on to a step after it.
+    pub fn answerTwice(j: *Journey, op: M.Operation, result: M.Result) !void {
+        const id = try j.idOf(op);
+        const at = j.stepOf(id);
+        try j.answer(op, result);
+        j.resolveAt(id, at, .{ .result = result });
+        try j.expectRejected(.stale);
+    }
+
     /// The newest call of `op` reads `result`, then the status `after`: how a read ends.
     pub fn finishRead(j: *Journey, op: M.Operation, result: M.Result, after: t.Status) !void {
         try j.answer(op, result);

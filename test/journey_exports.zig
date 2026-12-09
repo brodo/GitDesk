@@ -64,6 +64,13 @@ test "a save panel cancelled writes nothing, shows no error and closes the menu"
     try j.fail(.@"Op.SavePatch", .{ .name = .Cancelled, .cause = "" });
     try j.expectStack(&.{.HistoryView});
     try expectEqual(null, try j.busy());
+    // An export as ZIP too.
+    j.send(.@"commit.contextMenu", .{ .sha = sha_b });
+    j.send(.@"commit.exportZip", {});
+    _ = try j.step(.@"Op.ExportArchive", .@"External.SaveAs");
+    try j.fail(.@"Op.ExportArchive", .{ .name = .Cancelled, .cause = "" });
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(null, try j.busy());
 }
 
 test "a tag's and a branch's files are exported by their full refs, named by the ref" {
@@ -93,6 +100,9 @@ test "the commits selected are saved as one patch, the oldest first, without the
     try expect(!try j.can(.@"commit.savePatch"));
     try expect(try j.can(.@"commit.exportZip"));
     j.send(.dismiss, {});
+    // Nor has the menu bar's, with the merge selected.
+    j.send(.@"commit.select", .{ .shas = &.{sha_m} });
+    try expectEqual(.merge, (try j.withheld(.@"commit.savePatch")).?.reason.commitNotMerge);
     j.send(.@"commit.select", .{ .shas = &.{ sha_c, sha_m, sha_a } });
     j.send(.@"commit.contextMenu", .{ .sha = sha_a });
     j.send(.@"commit.savePatch", {});

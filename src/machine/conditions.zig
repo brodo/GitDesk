@@ -377,9 +377,16 @@ pub fn Of(comptime M: type) type {
         }
 
         /// That file opens in the diff tool the settings name: with none named, no file's menu
-        /// offers it, and the menu bar's item is off (docs/decisions.md).
-        pub fn fileForDiffTool(_: []const u8, open: bool, tool: ?t.Program) bool {
-            return open and tool != null;
+        /// offers it, and the menu bar's item is off (docs/decisions.md). It is a file of the
+        /// changes or of the commits selected, of their lists, their menus or the gutter of their
+        /// diff: a file of the stash or of the area Files has nothing to be compared with.
+        pub fn fileForDiffTool(view: ?View, _: []const u8, open: bool, of: ?t.FileOf, tool: ?t.Program) bool {
+            const compared = if (view) |shown| switch (shown) {
+                .ChangesView, .ChangedFileContextMenu, .HistoryView, .CommittedFileContextMenu => true,
+                .DiffGutterContextMenu => of == .working or of == .commit,
+                else => false,
+            } else false;
+            return compared and open and tool != null;
         }
 
         /// The settings name a merge tool, which a conflicted file opens in.
@@ -561,14 +568,16 @@ pub fn Of(comptime M: type) type {
         /// (`rewriteRefused`), and the app core holds nothing that keeps it from it
         /// (`WindowState.repo.restack`).
         pub fn canRestack(
-            view: View,
-            withheld: ?t.RestackWithheld,
+            view: ?View,
+            withheld: ?t.RestackHeld,
             operation: ?t.Operation,
             open: bool,
         ) uim.Holds(t.RestackWithheld) {
             if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (rewriteRefused(operation)) return .{ .no = .waiting };
-            if (withheld) |why| return .{ .no = why };
+            if (withheld) |why| return .{ .no = switch (why) {
+                inline else => |reason| @field(t.RestackWithheld, @tagName(reason)),
+            } };
             return .yes;
         }
 
@@ -906,14 +915,15 @@ pub fn Of(comptime M: type) type {
         /// conflicted and nothing waits, as the index of an operation that waits is no change of the
         /// person's (docs/decisions.md).
         pub fn changesPatchable(
+            view: ?View,
             open: bool,
             included: bool,
             conflicted: bool,
             operation: ?t.Operation,
         ) uim.Holds(t.ChangesPatchWithheld) {
-            if (!open) return .{ .no = .noRepository };
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (!included) return .{ .no = .nothingIncluded };
-            return switch (patchApplicable(open, conflicted, operation)) {
+            return switch (patchApplicable(view, open, conflicted, operation)) {
                 .yes => .yes,
                 .no => |why| .{ .no = switch (why) {
                     .noRepository => .noRepository,
@@ -926,11 +936,12 @@ pub fn Of(comptime M: type) type {
         /// Apply Patch… applies a patch to the working tree, or as commits: none is conflicted and
         /// nothing waits, as `git am` of a patch would stop in the middle of what waits.
         pub fn patchApplicable(
+            view: ?View,
             open: bool,
             conflicted: bool,
             operation: ?t.Operation,
         ) uim.Holds(t.ApplyPatchWithheld) {
-            if (!open) return .{ .no = .noRepository };
+            if (noneOpen(view, open)) return .{ .no = .noRepository };
             if (conflicted) return .{ .no = .conflicted };
             if (operation != null) return .{ .no = .waiting };
             return .yes;
@@ -1446,12 +1457,16 @@ pub fn Of(comptime M: type) type {
                 .StashView,
                 .ReflogView,
                 .FilesView,
+                .IssuesView,
                 .TreeFileContextMenu,
                 .RemoteActionMenu,
                 .BranchContextMenu,
                 .RemoteBranchContextMenu,
+                .RemoteContextMenu,
                 .WorktreeContextMenu,
+                .SubmoduleContextMenu,
                 .ChangedFileContextMenu,
+                .StashFileContextMenu,
                 .CommittedFileContextMenu,
                 .DiffGutterContextMenu,
                 .DiffTextContextMenu,

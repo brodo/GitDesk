@@ -197,6 +197,8 @@ test "the repository settings sign in the repository's own config, and unset it 
     try expectEqual(.ssh, local.key.?.format);
     try expectEqualStrings(ssh_key.key.id, local.key.?.id);
     try expectEqualStrings("/work/allowed_signers", local.allowedSigners.?);
+    // A second report of the keys written comes late, and changes nothing.
+    try j.answerTwice(.@"Op.SaveRepositorySettings", .{ .@"Git.SetLocalSigning" = {} });
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
 
     // Opened again on a repository whose own config signs and has no name: a local config, whose

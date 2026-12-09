@@ -2036,6 +2036,8 @@ test "a conflicted file opens in the merge tool chosen, and its conflict is read
     const waiting = j.last.?.blocking(j.window.?).?;
     try expectEqualStrings("Waiting for the merge tool to close\u{2026}", waiting.doing);
     try expect(waiting.cancellable);
+    // A second report of the tool closed comes late, and changes nothing.
+    try j.answerTwice(.@"Op.OpenInMergeTool", .{ .@"Git.MergeTool" = {} });
     try j.finishWith(.@"Op.OpenInMergeTool", j.status(.{
         .operation = .merge,
         .conflicts = conflicts[1..],
