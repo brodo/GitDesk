@@ -559,7 +559,13 @@ final class UIScript {
     private func pictures(_ name: String) -> [String: Data] {
         let front = frontWindow
         var pictures: [String: Data] = [:]
-        for window in NSApp.windows where window.isVisible && !behind(window, front: front) {
+        // A child window that takes no click, as the find indicator that bounces over a match a find
+        // bar found, is no picture of its own: the window under it shows the match.
+        let shown = NSApp.windows.filter { window in
+            window.isVisible && !behind(window, front: front)
+                && !(window.parent != nil && window.ignoresMouseEvents)
+        }
+        for window in shown {
             let over = window.isSheet ? ".sheet"
                 : window === shell?.openedPopover?.contentViewController?.view.window
                     || window === IssuePicker.opened?.contentViewController?.view.window ? ".popover"

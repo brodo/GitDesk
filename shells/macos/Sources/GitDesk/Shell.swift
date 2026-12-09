@@ -489,7 +489,6 @@ final class ActivityView {
     init(core: Core) {
         self.core = core
         panel = GlassPanel(rows, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 14))
-        panel.isHidden = true
         panel.setAccessibilityIdentifier("activity")
         // The glass sizes its content to itself and has no size of its own: the pill takes its
         // size from the rows and its padding.
@@ -499,15 +498,31 @@ final class ActivityView {
         ])
     }
 
-    /// Floats the pill at the bottom of `parent`, the detail's pane, in the middle.
+    /// The view the pill floats in while a call shows.
+    private weak var parent: NSView?
+
+    /// Floats the pill at the bottom of `parent`, the detail's pane, in the middle, while a call
+    /// shows.
     func place(in parent: NSView) {
+        self.parent = parent
         panel.translatesAutoresizingMaskIntoConstraints = false
-        parent.addSubview(panel)
-        NSLayoutConstraint.activate([
-            panel.centerXAnchor.constraint(equalTo: parent.centerXAnchor),
-            panel.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -14),
-            panel.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
-        ])
+        panel.widthAnchor.constraint(lessThanOrEqualToConstant: 460).isActive = true
+        draw()
+    }
+
+    /// The pill in its parent, over what else it holds, while a call shows, and out of it while
+    /// none does: glass that is hidden is still drawn into a picture of the window.
+    private func show(_ shows: Bool) {
+        guard shows, let parent else { return panel.removeFromSuperview() }
+        if panel.superview !== parent {
+            parent.addSubview(panel)
+            NSLayoutConstraint.activate([
+                panel.centerXAnchor.constraint(equalTo: parent.centerXAnchor),
+                panel.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -14),
+            ])
+        } else if parent.subviews.last !== panel {
+            parent.addSubview(panel, positioned: .above, relativeTo: nil)
+        }
     }
 
     func render(_ shown: Shown) {
@@ -539,10 +554,7 @@ final class ActivityView {
             rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for view in views { rows.addArrangedSubview(view) }
         }
-        panel.isHidden = calls.isEmpty
-        if panel.superview?.subviews.last !== panel {
-            panel.superview?.addSubview(panel, positioned: .above, relativeTo: nil)
-        }
+        show(!calls.isEmpty)
     }
 
     /// The row of a call: what it is doing, its progress where its effect reported a percent, and
