@@ -54,9 +54,9 @@
 #                        the window titled by the repository, wide and 800 points wide, the
 #                        sidebar and the toolbar hidden and shown, and the app, Edit, View,
 #                        Branch and Repository menus, the last with its keys
-#   history-search     the history's search field: a message's text found past the first page,
-#                        a prefix of a sha, a text nothing holds, and Escape that lists the
-#                        history again
+#   history-search     the history's search field: reached by Edit › Find › Find…, a message's
+#                        text found past the first page, a prefix of a sha, a text nothing holds,
+#                        and Escape that lists the history again
 #   history-graph        the graph beside the history's commits, a branch merged and another, by
 #                        date and by topology, light and dark, View's options checked as they are,
 #                        the graph hidden and shown, and the options kept for the next session
@@ -1308,6 +1308,8 @@ wait file:lines.txt
 click file:lines.txt
 rows diff.lines 20
 findbar diff.lines none
+# With the list of the changes in focus, Find… has nothing to act on.
+menubardisabled menubar.edit.find
 # A click gives the text the focus; ⌘F opens the find bar over it, in the diff's pane; typing
 # shows the matches and marks the first "four", and ⌘G the next, in "twelve to fourteen".
 text diff.lines 1
@@ -1808,6 +1810,10 @@ cat > "$tmp/script" <<SCRIPT
 wait sidebar.history
 select sidebar.history
 rows history.commits 50
+# Edit › Find › Find… ⌘F, where no text of a diff has the focus, goes to the search field.
+click commit:$(git rev-parse HEAD)
+key cmd+f
+focused history.search
 type history.search add
 rows history.commits 2
 expect history.count 2 commits found

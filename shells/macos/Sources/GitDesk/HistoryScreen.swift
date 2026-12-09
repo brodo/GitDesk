@@ -585,6 +585,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     // ---- the search ----
 
+    /// Edit › Find › Find…: the field takes the focus, its text selected.
+    func focusSearch() {
+        search.window?.makeFirstResponder(search)
+    }
+
     func controlTextDidChange(_: Notification) {
         sendSearch()
     }

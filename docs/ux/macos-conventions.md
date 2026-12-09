@@ -441,7 +441,10 @@ or SHA", which says what it searches, and it is also its accessibility label. It
 `history.search` at each keystroke, is emptied by its clear button and Escape, and shows the
 model's text while it isn't typed into, as the search of the issues does. The header under it
 counts what the search found, "3 commits found", or says "No commits found". It is dimmed while
-a comparison is shown, whose tabs are lists of their own, and while commits are moved.
+a comparison is shown, whose tabs are lists of their own, and while commits are moved. Edit ›
+Find › Find… ⌘F gives it the focus, its text selected, where no text of a diff has the focus,
+as ⌘F goes to the search field of Finder's and Mail's windows, which have no find bar: the
+search field is what the history has to find with. It is dimmed while the field is.
 
 GitDesk: a file's history narrows the list of the history to the commits that changed the file,
 as a scope narrows a search. The pages name a scope bar or tokens in the field for that; a token
@@ -1176,8 +1179,10 @@ matches in sight and marks the first after the insertion point; Return, Find Nex
 Previous ⇧⌘G mark the next or the one before, and round; Done or Escape closes the bar, selects
 the match marked and gives the focus back to the text. Use Selection for Find ⌘E takes the
 characters selected, and Jump to Selection ⌘J scrolls to them. The items are enabled while a
-side of a diff has the focus. The match the bar selects is selected as a selection by the mouse
-is: the core holds it, so Copy copies it. The text is not editable: the bar offers no Replace.
+side of a diff has the focus; elsewhere in the history Find… goes to the history's search field
+(see [A search field and a filter over a list](#a-search-field-and-a-filter-over-a-list)). The
+match the bar selects is selected as a selection by the mouse is: the core holds it, so Copy
+copies it. The text is not editable: the bar offers no Replace.
 In the split layout the bar searches the side that has the focus and stands over that side
 alone, so it shows which side is searched, as every other item of Edit acts on the view that
 has the focus; the other side starts as far down, so its rows stay level with the side
@@ -1377,7 +1382,8 @@ gives, Edit's, Find's, Close and the toolbar's are AppKit's, enabled by the resp
 takes their action: Copy and Select All act on the diff while it has the focus (see
 [Selecting and copying a diff's text](#selecting-and-copying-a-diffs-text)), and Find on the
 find bar of the side of the diff that has the focus (see
-[Finding in a view of text](#finding-in-a-view-of-text)). Search Issues is GitDesk's: it gives the
+[Finding in a view of text](#finding-in-a-view-of-text)), and Find… elsewhere in the history on
+its search field, as the window takes it last. Search Issues is GitDesk's: it gives the
 focus to the search field over the issues, its text selected, as Mail's Mailbox Search in the same
 submenu goes to Mail's, and is enabled while the area Issues is shown. Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out

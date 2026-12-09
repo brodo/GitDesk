@@ -56,7 +56,7 @@ protocol WindowShell: AnyObject {
 }
 
 @MainActor
-final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
+final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemValidation, WindowShell {
     let core: Core
     let window: NSWindow
     private let content: WindowContent
@@ -216,6 +216,25 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
     /// shown.
     func focusSearch() {
         (screen?.screen as? IssuesScreen)?.focusSearch()
+    }
+
+    /// Edit › Find › Find…, where no text with a find bar of its own has the focus, as the window's
+    /// delegate is last in the responder chain: the focus goes to the search field of the history,
+    /// its text selected, while the history is shown and offers its search
+    /// (docs/ux/macos-conventions.md, "A search field and a filter over a list"). The other items of
+    /// Find have nothing to act on there.
+    @objc func performTextFinderAction(_ sender: Any?) {
+        guard findsHistory((sender as? NSValidatedUserInterfaceItem)?.tag) else { return }
+        (screen?.screen as? HistoryScreen)?.focusSearch()
+    }
+
+    private func findsHistory(_ tag: Int?) -> Bool {
+        tag == NSTextFinder.Action.showFindInterface.rawValue && screen?.screen is HistoryScreen
+            && shown?.can(GD_ACTION_history_search) == true
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(performTextFinderAction(_:)) || findsHistory(item.tag)
     }
 
     private func closeSheet() {
