@@ -298,12 +298,6 @@ fn applySetting(j: *Journey, fields: t.AppSettingsFields, field: t.SettingsField
     j.send(.@"settings.apply", .{ .field = field });
 }
 
-/// Whether a call of `op` is held by the runtime.
-fn holds(j: *Journey, op: M.Operation) bool {
-    for (j.rt.calls(j.arena.allocator())) |held| if (held.request.call.op == op) return true;
-    return false;
-}
-
 test "the app settings start with git's identity, and a name is written once its field is left" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -311,7 +305,7 @@ test "the app settings start with git's identity, and a name is written once its
     try expectEqualStrings("Ada", (try j.form(.AppSettingsDialog)).fields.name.?);
     // Typed, nothing is written, nor is anything saved or cancelled: the window has no such button.
     j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace" } });
-    try expect(!holds(j, .@"Op.SaveSettings"));
+    try expect(!j.holds(.@"Op.SaveSettings"));
     try expect(!try j.can(.@"dialog.submit") and !try j.can(.@"dialog.cancel"));
     j.send(.@"settings.apply", .{ .field = .name });
     const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
@@ -328,11 +322,11 @@ test "the app settings start with git's identity, and a name is written once its
     // An email that is not one shows its error once left, and writes nothing.
     applySetting(j, .{ .email = "ada" }, .email);
     try expectEqualStrings("Not an email address", (try j.form(.AppSettingsDialog)).errors.email.?);
-    try expect(!holds(j, .@"Op.SaveSettings"));
+    try expect(!j.holds(.@"Op.SaveSettings"));
     try expectEqualStrings("ada@example.com", j.app.shared.identity.get().?.email);
     // Left as it was, a field writes nothing either.
     applySetting(j, .{ .email = "ada@example.com" }, .email);
-    try expect(!holds(j, .@"Op.SaveSettings"));
+    try expect(!j.holds(.@"Op.SaveSettings"));
 
     j.send(.@"window.close", {});
     try j.expectStack(&.{.ChangesView});
@@ -349,13 +343,13 @@ test "the app settings set the branch a new repository starts on, writing it onl
     try expectEqualStrings("main", form.fields.defaultBranch.?);
     try expectEqualStrings("Default branch name for new repositories", M.labelOf(.AppSettingsDialog, .defaultBranch).?);
     j.send(.@"settings.apply", .{ .field = .defaultBranch });
-    try expect(!holds(j, .@"Op.SaveSettings"));
+    try expect(!j.holds(.@"Op.SaveSettings"));
 
     // A name git doesn't take is saved as one it does, as GitHub Desktop's preferences say; none
     // is not saved.
     applySetting(j, .{ .defaultBranch = "" }, .defaultBranch);
     try expectEqualStrings("Required", (try j.form(.AppSettingsDialog)).errors.defaultBranch.?);
-    try expect(!holds(j, .@"Op.SaveSettings"));
+    try expect(!j.holds(.@"Op.SaveSettings"));
     j.edit(.{ .AppSettingsDialog = .{ .defaultBranch = "my trunk" } });
     form = try j.form(.AppSettingsDialog);
     try expectEqual(null, form.errors.defaultBranch);
@@ -382,7 +376,7 @@ test "the app settings show the branch git's global config names for new reposit
     try expectEqualStrings("trunk", (try j.form(.AppSettingsDialog)).fields.defaultBranch.?);
     // Left unchanged, it isn't written again.
     j.send(.@"settings.apply", .{ .field = .defaultBranch });
-    try expect(!holds(j, .@"Op.SaveSettings"));
+    try expect(!j.holds(.@"Op.SaveSettings"));
 }
 
 test "the settings have a pane each for Integrations, Git, Prompts, Templates and Repositories" {
@@ -1875,7 +1869,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
     // A program neither found nor named is no choice, and writes nothing.
     applySetting(j, .{ .terminal = .{ .program = "org.example.Other" } }, .terminal);
     try expectEqualStrings("GitDesk didn't find this program", (try j.form(.AppSettingsDialog)).errors.terminal.?);
-    try expect(!holds(j, .@"Op.SaveSettings"));
+    try expect(!j.holds(.@"Op.SaveSettings"));
     j.edit(.{ .AppSettingsDialog = .{ .terminal = .{ .program = shell.id } } });
     applySetting(j, .{ .editor = .default }, .editor);
     const back = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
@@ -1920,7 +1914,7 @@ test "a shell that lists no program offers the default, and the program the sett
     try expectEqualStrings("Default, Shell/Not found*", try itemNames(j, model.terminals.?));
     // Picked again unchanged, it writes nothing; another setting saved keeps it.
     applySetting(j, .{ .terminal = .{ .program = shell.id } }, .terminal);
-    try expect(!holds(j, .@"Op.SaveSettings"));
+    try expect(!j.holds(.@"Op.SaveSettings"));
     applySetting(j, .{ .undoCommit = false }, .undoCommit);
     const saved = (try j.request(.@"Op.SaveSettings")).request.@"Op.SaveSettings";
     try expectEqualStrings("Shell", saved.settings.?.terminal.?.name);

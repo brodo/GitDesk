@@ -257,7 +257,7 @@ test "an issue lists the commit its Fixed-By names and those whose message names
     // The area shown with no issue selected reads nothing of the commits.
     j.send(.@"area.select", .{ .area = .issues });
     try j.expectStack(&.{.IssuesView});
-    try std.testing.expectError(error.TestExpectedCall, j.request(.@"Op.ReadIssueCommits"));
+    try expect(!j.holds(.@"Op.ReadIssueCommits"));
 
     // An issue selected searches HEAD's history by what names it, and its Fixed-By.
     j.send(.@"issue.select", .{ .issue = linked_id });

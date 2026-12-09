@@ -712,6 +712,13 @@ pub const Journey = struct {
 
     // ---- calls and their steps ----
 
+    /// Whether the runtime holds a call of `op`: a test that expects none asks this, which
+    /// prints nothing, rather than `idOf`, which prints why it fails.
+    pub fn holds(j: *Journey, op: M.Operation) bool {
+        for (j.rt.calls(j.arena.allocator())) |held| if (held.request.call.op == op) return true;
+        return false;
+    }
+
     /// The newest call of `op` the runtime holds: in flight, waiting for its
     /// subject, or replaced with an effect in flight.
     pub fn idOf(j: *Journey, op: M.Operation) !u64 {
