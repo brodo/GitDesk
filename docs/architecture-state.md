@@ -8,6 +8,8 @@ Why: [ADR 0004](adr/index.md#0004); for forms,
 
 The library's rule, applied to GitDesk:
 
+## Windows
+
 - Which windows are open, and what each shows
   - Owner: the runtime, which holds each window's kind, params and stack of views; the app core
     keeps the model of each open window by its id (`App`, `src/app/windows.zig`; `Window`,
@@ -49,6 +51,9 @@ The library's rule, applied to GitDesk:
     is ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md),
     [ADR 0295](adr/0295-a-call-of-no-window-goes-on-in-the-window-it-found.md)). The model of a
     window reads only the calls of its window (`running` as the app core hands it on)
+
+## Repository facts, the selection, the diff and the history
+
 - Repository facts (status, branches, commits, stash, operation in progress)
   - Owner: core
   - Why: Conditions and operations read them
@@ -122,6 +127,9 @@ The library's rule, applied to GitDesk:
   - Why: An order picked reads the status of the window in it, and every other window takes it at
     its next read; a page or a status read in another order than the history holds is dropped,
     so the pages of a history are of one order
+
+## Notices, errors and menus
+
 - The notice: what a call that failed with no dialog to say so failed with
   - Owner: core, one per window (`Window.notice`, a `Failure`)
   - Why: A call that runs beside the user, a task's among them, opens no dialog: its failure is
@@ -174,6 +182,9 @@ The library's rule, applied to GitDesk:
     sent, which fills its context as a menu's param does; so the condition, the dialog and the
     operation of the item's context menu serve it, and the state keeps no copy of the selection
     ([ADR 0267](adr/0267-an-action-takes-what-the-app-core-gives-it.md))
+
+## What is saved: settings, tags that wait and pinned branches
+
 - Settings, the windows open at the last quit, the worktree each repository has open
   - Owner: core, in its saved state (`state.json`,
     [ADR 0235](adr/0235-what-gitdesk-saves-on-disk.md)). Every effect that reads or writes it
@@ -260,6 +271,9 @@ The library's rule, applied to GitDesk:
     deleted or renamed outside GitDesk, they leave the model at once and the file at its next
     write. The sidebar's group Pinned lists those the status has (`Sidebar.pinnedBranches`), and
     Branches the others
+
+## Forms, what git asks and filters
+
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
     fields type (`src/types/forms.zig`) and the params of its view, each filling the field of its
@@ -330,6 +344,9 @@ The library's rule, applied to GitDesk:
     ([ADR 0296](adr/0296-repositories-are-kept-in-groups-the-person-names.md)). The text is the
     payload of `repositoryList.filter`, which a shell sends with each keystroke
     (`Op.FilterRepositories`)
+
+## Issues, the commit form and the area shown
+
 - The issues and milestones of the working tree open, what the list of the area Issues shows of
   them and the issue selected
   - Owner: core (`Window.issues`, a `t.Issues` as `Git.Issues` read it, and

@@ -60,7 +60,8 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
 ## Read before working
 
 Read the file of the area you touch, not all of them, and of a file over 500 lines the part
-you need: find it with Grep or the LSP, and read it with `offset` and `limit`.
+you need: find it with Grep or the LSP, and read it with `offset` and `limit`. A doc of an
+area is in sections, which a Grep for `^## ` names with their lines.
 
 - On GitDesk's core: `docs/architecture.md`, which is short and names the file of each area,
   and the parts of `src/machine.zig` and `src/types.zig` the step touches

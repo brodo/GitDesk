@@ -5,6 +5,8 @@ Section 5 of [GitDesk's architecture](architecture.md). The simulation is sectio
 
 The levels are the library's. GitDesk's tests at each level:
 
+## Layers and the shell's report
+
 - Layers
   - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
     executors know no app core and no runtime; only `src/core.zig` puts them together; no file
@@ -98,6 +100,9 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/shell_report.zig`, its counting, with tests of its own in `test-fast`, on the
     tokens of `test/swift_tokens.zig`; `test/shell_report_main.zig`, which reads the views and
     actions from the machine and holds the list of todos beside the report
+
+## Machine, app core, executors, integration and the C ABI
+
 - Machine
   - What: The machine compiles, its tables line up with its enums, the header of its ABI
     agrees with the Zig types, and the runtime, the C ABI and the simulator run it. No stack of
@@ -160,6 +165,9 @@ The levels are the library's. GitDesk's tests at each level:
     flight that answers the number its message was returned, or a later one, and passes over an
     event that answers a runner's message, such as the time `Clock.Minute` posts, whenever it
     comes ([ADR 0199](adr/index.md#0199))
+
+## Shell: the smoke test
+
 - Shell
   - What: The macOS app through a first session, the onboarding, a repository, a diff, a commit,
     and through the sessions after it: the views, menus and dialogs, shortcuts as keys the UI
@@ -262,6 +270,9 @@ The levels are the library's. GitDesk's tests at each level:
   - Size: the parts hold on a display of 1024 by 768 points with the Dock shown, as a hosted
     runner of GitHub has, where the window is 677 points tall: a part scrolls the diff to a row
     near its end before it clicks it
+
+## Watcher, replay, the order of calls and the fake git against git
+
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
     `ReadChanges` once it settled, a status read that began after it covers it, a change starts
@@ -336,6 +347,8 @@ The levels are the library's. GitDesk's tests at each level:
     `GitProcess` and its `GitSim`, and the tests compare a repository with none and one with the
     fake's example, written into both, so they hold the library's two backends alike
 
+## What git and ssh ask
+
 - What git and ssh ask
   - What: With `GIT_TERMINAL_PROMPT=0`, git asks the credential helpers first and the program
     `GIT_ASKPASS` names after them, once for the username and once for the password, tells the
@@ -370,6 +383,8 @@ The levels are the library's. GitDesk's tests at each level:
     one call as jobs of one id. Skipped on Windows, and the tests over ssh where there is no
     `sshd`
 
+## How a test with git runs
+
 A test with git runs in a temporary folder outside every repository, with the app's state in a
 folder of its own. Its settings give git a home and a config home in the folder, so git reads
 and writes a global config of the test's and never the user's, and they set `noSystemConfig`,
@@ -387,6 +402,8 @@ The tests through a host and through the C functions (`test/host_git_test.zig`,
 test thread waits for what it looks for there until 60 seconds have passed since the wait began,
 however often it is woken. The records of what was shown keep the first 1024; a wait that reads
 past them fails with `error.TestRecordsPastCapacityDropped`.
+
+## The runs of CI: the daily simulation, the full suite and the smoke test
 
 `zig build test-sim-daily` runs the exploration of `test/simulation_test.zig` with seeds of the
 day in place of the fixed seeds 2 to 5 of `zig build test`, which stay so that the suite repeats.
@@ -464,6 +481,8 @@ and the job's summary say whether the packages came from the cache, and which of
 mlugg/setup-zig keeps the global cache too, under keys of its own, and saves it empty where it
 outgrows 2 GiB; a package is the same file in both caches.
 
+## Coverage, the brief exploration and the thread sanitizer
+
 The coverage of `zig build test` is the exploration's and the journeys' together. Each journey
 runs with a counter of the library's on its runtime (`S.Counter`, `test/journey.zig`), which
 counts the points it reaches as the simulator counts those of a session, from the same messages:
@@ -503,6 +522,8 @@ in a host with the real executors and the
 runs of its sources on their threads, in the integration, C ABI, watcher and replay tests. It
 doesn't see into git, a process of its own, into the system's FSEvents beyond what it
 intercepts of its dispatch queues, or into a shell.
+
+## Planted faults
 
 Planted faults hold the tests themselves. `tools/mutate.zig` changes one line of the app core,
 `src/app.zig` and every file under `src/app/`, which it reads from the folder: an operator for

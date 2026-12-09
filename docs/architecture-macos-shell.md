@@ -5,6 +5,8 @@ Section 6.6 of [GitDesk's architecture](architecture.md), under
 
 Why: [ADR 0045](adr/index.md#0045).
 
+## Build and files
+
 - **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
   `CGitDesk.h`, which includes `gitdesk.h`, and the app links `libgitdesk.a`, both where
   `zig build` installed them, as a shell's build finds the core
@@ -77,6 +79,9 @@ Why: [ADR 0045](adr/index.md#0045).
   - the dialogs and menus: `Sheets.swift` (the dialogs), `Forms.swift` (the fields of a form),
     `Menus.swift` (the menus and the menu bar) and `Controls.swift` (small controls the views
     share)
+
+## The bridge, threads and actors
+
 - **A core that ends.** The core runs in the shell's process. Where an assertion of it fails,
   it writes what failed and where to the standard error and aborts, and the process ends with
   it: the shell does nothing more, and macOS writes its crash report. The app starts again on
@@ -133,6 +138,9 @@ Why: [ADR 0045](adr/index.md#0045).
   `NSWorkspace` opens on its own; each effect's outcome is reported back on the main actor. A
   block the main run loop runs, as a menu opened from it, runs on the main actor
   (`RunLoop.performOnMain`), and so does an observer on the main queue.
+
+## Views
+
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
   and a detail beside the sidebar of the repository's areas, or the whole window where no
   repository is open (`Window.swift`,
@@ -281,6 +289,9 @@ Why: [ADR 0045](adr/index.md#0045).
   It draws every main view. A dialog, menu or popover it doesn't draw is a sheet that can only
   be closed; `zig build shell-report` lists what it doesn't draw and the actions it doesn't send
   ([section 5](architecture-testing.md)).
+
+## The changes view
+
 - **The changes view** lists the files the model lists with a checkbox each, named by the file's
   name and with the text of its `Inclusion` as its help, which Space toggles for the file
   selected while the list has the focus, as a click does, sending `changes.file.toggleInclude`
@@ -377,6 +388,9 @@ Why: [ADR 0045](adr/index.md#0045).
   shows the rows where `lines` is not `NULL`, and `gd_DiffArea_text` of the tag, which is empty
   for the rows; the commit button's title is the view model's `commitButton`. In amend mode the
   form shows the model's `amending` over its fields, with a button that sends `amend.stop`.
+
+## Words
+
 - **Words** ([ADR 0058](adr/index.md#0058)).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
@@ -585,6 +599,9 @@ Why: [ADR 0045](adr/index.md#0045).
   that starts with it, as an `NSComboBox` that `completes` does from a list of its own, which one
   with a data source asks it for; and the badge of the commits moved by the keyboard formats
   their count as the system's badge of a drag of them does, in the user's locale.
+
+## Rules and effects
+
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
@@ -636,6 +653,9 @@ Why: [ADR 0045](adr/index.md#0045).
   request names, and `Shell.Refused` where `NSWorkspace`, the pasteboard or the Trash returns
   failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
   fails every other effect at once with `Shell.Unsupported` and no cause.
+
+## Becoming active, windows and quitting
+
 - **Becoming active.** The shell sends `app.activated` to each window of a repository whose
   event lists the action when the app becomes active.
 - **Windows** ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
@@ -682,6 +702,9 @@ Why: [ADR 0045](adr/index.md#0045).
   that quit, of the welcome, the blank slate and a start that failed, send `app.quit`. The Quit
   item's word is the platform's
   ([ADR 0098](adr/index.md#0098)).
+
+## The folder picker and recording
+
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
 - **Recording** ([ADR 0080](adr/index.md#0080)).
   When `GITDESK_RECORD` names a file, the bridge makes it and calls `gd_record` before

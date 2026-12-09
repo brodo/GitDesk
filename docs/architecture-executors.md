@@ -4,6 +4,8 @@ Section 3 of [GitDesk's architecture](architecture.md).
 
 Why: [ADR 0042](adr/index.md#0042).
 
+## Which effect runs where
+
 - core
   - Effects with an executor (`routed` in `src/exec/executors.zig`):
     - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
@@ -125,7 +127,7 @@ Why: [ADR 0042](adr/index.md#0042).
     commit options, merge strategy, entering or leaving amend mode, clearing a comparison
   - Runs in: the app core itself (the first step is `done`)
 
-How an executor works:
+## How an executor works
 
 - **It is written on the types of its effect**: it gets the effect's request and returns its
   result, and one that returns the wrong shape doesn't compile. One `Executors` value, with git
@@ -194,6 +196,9 @@ How an executor works:
   `Git.Clone` the folder it clones into; the commands of git's global config run in no
   repository. `Git.Init` starts the repository on the branch `init.defaultBranch` of the
   global config names, else on `main`, as GitHub Desktop does ([decisions](decisions.md)).
+
+## Reading the status, the history, git's config and a diff
+
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
   `git for-each-ref`, `git remote`, `git config` for the remote each branch names,
   `git worktree list --porcelain -z`, `git rev-list`, `git log`
@@ -459,6 +464,9 @@ How an executor works:
   no regular file, of a language not known, or not UTF-8, a diff with a line that is not UTF-8, a
   line past the first MiB and one past where the time ran out have none; a side that can't be
   read or that the tokeniser gives up on fails nothing.
+
+## Failures
+
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
   publish the remote refuses as it has commits the push lacks, which a fetch ends, is
   `Git.PushRejected`, which opens `PushRejectedDialog`
@@ -552,6 +560,9 @@ How an executor works:
   `Repository.Missing` or `Repository.Locked` is skipped, as one that is gone. A
   command that fails with one of the three is followed by the status read as after any other,
   where the operation reads one.
+
+## Commits and conflicts
+
 - **A commit** holds the files and the lines its request names and nothing else: the app core
   asks for the index to be set back to the last commit, the files included whole to be added to
   it, and the patch of the lines of those included in part to be applied to it
@@ -637,6 +648,9 @@ How an executor works:
   is a commit of the branch, "Commit Not Applied" and "Skip Commit". It offers to abort while
   the status names an operation other than `conflictsLeft` (`canAbort`,
   [ADR 0248](adr/0248-the-conflicts-a-stash-pop-left-are-resolved-and-not-aborted.md)).
+
+## Branches, merges, rebases and reordering
+
 - **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
   the switch after it. A switch, to a branch or to a commit without one, brings the changes of
   the working tree along. Where git refuses a switch to a branch over a change it would
@@ -718,6 +732,9 @@ How an executor works:
   offers neither `commit.drag` nor a commit's menu, and `commit.reorder` is not offered in a
   comparison, whose list is not the history the place moves in
   ([ADR 0184](adr/index.md#0184)).
+
+## Stashes, worktrees, tags and discarding
+
 - **A rewrite over changes stashes them first, and so does a pull that rebases.** Where the
   working tree has a change on a branch with a commit (`changesOnBranch`), a rebase, a reorder
   and a squash ask before they run, in `StashBeforeRebaseDialog`, a `ConfirmModel` worded by
@@ -828,6 +845,9 @@ How an executor works:
   GitHub Desktop does ([decisions](decisions.md)). Lines and a hunk are a patch of the diff
   shown that `Git.Apply` takes back out of the working tree with `git apply --reverse`, leaving
   the index; rows that hold every changed line of a file discard the file (ADR 0113).
+
+## Stopping, progress and what git asks
+
 - **Told to stop**, by a cancel, the close of its call's window or a quit, and as it starts
   where its call asked for it while it stops
   ([ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)), an
@@ -901,6 +921,9 @@ How an executor works:
     the helper with it, and remove the socket.
   - **The app core asks the person** in a dialog of the question's kind, and hands the answer on
     or gives git up ([architecture-operations.md](architecture-operations.md), "git's questions").
+
+## Issues, the repository settings and requests from outside
+
 - **The issues** a repository keeps under `refs/issues/` and its milestones under
   `refs/milestones/`, as `git issue` writes them, are read by git-native-issuez, a package
   `build.zig.zon` names by its URL and hash, whose module `issuez` the executor of `Git.Issues`
@@ -981,6 +1004,9 @@ How an executor works:
   says what it is. Where the folder is the administrator's, it runs `/usr/bin/osascript` with
   `do shell script … with administrator privileges`, which asks for the password in the
   system's dialog; a cancel there fails with words of its own.
+
+## The tokeniser and the grammars
+
 - **The tokeniser of TextMate grammars,** `src/syntax/`, the module `gitdesk_syntax`, which the
   executors alone import (the layer `syntax` of `tools/layers.zig`): it runs a grammar as
   vscode-textmate's `src/rule.ts` and `src/grammar/tokenizeString.ts` do, on Oniguruma 6.9.10,

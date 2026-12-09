@@ -10,6 +10,8 @@ Why: [ADR 0012](adr/index.md#0012),
 [ADR 0078](adr/index.md#0078) and
 [ADR 0180](adr/index.md#0180).
 
+## The world the simulator is given
+
 The simulator is the library's (uim's `src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
 its repositories (`repository.zig`), the text of their files and the diff of two texts
@@ -26,6 +28,9 @@ last (`causes.zig`), the syncs of the issues and the notice they leave (`syncs.z
 that holds them (`world.zig`). Its app core is that of a shell
 that can do every case of `ShellCan` (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
+
+## The exploration: its seeds, scripts and points
+
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
 and each in rounds of 100 messages until its rounds chose 900000, those a round replays up to
 its own too (`test/simulation_test.zig`, the seeds and budgets in `test/simulation_seeds.zig`,
@@ -192,6 +197,8 @@ runs in brief alone, in `test-fast`, and the one at the suite's budget skips. It
 allocator that checks for leaks without recording a stack trace with every allocation, which
 would cost more than the messages.
 
+## The sessions through the host
+
 Beside them, in the same test binary, `test/hosted_simulation_test.zig` runs random sessions
 through `uim.Host`, with the
 fake git as the executor of an effect, or run by the session as the shell where a coin of the
@@ -225,7 +232,9 @@ machine it reaches (`S.PointSet`), as the exploration does, and the histories of
 kind, and each point none of them reached, beside those the exploration missed. The test holds
 them to no number. The fake reads neither the runtime nor
 the app core as it executes: what a switch opens, which a change from outside spares, it reads
-from the calls the simulator hands it. GitDesk's part of it:
+from the calls the simulator hands it.
+
+## GitDesk's part of the simulation: the fake git
 
 - **A fake git** that answers each effect from repositories in memory, each about one command,
   one read or one change of the saved state, on the repository of the call's subject or the one
@@ -373,6 +382,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   The fake knows which files the last commit has from its files, so a
   write is a change of a file it has or a new file, and `.gitignore` leaves out only the files
   git doesn't track; what `.gitignore` holds follows the file.
+
+## The states of the world
+
 - **A state to start in, by the seed.** The simulator hands the fake a seed when a session
   starts. One session in three starts in the ordinary state: two repositories, both known, each
   with a remote of its own, the first on `main` with `feature-x` a commit ahead of it, both
@@ -521,6 +533,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   repository's changes, a tag is deleted, or a stash below the newest dropped. Any of them also
   happens now and then while an effect is in flight: once its command started, between the
   fetch and the merge of a pull, and between two picks, which the file watcher then reports.
+
+## Payloads and invariants
+
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
   the working tree the app shows, by where the value goes: the `path` of a form is a folder, that
   of a payload a changed file, and on a file of the commits selected in the history one of the
@@ -676,6 +691,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)). The saved
   state of the world names the windows a quit saved, one or two of the ordinary state's, or none,
   so a session starts with several windows; `State.Windows` sets them.
+
+## Costs, the time and sources
+
 - **A cost that grows.** The world measures the bytes the app core holds, through an allocator
   that counts them, against its windows and the rows their views show, every item of a list in
   an open view's model (`Core.measures`). The commits a window's history loaded and the rows of
