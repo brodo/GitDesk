@@ -43,6 +43,9 @@ hold for you; what follows is what a brief would otherwise repeat.
 - Make the calls that don't depend on each other in one message.
 - A step is some 150 calls. Past 300, commit what stands and passes its checks, report what
   is left, and stop: the main session cuts the rest into a step of its own.
+- Where the brief says you run on Sonnet, the step was judged mechanical. Stop and report,
+  with what you found, once its checks failed twice or you passed 150 calls, and where it
+  turns out to need a change of the core's logic or a choice: it is built again on Opus.
 - Don't change uim to make GitDesk's code easier: record it as an issue of `git issue` with
   the labels `todo` and `friction`.
 

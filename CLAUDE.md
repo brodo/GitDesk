@@ -55,6 +55,11 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
   decision it waits for as a sub-issue of its own with `needs-decision`. A parent is handed to
   no sub-agent, and is closed with its last sub-issue. A session that takes up a todo larger
   than a step cuts it first, and what a sub-agent that stopped left is a sub-issue.
+- **A step that is mechanical has the label `sonnet`,** set by the session that creates or
+  cuts it: a change of wording, of docs alone, a rename, a row of `docs/decisions.md`, a part
+  of the smoke test made after one that exists. A step of the machine, the app core, the
+  executors, uim, the simulation or the C ABI, one that changes how a shell is laid out, and
+  one that may meet a choice has none, and is built on Opus.
 - **Its relations name the ADRs it rests on,** by their path, and `conflict` where it can't be
   built as one stands.
 - **An issue says where its work stands,** in its workflow state: the main session sets
@@ -213,7 +218,10 @@ A finding is sorted before anything is put to the user, into one of three:
   the ADR or the issue as its brief, then check its diff. Run `zig build test-fast` and
   `zig fmt --check` on what it changed, and again after a rebase onto a `main` that moved.
 - `gitdesk-step` runs on Opus 5.5, whatever the main session runs on: its definition names
-  the model by its id, and the Agent call passes no `model`, which would replace it.
+  the model by its id, and the Agent call passes no `model`, which would replace it. For a
+  step with the label `sonnet` the call passes `model: "sonnet"`, and its brief says so. Such
+  a step that fails its checks twice or passes 150 calls stops, loses the label, and is built
+  again on Opus.
 - **A sub-agent gets one step,** a todo that is no parent ("Issues"). One that passes 300
   calls commits what stands and passes its checks, reports what is left, and stops.
 - Commands the user runs are for nushell: `;` between commands, not `&&`.
