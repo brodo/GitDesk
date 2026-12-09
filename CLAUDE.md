@@ -47,6 +47,14 @@ under `refs/issues/`. There is no TODO.md and no list of gaps in `docs/`.
 - **A todo is in a milestone, and the open milestones are done in this order:** The full
   runs in CI, Missing features, Loose ends, UI tweaks, Linux, Terminal, Windows. A milestone's
   name holds no number: a new one is put in its place in this line. A gap has none.
+- **A todo is one step, or the parent of steps.** A step is what one sub-agent builds in some
+  150 calls: it has the label of one area, it waits for no decision, and its description
+  names its files and ends "Done when …". What is larger is created as a parent with its
+  steps as sub-issues (`--parent`), each blocked by the one it needs (`--blocked-by`): the
+  core's part apart from a shell's, a part with tests of its own apart from the next, and a
+  decision it waits for as a sub-issue of its own with `needs-decision`. A parent is handed to
+  no sub-agent, and is closed with its last sub-issue. A session that takes up a todo larger
+  than a step cuts it first, and what a sub-agent that stopped left is a sub-issue.
 - **Its relations name the ADRs it rests on,** by their path, and `conflict` where it can't be
   built as one stands.
 - **An issue says where its work stands,** in its workflow state: the main session sets
@@ -202,7 +210,6 @@ A finding is sorted before anything is put to the user, into one of three:
   `zig fmt --check` on what it changed, and again after a rebase onto a `main` that moved.
 - `gitdesk-step` runs on Opus 5.5, whatever the main session runs on: its definition names
   the model by its id, and the Agent call passes no `model`, which would replace it.
-- **A step is what one sub-agent builds in some 150 calls.** An issue that is larger is cut
-  into steps first, each with a brief of its own. A sub-agent that passes 300 calls commits
-  what stands and passes its checks, reports what is left, and stops.
+- **A sub-agent gets one step,** a todo that is no parent ("Issues"). One that passes 300
+  calls commits what stands and passes its checks, reports what is left, and stops.
 - Commands the user runs are for nushell: `;` between commands, not `&&`.
