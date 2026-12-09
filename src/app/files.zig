@@ -84,7 +84,7 @@ pub fn showRequest(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.ShowFil
 /// it (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
 fn arriving(app: *const Window) ?outside.Found {
     const found = app.shared.arrival.get() orelse return null;
-    return if (outside.shownIn(found, app.current.get()) == .files) found else null;
+    return if (outside.shownIn(found, app.current.get(), app.workTree()) == .files) found else null;
 }
 
 /// A call of `Op.ShowFiles` starts: the area shows the commit it reads, the tree, the content and

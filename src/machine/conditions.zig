@@ -1389,6 +1389,10 @@ pub fn Of(comptime M: type) type {
         // with a dialog open comes to the front with it, and shows nothing else, as a window with a
         // sheet takes nothing else on macOS.
 
+        pub fn arrivesInWorktree(view: ?View, arrival: t.Arrival) bool {
+            return arrival == .worktree and !dialogOnTop(view);
+        }
+
         pub fn arrivesInHistory(view: ?View, arrival: t.Arrival) bool {
             return arrival == .history and !dialogOnTop(view);
         }

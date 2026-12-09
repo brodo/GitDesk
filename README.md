@@ -668,8 +668,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   `/usr/local/bin/gitdesk`, asking for the administrator's password where macOS wants it:
   `gitdesk [<path>]`, `gitdesk history [<branch>]`, `gitdesk commit <revision>`,
   `gitdesk blame <file>` and `gitdesk clone <url>` hand the app a request with `open -a`, and the
-  app brings the window of the repository forward, or opens it, at the history of the branch,
-  with the commit selected, or at the file in the area Files;
+  app brings the window of the repository forward, or opens it, switched to the worktree the
+  folder is in, at the history of the branch, with the commit selected, or at the file in the
+  area Files;
   a folder of no repository of the list opens Add Local Repository, and a folder dropped on the
   Dock's icon opens as `gitdesk <folder>` does
   ([ADR 0294](docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)).

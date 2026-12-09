@@ -784,6 +784,7 @@ pub const machine: uim.Machine = .{
         // The shell ships a command line tool to link, and what a request from outside GitDesk
         // asks the window to show (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
         .{ .name = .shipsCommandLineTool, .reads = &.{.state(.@"app.commandLineTool")} },
+        .{ .name = .arrivesInWorktree, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesInHistory, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesToAdd, .reads = &.{ .view, .window(.arrival) } },
         .{ .name = .arrivesToClone, .reads = &.{ .view, .window(.arrival) } },
@@ -1087,7 +1088,9 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.SwitchRepository") },
         .{ .name = .@"Front.Route", .cases = &.{}, .otherwise = .open(.Repository) },
         // What a request from outside GitDesk shows in the window it found, once the window came
-        // to the front, or opened and shows a view: the history it names, the file it names in the
+        // to the front, or opened and shows a view: first the working tree it came from, a
+        // worktree or the repository's own folder, where the window has another open, which
+        // comes back here once it is open; then the history it names, the file it names in the
         // area Files, or the dialog that adds or clones a repository at the folder or the URL it
         // names; else the window as it is
         // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md). None holds with a
@@ -1095,11 +1098,13 @@ pub const machine: uim.Machine = .{
         // popovers there, so that, wherever the window stands, the dialog it opens, or the error
         // of the history it can't show, makes the stack no deeper than it was.
         .{ .name = .@"Arrive.Route", .cases = &.{
+            .{ .when = .arrivesInWorktree, .do = .replace(.@"Arrive.Worktree") },
             .{ .when = .arrivesInHistory, .do = .replace(.@"Arrive.History") },
             .{ .when = .arrivesToAdd, .do = .replace(.@"Arrive.Add") },
             .{ .when = .arrivesToClone, .do = .replace(.@"Arrive.Clone") },
             .{ .when = .arrivesInFiles, .do = .replace(.@"Arrive.Files") },
         }, .otherwise = .stay },
+        .{ .name = .@"Arrive.Worktree", .cases = &.{}, .otherwise = .replace(.@"Op.ArriveInWorktree") },
         .{ .name = .@"Arrive.History", .cases = &.{}, .otherwise = .replace(.@"Op.Arrive") },
         .{ .name = .@"Arrive.Files", .cases = &.{}, .otherwise = .replace(.@"Op.ShowFiles") },
         .{ .name = .@"Arrive.Add", .cases = &.{}, .otherwise = .replace(.AddLocalRepositoryDialog) },

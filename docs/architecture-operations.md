@@ -301,12 +301,15 @@ none crosses as JSON text.
   issues come beside them. A window that opened none reads none, and a read that fails ends
   quietly, its notice unset. `Op.RefreshStatus` reads them again, last, after its other reads
   (`issuesAgain` in `src/app/steps.zig`): a read again that fails keeps what was read, and the
-  call ends as its status did. The model keeps what was read for the working tree open
-  (`Window.issues`), until another opens. `Op.ShowIssues`, which `area.select` of Issues and
-  `milestone.select` start beside the window's other calls, shows the area Issues at once, of
-  every milestone or of the one selected; it reads the issues only where none were read in the
-  working tree open, so that a read that fails is said in the area's notice. A milestone the
-  issues read hold none of fails it in `prepare` with `Input.Invalid`, whose route is quiet.
+  call ends as its status did. `Op.ArriveInWorktree`, which opens the worktree a request from
+  outside GitDesk came from, reaches `Op.ReadArrivedIssues`, the same read, whose `then` is
+  `Arrive.Route`, so the window goes on to show what the request asks for. The model keeps what
+  was read for the working tree open (`Window.issues`), until another opens. `Op.ShowIssues`,
+  which `area.select` of Issues and `milestone.select` start beside the window's other calls,
+  shows the area Issues at once, of every milestone or of the one selected; it reads the issues
+  only where none were read in the working tree open, so that a read that fails is said in the
+  area's notice. A milestone the issues read hold none of fails it in `prepare` with
+  `Input.Invalid`, whose route is quiet.
   `Op.SelectIssue` and `Op.FilterIssues` read nothing: they select an issue, or set the search,
   Open or Closed, or the label of the list (`Window.issues_area`), and refuse an issue or a label
   the issues read have none of in the same way. `Op.ShowIssues` and `Op.SelectIssue` go on to

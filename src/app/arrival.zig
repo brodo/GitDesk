@@ -68,9 +68,9 @@ pub fn step(
     const r = call.request;
     const ended = last orelse {
         // What the window was to show it shows now.
-        if (app.shared.arrival.get()) |arriving| if (outside.shownIn(arriving, app.current.get()) == .history) {
-            app.shared.arrival.clear();
-        };
+        if (app.shared.arrival.get()) |arriving| {
+            if (outside.shownIn(arriving, app.current.get(), app.workTree()) == .history) app.shared.arrival.clear();
+        }
         if (r.branch) |branch| {
             app.showBranch(.{ .branch = branch });
             return .{ .@"Git.Log" = .{

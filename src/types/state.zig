@@ -231,6 +231,10 @@ pub const App = struct {
 /// (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
 pub const Arrival = enum {
     none,
+    /// The working tree of the repository the request came from, a worktree of it or its own
+    /// folder, which the window has not open: `Op.ArriveInWorktree` opens it, as Repository ›
+    /// Worktrees does, before the window shows the rest.
+    worktree,
     /// The history, of the branch checked out or of a branch the request named, or with a commit
     /// selected: `Op.Arrive` loads and selects it.
     history,

@@ -59,6 +59,47 @@ test "gitdesk over the list of repositories with a filter keeps it, and its text
     try expectEqual(1, (try j.modelOf(.RepositoryListFoldout)).sections[0].repositories.len);
 }
 
+test "gitdesk history in a linked worktree switches the window to it and shows its branch's history" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const listed = [_]t.WorktreeInfo{
+        .{ .path = demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = "/r/wt-2", .branch = "fix", .head = "c3" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
+    _ = try arrive(j, "x-gitdesk://open?path=/r/wt-2/src&show=history", .{ .top = "/r/wt-2", .main = demo });
+    try expectEqual(1, j.windows().len);
+    // The worktree opens as Repository › Worktrees opens it, before the history is shown.
+    try expectEqual(t.Arrival.worktree, j.state().window.arrival);
+    const opens = (try j.request(.@"Op.ArriveInWorktree")).request.@"Op.ArriveInWorktree";
+    try expectEqualStrings(demo, opens.repository);
+    try expectEqualStrings("/r/wt-2", opens.worktree.?);
+    try expectEqualStrings("/r/wt-2", (try j.step(.@"Op.ArriveInWorktree", .@"Git.Status")).worktree);
+    try j.answer(.@"Op.ArriveInWorktree", .{ .@"Git.Status" = j.status(.{
+        .repository = "/r/wt-2",
+        .branch = "fix",
+        .worktrees = &listed,
+    }) });
+    try expectEqualStrings("/r/wt-2", (try j.step(.@"Op.ArriveInWorktree", .@"State.Open")).worktree.?);
+    try j.answer(.@"Op.ArriveInWorktree", .{ .@"State.Open" = {} });
+    try expectEqualStrings("/r/wt-2", j.app.workTree().?);
+    // The history is the worktree's: of the branch checked out there. Its issues are read beside it.
+    try j.expectView(.HistoryView);
+    try j.answer(.@"Op.ReadArrivedIssues", .{ .@"Git.Issues" = .{} });
+    try expectEqualStrings("fix", j.app.st().branch);
+    try expectEqual(t.Arrival.none, j.state().window.arrival);
+    try j.expectRunning(&.{});
+
+    // gitdesk in the repository's own folder switches back to it.
+    _ = try arrive(j, "x-gitdesk://open?path=/r/demo", .{ .top = demo });
+    try expectEqual(null, (try j.request(.@"Op.ArriveInWorktree")).request.@"Op.ArriveInWorktree".worktree);
+    try j.finishWith(.@"Op.ArriveInWorktree", j.status(.{ .worktrees = &listed }));
+    try j.answer(.@"Op.ReadArrivedIssues", .{ .@"Git.Issues" = .{} });
+    try j.expectRunning(&.{});
+    try expectEqualStrings(demo, j.app.workTree().?);
+    try expectEqual(t.Arrival.none, j.state().window.arrival);
+}
+
 test "gitdesk blame shows the file in the area Files, each line beside the commit that last changed it" {
     const j = try Journey.start(.{});
     defer j.destroy();

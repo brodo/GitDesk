@@ -114,7 +114,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.AddLocalRepository" => &.{.{ .@"Git.TopLevel" = .{ .path = r.path } }},
         .@"Op.CloneRepository" => &.{.{ .@"Git.Clone" = .{ .source = r.source, .path = r.path, .mayAsk = may_ask } }},
         // The status of what opens is read first, and the saved state names it once it was (ADR 0138).
-        .@"Op.SwitchRepository", .@"Op.SwitchWorktree" => &.{},
+        .@"Op.SwitchRepository", .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => &.{},
         // The folder goes to the trash first: one that stays keeps the repository in the list
         // (docs/adr/index.md#0122).
         .@"Op.RemoveRepository" => &.{
@@ -130,7 +130,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
         .@"Op.SaveHistoryOptions" => &.{.{ .@"State.HistoryOptions" = r }},
         .@"Op.LoadRepositorySettings" => &.{ .@"Git.SigningKeys", .@"Git.RepositorySettings" },
-        .@"Op.ReadIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
+        .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => &.{.@"Git.Issues"},
         .@"Op.ShowReflog" => &.{.@"Git.Reflog"},
         // The commits related to the issue selected; one of them, the page of the search that
         // lists it where the history loaded doesn't, then its diff.

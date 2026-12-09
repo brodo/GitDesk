@@ -83,6 +83,9 @@ pub fn locateOf(asked: t.Outside) ?t.LocateRequest {
 /// window of `repository`, of the list, or the window of none for null.
 pub const Found = struct {
     repository: ?[]const u8 = null,
+    /// The working tree of `repository` that holds the folder, a worktree of it or its own
+    /// folder, which the window opens before it shows the rest; null for the window of none.
+    worktree: ?[]const u8 = null,
     shows: t.Arrival,
     /// The history: the branch it names, null for that of the branch checked out.
     branch: ?[]const u8 = null,
@@ -111,7 +114,7 @@ pub fn located(a: Allocator, known: []const []const u8, asked: t.Outside, locate
     const top = where.top orelse return .{ .shows = .addLocal, .value = asked.at };
     const repository = listed(known, top) orelse if (where.main) |main| listed(known, main) else null;
     const listed_as = repository orelse return .{ .shows = .addLocal, .value = top };
-    var shown: Found = .{ .repository = listed_as, .shows = .none };
+    var shown: Found = .{ .repository = listed_as, .worktree = top, .shows = .none };
     const name = forms.lastPart(listed_as);
     switch (asked.shows) {
         .clone, .repository => {},
@@ -148,10 +151,21 @@ fn listed(known: []const []const u8, path: []const u8) ?[]const u8 {
 }
 
 /// What the window of the repository `repository`, null for the window of none, is to show of
-/// `arriving`.
-pub fn shownIn(arriving: ?Found, repository: ?[]const u8) t.Arrival {
+/// `arriving`, with the working tree `open` open in it: first the working tree the request came
+/// from, where it is another.
+pub fn shownIn(arriving: ?Found, repository: ?[]const u8, open: ?[]const u8) t.Arrival {
     const arrival = arriving orelse return .none;
-    return if (core.optionalEql(arrival.repository, repository)) arrival.shows else .none;
+    if (!core.optionalEql(arrival.repository, repository)) return .none;
+    if (arrival.worktree) |tree| if (!core.optionalEql(tree, open)) return .worktree;
+    return arrival.shows;
+}
+
+/// The working tree `Op.ArriveInWorktree` opens in the window of `arrival`'s repository: a worktree
+/// of it, or its own folder, which is no worktree.
+pub fn worktreeOf(arrival: Found) t.OpenRepository {
+    const repository = arrival.repository.?;
+    const tree = arrival.worktree.?;
+    return .{ .repository = repository, .worktree = if (eql(tree, repository)) null else tree };
 }
 
 test "a URL of the tool reads as what it asks, and one of another's as nothing" {
@@ -199,6 +213,14 @@ test "a folder in no repository of the list is added, and one of a worktree open
     const worktree = located(a, known, .{ .at = "/r/app-fix" }, .{ .top = "/r/app-fix", .main = "/r/app" });
     try std.testing.expectEqualStrings("/r/app", worktree.repository.?);
     try std.testing.expectEqual(t.Arrival.none, worktree.shows);
+    // Its window switches to the worktree first, and then shows what was asked; the window of
+    // another working tree of it switches to that one.
+    try std.testing.expectEqual(t.Arrival.worktree, shownIn(worktree, "/r/app", "/r/app"));
+    try std.testing.expectEqual(t.Arrival.none, shownIn(worktree, "/r/app", "/r/app-fix"));
+    try std.testing.expectEqualStrings("/r/app-fix", worktreeOf(worktree).worktree.?);
+    const own = located(a, known, .{ .at = "/r/app" }, .{ .top = "/r/app" });
+    try std.testing.expectEqual(t.Arrival.worktree, shownIn(own, "/r/app", "/r/app-fix"));
+    try std.testing.expectEqual(null, worktreeOf(own).worktree);
     const branch = located(a, known, .{ .shows = .history, .at = "/r/lib", .ref = "x" }, .{ .top = "/r/lib" });
     try std.testing.expectEqualStrings("There is no branch \"x\" in lib.", branch.problem.?);
     const orphan = located(a, known, .{ .shows = .commit, .at = "/r/lib", .ref = "v1" }, .{
@@ -206,14 +228,14 @@ test "a folder in no repository of the list is added, and one of a worktree open
         .sha = "1a2b3c4d5e6f",
     });
     try std.testing.expectEqualStrings("No branch holds the commit 1a2b3c4.", orphan.problem.?);
-    try std.testing.expectEqual(t.Arrival.history, shownIn(orphan, "/r/lib"));
-    try std.testing.expectEqual(t.Arrival.none, shownIn(orphan, null));
+    try std.testing.expectEqual(t.Arrival.history, shownIn(orphan, "/r/lib", "/r/lib"));
+    try std.testing.expectEqual(t.Arrival.none, shownIn(orphan, null, null));
     const cloned = located(a, known, .{ .shows = .clone, .at = "https://h/a.git" }, null);
-    try std.testing.expectEqual(t.Arrival.clone, shownIn(cloned, null));
+    try std.testing.expectEqual(t.Arrival.clone, shownIn(cloned, null, null));
     const blamed = located(a, known, .{ .shows = .blame, .at = "/r/lib/src/a.txt" }, .{
         .top = "/r/lib",
         .file = "src/a.txt",
     });
-    try std.testing.expectEqual(t.Arrival.files, shownIn(blamed, "/r/lib"));
+    try std.testing.expectEqual(t.Arrival.files, shownIn(blamed, "/r/lib", "/r/lib"));
     try std.testing.expectEqualStrings("src/a.txt", blamed.file.?);
 }

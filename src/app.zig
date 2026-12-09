@@ -1010,7 +1010,7 @@ pub const Window = struct {
             .@"Op.LoadAppState", .@"Op.CompleteWelcome", .@"Op.SaveSettings" => return .{ .globalConfig = true },
             .@"Op.SwitchRepository", .@"Op.RemoveRepository" => call.request.?.repository,
             .@"Op.OpenWindow" => call.params.repository,
-            .@"Op.SwitchWorktree" => call.request.?.worktree orelse call.request.?.repository,
+            .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request.?.worktree orelse call.request.?.repository,
             .@"Op.AddLocalRepository", .@"Op.CreateRepository", .@"Op.CloneRepository" => call.request.?.path,
             else => app.workTree(),
         };
@@ -1374,6 +1374,7 @@ pub fn isRepositoryOp(op: M.Operation) bool {
         .@"Op.CloneRepository",
         .@"Op.SwitchRepository",
         .@"Op.SwitchWorktree",
+        .@"Op.ArriveInWorktree",
         .@"Op.RemoveRepository",
         => true,
         else => false,

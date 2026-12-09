@@ -43,6 +43,18 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.Issues"},
     },
+    // The same, once the window opened the worktree a request from outside GitDesk came from: the
+    // window goes on to show what the request asks for
+    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    .{
+        .name = .@"Op.ReadArrivedIssues",
+        .then = .to(.@"Arrive.Route"),
+        .mode = .concurrent,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Issues"},
+    },
     // Show the area Issues, of every milestone or of the one the sidebar selected; where no issues
     // were read in the working tree open, read them, and say why where that fails; then the
     // commits related to the issue selected. A milestone the issues read hold none of shows

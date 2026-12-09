@@ -190,7 +190,7 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                     };
                     // A read of the issues as the window opens that fails says nothing: the area
                     // says why once it is shown (`Op.ShowIssues`).
-                    if (op == .@"Op.ReadIssues") return .done;
+                    if (op == .@"Op.ReadIssues" or op == .@"Op.ReadArrivedIssues") return .done;
                     return stepFailed(app, op, call, effect, err);
                 },
             }
@@ -800,7 +800,7 @@ fn tooOld(comptime op: M.Operation, call: Rt.StepCall(op), found: t.GitVersion) 
 fn opening(comptime op: M.Operation, call: Rt.StepCall(op), read: t.Status) ?t.OpenRepository {
     return switch (op) {
         .@"Op.OpenWindow", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => call.kept.candidates[0],
-        .@"Op.SwitchWorktree" => call.request,
+        .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request,
         .@"Op.CreateRepository", .@"Op.AddLocalRepository", .@"Op.CloneRepository" => .{
             .repository = read.repository orelse return null,
         },
@@ -903,7 +903,8 @@ fn issuesAgain(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
 /// Whether a call of `op` reads the issues again after its status. Reading them as a window
 /// opens, and showing them, read their own, and so does a write of them, which reads no status.
 fn readsIssuesAgain(comptime op: M.Operation) bool {
-    return op != .@"Op.ReadIssues" and op != .@"Op.ShowIssues" and !writesIssues(op) and
+    return op != .@"Op.ReadIssues" and op != .@"Op.ReadArrivedIssues" and op != .@"Op.ShowIssues" and
+        !writesIssues(op) and
         @hasField(M.Next(op), "Git.Issues");
 }
 
@@ -1315,7 +1316,7 @@ fn status(app: *const Window, comptime op: M.Operation, call: Rt.StepCall(op)) ?
             null,
         .@"Op.CreateRepository", .@"Op.AddLocalRepository" => if (kept.top) |top| .{ .repository = top } else null,
         .@"Op.CloneRepository" => .{ .repository = call.request.path },
-        .@"Op.SwitchWorktree" => call.request,
+        .@"Op.SwitchWorktree", .@"Op.ArriveInWorktree" => call.request,
         else => if ((call.subject orelse return null).repository) |tree| listedOf(app, tree) else null,
     };
     const of = read orelse return null;

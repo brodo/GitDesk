@@ -224,7 +224,8 @@
 #                        which opens it
 #   command-line         GitDesk › Install Command Line Tool…, linking the tool of the bundle in a
 #                        folder of the part's, its alert, the tool's --version, and what the system
-#                        hands the app: a commit selected in the history, and a folder in no
+#                        hands the app: a commit selected in the history, the history in a
+#                        linked worktree, which the window switches to, and a folder in no
 #                        repository, which opens Add Local Repository with it
 #   help                the Help menu: GitDesk Help and Report Issue…, whose pages of the web the
 #                        UI script answers in place of a browser, as opened and as refused, from
@@ -6302,11 +6303,14 @@ begin command-line
 history_repo
 open_repo
 mkdir "$tmp/elsewhere"
+git branch -q review
+git worktree add -q "$tmp/review" review
 # GitDesk › Install Command Line Tool… links the tool of the bundle where the settings say, a
 # folder of the part's in place of /usr/local/bin, and an alert says where it is. What the system
 # hands the app, as `open -a` and the tool hand it, the UI script hands it: the history with a
-# commit selected, in the repository's window, and a folder in no repository, which opens Add
-# Local Repository with the folder in a window of its own.
+# commit selected, in the repository's window; the history in a linked worktree, which the window
+# switches to; and a folder in no repository, which opens Add Local Repository with the folder in a
+# window of its own.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 menubarmenu GitDesk
@@ -6325,6 +6329,9 @@ handed x-gitdesk://open?path=$tmp/repo&show=commit&ref=HEAD~1
 wait sidebar.history
 selected history.commits 1
 snapshot $out/38i-command-line-commit
+handed x-gitdesk://open?path=$tmp/review&show=history
+wait sidebar.worktree:$tmp/review.current
+wait sidebar.refs/heads/review.current
 handed $tmp/elsewhere
 expect field:path $tmp/elsewhere
 snapshot $out/38j-command-line-add

@@ -41,8 +41,10 @@ The library's rule, applied to GitDesk:
     opens in its repository's window. A request from outside GitDesk, from the command line tool,
     the Dock or `open`, is an action of the app: `Op.OpenFromOutside` locates its folder
     (`Git.Locate`), and `.openWith` goes on in the window of the repository of the list it found,
-    which comes forward or opens, else in a window of none, with `Arrive.Route`: the history it
-    asks for (`Op.Arrive`), or the dialog that adds or clones a repository. What the window is to
+    which comes forward or opens, else in a window of none, with `Arrive.Route`: first the
+    working tree the folder is in, a linked worktree or the repository's own folder, where the
+    window has another open (`Op.ArriveInWorktree`, which comes back to the route), then the
+    history it asks for (`Op.Arrive`), or the dialog that adds or clones a repository. What the window is to
     show waits in `Shared.arrival` until it does; a window with a dialog open comes forward as it
     is ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md),
     [ADR 0295](adr/0295-a-call-of-no-window-goes-on-in-the-window-it-found.md)). The model of a

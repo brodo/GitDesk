@@ -141,6 +141,18 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // Open the working tree a request from outside GitDesk came from, a worktree of the window's
+    // repository or its own folder, as `Op.SwitchWorktree` opens one; then read its issues, and
+    // show what the request asks for
+    // (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+    .{
+        .name = .@"Op.ArriveInWorktree",
+        .effects = &.{ .@"State.Open", .@"Git.Status" },
+        .then = .to(.@"Op.ReadArrivedIssues"),
+        .request = t.OpenRepository,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // git worktree add.
     .{
         .name = .@"Op.AddWorktree",

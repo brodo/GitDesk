@@ -239,7 +239,11 @@ pub const App = struct {
         var live = app.of(window).windowState(callsOf(a, running, window.id));
         // What a request from outside GitDesk found for the window of its repository, by its params.
         live.arrival = switch (window.window) {
-            .Repository => |params| outside.shownIn(app.shared.arrival.get(), params.repository),
+            .Repository => |params| outside.shownIn(
+                app.shared.arrival.get(),
+                params.repository,
+                app.of(window).workTree(),
+            ),
             else => .none,
         };
         return live;

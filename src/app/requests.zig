@@ -134,6 +134,15 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             const own = std.mem.eql(u8, p.worktree, repository);
             break :worktree .{ .repository = dupe(a, repository), .worktree = if (own) null else dupe(a, p.worktree) };
         },
+        // The working tree a request from outside GitDesk came from, in the window of its
+        // repository (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).
+        .@"Op.ArriveInWorktree" => worktree: {
+            const found = app.shared.arrival.get() orelse return invalid(op, texts.nothing_arrives);
+            if (outside.shownIn(found, app.current.get(), app.workTree()) != .worktree) {
+                return invalid(op, texts.nothing_arrives);
+            }
+            break :worktree uim.typed.clone(a, outside.worktreeOf(found));
+        },
         .@"Op.RemoveWorktree" => .{ .worktree = dupe(a, p.worktree) },
         .@"Op.UpdateSubmodule" => .{ .path = dupe(a, p.submodule) },
         .@"Op.RemoveSubmodule" => .{ .path = dupe(a, p.submodule) },
@@ -173,7 +182,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // have is the window's error.
         .@"Op.Arrive" => arriving: {
             const found = app.shared.arrival.get() orelse return invalid(op, texts.nothing_arrives);
-            if (outside.shownIn(found, app.current.get()) != .history) return invalid(op, texts.nothing_arrives);
+            if (outside.shownIn(found, app.current.get(), app.workTree()) != .history) {
+                return invalid(op, texts.nothing_arrives);
+            }
             break :arriving switch (arrival.arriveRequest(a, app, found)) {
                 .request => |request| request,
                 .problem => |words| return cannot(op, words),
