@@ -145,6 +145,48 @@ pub const Git = struct {
         return null;
     }
 
+    /// The filters of Git LFS, as `git lfs install` writes them into git's config: handed to git
+    /// as `fixed_config` is, where `git-lfs` is on the search path and git's config, read in no
+    /// repository, sets no `filter.lfs.process`; so a repository that stores files with Git LFS
+    /// works with no `git lfs install`, and nothing is written into the person's config
+    /// (docs/adr/0301-git-lfs-is-shipped-with-the-app.md).
+    const lfs_filters = [_][2][]const u8{
+        .{ "filter.lfs.clean", "git-lfs clean -- %f" },
+        .{ "filter.lfs.smudge", "git-lfs smudge -- %f" },
+        .{ "filter.lfs.process", "git-lfs filter-process" },
+        .{ "filter.lfs.required", "true" },
+    };
+
+    /// Hands git the filters of Git LFS (`lfs_filters`) where git-lfs is there and git's config
+    /// sets none; nothing where git can't be run to read its config.
+    pub fn handLfsFilters(git: *Git, io: Io) Allocator.Error!void {
+        var arena: std.heap.ArenaAllocator = .init(git.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        if (try git.searched(io, a, "git-lfs") == null) return;
+        // In the root folder, where no repository is, git reads the system's and the person's config.
+        const ran = std.process.run(a, io, .{
+            // `argv[0]` is the file to start, and no path is searched.
+            .exe = .{ .path = Io.Dir.cwd() },
+            .argv = &.{ git.program, "config", "--get", "filter.lfs.process" },
+            .cwd = .{ .path = std.fs.path.sep_str },
+            .environ_map = &git.env,
+            .stdout_limit = .limited(64 * 1024),
+            .stderr_limit = .limited(64 * 1024),
+        }) catch |e| switch (e) {
+            error.OutOfMemory => |other| return other,
+            else => return,
+        };
+        // git config exits with 1 where the key is not set.
+        if (ran.term != .exited or ran.term.exited != 1) return;
+        const count = fixed_config.len;
+        try git.env.put("GIT_CONFIG_COUNT", std.fmt.comptimePrint("{d}", .{count + lfs_filters.len}));
+        inline for (lfs_filters, count..) |pair, n| {
+            try git.env.put(std.fmt.comptimePrint("GIT_CONFIG_KEY_{d}", .{n}), pair[0]);
+            try git.env.put(std.fmt.comptimePrint("GIT_CONFIG_VALUE_{d}", .{n}), pair[1]);
+        }
+    }
+
     pub fn deinit(git: *Git) void {
         git.gpa.free(git.program);
         git.env.deinit();

@@ -300,7 +300,10 @@ final class Session {
     ///   development, else in `GitDesk` in the Application Support folder of the user.
     /// - git is the first executable `git` in a folder of the shell's `PATH`, else `/usr/bin/git`.
     /// - git runs with the shell's `PATH`, `HOME`, `USER`, `TMPDIR`, `SSH_AUTH_SOCK`,
-    ///   `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM`, each left out if the shell has none.
+    ///   `XDG_CONFIG_HOME` and `GIT_CONFIG_NOSYSTEM`, each left out if the shell has none; `PATH`
+    ///   ends with `Contents/Helpers/lfs` of the bundle where it holds Git LFS, so that git runs the
+    ///   person's Git LFS where they have one, else the app's
+    ///   (docs/adr/0301-git-lfs-is-shipped-with-the-app.md).
     /// - The core starts at the time of the clock, in whole milliseconds, and the system's time
     ///   zone, by how many seconds it is ahead of UTC now
     ///   (docs/adr/0272-the-shell-passes-the-time-and-a-new-license-names-this-year.md).
@@ -322,7 +325,7 @@ final class Session {
         return CText.lend { text in
             func variable(_ name: String) -> (UInt8, UnsafePointer<CChar>?) { text.optional(environment[name]) }
             var git = gd_GitEnvironment()
-            (git.has_searchPath, git.searchPath) = variable("PATH")
+            (git.has_searchPath, git.searchPath) = text.optional(searchPath(environment["PATH"]))
             (git.has_home, git.home) = variable("HOME")
             (git.has_user, git.user) = variable("USER")
             (git.has_tempDir, git.tempDir) = variable("TMPDIR")
@@ -354,6 +357,14 @@ final class Session {
     /// The absolute path of the command line tool in the app's bundle, or nil where it isn't there.
     private static func commandLineTool() -> String? {
         helper("gitdesk")
+    }
+
+    /// The search path git runs with: the shell's, and after it the folder of Git LFS in the app's
+    /// bundle, where it is there.
+    private static func searchPath(_ shells: String?) -> String? {
+        guard let lfs = helper("lfs/git-lfs") else { return shells }
+        let folder = (lfs as NSString).deletingLastPathComponent
+        return ((shells.map { [$0] } ?? []) + [folder]).joined(separator: ":")
     }
 
     private static func helper(_ name: String) -> String? {

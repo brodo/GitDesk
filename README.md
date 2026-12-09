@@ -362,7 +362,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   that the search path lacks said in GitDesk's words
   ([decisions](docs/decisions.md)), the diff of a file stored with Git LFS saying so, with its
   sizes, in place of the lines of its pointer, a clone that stores files with Git LFS given its
-  hooks and its files, as GitHub Desktop's Initialize Git LFS does,
+  hooks and its files, as GitHub Desktop's Initialize Git LFS does, and Git LFS carried in the
+  macOS app, which git runs where the person has none, its filters handed to git where git's
+  config has none, so it works with no setup and in an app opened from the Finder
+  ([ADR 0301](docs/adr/0301-git-lfs-is-shipped-with-the-app.md)),
   making and deleting a tag, a tag made in GitDesk waiting for the next push, which counts it on
   the remote's button, marks its commit and names it, and remembers it across a quit, as GitHub
   Desktop does

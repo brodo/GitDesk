@@ -31,9 +31,10 @@ in the settings, git-lfs must be installed beside that git.
 ## Decision
 
 - The macOS app carries Git LFS, the release of the `git-lfs` project for arm64 and for x86_64
-  made one program, in `Contents/Helpers/lfs/git-lfs`, signed with the app. Its version is pinned
-  by the build, which fetches the two release archives by their URLs and hashes, as Zig fetches a
-  package, and checks them; nothing of it is kept in GitDesk's repository.
+  made one program, in `Contents/Helpers/lfs/git-lfs`, with GitHub's signature of each. Its
+  version is pinned by the build, which fetches the two release archives by their URLs and hashes,
+  as Zig fetches a package, and checks that GitHub signed each program; nothing of it is kept in
+  GitDesk's repository.
 - The shell puts that folder at the end of the search path it passes the core, so a `git-lfs`
   the person installed, on the search path GitDesk was started with, is the one git runs, and the
   app's runs where there is none, as git finds any program of its own.
@@ -56,9 +57,10 @@ LFS runs with any git from 2.0 on.
 - Nothing of the machine changes: the core finds `git-lfs` on the search path the shell passes
   (`GitEnvironment.searchPath`), as it does without the app's copy, and fails a command that
   needs it, where none is there, with `Lfs.Missing`.
-- `src/exec/git.zig`: `Git.init` adds the filters of Git LFS to the config git is handed
-  (`fixed_config`), where a `git config --get filter.lfs.process` in no repository reads none;
-  the variables are those `GIT_CONFIG_COUNT` already carries.
+- `src/exec/git.zig`: `Git.handLfsFilters`, as the executors start, adds the filters of Git LFS
+  to the config git is handed (`fixed_config`), where `git-lfs` is on the search path and a
+  `git config --get filter.lfs.process` in no repository reads none; the variables are those
+  `GIT_CONFIG_COUNT` already carries.
 - `shells/macos/Sources/GitDesk/Bridge.swift`: `create` appends `Contents/Helpers/lfs` of the
   bundle to `PATH` where it holds an executable `git-lfs`.
 - `build.zig`, `build.zig.zon`: two lazy dependencies, the release archives of git-lfs for

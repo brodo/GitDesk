@@ -41,7 +41,8 @@ Why: [ADR 0042](adr/index.md#0042).
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
     - Git LFS (`lfs.zig`): `Git.LfsTrack`, a pattern of the top `.gitattributes` tracked with
       `git lfs track`, a file by its name (`--filename`), after `git lfs install --local` where
-      git's config sets no filter of Git LFS; or untracked, its lines taken out of the file by the
+      git's config, with the filters the executors hand it, sets none of Git LFS; or untracked,
+      its lines taken out of the file by the
       executor, as `git lfs untrack` takes them, which needs no git-lfs; and after `Git.Clone`, in
       a clone that stores files with Git LFS where git-lfs is there, `git lfs install --local`,
       and `git lfs pull` where git's config set no filter of Git LFS as git checked out its files
@@ -370,6 +371,12 @@ How an executor works:
     `log.showRoot=true`, so `git show` of the first commit has its patch; `log.showSignature=false`,
     so no check of a signature comes before a commit; `i18n.logOutputEncoding=UTF-8`, so a message
     is read in the encoding git stores it in.
+  - Git LFS's filters, `filter.lfs.clean`, `filter.lfs.smudge`, `filter.lfs.process` and
+    `filter.lfs.required`, as `git lfs install` writes them, where `git-lfs` is on the search path
+    as the executors start and a `git config --get filter.lfs.process` in no repository reads
+    none (`Git.handLfsFilters`): a repository that stores files with Git LFS works with no
+    `git lfs install`, and GitDesk writes them into no config
+    ([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)).
   - read around, by the arguments of the commands: colour (`color.ui`, `color.diff` and the
     others), by `--no-color` on `log`, `diff` and `show`, where the formats for programs carry
     none; the names of a patch (`diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`,

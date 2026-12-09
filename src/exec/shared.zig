@@ -53,6 +53,7 @@ pub const Shared = struct {
     ) Allocator.Error!void {
         var inherited = try git.Git.init(gpa, program, environment);
         errdefer inherited.deinit();
+        try inherited.handLfsFilters(io);
         shared.* = .{
             .git = inherited,
             .environments = .init(gpa, &shared.git),

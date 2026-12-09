@@ -30,7 +30,12 @@ Why: [ADR 0045](adr/index.md#0045).
   helper tool, and the command line tool as `Contents/Helpers/gitdesk`
   ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)), beside the app's
   executable in `Contents/MacOS` and signed as it is, ad hoc by the linker
-  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)), and its
+  ([ADR 0252](adr/0252-git-asks-for-credentials-in-a-dialog.md)); Git LFS as
+  `Contents/Helpers/lfs/git-lfs`, the releases of Git LFS for arm64 and for x86_64, which
+  `build.zig.zon` names by their URLs and hashes, made one program by `lipo` after `build.zig`
+  checks that GitHub signed each, and signed so; the shell appends that folder to the `PATH` it
+  passes the core, so git runs a Git LFS of the person's first, and the app's where they have none
+  ([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)); and its
   `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,
   which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it. Swift builds
   the shell as Zig builds the core: for debugging, or with `-Doptimize=ReleaseSafe` as a

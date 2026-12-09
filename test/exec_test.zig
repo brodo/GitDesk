@@ -8646,8 +8646,10 @@ test "a file and an extension are tracked with Git LFS, and untracked" {
     const both = (try s.status(repo)).lfsPatterns;
     try expectEqual(2, both.len);
     try expectEqualStrings("*.psd", both[1]);
-    // The repository got Git LFS's filters and hooks: the file is committed as a pointer.
+    // The repository got Git LFS's hooks, and git is handed its filters, which no config holds: the
+    // file is committed as a pointer.
     try expect(try s.exists("work/.git/hooks/pre-push"));
+    try expectEqual(1, (try s.gitOutput("work", &.{ "config", "--file", ".git/config", "filter.lfs.process" })).code);
     _ = try s.commit(repo, message("Add the cover"), &.{ ".gitattributes", name });
     const stored = try s.git("work", &.{ "cat-file", "-p", "HEAD:art/big cover[1] #2.psd" });
     try expect(std.mem.startsWith(u8, stored, "version https://git-lfs.github.com/spec/v1\n"));
@@ -8673,12 +8675,20 @@ test "a clone that stores files with Git LFS gets its hooks, and its files where
     defer s.destroy();
     _ = try lfsRepository(s, "work") orelse return error.SkipZigTest;
     const source = try s.path("work");
-    // Git LFS set up as a person does: git checked out the file, and the clone gets the hooks.
+    // Where git's config sets none of its filters, git is handed them: git checks out the file.
+    const handed = try s.path("handed");
+    try s.call(.@"Git.Clone", null, .{ .source = source, .path = handed });
+    try expect(try s.exists("handed/.git/hooks/pre-push"));
+    try expectEqualStrings("one\x00two\n", try s.read("handed/big.bin"));
+    // Git LFS set up as a person does, in the global config the executors start with: git checked
+    // out the file, and the clone gets the hooks.
+    try s.restart();
     const set_up = try s.path("set-up");
     try s.call(.@"Git.Clone", null, .{ .source = source, .path = set_up });
     try expect(try s.exists("set-up/.git/hooks/pre-push"));
     try expectEqualStrings("one\x00two\n", try s.read("set-up/big.bin"));
-    // With no filter in git's global config, git checks out the pointer: Git LFS fetches the file.
+    // With that filter gone from the global config since, git checks out the pointer: Git LFS
+    // fetches the file.
     _ = try s.git("", &.{ "config", "--global", "--remove-section", "filter.lfs" });
     const pulled = try s.path("pulled");
     try s.call(.@"Git.Clone", null, .{ .source = source, .path = pulled });

@@ -279,3 +279,12 @@ After an update of Zig or of a copy in `third_party/`, on the app built as it sh
   whose license the file lacks: the files of `compiler_rt` and `std` that a symbol is of say
   where they are ported from. Done once (2026-11-26), Zig 0.17.1: compiler-rt's float routines
   of LLVM's and `roundq` of musl's, and no `std.math` port
+
+After a new release of Git LFS in `build.zig.zon`
+([ADR 0301](adr/0301-git-lfs-is-shipped-with-the-app.md)):
+
+- [ ] `third_party/git-lfs/licenses` holds the license files of the modules `go version -m` names
+  of `Contents/Helpers/lfs/git-lfs`, at their versions, and of Go's standard library, and
+  `zig build notices` wrote them
+- [ ] On an Intel Mac, a file tracked with Git LFS in GitDesk opened from the Finder is committed
+  as a pointer: the program's x86_64 half, which no Mac with Apple silicon runs without Rosetta

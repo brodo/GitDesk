@@ -394,6 +394,8 @@ pub fn build(b: *std.Build) void {
         build_shell.addDirectoryArg2(b.graph.path(.install_include, ""), absolute);
         build_shell.addFileArg2(b.graph.path(.install_bin, "gitdesk-askpass"), absolute);
         build_shell.addFileArg2(b.graph.path(.install_bin, "gitdesk"), absolute);
+        // Git LFS, which the app carries (docs/adr/0301-git-lfs-is-shipped-with-the-app.md).
+        if (gitLfs(b)) |program| build_shell.addFileArg2(program, absolute);
         build_shell.step.dependOn(install_static);
         build_shell.step.dependOn(&install_askpass.step);
         build_shell.step.dependOn(&install_cli.step);
@@ -592,6 +594,33 @@ const Modules = struct {
     app: *std.Build.Module,
     build_name: *std.Build.Module,
 };
+
+/// The program `git-lfs` the macOS app carries: the releases of Git LFS for arm64 and for x86_64,
+/// each checked to be signed by GitHub, made one program by `lipo`, which keeps the signature of
+/// each. Null while the releases are not fetched yet: `zig build` fetches them and runs the build
+/// again.
+fn gitLfs(b: *std.Build) ?std.Build.LazyPath {
+    const releases = [_]?*std.Build.Dependency{
+        b.lazyDependency("git_lfs_darwin_arm64", .{}),
+        b.lazyDependency("git_lfs_darwin_amd64", .{}),
+    };
+    const lipo = b.addSystemCommand(&.{ "lipo", "-create", "-output" });
+    const program = lipo.addOutputFileArg("git-lfs");
+    for (releases) |release| {
+        const thin = (release orelse return null).path("git-lfs-3.8.1/git-lfs");
+        // GitHub's Developer ID, its team VEKTX9H2N7, as the releases are signed.
+        const check = b.addSystemCommand(&.{
+            "codesign",
+            "--verify",
+            "--strict",
+            "-R=anchor apple generic and certificate leaf[subject.OU] = VEKTX9H2N7",
+        });
+        check.addFileArg(thin);
+        lipo.step.dependOn(&check.step);
+        lipo.addFileArg(thin);
+    }
+    return program;
+}
 
 fn addModules(
     b: *std.Build,
@@ -799,18 +828,22 @@ fn addGrammars(
     });
 
     const notices = b.path("THIRD_PARTY_NOTICES.md");
+    // The licenses of Git LFS, whose notices follow those of the grammars.
+    const lfs_licenses = b.path("third_party/git-lfs/licenses");
     const write_notices = b.addRunArtifact(tool);
     write_notices.addArg("notices");
     for (packages) |p| write_notices.addDirectoryArg(p);
+    write_notices.addDirectoryArg(lfs_licenses);
     write_notices.addFileArg(notices);
     const written = write_notices.addOutputFileArg("THIRD_PARTY_NOTICES.md");
     const update_notices = b.addUpdateSourceFiles();
     update_notices.addCopyFileToSource(written, "THIRD_PARTY_NOTICES.md");
-    b.step("notices", "Write the notices of the grammars the app ships into THIRD_PARTY_NOTICES.md")
+    b.step("notices", "Write the notices of the grammars and of Git LFS the app ships into THIRD_PARTY_NOTICES.md")
         .dependOn(&update_notices.step);
     const check_notices = b.addRunArtifact(tool);
     check_notices.addArg("notices");
     for (packages) |p| check_notices.addDirectoryArg(p);
+    check_notices.addDirectoryArg(lfs_licenses);
     check_notices.addFileArg(notices);
     check_notices.addArg("--check");
     fast_step.dependOn(&check_notices.step);

@@ -182,8 +182,9 @@
 #                        and from Branch › Restore File, the stash kept, and refused once changed;
 #                        the files checked stashed from a changed file's menu, the others left
 #   lfs                  a changed file's extension tracked with Git LFS from its menu and
-#                        untracked again, Branch's items named for the file selected, and a
-#                        Git LFS the search path lacks said in GitDesk's words
+#                        untracked again, Branch's items named for the file selected; with the
+#                        system's search path alone, a file tracked and committed as a pointer by
+#                        the app's own Git LFS, and its diff of the two sizes
 #   diff-tools           a diff and a merge tool chosen in the settings among those installed, a
 #                        changed file opened in the diff tool from its menu and from File, and a
 #                        conflicted file merged in the merge tool, which the window waits for
@@ -5134,7 +5135,6 @@ test "$(git status --porcelain)" = " M numbers.txt"
 # ---- Git LFS ----
 part_lfs() {
 begin lfs
-command -v git-lfs > /dev/null || { echo "smoke: lfs needs git-lfs on the search path" >&2; exit 1; }
 numbers_repo
 printf 'one\0two\n' > cover.psd
 open_repo
@@ -5163,39 +5163,36 @@ holds test -z "\$(cat $tmp/repo/.gitattributes)"
 quit
 SCRIPT
 session
+# The repository got Git LFS's hooks; its filters are handed to git, and written into no config.
 test -f .git/hooks/pre-push
-test "$(git config --get filter.lfs.process)" = "git-lfs filter-process"
-# Committed with Git LFS and changed, its diff says so, with the old size and the new one, in place
-# of the lines of its pointer.
-git lfs track '*.psd' > /dev/null
-git add .gitattributes cover.psd
-git commit -qm "Add the cover"
+test -z "$(git config --get filter.lfs.process)"
+# Opened with the system's search path alone, as from the Finder, GitDesk runs the Git LFS it
+# carries (docs/adr/0301-git-lfs-is-shipped-with-the-app.md): the menu tracks the file, and its
+# commit stores it with Git LFS.
+cat > "$tmp/script" <<SCRIPT
+rightclick file:cover.psd
+pick menu.lfs
+rows changes.files 3
+holds test "\$(cat $tmp/repo/.gitattributes)" = "cover.psd filter=lfs diff=lfs merge=lfs -text"
+type commit.summary Add the cover
+click commit.submit
+expect commit.last Committed: Add the cover
+snapshot $out/44c-lfs-committed
+quit
+SCRIPT
+(export PATH=/usr/bin:/bin:/usr/sbin:/sbin; session)
+test "$(git cat-file -p HEAD:cover.psd | head -n 1)" = "version https://git-lfs.github.com/spec/v1"
+# Changed, its diff says it is stored with Git LFS, with the old size and the new one, in place of
+# the lines of its pointer.
 printf 'one\0two\0three\n' > cover.psd
 cat > "$tmp/script" <<SCRIPT
 click file:cover.psd
 expect diff.placeholder This file is stored with Git LFS
 expect diff.placeholder Size: 8 B → 14 B
-snapshot $out/44c-lfs-diff
-quit
-SCRIPT
-session
-# Git LFS no longer tracks it: the file, its content in place of the pointer committed, is a change.
-printf '' > .gitattributes
-git commit -qm "Untrack the cover" .gitattributes
-# Opened with the system's search path alone, as from the Finder, GitDesk finds no git-lfs, and
-# says so in its words.
-cat > "$tmp/script" <<SCRIPT
-rightclick file:cover.psd
-pick menu.lfs
-expect dialog.title Couldn't Change What Git LFS Tracks
-expect error.cause Git LFS can't be started
-snapshot $out/44d-lfs-missing
-click dialog.submit
-gone dialog.title
+snapshot $out/44d-lfs-diff
 quit
 SCRIPT
 (export PATH=/usr/bin:/bin:/usr/sbin:/sbin; session)
-test -z "$(cat .gitattributes)"
 }
 
 # ---- the diff and merge tools ----

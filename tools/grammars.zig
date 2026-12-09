@@ -12,12 +12,13 @@
 //! extensions and the interpreters of linguist's `languages.yml`. A grammar that fails, a licence
 //! other than the list says, or a name of the list that linguist lacks fails the build.
 //!
-//!     gitdesk-grammars notices <tm-grammars> <yaml> <taplo> <linguist> <notices.md> <out.md>
-//!     gitdesk-grammars notices <tm-grammars> <yaml> <taplo> <linguist> <notices.md> --check
+//!     gitdesk-grammars notices <tm-grammars> <yaml> <taplo> <linguist> <git-lfs licenses> <notices.md> <out.md>
+//!     gitdesk-grammars notices <tm-grammars> <yaml> <taplo> <linguist> <git-lfs licenses> <notices.md> --check
 //!
-//! writes `THIRD_PARTY_NOTICES.md` with its last section, from `notices_heading` to its end, the
-//! notices of the grammars and of the table: `zig build notices`; or fails where the file is not
-//! so, which `zig build test-fast` checks.
+//! writes `THIRD_PARTY_NOTICES.md` with its last sections, from `notices_heading` to its end, the
+//! notices of the grammars and of the table, and those of Git LFS, which the macOS app carries,
+//! from `third_party/git-lfs/licenses`: `zig build notices`; or fails where the file is not so,
+//! which `zig build test-fast` checks.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -308,7 +309,7 @@ const preferred = [_]struct { []const u8, []const u8 }{
 /// Desktop knows one.
 const xml_scope = "text.xml";
 
-/// The heading of the last section of `THIRD_PARTY_NOTICES.md`, which `notices` writes.
+/// The heading of the first of the last sections of `THIRD_PARTY_NOTICES.md`, which `notices` writes.
 const notices_heading = "## The grammars of languages";
 
 /// Where each package is.
@@ -350,9 +351,9 @@ pub fn main(init: std.process.Init) !void {
         const packages = try Packages.open(io, args[2..6]);
         return writeGrammars(arena, io, packages, args[6]);
     }
-    if (args.len == 8 and std.mem.eql(u8, args[1], "notices")) {
+    if (args.len == 9 and std.mem.eql(u8, args[1], "notices")) {
         const packages = try Packages.open(io, args[2..6]);
-        return writeNotices(arena, io, packages, args[6], args[7]);
+        return writeNotices(arena, io, packages, args[6], args[7], args[8]);
     }
     if (args.len == 6 and std.mem.eql(u8, args[1], "list")) return printPaths(io, args[2..6]);
     fail("usage: gitdesk-grammars grammars|notices|list <tm-grammars> <yaml> <taplo> <linguist> ...", .{});
@@ -650,7 +651,65 @@ fn one(candidates: anytype, first_only: bool) ?[]const u8 {
     return found;
 }
 
-fn writeNotices(arena: Allocator, io: Io, packages: Packages, notices_path: []const u8, out_path: []const u8) !void {
+/// The section of Git LFS, which the macOS app carries (docs/adr/0301-git-lfs-is-shipped-with-the-app.md):
+/// the license files of `lfs_licenses`, `third_party/git-lfs/licenses`, one folder for each Go module
+/// its program is built from, by the module's path, and `go` for Go's standard library; those of one
+/// text once, with the modules of each.
+fn writeLfsNotices(arena: Allocator, io: Io, w: *Io.Writer, lfs_licenses: []const u8) !void {
+    var dir = try Io.Dir.cwd().openDir(io, lfs_licenses, .{ .iterate = true });
+    defer dir.close(io);
+    const File = struct { module: []const u8, text: []const u8 };
+    var files: std.ArrayList(File) = .empty;
+    var walker = try dir.walk(arena);
+    defer walker.deinit();
+    while (try walker.next(io)) |entry| {
+        if (entry.kind != .file) continue;
+        const module = std.fs.path.dirname(entry.path) orelse fail("{s} lies outside a module's folder", .{entry.path});
+        const text = try entry.dir.readFileAlloc(io, entry.basename, arena, .unlimited);
+        try files.append(arena, .{ .module = try arena.dupe(u8, module), .text = std.mem.trim(u8, text, "\n") });
+    }
+    // The order the folders are walked in is the file system's: by the module, then by the text.
+    std.mem.sort(File, files.items, {}, struct {
+        fn lessThan(_: void, a: File, b: File) bool {
+            const order = std.mem.order(u8, a.module, b.module);
+            return order == .lt or (order == .eq and std.mem.order(u8, a.text, b.text) == .lt);
+        }
+    }.lessThan);
+    var by_text: std.StringArrayHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
+    for (files.items) |f| {
+        const r = try by_text.getOrPut(arena, f.text);
+        if (!r.found_existing) r.value_ptr.* = .empty;
+        try r.value_ptr.append(arena, f.module);
+    }
+    try w.writeAll(
+        \\
+        \\## Git LFS
+        \\
+        \\The program the app carries as `Contents/Helpers/lfs/git-lfs`: Git LFS, as GitHub releases it,
+        \\built from the Go modules below and Go's standard library (`go`). Their license files are kept
+        \\in `third_party/git-lfs/licenses`, a folder for each, and those of one text are given once.
+        \\<https://github.com/git-lfs/git-lfs>
+        \\
+        \\```
+        \\
+    );
+    for (by_text.keys(), by_text.values(), 0..) |text, modules, n| {
+        if (n > 0) try w.writeAll("\n" ++ notice_rule ++ "\n");
+        try w.writeAll("Modules: ");
+        for (modules.items, 0..) |m, i| try w.print("{s}{s}", .{ if (i > 0) ", " else "", m });
+        try w.print("\n" ++ notice_dashes ++ "\n{s}\n", .{text});
+    }
+    try w.writeAll("```\n");
+}
+
+fn writeNotices(
+    arena: Allocator,
+    io: Io,
+    packages: Packages,
+    lfs_licenses: []const u8,
+    notices_path: []const u8,
+    out_path: []const u8,
+) !void {
     const current = try Io.Dir.cwd().readFileAlloc(io, notices_path, arena, .unlimited);
     const head = if (std.mem.find(u8, current, "\n" ++ notices_heading ++ "\n")) |at| current[0 .. at + 1] else current;
 
@@ -671,8 +730,8 @@ fn writeNotices(arena: Allocator, io: Io, packages: Packages, notices_path: []co
         \\
         \\What a diff is coloured by: the grammars of TextMate of the languages, which GitDesk's build
         \\converts and compiles into the app unchanged, and the table of the languages of files, which
-        \\it makes from GitHub's linguist. This section, to the end of the file, is written by
-        \\`zig build notices`.
+        \\it makes from GitHub's linguist. This section, and that of Git LFS after it, to the end of
+        \\the file, are written by `zig build notices`.
         \\
         \\### tm-grammars
         \\
@@ -745,11 +804,13 @@ fn writeNotices(arena: Allocator, io: Io, packages: Packages, notices_path: []co
         const license = try o[2].readFileAlloc(io, o[3], arena, .unlimited);
         try w.print("\n### {s}\n\n{s}\n\n```\n{s}\n```\n", .{ o[0], o[1], std.mem.trim(u8, license, "\n") });
     }
+    try writeLfsNotices(arena, io, w, lfs_licenses);
 
     if (!std.mem.eql(u8, out_path, "--check")) {
         return Io.Dir.cwd().writeFile(io, .{ .sub_path = out_path, .data = text.written() });
     }
     if (!std.mem.eql(u8, current, text.written())) {
-        fail("{s} holds other notices of the grammars than they carry: run `zig build notices`", .{notices_path});
+        const why = "holds other notices of the grammars or of Git LFS than they carry: run `zig build notices`";
+        fail("{s} " ++ why, .{notices_path});
     }
 }
