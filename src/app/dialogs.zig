@@ -260,6 +260,30 @@ pub fn formDialog(
             .primary = primary,
             .explanation = texts.editMessageOf(a, commitName(a, app, params.sha), app.commitIsHead(params.sha)),
         },
+        // Set Up, or Edit where the repository is set up already
+        // (docs/adr/0300-branches-follow-a-workflow.md).
+        .GitFlowSetupDialog => if (s.gitFlow != null)
+            .{ .title = texts.edit_git_flow, .primary = texts.save_git_flow, .explanation = texts.git_flow_kept }
+        else
+            .{ .title = title, .primary = primary, .explanation = texts.git_flow_kept },
+        // The kind's prefix before the name, and the branch it makes from its base.
+        .GitFlowStartDialog => start: {
+            const worded = texts.startGitFlow(a, params.kind);
+            const flow = s.gitFlow orelse break :start .{ .title = worded, .primary = worded };
+            const prefix = flow.prefixes.of(params.kind);
+            const values = app.forms.get(.GitFlowStartDialog) orelse t.NameFields{};
+            const typed = forms.sanitizeRef(a, values.name orelse "");
+            break :start .{
+                .title = worded,
+                .primary = worded,
+                .namePrefix = prefix,
+                .explanation = texts.gitFlowStarts(
+                    a,
+                    if (typed.len == 0) null else must(std.mem.concat(a, u8, &.{ prefix, typed })),
+                    flow.baseOf(params.kind),
+                ),
+            };
+        },
         // The commits dropped and the one they were dropped on, each once.
         .SquashDialog => squash: {
             const target = params.dropTarget orelse break :squash .{ .title = title, .primary = primary };

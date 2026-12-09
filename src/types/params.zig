@@ -8,6 +8,7 @@ const forms = @import("forms.zig");
 const issues = @import("issues.zig");
 const MergeOrSquash = forms.MergeOrSquash;
 const CommitOrder = @import("status.zig").CommitOrder;
+const GitFlowKind = @import("status.zig").GitFlowKind;
 const IssueState = issues.IssueState;
 
 pub const Path = struct {
@@ -398,6 +399,12 @@ pub const StashBeforeRebaseParams = struct {
 /// the current branch (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
 pub const RestackParams = struct {
     branch: ?[]const u8 = null,
+};
+
+/// The kind of git-flow's branch Start makes: the payload of `gitflow.start.open` and the params of
+/// `GitFlowStartDialog` (docs/adr/0300-branches-follow-a-workflow.md).
+pub const GitFlowStart = struct {
+    kind: GitFlowKind,
 };
 
 /// The params of `Op.StashAndRebase`: whether its base is the rebase dialog's or the compared branch.

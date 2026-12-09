@@ -2666,6 +2666,11 @@ fn perform(
             try setRef(world.w(), &repo.git.branches, try world.keep(request.name), at_.?);
             // Stacked on the branch it is based on, at its first commit (ADR 0299).
             if (request.parent) |parent| try repo_file.keepParent(world, repo.git, request.name, parent, at_.?);
+            // A branch git-flow starts keeps its base (ADR 0300).
+            if (request.gitFlow) if (request.from) |base| try repo.git.flow_bases.append(world.w(), .{
+                .branch = try world.keep(request.name),
+                .base = try world.keep(base),
+            });
         },
         // `git switch` refuses while a file is conflicted or an operation waits. Where git refuses
         // to carry a change, the executor stashes, switches and restores (`switchBringing`).
@@ -3440,6 +3445,29 @@ fn perform(
             }
             const shared = try world.mergeBase(a, parent_tip, tip);
             try repo_file.keepParent(world, repo.git, request.branch, parent, if (shared) |c| c.sha else "");
+        },
+        // git-flow's keys, and its development branch made from its production branch where the
+        // repository lacks it, as `git_flow.setUp` does (ADR 0300).
+        .@"Git.SetUpGitFlow" => {
+            const repo = try world.subjectRepo(subject);
+            const production = refIn(repo.git.branches.items, request.production) orelse
+                return world.fail("fatal: Needed a single revision", .{});
+            if (refIn(repo.git.branches.items, request.development) == null) {
+                try setRef(world.w(), &repo.git.branches, try world.keep(request.development), production);
+            }
+            const p = request.prefixes;
+            repo.git.git_flow = .{
+                .production = try world.keep(request.production),
+                .development = try world.keep(request.development),
+                .prefixes = .{
+                    .feature = try world.keep(p.feature),
+                    .bugfix = try world.keep(p.bugfix),
+                    .release = try world.keep(p.release),
+                    .hotfix = try world.keep(p.hotfix),
+                    .support = try world.keep(p.support),
+                    .versionTag = try world.keep(p.versionTag),
+                },
+            };
         },
         // A restack, as `stack.restack` writes its rebase: each branch's own commits picked onto
         // the lowest one's parent, with where each goes marked after them; the branch checked out

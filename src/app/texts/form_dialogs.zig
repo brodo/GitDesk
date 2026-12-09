@@ -31,6 +31,8 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
         .SquashDialog => .{ "Squash Commits", "Squash Commits" },
         .EditCommitMessageDialog => .{ "Edit Commit Message", "Save Message" },
+        .GitFlowSetupDialog => .{ "Set Up Git-Flow", "Set Up" },
+        .GitFlowStartDialog => .{ "Start", "Start" },
         // Each change applies at once: no button saves.
         .CustomToolsDialog => .{ M.texts.custom_tools, "" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
@@ -63,6 +65,37 @@ pub fn newBranchBase(a: Allocator, branch: []const u8, commit: ?[]const u8) []co
         "Your new branch will be based on your currently checked out branch ({s}), and stacked on it.",
         .{branch},
     ));
+}
+
+// ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
+
+/// The title and the primary button of the setup of a repository set up for git-flow.
+pub const edit_git_flow = "Edit Git-Flow";
+pub const save_git_flow = "Save";
+
+/// Where the setup is kept, and what Set Up makes.
+pub const git_flow_kept = "Kept in the repository's Git config, where git flow and other apps that know " ++
+    "git-flow read it. Set Up makes the development branch from the production branch where it is missing.";
+
+/// A kind of git-flow's branches, in title case: "Feature".
+pub fn gitFlowKind(kind: t.GitFlowKind) []const u8 {
+    return switch (kind) {
+        .feature => "Feature",
+        .bugfix => "Bugfix",
+        .release => "Release",
+        .hotfix => "Hotfix",
+    };
+}
+
+/// The title and the primary button of a Start of `kind`: "Start Feature".
+pub fn startGitFlow(a: Allocator, kind: t.GitFlowKind) []const u8 {
+    return must(a.print("Start {s}", .{gitFlowKind(kind)}));
+}
+
+/// Where a branch git-flow starts is made, `branch` while the sheet names it, and what follows.
+pub fn gitFlowStarts(a: Allocator, branch: ?[]const u8, base: []const u8) []const u8 {
+    const named = branch orelse "The branch";
+    return must(a.print("{s} will be made from {s}, stacked on it, and checked out.", .{ named, base }));
 }
 
 /// That renaming the published `branch` leaves the branch of the remote as it is.

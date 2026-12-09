@@ -309,6 +309,10 @@ pub const Status = struct {
     /// writes them on the lines that set `filter=lfs`, in their order, each once: what a changed
     /// file's menu tracks or untracks.
     lfsPatterns: []const []const u8 = &.{},
+    /// The repository's setup of git-flow, as git-flow's keys in git's config keep it; null where
+    /// git-flow AVH would not call the repository set up
+    /// (docs/adr/0300-branches-follow-a-workflow.md).
+    gitFlow: ?GitFlow = null,
 
     /// Whether the file at `path` is conflicted.
     pub fn conflicted(s: Status, path: []const u8) bool {
@@ -322,6 +326,54 @@ pub const Status = struct {
         var left: u32 = 0;
         for (s.conflicts) |c| left += @intFromBool(!c.resolvedByHand());
         return left;
+    }
+};
+
+/// The setup of git-flow in git's config: `gitflow.branch.master` and `gitflow.branch.develop`,
+/// and the prefixes `gitflow.prefix.<kind>` (docs/adr/0300-branches-follow-a-workflow.md).
+pub const GitFlow = struct {
+    /// The branch of the releases, git-flow's `master`.
+    production: []const u8,
+    /// The branch the features are merged into, git-flow's `develop`.
+    development: []const u8,
+    prefixes: GitFlowPrefixes,
+
+    /// The branch git-flow starts a branch of `kind` from: the production branch for a hotfix, the
+    /// development branch for the others, as `git flow <kind> start` does.
+    pub fn baseOf(flow: GitFlow, kind: GitFlowKind) []const u8 {
+        return if (kind == .hotfix) flow.production else flow.development;
+    }
+};
+
+/// The prefix of each kind of git-flow's branches, and of the tags of its releases. `support`
+/// has no item of GitDesk's; Set Up keeps it, as `git flow init` writes it.
+pub const GitFlowPrefixes = struct {
+    feature: []const u8 = "feature/",
+    bugfix: []const u8 = "bugfix/",
+    release: []const u8 = "release/",
+    hotfix: []const u8 = "hotfix/",
+    support: []const u8 = "support/",
+    versionTag: []const u8 = "",
+
+    /// The prefix of the branches of `kind`.
+    pub fn of(prefixes: GitFlowPrefixes, kind: GitFlowKind) []const u8 {
+        return switch (kind) {
+            inline else => |k| @field(prefixes, @tagName(k)),
+        };
+    }
+};
+
+/// The kinds of git-flow's branches GitDesk starts and finishes.
+pub const GitFlowKind = enum {
+    feature,
+    bugfix,
+    release,
+    hotfix,
+
+    /// Whether a branch of the kind is named by a version and finished into the production
+    /// branch with a tag.
+    pub fn released(kind: GitFlowKind) bool {
+        return kind == .release or kind == .hotfix;
     }
 };
 

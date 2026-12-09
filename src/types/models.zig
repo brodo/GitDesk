@@ -1083,6 +1083,10 @@ pub const FormDialogModel = struct {
     /// What the dialog says under its fields, such as where a new branch
     /// starts; null for nothing.
     explanation: ?[]const u8 = null,
+    /// The prefix the dialog puts before its field `name`, which a shell shows as text before the
+    /// field: git-flow's prefix of the kind a Start makes, "feature/"; null for none
+    /// (docs/adr/0300-branches-follow-a-workflow.md).
+    namePrefix: ?[]const u8 = null,
     /// The branches its field `branch` offers to pick from, where the form has one: those of
     /// `AddWorktreeDialog` that no worktree has checked out. Null for a dialog that offers none.
     branches: ?[]const []const u8 = null,

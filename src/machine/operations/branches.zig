@@ -139,6 +139,27 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // Set Up Git-Flow and Edit Git-Flow: git-flow's keys, as `git flow init` writes them
+    // (docs/adr/0300-branches-follow-a-workflow.md).
+    .{
+        .name = .@"Op.SetUpGitFlow",
+        .effects = &.{ .@"Git.SetUpGitFlow", .@"Git.Status" },
+        .then = .back,
+        .request = t.GitFlow,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Start Feature and the others: git branch from git-flow's base of the kind, which git-flow's
+    // key keeps and the branch is stacked on; then it is checked out, as after New Branch.
+    .{
+        .name = .@"Op.StartGitFlowBranch",
+        .effects = &.{ .@"Git.Branch", .@"Git.Status" },
+        .then = .replace(.@"Checkout.Route"),
+        .params = t.GitFlowStart,
+        .request = t.CreateBranchRequest,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // Merge / squash-merge / rebase-merge the chosen branch into the current one. A comparison
     // asked for is read again after it, as after every operation that lists `Git.Compare`
     // (docs/adr/index.md#0149).

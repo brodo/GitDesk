@@ -1171,6 +1171,21 @@ the model section 8.4 names.
     main is the *default
     branch*…". When opened from a commit, the help text names the commit instead
   - Primary: Create Branch
+- `GitFlowSetupDialog`, of Branch › Git-Flow › Set Up Git-Flow… (`gitflow.setup.open`) and Edit
+  Git-Flow… (`gitflow.edit.open`)
+  - Title: Set Up Git-Flow, or Edit Git-Flow where the repository is set up
+  - Fields / widgets: Production Branch, Development Branch; Feature, Bugfix, Release, Hotfix and
+    Version Tag Prefix, opened with git-flow's defaults or the setup the repository keeps. Help
+    text: where it is kept, and that the development branch is made where it is missing
+  - Primary: Set Up, or Save
+  ([ADR 0300](../adr/0300-branches-follow-a-workflow.md))
+- `GitFlowStartDialog`, of Branch › Git-Flow › Start Feature… and the others
+  (`gitflow.start.open` with the kind)
+  - Title: Start Feature
+  - Fields / widgets: Name, after the kind's prefix as text, "feature/" (`namePrefix`); a name
+    taken is refused. Help text "feature/login will be made from develop, stacked on it, and checked
+    out."
+  - Primary: Start Feature, then the checkout as after New Branch…
 - `SwitchBranchDialog`
   - Title: Switch Branch
   - Fields / widgets: "You have changes on this branch. What would you like to do with them?" ◉

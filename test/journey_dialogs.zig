@@ -1208,6 +1208,10 @@ test "every dialog with a form has a title and a primary button, and a label per
         .{ .AddSubmoduleDialog, "Add Submodule", "Add Submodule" },
         .{ .RenameRemoteDialog, "Rename Remote", "Rename" },
         .{ .EditRemoteUrlDialog, "Edit Remote URL", "Save" },
+        // A Start is titled by the kind it starts, the first with blank params
+        // (docs/adr/0300-branches-follow-a-workflow.md).
+        .{ .GitFlowSetupDialog, "Set Up Git-Flow", "Set Up" },
+        .{ .GitFlowStartDialog, "Start Feature", "Start Feature" },
         // Titled by the pane shown, with no button that saves (ADR 0260).
         .{ .AppSettingsDialog, "Integrations", "" },
         // A sheet of the settings, whose changes apply at once too, closed by Done (ADR 0297).

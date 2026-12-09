@@ -121,6 +121,32 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Set Up Git-Flow and Edit Git-Flow: git-flow's branches and prefixes, as `git flow init`
+    // asks for them (docs/adr/0300-branches-follow-a-workflow.md).
+    .{
+        .name = .GitFlowSetupDialog,
+        .kind = .dialog,
+        .form = .GitFlowSetupDialog,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetUpGitFlow"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
+    // Start Feature and the others: the name of the branch after the prefix of its kind.
+    .{
+        .name = .GitFlowStartDialog,
+        .kind = .dialog,
+        .form = .GitFlowStartDialog,
+        .params = t.GitFlowStart,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.StartGitFlowBranch"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Add a submodule: the URL of the repository it clones, and its path in the working tree, as
     // Tower's Add Submodule asks (docs/decisions.md).
     .{

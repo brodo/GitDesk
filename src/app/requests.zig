@@ -220,6 +220,38 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .parent = if (pick.parent) |parent| dupe(a, parent) else null,
             };
         },
+        // git-flow's branches and prefixes as the sheet holds them; the prefix of support branches,
+        // which it has no field for, as the repository keeps it, else git-flow's
+        // (docs/adr/0300-branches-follow-a-workflow.md).
+        .@"Op.SetUpGitFlow" => set: {
+            const v = formValues(.GitFlowSetupDialog, app);
+            const kept_support = if (app.st().gitFlow) |flow| flow.prefixes.support else null;
+            break :set .{
+                .production = forms.sanitizeRef(a, forms.trimmed(v.production)),
+                .development = forms.sanitizeRef(a, forms.trimmed(v.development)),
+                .prefixes = .{
+                    .feature = dupe(a, forms.trimmed(v.feature)),
+                    .bugfix = dupe(a, forms.trimmed(v.bugfix)),
+                    .release = dupe(a, forms.trimmed(v.release)),
+                    .hotfix = dupe(a, forms.trimmed(v.hotfix)),
+                    .support = if (kept_support) |support| dupe(a, support) else (t.GitFlowPrefixes{}).support,
+                    .versionTag = dupe(a, forms.trimmed(v.versionTag)),
+                },
+            };
+        },
+        // The branch of the kind, its prefix and the name the sheet holds, from its base, which
+        // git-flow's key keeps and it is stacked on.
+        .@"Op.StartGitFlowBranch" => started: {
+            const flow = app.st().gitFlow orelse return invalid(op, "the repository is not set up for git-flow");
+            const name = forms.sanitizeRef(a, formValues(.GitFlowStartDialog, app).name orelse "");
+            const base = dupe(a, flow.baseOf(p.kind));
+            break :started .{
+                .name = must(std.mem.concat(a, u8, &.{ flow.prefixes.of(p.kind), name })),
+                .from = base,
+                .parent = base,
+                .gitFlow = true,
+            };
+        },
         // The branches the review picked that it lists, in its order (docs/decisions.md).
         .@"Op.DeleteBranches" => picked: {
             const picks = app.reviewPicks(a);

@@ -375,6 +375,10 @@ pub const CreateBranchRequest = struct {
     /// The branch checked out, which a branch based on it is stacked on: kept in git's config with
     /// the commit the new branch starts at (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
     parent: ?[]const u8 = null,
+    /// A branch git-flow's Start makes: `from` is kept as its base in git-flow's key
+    /// `gitflow.branch.<name>.base`, as `git flow feature start` keeps it
+    /// (docs/adr/0300-branches-follow-a-workflow.md).
+    gitFlow: bool = false,
 };
 
 pub const MergeRequest = struct {

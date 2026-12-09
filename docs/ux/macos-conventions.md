@@ -1384,7 +1384,11 @@ does; Update from {default} ⇧⌘U names the default branch as they word it, an
 Default Branch" while none does, as GitHub Desktop words it with no repository; Copy Branch
 Name, after Rename…, copies the current branch's name, as a branch's menu copies its own; the
 submenu Parent Branch, after Review Branches…, and Restack after it, dimmed where a branch's menu
-leaves it out, are a branch's menu's for the current branch. Stash
+leaves it out, are a branch's menu's for the current branch. The submenu Git-Flow, after Restack,
+always lists Set Up Git-Flow…, Edit Git-Flow… and, after a separator, Start Feature…, Start
+Bugfix…, Start Release… and Start Hotfix…, without keys: Set Up is dimmed once the repository is
+set up for git-flow, the others until it is, as a menu always shows the same items
+([ADR 0300](../adr/0300-branches-follow-a-workflow.md)). Stash
 Checked Files, after Stash All Changes, stashes the files whose boxes are checked, and is disabled
 while none is or every one is; a changed file's menu has it after Stash File while it is offered.
 Create Patch… and Apply Patch…, after Stash Checked Files and Restore File, write the changes
@@ -1596,7 +1600,11 @@ that doesn't open, is an alert titled by what failed, "Couldn't Open the Page", 
 its informative text and OK, a sheet of the window in front, else a window of its own. A dialog
 with a form shows its message, where it has one,
 between its title and its fields, as an alert its informative text over its text field, and its
-explanation under the fields. A choice of a confirmation that would overwrite something says so
+explanation under the fields. A field the core puts a prefix before, the name of a branch git-flow's
+Start makes, has the prefix as text at its leading side, "feature/", in the line of the field, as
+a fixed part of the value is shown beside a text field rather than in it; the setup of git-flow
+groups the two branches and the prefixes, each group a column of labelled fields. A choice of a
+confirmation that would overwrite something says so
 under the choices while it is chosen, in secondary text after a yellow warning symbol, as
 GitHub Desktop's Switch Branch dialog does over a stash. A row of the conflicts dialog has the
 file's name after an orange warning symbol, and at the trailing end of that line, in secondary

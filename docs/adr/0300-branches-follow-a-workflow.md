@@ -41,10 +41,13 @@ deletes the branch; a release's and a hotfix's merge into `master` with `--no-ff
 annotated tag named by the version tag's prefix and the version, merge the tag back into
 `develop`, and delete the branch.
 
-**What is recommended.** git-flow, the workflow with kinds of branches people know and tools
-share, done by GitDesk's own commands, as Tower's template is, and kept in git-flow's own keys,
-so a repository set up by `git flow init`, by Tower or by another client that writes them is
-git-flow in GitDesk at once, and the other way round:
+## Decision
+
+git-flow, the workflow with kinds of branches people know and tools share, done by GitDesk's own
+commands, as Tower's template is, and kept in git-flow's own keys, so a repository set up by
+`git flow init`, by Tower or by another client that writes them is git-flow in GitDesk at once,
+and the other way round. A finish merges as git-flow AVH does: a feature of one commit is
+fast-forwarded, any other merged with a merge commit.
 
 - **Branch › Git-Flow,** a submenu. While the repository has no git-flow keys: **Set Up
   Git-Flow…**, a sheet with Production branch (`main`, or `master` where that is the branch),
@@ -75,21 +78,16 @@ are refused for now (below).
 format, read by git-flow AVH and the clients that know git-flow, and not GitDesk's. GitDesk
 keeps nothing of it in its saved state.
 
-**What it costs to undo.** Little of the data: the keys are git-flow's, written as git-flow
-writes them, so a GitDesk without the feature leaves a repository as `git flow init` would, and
-its branches as `git flow feature start` would. What is undone is the code: the submenu and its
-sheets, and the fake git of every world of the simulation, which learns git-flow's keys, a merge
-with `--no-ff` and an annotated tag where it lacks them.
-
 ## The machine and the types
 
 - **What git's status says.** `t.Status.gitFlow: ?t.GitFlow`, `GitFlow = { production,
   development, prefixes: GitFlowPrefixes, bases: []const BranchBase }`, `GitFlowPrefixes = {
   feature, bugfix, release, hotfix, versionTag }`, read by `git config --null --get-regexp
-  '^gitflow\.'` with the config the status reads now (`branch_config.zig`); null while
-  `gitflow.branch.master`, `gitflow.branch.develop` and a prefix are not all set, as git-flow AVH
-  says a repository is set up (`gitflow_is_initialized`). `t.GitFlowKind = enum { feature,
-  bugfix, release, hotfix }`, and the kind of a branch, by its prefix, is the app core's.
+  '^gitflow\.'` with the config the status reads now (`branch_config.zig`); null unless
+  `gitflow.branch.master` and `gitflow.branch.develop` name two local branches that differ and a
+  prefix is set, as git-flow AVH says a repository is set up (`gitflow_is_initialized`).
+  `t.GitFlowKind = enum { feature, bugfix, release, hotfix }`, and the kind of a branch, by its
+  prefix, is the app core's.
 - **The views.** `GitFlowSetupDialog`, a form; `GitFlowStartDialog` with the kind
   (`t.GitFlowKind`); `GitFlowFinishDialog` with the branch and its kind, whose model words what
   the finish does. The actions `gitflow.setup.open`, `gitflow.start.open` with the kind,
@@ -107,21 +105,9 @@ with `--no-ff` and an annotated tag where it lacks them.
 - **The shell:** the submenu Git-Flow in Branch and Finish in a branch's menu (`Menus.swift`),
   the three sheets (`Sheets.swift`); a part `git-flow` of the smoke test.
 - **With stacked branches**
-  ([ADR 0299](../0299-a-branch-is-stacked-on-its-parent.md)): a branch started by
+  ([ADR 0299](0299-a-branch-is-stacked-on-its-parent.md)): a branch started by
   Git-Flow gets its base as its parent too, and shows "Behind parent" where its base is
   `develop`, which is not the default branch.
-
-## Steps
-
-Each a commit, with what is shown to the person:
-
-1. **Set up and start.** The status reads git-flow's keys; Branch › Git-Flow with Set Up
-   Git-Flow…, Edit Git-Flow… and the four Start items, and their sheets. Shown: the submenu before
-   and after the setup, and the sheet of Start Feature….
-2. **Finish a feature and a bugfix.** The merge into the base, the branch deleted, in Branch ›
-   Git-Flow and in the menu of a branch's row. Shown: the sheet of Finish Feature.
-3. **Finish a release and a hotfix.** The merge into the production branch, the tag, the merge
-   back into `develop`. Shown: the sheet with the tag's name and message.
 
 ## Consequences
 
@@ -153,10 +139,5 @@ Each a commit, with what is shown to the person:
   never finished, and New Branch… from a tag's commit makes one.
 - **Update Branch, Tower's merge of the parent into a branch behind it.** Left to the proposal of
   stacked branches, whose Restack brings a branch onto its parent, and to Update from main.
-
-## Questions for the user
-
-- Whether GitDesk's workflows are git-flow alone, in git-flow's keys (recommended), or Tower's
-  configurable workflows, which need a format of GitDesk's own.
-- Whether Finish of a feature merges as git-flow AVH does, a fast-forward where the feature is
-  one commit (recommended), or always with a merge commit.
+- **A feature always merged with a merge commit.** Refused: git-flow AVH fast-forwards a feature
+  of one commit, and GitDesk finishes as git-flow does.

@@ -98,6 +98,9 @@
 #   restack              the bar of a branch behind its parent, light and dark, its Restack with
 #                        the changes stashed, and Restack of a branch's menu, which checks out
 #                        the branch checked out again
+#   git-flow             Branch › Git-Flow before and after Set Up Git-Flow…, its sheet with
+#                        git-flow's defaults, and Start Feature…, its sheet with the prefix
+#                        before the name, which starts the branch from develop
 #   review-branches      the marks Fully merged and Stale, light and dark; Branch › Review
 #                        Branches… with the merged branch picked, the warning of a branch not
 #                        fully merged, nothing picked, both deleted, and a review that lists none
@@ -278,7 +281,7 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
-parent-branch restack review-branches worktrees submodules submodule-changes issues hidden-issues
+parent-branch restack git-flow review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
@@ -2529,6 +2532,57 @@ test "$(git branch --show-current)" = feature/ui
 test "$(git rev-list --count main..feature/api)" = 2
 test "$(git config branch.feature/api.gitdeskBase)" = "$(git rev-parse main)"
 test -f notes.txt
+}
+
+# ---- git-flow: Branch › Git-Flow, its setup and a branch started ----
+part_git_flow() {
+begin git-flow
+lines_repo
+open_repo
+# Before the setup only Set Up Git-Flow… is offered; its sheet proposes git-flow's defaults, and
+# makes develop. Then Start Feature… starts feature/login from develop, which is checked out,
+# with the base in git-flow's key.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/main.current
+menubardisabled menubar.gitflow.edit.open
+menubardisabled menubar.gitflow.start.open.feature
+menubarmenu Git-Flow
+item menubar.gitflow.setup.open Set Up Git-Flow
+snapshot $out/63a-git-flow-menu-before
+closemenu
+menubar menubar.gitflow.setup.open
+expect dialog.title Set Up Git-Flow
+is field:production main
+is field:development develop
+is field:feature feature/
+snapshot $out/63b-git-flow-setup
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/develop
+holds test "\$(git config gitflow.branch.develop)" = develop
+menubardisabled menubar.gitflow.setup.open
+menubarmenu Git-Flow
+item menubar.gitflow.start.open.feature Start Feature
+snapshot $out/63c-git-flow-menu-after
+closemenu
+menubar menubar.gitflow.start.open.feature
+expect dialog.title Start Feature
+is field:name.prefix feature/
+type field:name login
+expect dialog.explanation feature/login will be made from develop, stacked on it, and checked out.
+snapshot $out/63d-git-flow-start-feature
+click dialog.submit
+expect dialog.title Switch Branch
+click dialog.submit
+wait sidebar.refs/heads/feature/login.current
+quit
+SCRIPT
+session
+test "$(git config gitflow.branch.master)" = main
+test "$(git config gitflow.prefix.feature)" = feature/
+test "$(git config gitflow.branch.feature/login.base)" = develop
+test "$(git config branch.feature/login.gitdeskParent)" = develop
+test "$(git rev-parse feature/login)" = "$(git rev-parse develop)"
 }
 
 # ---- the branches marked fully merged or stale, and their review ----

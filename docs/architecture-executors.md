@@ -160,7 +160,10 @@ How an executor works:
     `remote.zig`; `stack.zig` writes the parent of a branch and its base in git's config as a
     branch is made, renamed and deleted, and restacks a line of them by the steps of a rebase it
     writes with `rewrite.zig`'s
-    ([ADR 0299](adr/0299-a-branch-is-stacked-on-its-parent.md)); `tools.zig` finds the diff and
+    ([ADR 0299](adr/0299-a-branch-is-stacked-on-its-parent.md)); `git_flow.zig` writes git-flow's
+    setup in git-flow AVH's keys, as `git flow init` does, and the base of a branch a Start makes,
+    which `branch_config.zig` reads with the status
+    ([ADR 0300](adr/0300-branches-follow-a-workflow.md)); `tools.zig` finds the diff and
     merge tools GitDesk knows, and has git start one, `git difftool` beside GitDesk and `git
     mergetool` waited for, GitDesk's definition of the tool on their command line;
     `signing.zig` lists the keys that can sign, GPG's by `gpg --list-secret-keys

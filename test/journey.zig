@@ -153,6 +153,7 @@ pub const Over = struct {
     branchCounts: []const t.BranchCount = &.{},
     commitTemplate: ?[]const u8 = null,
     lfsPatterns: []const []const u8 = &.{},
+    gitFlow: ?t.GitFlow = null,
 };
 
 /// An effect a call asked for.

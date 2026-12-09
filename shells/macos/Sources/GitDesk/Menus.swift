@@ -1089,6 +1089,27 @@ enum MainMenu {
         parentBranch = parentItem
         branch.addItem(parentItem)
         branch.addItem(item(GD_TEXT_restack, GD_ACTION_branch_restack, gd_send_branch_restack))
+        // Git-Flow, a submenu: its setup, and a branch of each kind started, each item dimmed where
+        // the repository's setup doesn't offer it (docs/adr/0300-branches-follow-a-workflow.md).
+        let gitFlow = NSMenu(title: GD_TEXT_git_flow)
+        gitFlow.addItem(item(GD_TEXT_set_up_git_flow_ellipsis, GD_ACTION_gitflow_setup_open,
+                             gd_send_gitflow_setup_open))
+        gitFlow.addItem(item(GD_TEXT_edit_git_flow_ellipsis, GD_ACTION_gitflow_edit_open, gd_send_gitflow_edit_open))
+        gitFlow.addItem(.separator())
+        for (title, kind, name) in [
+            (GD_TEXT_start_feature_ellipsis, GD_GitFlowKind_feature, "feature"),
+            (GD_TEXT_start_bugfix_ellipsis, GD_GitFlowKind_bugfix, "bugfix"),
+            (GD_TEXT_start_release_ellipsis, GD_GitFlowKind_release, "release"),
+            (GD_TEXT_start_hotfix_ellipsis, GD_GitFlowKind_hotfix, "hotfix"),
+        ] {
+            gitFlow.addItem(add(title, Entry(action: GD_ACTION_gitflow_start_open, send: {
+                $0.send(gd_GitFlowStart(kind: kind), gd_send_gitflow_start_open)
+            }), id: "\(text(gd_action_name(GD_ACTION_gitflow_start_open))).\(name)", key: "", modifiers: .command))
+        }
+        let gitFlowItem = NSMenuItem(title: GD_TEXT_git_flow, action: nil, keyEquivalent: "")
+        gitFlowItem.identifier = NSUserInterfaceItemIdentifier("menubar.branch.gitFlow")
+        gitFlowItem.submenu = gitFlow
+        branch.addItem(gitFlowItem)
         branch.addItem(.separator())
         branch.addItem(item(GD_TEXT_discard_all_changes_ellipsis, GD_ACTION_changes_discardAll,
                             gd_send_changes_discardAll, key: "\u{8}", modifiers: shifted))

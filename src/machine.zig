@@ -440,6 +440,19 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.restackRewritesUpstream"),
             .state(.@"settings.prompts.forcePushing"),
         } },
+        // Branch › Git-Flow: Set Up while the repository is not set up for git-flow, Edit and the
+        // Starts once it is (docs/adr/0300-branches-follow-a-workflow.md).
+        .{ .name = .canSetUpGitFlow, .reads = &.{
+            .window(.@"repo.gitFlowSetUp"),
+            .window(.@"repo.tip"),
+            .window(.repositoryOpen),
+        } },
+        .{ .name = .gitFlowSetUp, .reads = &.{ .window(.@"repo.gitFlowSetUp"), .window(.repositoryOpen) } },
+        .{ .name = .canStartGitFlowBranch, .reads = &.{
+            .window(.@"repo.gitFlowSetUp"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        } },
         .{ .name = .editWarnsOfForcePush, .reads = &.{
             .projection(.messageEditRewritesPushed),
             .state(.@"settings.prompts.forcePushing"),
@@ -801,6 +814,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .CreateBranchDialog, .type = t.NameFields },
         .{ .name = .RenameBranchDialog, .type = t.NameFields },
         .{ .name = .AddRemoteDialog, .type = t.NewRemoteFields },
+        .{ .name = .GitFlowSetupDialog, .type = t.GitFlowFields },
+        .{ .name = .GitFlowStartDialog, .type = t.NameFields },
         .{ .name = .AddSubmoduleDialog, .type = t.SubmoduleFields },
         .{ .name = .RenameRemoteDialog, .type = t.NameFields },
         .{ .name = .EditRemoteUrlDialog, .type = t.UrlFields },
@@ -974,6 +989,16 @@ pub const machine: uim.Machine = .{
         // Restack, of a branch's menu, of the bar of its history and Branch › Restack: the branch
         // and those under it onto their parents, in one rebase.
         .{ .name = .@"branch.restack", .do = .to(.@"Restack.Route"), .when = .canRestack },
+        // Branch › Git-Flow: git-flow's setup, and a branch of a kind started from its base
+        // (docs/adr/0300-branches-follow-a-workflow.md).
+        .{ .name = .@"gitflow.setup.open", .do = .to(.GitFlowSetupDialog), .when = .canSetUpGitFlow },
+        .{ .name = .@"gitflow.edit.open", .do = .to(.GitFlowSetupDialog), .when = .gitFlowSetUp },
+        .{
+            .name = .@"gitflow.start.open",
+            .do = .to(.GitFlowStartDialog),
+            .when = .canStartGitFlowBranch,
+            .payload = t.GitFlowStart,
+        },
         .{
             .name = .@"branch.merge.open",
             .do = .to(.MergeDialog),
@@ -1504,6 +1529,9 @@ pub const machine: uim.Machine = .{
         // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
         .{ .name = .@"Git.SetParent", .request = t.BranchParentPick },
         .{ .name = .@"Git.Restack", .request = t.RestackRequest },
+        // git-flow's keys in git's config, and its development branch made where it is missing
+        // (docs/adr/0300-branches-follow-a-workflow.md).
+        .{ .name = .@"Git.SetUpGitFlow", .request = t.GitFlow },
         // ---- the remote: each command that talks to one ends with git's question while git waits
         // for the answer, which `Git.Answer` hands it, or `Git.GiveUp` refuses (ADR 0252) ----
         .{ .name = .@"Git.Fetch", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },

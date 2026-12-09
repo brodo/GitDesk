@@ -17,8 +17,63 @@ pub const branch_remotes_args = [_][]const u8{
     "config",
     "--null",
     "--get-regexp",
-    "^(branch\\..*\\.(remote|rebase|gitdeskparent|gitdeskbase)|remote\\..*\\.url|pull\\.rebase|rebase\\.autostash)$",
+    "^(branch\\..*\\.(remote|rebase|gitdeskparent|gitdeskbase)|remote\\..*\\.url|pull\\.rebase|rebase\\.autostash" ++
+        "|gitflow\\.(branch\\.(master|develop)|prefix\\..*))$",
 };
+
+// ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
+
+/// The setup of git-flow `configured` holds, git's config as `branch_remotes_args` prints it, with
+/// the last value of each key; null unless it names two branches among `branches`, the local
+/// branches, that differ, and a prefix, as git-flow AVH's `gitflow_is_initialized` says a
+/// repository is set up. A prefix it lacks is git-flow's.
+pub fn gitFlowOf(configured: []const u8, branches: []const []const u8) ?t.GitFlow {
+    var production: ?[]const u8 = null;
+    var development: ?[]const u8 = null;
+    var prefixes: t.GitFlowPrefixes = .{};
+    var any_prefix = false;
+    var entries = std.mem.splitScalar(u8, configured, 0);
+    while (entries.next()) |entry| {
+        const end = std.mem.findScalar(u8, entry, '\n');
+        const key = entry[0 .. end orelse entry.len];
+        const value = if (end) |at| entry[at + 1 ..] else "";
+        if (std.mem.eql(u8, key, "gitflow.branch.master")) {
+            production = value;
+        } else if (std.mem.eql(u8, key, "gitflow.branch.develop")) {
+            development = value;
+        } else if (std.mem.cutPrefix(u8, key, "gitflow.prefix.")) |kind| {
+            any_prefix = true;
+            inline for (.{ "feature", "bugfix", "release", "hotfix", "support" }) |name| {
+                if (std.mem.eql(u8, kind, name)) @field(prefixes, name) = value;
+            }
+            if (std.mem.eql(u8, kind, "versiontag")) prefixes.versionTag = value;
+        }
+    }
+    const master = production orelse return null;
+    const develop = development orelse return null;
+    if (!any_prefix or std.mem.eql(u8, master, develop)) return null;
+    if (!has(branches, master) or !has(branches, develop)) return null;
+    return .{ .production = master, .development = develop, .prefixes = prefixes };
+}
+
+/// The commands that write the setup of git-flow `flow`, as `git flow init` writes its keys into
+/// the repository's config: each a `git config` with its arguments.
+pub fn gitFlowKeys(a: Allocator, flow: t.GitFlow) Allocator.Error![]const []const []const u8 {
+    const p = flow.prefixes;
+    const pairs = [_][2][]const u8{
+        .{ "gitflow.branch.master", flow.production },
+        .{ "gitflow.branch.develop", flow.development },
+        .{ "gitflow.prefix.feature", p.feature },
+        .{ "gitflow.prefix.bugfix", p.bugfix },
+        .{ "gitflow.prefix.release", p.release },
+        .{ "gitflow.prefix.hotfix", p.hotfix },
+        .{ "gitflow.prefix.support", p.support },
+        .{ "gitflow.prefix.versiontag", p.versionTag },
+    };
+    const out = try a.alloc([]const []const u8, pairs.len);
+    for (out, pairs) |*args, pair| args.* = try a.dupe([]const u8, &.{ "config", "--local", pair[0], pair[1] });
+    return out;
+}
 
 /// The remotes `remotes` lists, as `git remote` printed them, each with its first URL and the
 /// local branches whose config names it, sorted by name, as `configured`, what

@@ -147,7 +147,11 @@ Why: [ADR 0045](adr/index.md#0045).
   each item sends `branch.parent.set` with the branch and the parent it carries (`ParentPick`).
   Restack of the branch's menu, of Branch and of the bar of the history, which draws
   `HistoryModel.behindParent`, sends `branch.restack`, which acts on the branch of the menu
-  while it is open and on the current branch otherwise. The sidebar reads the rows of its groups,
+  while it is open and on the current branch otherwise. Branch › Git-Flow sends
+  `gitflow.setup.open`, `gitflow.edit.open` and `gitflow.start.open` with the kind of each Start,
+  each item enabled as the core offers it; the sheets of the setup and of a Start are forms
+  (`Forms.swift`), the name of a Start after `FormDialogModel.namePrefix`. The sidebar reads the
+  rows of its groups,
   and draws its rows again, only where the model's `Sidebar.rowsKey` differs from that of the rows
   drawn; it reads the areas, which are few, in every event, as which one is selected is not in the
   key. The history reads its commits past the

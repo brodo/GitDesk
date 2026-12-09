@@ -354,6 +354,9 @@ pub const Repo = struct {
     /// A restack of that branch writes again a branch of its line that a remote has: it warns of
     /// the force push it requires.
     restackRewritesUpstream: bool = false,
+    /// The repository is set up for git-flow (`Status.gitFlow`)
+    /// (docs/adr/0300-branches-follow-a-workflow.md).
+    gitFlowSetUp: bool = false,
     /// The branch selected, the one of the open BranchContextMenu or RemoteBranchContextMenu, else
     /// the one the history shows, is the current one, which a remote's branch never is; null while
     /// none is

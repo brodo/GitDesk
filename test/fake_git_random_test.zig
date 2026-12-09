@@ -133,6 +133,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     // Taken by a case alone: drawn, the seeds part at differences of other effects first.
     .{ .@"Git.SetParent", 0 },
     .{ .@"Git.Restack", 0 },
+    .{ .@"Git.SetUpGitFlow", 0 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -361,10 +362,24 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.Clean" => .{ .path = if (s.a % 2 == 0) null else view.change(s, s.b) orelse return null },
         .@"Git.RestoreFile" => .{ .path = view.change(s, s.a) orelse return null },
         // One made on the branch checked out is stacked on it, as the app core asks (ADR 0299).
-        .@"Git.Branch" => .{
+        // One time in five where git-flow is set up, one git-flow's Start makes from its development
+        // branch (ADR 0300).
+        .@"Git.Branch" => if (view.status.gitFlow != null and s.c % 5 == 3) .{
+            .name = branch_names[s.a % branch_names.len],
+            .from = view.status.gitFlow.?.development,
+            .parent = view.status.gitFlow.?.development,
+            .gitFlow = true,
+        } else .{
             .name = branch_names[s.a % branch_names.len],
             .from = if (s.b % 3 == 0) view.sha(s, s.b, 4) else null,
             .parent = if (s.b % 3 != 0 and s.c % 2 == 0 and view.status.tip == .branch) view.status.branch else null,
+        },
+        // git-flow on a branch of the repository, or on one it lacks, its development branch made
+        // where it is missing.
+        .@"Git.SetUpGitFlow" => .{
+            .production = view.branch(s, s.a),
+            .development = branch_names[s.b % branch_names.len],
+            .prefixes = .{ .versionTag = if (s.c % 2 == 0) "v" else "" },
         },
         // A branch stacked on another, or on none, or on one the repository lacks.
         .@"Git.SetParent" => .{
@@ -1656,6 +1671,15 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.Restack", .a = 1, .b = 0, .c = 0 },
         .{ .effect = .@"Git.Restack", .a = 0, .b = 1, .c = 0 },
         .{ .effect = .@"Git.Restack", .a = 2, .b = 2, .c = 0 },
+    },
+    // git-flow set up on the branch checked out, with its development branch made and one there
+    // already, and branches started from it (ADR 0300).
+    &.{
+        .{ .effect = .@"Git.SetUpGitFlow", .a = 0, .b = 0, .c = 0 },
+        .{ .effect = .@"Git.SetUpGitFlow", .a = 0, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.Branch", .a = 3, .b = 1, .c = 3 },
+        .{ .effect = .@"Git.SetUpGitFlow", .a = 0, .b = 3, .c = 1 },
+        .{ .effect = .@"Git.Branch", .a = 0, .b = 1, .c = 8 },
     },
     // The top of a working tree in a folder that holds no repository, and is not there.
     &.{.{ .effect = .@"Git.TopLevel", .a = 240, .b = 45, .c = 173 }},

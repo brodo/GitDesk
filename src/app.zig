@@ -261,6 +261,9 @@ pub const Window = struct {
     menu_remote_branch: Held(t.RemoteBranch) = .{},
     /// The remote the open RenameRemoteDialog or EditRemoteUrlDialog is of: a new name is another.
     edited_remote: Held([]const u8) = .{},
+    /// The kind of git-flow's branch the open GitFlowStartDialog starts, whose prefix comes before
+    /// its name (docs/adr/0300-branches-follow-a-workflow.md).
+    git_flow_start: ?t.GitFlowKind = null,
 
     /// The last failure of a task or a concurrent operation, which no dialog says: the notice.
     notice: Held(Failure) = .{},
@@ -807,6 +810,7 @@ pub const Window = struct {
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
                 .restack = app.restackWithheld(acts_on),
                 .restackRewritesUpstream = app.restackRewritesUpstream(acts_on),
+                .gitFlowSetUp = s.gitFlow != null,
                 .selectedIsCurrent = if (app.selectedBranch()) |selected|
                     selected.remote == null and eql(selected.branch, s.branch)
                 else

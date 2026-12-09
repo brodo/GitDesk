@@ -572,6 +572,22 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// Set Up Git-Flow… needs a branch with a commit, which its development branch starts from,
+        /// and a repository not set up yet; Edit Git-Flow… one that is
+        /// (docs/adr/0300-branches-follow-a-workflow.md).
+        pub fn canSetUpGitFlow(setUp: bool, tip: t.Tip, open: bool) bool {
+            return open and !setUp and tip == .branch;
+        }
+
+        pub fn gitFlowSetUp(setUp: bool, open: bool) bool {
+            return open and setUp;
+        }
+
+        /// A Start of git-flow makes a branch as New Branch… does: not while a rebase waits.
+        pub fn canStartGitFlowBranch(setUp: bool, operation: ?t.Operation, open: bool) bool {
+            return open and setUp and operation != .rebase;
+        }
+
         /// The restack writes again a branch a remote has, and Settings › Prompts says to confirm a
         /// force push: it warns of the one it will require.
         pub fn restackWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {

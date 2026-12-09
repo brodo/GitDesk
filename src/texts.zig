@@ -167,6 +167,15 @@ pub const unpin = "Unpin";
 // first item is `none` (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
 pub const parent_branch = "Parent Branch";
 pub const restack = "Restack";
+// Branch › Git-Flow, a submenu: the setup of git-flow, and a branch of each kind started
+// (docs/adr/0300-branches-follow-a-workflow.md).
+pub const git_flow = "Git-Flow";
+pub const set_up_git_flow_ellipsis = "Set Up Git-Flow\u{2026}";
+pub const edit_git_flow_ellipsis = "Edit Git-Flow\u{2026}";
+pub const start_feature_ellipsis = "Start Feature\u{2026}";
+pub const start_bugfix_ellipsis = "Start Bugfix\u{2026}";
+pub const start_release_ellipsis = "Start Release\u{2026}";
+pub const start_hotfix_ellipsis = "Start Hotfix\u{2026}";
 
 // The help of the toolbar's buttons: the current repository (`repositoryList.toggle`), the button of
 // the remote's menu (`remoteMenu.toggle`) and the diff settings (`diffSettings.open`). The help of

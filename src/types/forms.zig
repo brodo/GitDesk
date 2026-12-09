@@ -128,6 +128,41 @@ pub const NewRemoteFields = struct {
     }
 };
 
+/// The fields of Set Up Git-Flow and Edit Git-Flow: the two branches of git-flow and the prefixes
+/// of its kinds of branches and of the tags of its releases, as `git flow init` asks for them
+/// (docs/adr/0300-branches-follow-a-workflow.md).
+pub const GitFlowFields = struct {
+    production: ?[]const u8 = null,
+    development: ?[]const u8 = null,
+    feature: ?[]const u8 = null,
+    bugfix: ?[]const u8 = null,
+    release: ?[]const u8 = null,
+    hotfix: ?[]const u8 = null,
+    versionTag: ?[]const u8 = null,
+
+    pub const initial: GitFlowFields = .{
+        .production = "",
+        .development = "",
+        .feature = "",
+        .bugfix = "",
+        .release = "",
+        .hotfix = "",
+        .versionTag = "",
+    };
+
+    pub fn label(field: std.meta.FieldEnum(GitFlowFields)) []const u8 {
+        return switch (field) {
+            .production => "Production Branch",
+            .development => "Development Branch",
+            .feature => "Feature Prefix",
+            .bugfix => "Bugfix Prefix",
+            .release => "Release Prefix",
+            .hotfix => "Hotfix Prefix",
+            .versionTag => "Version Tag Prefix",
+        };
+    }
+};
+
 /// The fields of Add Submodule: the URL of the repository it clones, and where it goes, relative
 /// to the top of the working tree.
 pub const SubmoduleFields = struct {

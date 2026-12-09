@@ -9027,3 +9027,50 @@ test "stacked branches: a restack stopped at a conflict and aborted leaves every
     try expectEqualStrings(b_base, (try configValue(s, "work", "branch.b.gitdeskBase")).?);
     try expectEqualStrings(c_base, (try configValue(s, "work", "branch.c.gitdeskBase")).?);
 }
+
+// ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
+
+test "git-flow: Set Up writes git-flow's keys and makes develop, the status reads them, Start keeps a base" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try expectEqual(null, (try s.status(repo)).gitFlow);
+
+    const flow: t.GitFlow = .{ .production = "main", .development = "develop", .prefixes = .{ .versionTag = "v" } };
+    try s.call(.@"Git.SetUpGitFlow", repo, flow);
+    // develop is made from main, and the keys are git-flow AVH's.
+    try expectEqualStrings(try s.revParse("work", "main"), try s.revParse("work", "develop"));
+    try expectEqualStrings("main", (try configValue(s, "work", "gitflow.branch.master")).?);
+    try expectEqualStrings("develop", (try configValue(s, "work", "gitflow.branch.develop")).?);
+    try expectEqualStrings("feature/", (try configValue(s, "work", "gitflow.prefix.feature")).?);
+    try expectEqualStrings("support/", (try configValue(s, "work", "gitflow.prefix.support")).?);
+    try expectEqualStrings("v", (try configValue(s, "work", "gitflow.prefix.versiontag")).?);
+    const read = (try s.status(repo)).gitFlow.?;
+    try expectEqualStrings("main", read.production);
+    try expectEqualStrings("develop", read.development);
+    try expectEqualStrings("hotfix/", read.prefixes.hotfix);
+    try expectEqualStrings("v", read.prefixes.versionTag);
+
+    // An empty prefix of the tags, as `git flow init -d` writes it, is read as empty; a branch of
+    // the setup the repository lacks is no setup, as git-flow AVH says.
+    _ = try s.git("work", &.{ "config", "gitflow.prefix.versiontag", "" });
+    try expectEqualStrings("", (try s.status(repo)).gitFlow.?.prefixes.versionTag);
+    _ = try s.git("work", &.{ "config", "gitflow.branch.develop", "gone" });
+    try expectEqual(null, (try s.status(repo)).gitFlow);
+    _ = try s.git("work", &.{ "config", "gitflow.branch.develop", "develop" });
+
+    // Start: the branch from its base, stacked on it, the base kept in git-flow's key.
+    try s.call(.@"Git.Branch", repo, .{
+        .name = "feature/login",
+        .from = "develop",
+        .parent = "develop",
+        .gitFlow = true,
+    });
+    try expectEqualStrings("develop", (try configValue(s, "work", "gitflow.branch.feature/login.base")).?);
+    try expectEqualStrings("develop", (try configValue(s, "work", "branch.feature/login.gitdeskParent")).?);
+    // A production branch the repository lacks fails.
+    const missing: t.GitFlow = .{ .production = "nowhere", .development = "dev", .prefixes = .{} };
+    _ = try s.expectFailure(.@"Git.SetUpGitFlow", repo, missing);
+}

@@ -27,6 +27,8 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .branchPinned, "the menu of a branch has Pin in the place of Unpin" },
     .{ .canAbort, "the conflicts dialog hides Abort where nothing waits" },
     .{ .canSearchHistory, "the search field is dimmed over a comparison and while commits are moved" },
+    .{ .canSetUpGitFlow, "Branch › Git-Flow has Edit Git-Flow… beside it, which a repository set up offers" },
+    .{ .canStartGitFlowBranch, "Branch › Git-Flow has Set Up Git-Flow… above it while none is set up" },
     .{ .canUndoCommit, "Undo is hidden while there is nothing to undo" },
     .{ .changesShow, "the list shows that there are no changes, or that the filter hides them" },
     .{ .commitReorderable, "the menu of a commit leaves the item out" },
@@ -78,6 +80,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .statusUnread, "the error dialog hides Read Again" },
     .{ .submoduleInitialized, "the menu of a submodule leaves Open in New Window out" },
     .{ .templateSelected, "the settings' − is dimmed while the list selects no template" },
+    .{ .gitFlowSetUp, "Branch › Git-Flow has Set Up Git-Flow… above it while none is set up" },
     .{ .groupSelected, "the settings' − is dimmed while the list selects no group" },
     .{ .worktreeNotOpen, "the menu of a worktree leaves the item out" },
     .{ .worktreeRemovable, "the menu of a worktree leaves the item out" },
@@ -299,7 +302,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(109, with_subject);
+    try std.testing.expectEqual(111, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

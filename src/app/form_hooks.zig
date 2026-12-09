@@ -36,6 +36,10 @@ fn facts(app: *const Window) forms.Facts {
         .remotes = s.remotes,
         .submodules = s.submodules,
         .editedRemote = app.edited_remote.get(),
+        .startPrefix = if (app.git_flow_start) |kind|
+            (if (s.gitFlow) |flow| flow.prefixes.of(kind) else null)
+        else
+            null,
         .found = app.shared.found(),
         .settings = app.shared.settings,
         .groups = app.shared.repositoryGroups(),
@@ -219,6 +223,23 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
         .SwitchBranchDialog => app.switch_asked = true,
         // A repository without a remote is proposed origin, as `git clone` names the one it adds.
         .AddRemoteDialog => if (app.st().remotes.len == 0) app.forms.edit(.AddRemoteDialog, .{ .name = "origin" }),
+        // git-flow's setup as the repository keeps it; else git-flow's defaults, with the default
+        // branch as the production branch, as `git flow init -d` takes main or master
+        // (docs/adr/0300-branches-follow-a-workflow.md).
+        .GitFlowSetupDialog => {
+            const s = app.st();
+            const prefixes = if (s.gitFlow) |flow| flow.prefixes else t.GitFlowPrefixes{};
+            app.forms.edit(.GitFlowSetupDialog, .{
+                .production = if (s.gitFlow) |flow| flow.production else s.defaultBranch,
+                .development = if (s.gitFlow) |flow| flow.development else "develop",
+                .feature = prefixes.feature,
+                .bugfix = prefixes.bugfix,
+                .release = prefixes.release,
+                .hotfix = prefixes.hotfix,
+                .versionTag = prefixes.versionTag,
+            });
+        },
+        .GitFlowStartDialog => app.git_flow_start = params.kind,
         // The name and the URL the remote has.
         .RenameRemoteDialog => {
             app.edited_remote.set(app.gpa, params.remote);
@@ -270,6 +291,7 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
         .BranchContextMenu => app.menu_branch.clear(),
         .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
         .RenameRemoteDialog, .EditRemoteUrlDialog => app.edited_remote.clear(),
+        .GitFlowStartDialog => app.git_flow_start = null,
         // What it foresaw of the branch picked; one it reads still is dropped as it arrives.
         .MergeDialog, .RebaseDialog => app.merge_preview.clear(),
         // The checkout it asked about is over, or was cancelled.

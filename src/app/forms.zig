@@ -47,6 +47,9 @@ pub const Facts = struct {
     submodules: []const t.SubmoduleInfo = &.{},
     /// The remote the dialog open renames or edits the URL of; null for none.
     editedRemote: ?[]const u8 = null,
+    /// git-flow's prefix of the kind the open Start makes, before the name it is given; null for
+    /// none (docs/adr/0300-branches-follow-a-workflow.md).
+    startPrefix: ?[]const u8 = null,
     /// The editors, the terminals and the diff and merge tools found as the settings opened, and
     /// the settings the core keeps.
     found: Found = .{},
@@ -464,6 +467,36 @@ fn check(
             refName(a, facts, v, errors, hints, .{ .kind = "branch", .verb = "renamed", .rename = true });
         },
         .CreateTagDialog => refName(a, facts, v, errors, hints, .{ .kind = "tag", .verb = "created" }),
+        // The production branch is a local branch, and the development branch another, which Set
+        // Up makes where it is missing; each kind has a prefix, and the tags may have none, as
+        // `git flow init` asks (docs/adr/0300-branches-follow-a-workflow.md).
+        .GitFlowSetupDialog => {
+            errors.production = required(v.production);
+            if (errors.production == null and !contains(facts.branches, trimmed(v.production))) {
+                errors.production = must(a.print("No local branch is named {s}", .{trimmed(v.production)}));
+            }
+            errors.development = required(v.development);
+            if (errors.development == null and std.mem.eql(u8, trimmed(v.development), trimmed(v.production))) {
+                errors.development = "Must be another branch than the production branch";
+            }
+            errors.feature = required(v.feature);
+            errors.bugfix = required(v.bugfix);
+            errors.release = required(v.release);
+            errors.hotfix = required(v.hotfix);
+        },
+        // The branch is the kind's prefix and the name, which no branch has.
+        .GitFlowStartDialog => {
+            const raw = v.name orelse "";
+            const clean = sanitizeRef(a, raw);
+            const branch = must(std.mem.concat(a, u8, &.{ facts.startPrefix orelse "", clean }));
+            if (clean.len == 0) {
+                errors.name = "Required";
+            } else if (contains(facts.branches, branch)) {
+                errors.name = must(a.print("A branch named {s} already exists", .{branch}));
+            } else if (!std.mem.eql(u8, clean, raw)) {
+                hints.name = must(a.print("Will be started as {s}", .{branch}));
+            }
+        },
         .AddRemoteDialog => {
             remoteName(a, facts, v.name, &errors.name, &hints.name, "added");
             errors.url = required(v.url);

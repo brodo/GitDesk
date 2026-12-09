@@ -253,7 +253,7 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             }
         },
         // The checkout that follows reads the branch that was created.
-        .@"Op.CreateBranch" => app.created_branch.set(app.gpa, call.request.name),
+        .@"Op.CreateBranch", .@"Op.StartGitFlowBranch" => app.created_branch.set(app.gpa, call.request.name),
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
         .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
         // The message of the commit that was undone goes back into the form.

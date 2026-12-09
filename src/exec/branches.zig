@@ -15,6 +15,7 @@ const changes = @import("changes.zig");
 const stash = @import("stash.zig");
 const stash_entries = @import("stash_entries.zig");
 const stack = @import("stack.zig");
+const git_flow = @import("git_flow.zig");
 const conflicts = @import("conflicts.zig");
 const submodules = @import("submodules.zig");
 const Work = @import("work.zig").Work;
@@ -43,6 +44,9 @@ pub fn create(work: *Work, request: t.CreateBranchRequest) !void {
         const tip = std.mem.trimEnd(u8, try work.run.out(&.{ "rev-parse", "--verify", ref }), "\r\n");
         try stack.keep(work, request.name, parent, tip);
     }
+    // A branch git-flow starts keeps its base in git-flow's key
+    // (docs/adr/0300-branches-follow-a-workflow.md).
+    if (request.gitFlow) if (request.from) |base| try git_flow.keepBase(work, request.name, base);
 }
 
 /// Checks out the branch `request.branch`; with `request.track`, makes it first from that branch of

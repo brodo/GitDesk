@@ -91,9 +91,11 @@ enum FormFields {
 
         /// A text field; a `folder` also has a button that picks one. `editable` says from the
         /// model whether the field can be edited; without it, it can. `content` tells password
-        /// AutoFill what the field holds.
+        /// AutoFill what the field holds. `prefix` gives from the model the text shown before the
+        /// field, the prefix the dialog puts before what is typed, such as "feature/".
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, folder: Bool = false,
+                  prefix: ((Shown) -> String?)? = nil,
                   editable: ((Shown) -> Bool)? = nil, content: NSTextContentType? = nil,
                   applies: gd_SettingsField? = nil, applying: (() -> Void)? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
@@ -124,11 +126,16 @@ enum FormFields {
                 }
             }
             choose.controlSize = .large
-            let control: NSView = folder ? GitDesk.row([input.field, choose]) : input.field
+            let before = GitDesk.label("")
+            before.setAccessibilityIdentifier("field:\(name).prefix")
+            before.setContentHuggingPriority(.required, for: .horizontal)
+            let control: NSView = folder ? GitDesk.row([input.field, choose])
+                : prefix != nil ? GitDesk.row([before, input.field]) : input.field
             return row(name, field, control: control, named: input.field, input: input.field, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
                 input.field.isEnabled = editable?(shown) ?? true
+                if let prefix { before.stringValue = prefix(shown) ?? "" }
             }, attach: { host = $0 })
         }
 
@@ -581,6 +588,40 @@ enum FormFields {
                        edit: gd_edit_AddRemoteDialog_name),
                 f.text("url", GD_AddRemoteDialog_url, has: \.has_url, value: \.url, edit: gd_edit_AddRemoteDialog_url),
             ]
+        // git-flow's branches and prefixes (docs/adr/0300-branches-follow-a-workflow.md).
+        case GD_FORM_GitFlowSetupDialog:
+            let f = Form(id: form, core: core, label: gd_GitFlowSetupDialog_label,
+                         error: gd_GitFlowSetupDialog_error, hint: gd_GitFlowSetupDialog_hint,
+                         fields: gd_form_GitFlowSetupDialog)
+            return [
+                group([
+                    f.text("production", GD_GitFlowSetupDialog_production, has: \.has_production,
+                           value: \.production, edit: gd_edit_GitFlowSetupDialog_production),
+                    f.text("development", GD_GitFlowSetupDialog_development, has: \.has_development,
+                           value: \.development, edit: gd_edit_GitFlowSetupDialog_development),
+                ]),
+                group([
+                    f.text("feature", GD_GitFlowSetupDialog_feature, has: \.has_feature, value: \.feature,
+                           edit: gd_edit_GitFlowSetupDialog_feature),
+                    f.text("bugfix", GD_GitFlowSetupDialog_bugfix, has: \.has_bugfix, value: \.bugfix,
+                           edit: gd_edit_GitFlowSetupDialog_bugfix),
+                    f.text("release", GD_GitFlowSetupDialog_release, has: \.has_release, value: \.release,
+                           edit: gd_edit_GitFlowSetupDialog_release),
+                    f.text("hotfix", GD_GitFlowSetupDialog_hotfix, has: \.has_hotfix, value: \.hotfix,
+                           edit: gd_edit_GitFlowSetupDialog_hotfix),
+                    f.text("versionTag", GD_GitFlowSetupDialog_versionTag, has: \.has_versionTag,
+                           value: \.versionTag, edit: gd_edit_GitFlowSetupDialog_versionTag),
+                ]),
+            ]
+        // The name of the branch a Start makes, after the prefix of its kind.
+        case GD_FORM_GitFlowStartDialog:
+            let f = Form(id: form, core: core, label: gd_GitFlowStartDialog_label,
+                         error: gd_GitFlowStartDialog_error, hint: gd_GitFlowStartDialog_hint,
+                         fields: gd_form_GitFlowStartDialog)
+            return [f.text("name", GD_GitFlowStartDialog_name, has: \.has_name, value: \.name, prefix: { shown in
+                guard let model = gd_model_GitFlowStartDialog(shown.top)?.pointee else { return nil }
+                return optional(model.has_namePrefix, model.namePrefix)
+            }, edit: gd_edit_GitFlowStartDialog_name)]
         case GD_FORM_RenameRemoteDialog:
             let f = Form(id: form, core: core, label: gd_RenameRemoteDialog_label,
                          error: gd_RenameRemoteDialog_error, hint: gd_RenameRemoteDialog_hint,

@@ -55,8 +55,9 @@
 //   menubarkey <id> <keys>  the item of the menu bar with this identifier has this key, written as
 //                        `key` writes it (shift+cmd+p), or none
 //   menubarmenu <title>  opens the menu of the menu bar with this title (the app menu's is
-//                        GitDesk) in the key window, else the main one, or at the top left of
-//                        the screen with no window, as the open menu, for its snapshot; its
+//                        GitDesk), else a submenu of one with it, in the key window, else the
+//                        main one, or at the top left of the screen with no window, as the open
+//                        menu, for its snapshot; its
 //                        items are enabled and worded as in the menu bar, where AppKit adds no
 //                        items of its own to the copy, such as the Help menu's search
 //   popupmenu <id>       opens the menu of the pop-up or pull-down button with this identifier, as
@@ -1030,10 +1031,14 @@ final class UIScript {
                 if self.popupMenu === open { self.popupMenu = nil }
             }
         case "menubarmenu":
-            // A copy of the menu, as one without the menu bar over it can pop up; its items keep
-            // their actions and targets, and are enabled as the menu bar's are.
-            guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == argument }),
-                  let open = menu.copy() as? NSMenu
+            // A copy of the menu, or of a submenu of one, as one without the menu bar over it can
+            // pop up; its items keep their actions and targets, and are enabled as the menu bar's are.
+            // A menu of the menu bar comes before a submenu of the same title.
+            func named(_ menu: NSMenu?) -> NSMenu? {
+                let subs = menu?.items.compactMap(\.submenu) ?? []
+                return subs.first { $0.title == argument } ?? subs.lazy.compactMap(named).first
+            }
+            guard let menu = named(NSApp.mainMenu), let open = menu.copy() as? NSMenu
             else { fail("the menu bar has no menu \(argument)") }
             menuBarMenu = open
             // In the key window, the settings or About too, else the main one; with no window, at

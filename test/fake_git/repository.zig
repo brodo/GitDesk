@@ -91,6 +91,22 @@ pub const Stacked = struct {
     base: []const u8,
 };
 
+/// A branch git-flow's Start made, and the branch it finishes into.
+pub const FlowBase = struct {
+    branch: []const u8,
+    base: []const u8,
+};
+
+/// The setup of git-flow `git` keeps, as the status reads it: null unless its two branches are
+/// two branches of the repository, as git-flow AVH says a repository is set up.
+pub fn gitFlowOf(git: *const GitDir) ?t.GitFlow {
+    const flow = git.git_flow orelse return null;
+    if (eql(flow.production, flow.development)) return null;
+    if (refIn(git.branches.items, flow.production) == null) return null;
+    if (refIn(git.branches.items, flow.development) == null) return null;
+    return flow;
+}
+
 /// The entry of `branch` among the parents of `git`, if it has one.
 pub fn stackedOf(git: *GitDir, branch: []const u8) ?*Stacked {
     for (git.parents.items) |*s| if (eql(s.branch, branch)) return s;
@@ -153,6 +169,11 @@ pub const GitDir = struct {
     /// keeps them in `branch.<name>.gitdeskParent` and `gitdeskBase`
     /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
     parents: std.ArrayList(Stacked) = .empty,
+    /// The setup of git-flow its config keeps, as Set Up writes git-flow's keys, and the base each
+    /// branch a Start made keeps in `gitflow.branch.<name>.base`
+    /// (docs/adr/0300-branches-follow-a-workflow.md).
+    git_flow: ?t.GitFlow = null,
+    flow_bases: std.ArrayList(FlowBase) = .empty,
     /// The word for which a `prepare-commit-msg` hook refuses a message, where the repository has
     /// such a hook (`hookRefuses`): it reads the message without git's comments.
     hook_refuses: ?[]const u8 = null,
@@ -954,6 +975,7 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .branchCounts = if (tip) |head| try branchCountsOf(world, a, repo, head, mine) else &.{},
         .branchTips = try branchTipsOf(world, a, repo),
         .lfsPatterns = try lfsPatternsOf(a, try world.workingText(a, repo, ".gitattributes") orelse ""),
+        .gitFlow = gitFlowOf(repo.git),
     };
 }
 

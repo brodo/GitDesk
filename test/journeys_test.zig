@@ -16,6 +16,7 @@ test {
     _ = @import("journey_branches.zig");
     _ = @import("journey_pinned.zig");
     _ = @import("journey_stacked.zig");
+    _ = @import("journey_git_flow.zig");
     _ = @import("journey_review.zig");
     _ = @import("journey_history.zig");
     _ = @import("journey_search.zig");
