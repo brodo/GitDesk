@@ -102,9 +102,14 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The folder goes to the trash through the shell, before GitDesk forgets it
         // (docs/adr/index.md#0122). A repository
         // that couldn't be opened is the one its dialog names, and its folder is not there to move
-        // (docs/adr/index.md#0223).
+        // (docs/adr/index.md#0223). Repository › Remove… and its dialog remove the repository
+        // open, whatever repository a menu over it names, as a submodule's menu names its folder.
         .@"Op.RemoveRepository" => remove: {
-            const repository = p.repository orelse app.current.get() orelse
+            const named = switch (call.action) {
+                .@"repository.remove.open", .@"repository.remove.submit" => null,
+                .@"dialog.submit", .@"missing.remove" => p.repository,
+            };
+            const repository = named orelse app.current.get() orelse
                 return invalid(op, texts.no_repository);
             break :remove .{
                 .repository = dupe(a, repository),

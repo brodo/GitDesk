@@ -135,3 +135,14 @@ test "a submodule's menu updates it, and opens one initialized in a window of it
     try expectEqual(2, j.windows().len);
     try expectEqual(second, j.window.?);
 }
+
+test "Remove Repository with a submodule's menu open removes the repository open, not the submodule" {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .submodules = &submodules }) });
+    // The menu's row names the submodule's folder, which a window of its own would open.
+    j.send(.@"submodule.contextMenu", rowOf("libs/core"));
+    try j.expectStack(&.{ .ChangesView, .SubmoduleContextMenu });
+    j.send(.@"repository.remove.open", {});
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.RemoveRepository", .@"State.Forget")).repository);
+}
