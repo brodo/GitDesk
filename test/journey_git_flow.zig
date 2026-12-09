@@ -1,5 +1,5 @@
-//! Journeys: git-flow set up in git-flow's keys, and a branch of each kind started from its base
-//! (docs/adr/0300-branches-follow-a-workflow.md).
+//! Journeys: git-flow set up in git-flow's keys, a branch of each kind started from its base, and
+//! one finished into it (docs/adr/0300-branches-follow-a-workflow.md).
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -131,4 +131,83 @@ test "Start Hotfix makes the branch from the production branch, and refuses a na
     const start = try j.step(.@"Op.StartGitFlowBranch", .@"Git.Branch");
     try expectEqualStrings("hotfix/1.2.2", start.name);
     try expectEqualStrings("main", start.from.?);
+}
+
+test "Finish Feature names the feature checked out, merges it into its base and deletes it, as the box says" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const started: []const []const u8 = &.{ "main", "develop", "feature/login", "feature/api" };
+    // feature/api was started from another branch than develop, whose base git-flow kept.
+    var kept = flow;
+    kept.bases = &.{.{ .branch = "feature/api", .base = "main" }};
+    j.notify(.{ .status = j.status(.{ .branch = "feature/login", .branches = started, .gitFlow = kept }) });
+    try expect(try j.can(.@"gitflow.finish.open"));
+    const chrome = (try j.shown()).top().view_model.ChangesView.chrome;
+    try expectEqualStrings("Finish Feature \u{201c}login\u{201d}\u{2026}", chrome.gitFlowFinish.?);
+    j.send(.@"gitflow.finish.open", {});
+    var model = (try j.shown()).top().view_model.GitFlowFinishDialog;
+    try expectEqualStrings("Finish Feature \u{201c}login\u{201d}", model.title);
+    try expectEqualStrings("Finish Feature", model.primary);
+    try expectEqualStrings("Merges feature/login into develop and deletes it.", model.message.?);
+    j.edit(.{ .GitFlowFinishDialog = .{ .deleteBranch = false } });
+    model = (try j.shown()).top().view_model.GitFlowFinishDialog;
+    try expectEqualStrings("Merges feature/login into develop.", model.message.?);
+    j.edit(.{ .GitFlowFinishDialog = .{ .deleteBranch = true } });
+    j.send(.@"dialog.submit", {});
+    const finish = try j.step(.@"Op.FinishGitFlowBranch", .@"Git.FinishGitFlowBranch");
+    try expectEqualStrings("feature/login", finish.branch);
+    try expectEqualStrings("develop", finish.base);
+    try expect(finish.deleteBranch);
+    const finished: []const []const u8 = &.{ "main", "develop", "feature/api" };
+    const after = j.status(.{ .branch = "develop", .branches = finished, .gitFlow = kept });
+    try j.finishWith(.@"Op.FinishGitFlowBranch", after);
+    try j.expectStack(&.{.ChangesView});
+    // On develop, of no kind, the item names no branch and is dimmed.
+    try expect(!try j.can(.@"gitflow.finish.open"));
+    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.chrome.gitFlowFinish);
+
+    // A branch's menu has its Finish, into the base its Start kept.
+    j.send(.@"branch.contextMenu", .{ .branch = "feature/api" });
+    const menu = (try j.shown()).top().view_model.BranchContextMenu;
+    try expectEqualStrings("Finish Feature \u{201c}api\u{201d}\u{2026}", menu.gitFlowFinish.?);
+    j.send(.@"gitflow.finish.open", {});
+    j.edit(.{ .GitFlowFinishDialog = .{ .deleteBranch = false } });
+    j.send(.@"dialog.submit", {});
+    const kept_branch = try j.step(.@"Op.FinishGitFlowBranch", .@"Git.FinishGitFlowBranch");
+    try expectEqualStrings("feature/api", kept_branch.branch);
+    try expectEqualStrings("main", kept_branch.base);
+    try expect(!kept_branch.deleteBranch);
+}
+
+test "a Finish stopped by a conflict shows the conflicts, and a branch's menu finishes it once they are committed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const started: []const []const u8 = &.{ "main", "develop", "bugfix/crash" };
+    j.notify(.{ .status = j.status(.{ .branch = "bugfix/crash", .branches = started, .gitFlow = flow }) });
+    j.send(.@"gitflow.finish.open", {});
+    try expectEqualStrings("Finish Bugfix", (try j.shown()).top().view_model.GitFlowFinishDialog.primary);
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.FinishGitFlowBranch", .@"Git.FinishGitFlowBranch");
+    const stopped = j.status(.{
+        .branch = "develop",
+        .branches = started,
+        .gitFlow = flow,
+        .operation = .merge,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.FinishGitFlowBranch", .{ .name = .@"Git.Failed", .cause = "conflict" }, stopped);
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    j.send(.@"dialog.cancel", {});
+    // While the merge waits, nothing finishes.
+    j.send(.@"branch.contextMenu", .{ .branch = "bugfix/crash" });
+    try expect(!try j.can(.@"gitflow.finish.open"));
+    j.send(.dismiss, {});
+    // Committed, the branch's menu finishes it again: the executor finds it merged, and deletes it.
+    j.notify(.{ .status = j.status(.{ .branch = "develop", .branches = started, .gitFlow = flow }) });
+    j.send(.@"branch.contextMenu", .{ .branch = "bugfix/crash" });
+    j.send(.@"gitflow.finish.open", {});
+    j.send(.@"dialog.submit", {});
+    const again = try j.step(.@"Op.FinishGitFlowBranch", .@"Git.FinishGitFlowBranch");
+    try expectEqualStrings("bugfix/crash", again.branch);
+    try expectEqualStrings("develop", again.base);
 }

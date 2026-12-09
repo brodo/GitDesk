@@ -228,6 +228,7 @@ pub fn rename(work: *Work, request: t.RenameBranchRequest) !void {
     }
     if (!std.mem.eql(u8, request.branch, request.name)) try stash.move(work, request.branch, request.name);
     try stack.followRename(work, request.branch, request.name);
+    try git_flow.followRename(work, request.branch, request.name);
 }
 
 /// Deletes the branch `request.branch`, merged or not, and with
@@ -277,6 +278,7 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     // (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
     try stack.beforeDelete(work, branch);
     _ = try r.out(&.{ "branch", "--delete", "--force", "--end-of-options", branch });
+    try git_flow.forgetBase(work, branch);
 }
 
 /// The commits the current branch has that `branch` hasn't, and those

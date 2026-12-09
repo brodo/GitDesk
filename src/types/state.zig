@@ -357,6 +357,9 @@ pub const Repo = struct {
     /// The repository is set up for git-flow (`Status.gitFlow`)
     /// (docs/adr/0300-branches-follow-a-workflow.md).
     gitFlowSetUp: bool = false,
+    /// The kind of git-flow's the branch that branch actions act on is of, which a Finish
+    /// finishes; null for a branch of none, or where git-flow is not set up.
+    gitFlowKind: ?status.GitFlowKind = null,
     /// The branch selected, the one of the open BranchContextMenu or RemoteBranchContextMenu, else
     /// the one the history shows, is the current one, which a remote's branch never is; null while
     /// none is

@@ -158,8 +158,9 @@ pub const routed = [_]M.Effect{
     // The parent a branch is stacked on, and a restack onto the parents.
     .@"Git.SetParent",
     .@"Git.Restack",
-    // git-flow's setup.
+    // git-flow's setup, and a branch of it finished.
     .@"Git.SetUpGitFlow",
+    .@"Git.FinishGitFlowBranch",
     // Commits written to a file the person picked: their files as a ZIP, and their patches.
     .@"Git.Archive",
     .@"Git.FormatPatch",
@@ -499,6 +500,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.SetParent" => stack.setParent(work, request),
         .@"Git.Restack" => stack.restack(work, request),
         .@"Git.SetUpGitFlow" => git_flow.setUp(work, request),
+        .@"Git.FinishGitFlowBranch" => git_flow.finish(work, request),
         .@"Git.Archive" => exports.archive(work, request),
         .@"Git.FormatPatch" => exports.formatPatch(work, request),
         .@"Git.ChangesPatch" => patch_files.create(work, request),

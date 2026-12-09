@@ -284,6 +284,19 @@ pub fn formDialog(
                 ),
             };
         },
+        // The branch of the menu, else the one checked out, by its kind and its name after the
+        // prefix, and what the finish does with it, as the box says.
+        .GitFlowFinishDialog => finish: {
+            const branch = params.branch orelse s.branch;
+            const flow = s.gitFlow orelse break :finish .{ .title = title, .primary = primary };
+            const kind = flow.kindOf(branch) orelse break :finish .{ .title = title, .primary = primary };
+            const values = app.forms.get(.GitFlowFinishDialog) orelse t.GitFlowFinishFields.initial;
+            break :finish .{
+                .title = texts.finishGitFlowBranch(a, kind, branch[flow.prefixes.of(kind).len..]),
+                .primary = texts.finishGitFlow(a, kind),
+                .message = texts.gitFlowFinishes(a, branch, flow.finishesInto(branch), values.deleteBranch orelse true),
+            };
+        },
         // The commits dropped and the one they were dropped on, each once.
         .SquashDialog => squash: {
             const target = params.dropTarget orelse break :squash .{ .title = title, .primary = primary };

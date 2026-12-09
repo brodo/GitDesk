@@ -234,6 +234,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.SetParentBranch" => &.{.{ .@"Git.SetParent" = r }},
         .@"Op.SetUpGitFlow" => &.{.{ .@"Git.SetUpGitFlow" = r }},
         .@"Op.StartGitFlowBranch" => &.{.{ .@"Git.Branch" = r }},
+        .@"Op.FinishGitFlowBranch" => &.{.{ .@"Git.FinishGitFlowBranch" = r }},
         // A deletion of each branch the review picked, then the pins (docs/decisions.md).
         .@"Op.DeleteBranches" => {
             if (i < r.branches.len) {

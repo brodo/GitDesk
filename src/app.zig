@@ -811,6 +811,7 @@ pub const Window = struct {
                 .restack = app.restackWithheld(acts_on),
                 .restackRewritesUpstream = app.restackRewritesUpstream(acts_on),
                 .gitFlowSetUp = s.gitFlow != null,
+                .gitFlowKind = if (s.gitFlow) |flow| flow.kindOf(acts_on) else null,
                 .selectedIsCurrent = if (app.selectedBranch()) |selected|
                     selected.remote == null and eql(selected.branch, s.branch)
                 else

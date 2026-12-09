@@ -162,7 +162,8 @@ How an executor works:
     writes with `rewrite.zig`'s
     ([ADR 0299](adr/0299-a-branch-is-stacked-on-its-parent.md)); `git_flow.zig` writes git-flow's
     setup in git-flow AVH's keys, as `git flow init` does, and the base of a branch a Start makes,
-    which `branch_config.zig` reads with the status
+    which `branch_config.zig` reads with the status, follows a rename and goes with a deletion,
+    and finishes a branch by the steps of `git flow feature finish`, each skipped where it is done
     ([ADR 0300](adr/0300-branches-follow-a-workflow.md)); `tools.zig` finds the diff and
     merge tools GitDesk knows, and has git start one, `git difftool` beside GitDesk and `git
     mergetool` waited for, GitDesk's definition of the tool on their command line;

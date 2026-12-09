@@ -453,6 +453,13 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.operation"),
             .window(.repositoryOpen),
         } },
+        // Finish, of a branch's menu and Branch › Git-Flow: the branch of the menu, else the one
+        // checked out, where its name has a prefix of git-flow's.
+        .{ .name = .canFinishGitFlowBranch, .reads = &.{
+            .window(.@"repo.gitFlowKind"),
+            .window(.@"repo.operation"),
+            .window(.repositoryOpen),
+        } },
         .{ .name = .editWarnsOfForcePush, .reads = &.{
             .projection(.messageEditRewritesPushed),
             .state(.@"settings.prompts.forcePushing"),
@@ -816,6 +823,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .AddRemoteDialog, .type = t.NewRemoteFields },
         .{ .name = .GitFlowSetupDialog, .type = t.GitFlowFields },
         .{ .name = .GitFlowStartDialog, .type = t.NameFields },
+        .{ .name = .GitFlowFinishDialog, .type = t.GitFlowFinishFields },
         .{ .name = .AddSubmoduleDialog, .type = t.SubmoduleFields },
         .{ .name = .RenameRemoteDialog, .type = t.NameFields },
         .{ .name = .EditRemoteUrlDialog, .type = t.UrlFields },
@@ -999,6 +1007,7 @@ pub const machine: uim.Machine = .{
             .when = .canStartGitFlowBranch,
             .payload = t.GitFlowStart,
         },
+        .{ .name = .@"gitflow.finish.open", .do = .to(.GitFlowFinishDialog), .when = .canFinishGitFlowBranch },
         .{
             .name = .@"branch.merge.open",
             .do = .to(.MergeDialog),
@@ -1532,6 +1541,7 @@ pub const machine: uim.Machine = .{
         // git-flow's keys in git's config, and its development branch made where it is missing
         // (docs/adr/0300-branches-follow-a-workflow.md).
         .{ .name = .@"Git.SetUpGitFlow", .request = t.GitFlow },
+        .{ .name = .@"Git.FinishGitFlowBranch", .request = t.GitFlowFinish },
         // ---- the remote: each command that talks to one ends with git's question while git waits
         // for the answer, which `Git.Answer` hands it, or `Git.GiveUp` refuses (ADR 0252) ----
         .{ .name = .@"Git.Fetch", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },

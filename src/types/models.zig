@@ -293,6 +293,10 @@ pub const Chrome = struct {
     /// The items of Branch › Parent Branch, for the branch checked out; none on no branch
     /// (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
     parentBranches: []const BranchParentItem = &.{},
+    /// Branch › Git-Flow › Finish of the branch checked out, which names it: "Finish Feature
+    /// “login”…"; null where it is of no kind of git-flow's
+    /// (docs/adr/0300-branches-follow-a-workflow.md).
+    gitFlowFinish: ?[]const u8 = null,
 };
 
 pub const ChangesModel = struct {
@@ -623,6 +627,9 @@ pub const CommitMenuModel = struct {
 pub const BranchMenuModel = struct {
     /// The items of its submenu Parent Branch (docs/adr/0299-a-branch-is-stacked-on-its-parent.md).
     parents: []const BranchParentItem = &.{},
+    /// Its item Finish of git-flow, which names the branch: "Finish Feature “login”…"; null for a
+    /// branch of no kind of git-flow's (docs/adr/0300-branches-follow-a-workflow.md).
+    gitFlowFinish: ?[]const u8 = null,
 };
 
 /// An item of the submenu Parent Branch: None, then each local branch the branch can be stacked

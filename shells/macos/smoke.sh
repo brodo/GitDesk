@@ -101,7 +101,10 @@
 #   git-flow             Branch › Git-Flow before and after Set Up Git-Flow…, its sheet with
 #                        git-flow's defaults, and Start Feature…, its sheet with the prefix
 #                        before the name, which starts the branch from develop
-#   review-branches      the marks Fully merged and Stale, light and dark; Branch › Review
+#   git-flow-finish      Branch › Git-Flow's Finish Feature "login"… of the branch checked out,
+#                        its sheet, which merges it into develop and deletes it, and Finish of a
+#                        branch's menu, the box Delete the branch off
+#   review-branches     the marks Fully merged and Stale, light and dark; Branch › Review
 #                        Branches… with the merged branch picked, the warning of a branch not
 #                        fully merged, nothing picked, both deleted, and a review that lists none
 #   worktrees            a linked worktree in the sidebar, its group closed and opened, switching
@@ -281,7 +284,8 @@ parts="first-session lines commit-options commit-template commit-templates split
 under-popovers text-selection find diff-colors words images history history-search history-graph file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
-parent-branch restack git-flow review-branches worktrees submodules submodule-changes issues hidden-issues
+parent-branch restack git-flow git-flow-finish
+review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
@@ -2583,6 +2587,68 @@ test "$(git config gitflow.prefix.feature)" = feature/
 test "$(git config gitflow.branch.feature/login.base)" = develop
 test "$(git config branch.feature/login.gitdeskParent)" = develop
 test "$(git rev-parse feature/login)" = "$(git rev-parse develop)"
+}
+
+# ---- git-flow: a feature finished, of Branch › Git-Flow and of a branch's menu ----
+part_git_flow_finish() {
+begin git-flow-finish
+lines_repo
+git branch develop
+git config gitflow.branch.master main
+git config gitflow.branch.develop develop
+git config gitflow.prefix.feature feature/
+git checkout -q -b feature/api develop
+git config gitflow.branch.feature/api.base develop
+echo api > api.txt
+git add api.txt
+git commit -qm "Api"
+git checkout -q -b feature/login develop
+git config gitflow.branch.feature/login.base develop
+echo login > login.txt
+git add login.txt
+git commit -qm "Log in"
+echo again >> login.txt
+git commit -qam "Log in again"
+login=$(git rev-parse feature/login)
+open_repo
+# Branch › Git-Flow names the feature checked out; its sheet says what Finish does, which merges
+# its two commits into develop with a merge commit and deletes it. feature/api's menu has its
+# Finish too; the box off, it is kept.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/feature/login.current
+menubarmenu Git-Flow
+item menubar.gitflow.finish.open Finish Feature “login”…
+snapshot $out/64a-git-flow-finish-menu
+closemenu
+menubar menubar.gitflow.finish.open
+expect dialog.title Finish Feature “login”
+expect dialog.message Merges feature/login into develop and deletes it.
+snapshot $out/64b-git-flow-finish-feature
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/develop.current
+gone sidebar.refs/heads/feature/login
+menubardisabled menubar.gitflow.finish.open
+rightclick sidebar.refs/heads/feature/api
+item menu.gitFlowFinish Finish Feature “api”…
+snapshot $out/64c-git-flow-finish-branch-menu
+pick menu.gitFlowFinish
+expect dialog.title Finish Feature “api”
+click field:deleteBranch
+expect dialog.message Merges feature/api into develop.
+click dialog.submit
+gone dialog.title
+holds git merge-base --is-ancestor feature/api develop
+quit
+SCRIPT
+session
+# login's two commits merged with a merge commit; api's one, which develop had moved past since,
+# merged after it with another.
+test "$(git rev-parse develop^1^2)" = "$login"
+test "$(git rev-parse develop^2)" = "$(git rev-parse feature/api)"
+test -z "$(git branch --list feature/login)"
+test -z "$(git config --get-regexp '^gitflow\.branch\.feature/login\.' || true)"
+test "$(git config gitflow.branch.feature/api.base)" = develop
 }
 
 # ---- the branches marked fully merged or stale, and their review ----

@@ -149,8 +149,10 @@ Why: [ADR 0045](adr/index.md#0045).
   `HistoryModel.behindParent`, sends `branch.restack`, which acts on the branch of the menu
   while it is open and on the current branch otherwise. Branch › Git-Flow sends
   `gitflow.setup.open`, `gitflow.edit.open` and `gitflow.start.open` with the kind of each Start,
-  each item enabled as the core offers it; the sheets of the setup and of a Start are forms
-  (`Forms.swift`), the name of a Start after `FormDialogModel.namePrefix`. The sidebar reads the
+  each item enabled as the core offers it, and `gitflow.finish.open` from its Finish, titled by
+  `Chrome.gitFlowFinish`, and from a branch's menu where `BranchMenuModel.gitFlowFinish` names
+  one; the sheets of the setup, of a Start and of a Finish are forms (`Forms.swift`), the name of
+  a Start after `FormDialogModel.namePrefix`. The sidebar reads the
   rows of its groups,
   and draws its rows again, only where the model's `Sidebar.rowsKey` differs from that of the rows
   drawn; it reads the areas, which are few, in every event, as which one is selected is not in the

@@ -147,6 +147,20 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Finish Feature and the others: the branch of the menu, else the one checked out, merged into
+    // its base, and deleted where the box says so.
+    .{
+        .name = .GitFlowFinishDialog,
+        .kind = .dialog,
+        .form = .GitFlowFinishDialog,
+        .params = t.MaybeBranch,
+        .view_model = t.FormDialogModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.FinishGitFlowBranch"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            activated,
+        },
+    },
     // Add a submodule: the URL of the repository it clones, and its path in the working tree, as
     // Tower's Add Submodule asks (docs/decisions.md).
     .{

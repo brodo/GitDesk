@@ -381,6 +381,17 @@ pub const CreateBranchRequest = struct {
     gitFlow: bool = false,
 };
 
+/// What a Finish of git-flow does, as `git flow feature finish` does it: `branch` merged into
+/// `base`, which is checked out, then deleted where `deleteBranch` says so, with its key of git-flow.
+/// Each step that is done already is skipped, so a Finish stopped by a conflict goes on where it
+/// stopped once the merge is committed (docs/adr/0300-branches-follow-a-workflow.md).
+pub const GitFlowFinish = struct {
+    branch: []const u8,
+    /// The branch it is merged into: the base its Start kept, else the development branch.
+    base: []const u8,
+    deleteBranch: bool = true,
+};
+
 pub const MergeRequest = struct {
     branch: []const u8,
     strategy: MergeStrategy,

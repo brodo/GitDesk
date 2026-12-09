@@ -1212,6 +1212,8 @@ test "every dialog with a form has a title and a primary button, and a label per
         // (docs/adr/0300-branches-follow-a-workflow.md).
         .{ .GitFlowSetupDialog, "Set Up Git-Flow", "Set Up" },
         .{ .GitFlowStartDialog, "Start Feature", "Start Feature" },
+        // A Finish of a branch of no kind, which no item opens.
+        .{ .GitFlowFinishDialog, "Finish", "Finish" },
         // Titled by the pane shown, with no button that saves (ADR 0260).
         .{ .AppSettingsDialog, "Integrations", "" },
         // A sheet of the settings, whose changes apply at once too, closed by Done (ADR 0297).

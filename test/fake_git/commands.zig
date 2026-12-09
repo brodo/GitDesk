@@ -2645,7 +2645,7 @@ fn perform(
                 const summary = try a.print("Merge branch '{s}' of {s}{s}", .{
                     upstream.?.merge, url, try into(a, repo),
                 });
-                try world.mergeIn(a, repo, theirs, theirs, false, summary);
+                try world.mergeIn(a, repo, theirs, theirs, false, false, summary);
             }
         },
         .@"Git.Push" => {
@@ -2709,6 +2709,11 @@ fn perform(
                 if (eql(s.branch, from)) s.branch = to;
                 if (eql(s.parent, from)) s.parent = to;
             }
+            // The base git-flow kept of it is kept of its new name, as the executor moves it
+            // (ADR 0300).
+            for (repo.git.flow_bases.items) |*b| if (eql(b.branch, from)) {
+                b.branch = to;
+            };
             // Its stash, the newest of its name, is stored again with the new name, on top of the
             // stack (ADR 0247).
             if (stashOfBranch(repo, from)) |i| {
@@ -2753,22 +2758,41 @@ fn perform(
                     dropRef(&link.tracking, up.merge);
                 };
             };
-            // The branches stacked on it are stacked on its parent, or on none, each with the commit
-            // it and the branch deleted last shared as its base; its own entry goes (ADR 0299).
-            const deleted_tip = refIn(repo.git.branches.items, branch).?;
-            const grandparent: ?[]const u8 = if (repo_file.stackedOf(repo.git, branch)) |s| s.parent else null;
-            var children: std.ArrayList([]const u8) = .empty;
-            for (repo.git.parents.items) |s| if (eql(s.parent, branch)) try children.append(a, s.branch);
-            for (children.items) |child| {
-                const stacked = repo_file.stackedOf(repo.git, child).?;
-                const child_tip = refIn(repo.git.branches.items, child) orelse stacked.base;
-                const shared = try world.mergeBase(a, deleted_tip, child_tip);
-                const base = if (shared) |c| c.sha else stacked.base;
-                try repo_file.keepParent(world, repo.git, child, grandparent, base);
+            try deleteBranch(world, a, repo, branch);
+        },
+        // As the executor does: the base checked out, the branch merged into it where it is not
+        // yet, fast-forwarded where it brings one commit, then deleted (ADR 0300).
+        .@"Git.FinishGitFlowBranch" => {
+            const repo = try world.subjectRepo(subject);
+            const tip = refIn(repo.git.branches.items, request.branch) orelse return;
+            if (!eql(repo.branch, request.base)) {
+                try world.atRest(repo);
+                try world.switchTo(a, repo, request.base);
             }
-            try repo_file.keepParent(world, repo.git, branch, null, "");
-            dropRef(&repo.git.branches, branch);
-            dropUpstream(repo.git, branch);
+            const merged = if (tipOf(repo)) |ours| try world.isAncestor(a, tip, ours) else false;
+            if (!merged) {
+                // `git merge` refuses beside what waits, as of `Git.Merge`.
+                if (repo.operation == .revert) try world.noneConflicted(repo) else try world.atRestFor(repo);
+                // The commits the base lacks: those of both tips but those of the base.
+                const lacked = if (tipOf(repo)) |ours|
+                    (try world.reach(a, &.{ tip, ours })).count() - (try world.reach(a, &.{ours})).count()
+                else
+                    1;
+                const summary = try a.print("Merge branch '{s}'{s}", .{ request.branch, try into(a, repo) });
+                // The executor names the branch by its full ref where a tag has its name.
+                const label = if (refIn(repo.git.tags.items, request.branch) != null)
+                    try a.print("refs/heads/{s}", .{request.branch})
+                else
+                    request.branch;
+                try world.mergeIn(a, repo, tip, label, false, lacked != 1, summary);
+            }
+            if (!request.deleteBranch) return;
+            // git deletes no branch a worktree has checked out.
+            if (world.checkedOutAt(mainOf(repo), request.branch)) |at_| return world.fail(
+                "error: cannot delete branch '{s}' used by worktree at '{s}'",
+                .{ request.branch, at_ },
+            );
+            try deleteBranch(world, a, repo, request.branch);
         },
         // Each of these stops at a conflict now and then, and leaves the repository in the
         // middle of its merge, rebase or cherry-pick.
@@ -2795,7 +2819,7 @@ fn perform(
                 try a.print("refs/heads/{s}", .{request.branch})
             else
                 request.branch;
-            try world.mergeIn(a, repo, theirs, label, request.strategy == .squash, summary);
+            try world.mergeIn(a, repo, theirs, label, request.strategy == .squash, false, summary);
         },
         .@"Git.Rebase" => {
             const repo = try world.subjectRepo(subject);
@@ -3780,6 +3804,31 @@ pub fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Erro
         return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at_ });
     try world.indexFree(a, repo);
     try world.checkout(a, repo, refIn(repo.git.branches.items, branch).?, branch);
+}
+
+/// Deletes the branch `branch`, which is not checked out, as the executors do: the branches stacked
+/// on it are stacked on its parent, or on none, each with the commit it and the branch deleted last
+/// shared as its base; its own entry goes (ADR 0299), and so does its section of git's config and
+/// the base git-flow kept of it (ADR 0300).
+fn deleteBranch(world: *World, a: Allocator, repo: *Repo, branch: []const u8) Error!void {
+    const deleted_tip = refIn(repo.git.branches.items, branch).?;
+    const grandparent: ?[]const u8 = if (repo_file.stackedOf(repo.git, branch)) |s| s.parent else null;
+    var children: std.ArrayList([]const u8) = .empty;
+    for (repo.git.parents.items) |s| if (eql(s.parent, branch)) try children.append(a, s.branch);
+    for (children.items) |child| {
+        const stacked = repo_file.stackedOf(repo.git, child).?;
+        const child_tip = refIn(repo.git.branches.items, child) orelse stacked.base;
+        const shared = try world.mergeBase(a, deleted_tip, child_tip);
+        const base = if (shared) |c| c.sha else stacked.base;
+        try repo_file.keepParent(world, repo.git, child, grandparent, base);
+    }
+    try repo_file.keepParent(world, repo.git, branch, null, "");
+    dropRef(&repo.git.branches, branch);
+    dropUpstream(repo.git, branch);
+    var i: usize = 0;
+    while (i < repo.git.flow_bases.items.len) {
+        if (eql(repo.git.flow_bases.items[i].branch, branch)) _ = repo.git.flow_bases.orderedRemove(i) else i += 1;
+    }
 }
 
 /// The switch of `request`, as the executor runs it: where git refuses to carry a change of the

@@ -545,7 +545,8 @@ fn check(
             errors.password = requiredSecret(v.password);
         },
         .PassphraseDialog => errors.passphrase = requiredSecret(v.passphrase),
-        .GitQuestionDialog => {},
+        // A box, which either way is a Finish.
+        .GitQuestionDialog, .GitFlowFinishDialog => {},
         // A squash's message and a message edited are a commit's.
         .CommitMessageForm, .SquashDialog, .EditCommitMessageDialog => {
             errors.summary = required(v.summary);

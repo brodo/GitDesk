@@ -1186,6 +1186,14 @@ the model section 8.4 names.
     taken is refused. Help text "feature/login will be made from develop, stacked on it, and checked
     out."
   - Primary: Start Feature, then the checkout as after New Branch…
+- `GitFlowFinishDialog`, of Branch › Git-Flow › Finish Feature “login”… and of a branch's menu
+  (`gitflow.finish.open`), for a feature or a bugfix
+  - Title: Finish Feature “login”
+  - Message: "Merges feature/login into develop and deletes it.", without "and deletes it" while
+    the box is off
+  - Fields / widgets: ☑ Delete the branch
+  - Primary: Finish Feature; a conflict shows the conflicts dialog, and Finish again, once the
+    merge is committed, deletes the branch
 - `SwitchBranchDialog`
   - Title: Switch Branch
   - Fields / widgets: "You have changes on this branch. What would you like to do with them?" ◉

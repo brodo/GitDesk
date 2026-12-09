@@ -331,6 +331,14 @@ enum Menus {
             open.add(GD_TEXT_restack, id: "menu.restack", action: GD_ACTION_branch_restack, in: shown) {
                 core.send(gd_send_branch_restack)
             }
+            // Of a branch of a kind of git-flow's, its Finish, which names it, as Tower's has it.
+            if let finish = gd_model_BranchContextMenu(top).flatMap({
+                optional($0.pointee.has_gitFlowFinish, $0.pointee.gitFlowFinish)
+            }) {
+                open.add(finish, id: "menu.gitFlowFinish", action: GD_ACTION_gitflow_finish_open, in: shown) {
+                    core.send(gd_send_gitflow_finish_open)
+                }
+            }
             open.add(GD_TEXT_export_as_zip_ellipsis, id: "menu.exportZip", action: GD_ACTION_branch_exportZip,
                      in: shown) { core.send(gd_send_branch_exportZip) }
             open.separate()
@@ -735,6 +743,9 @@ enum MainMenu {
     /// Branch › Check Out, whose title the models of the main views give.
     private static var checkOut: NSMenuItem?
 
+    /// Branch › Git-Flow › Finish, whose title the models of the main views give.
+    private static var gitFlowFinish: NSMenuItem?
+
     /// Words the items a model names: that of the main view at the bottom of every stack, from its
     /// entry, under a view over it too. With no such main view, as with no window, the items have
     /// the core's words alone: "Update from Default Branch" and "Check Out".
@@ -743,6 +754,7 @@ enum MainMenu {
         let model = main.flatMap(RepositoryModel.init)
         updateFromDefault?.title = model?.updateFromDefault ?? GD_TEXT_update_from_default_branch
         checkOut?.title = model?.checkoutSelected ?? GD_TEXT_check_out
+        gitFlowFinish?.title = model?.gitFlowFinish ?? GD_TEXT_finish_branch_ellipsis
         // The items for what is selected: the changes word the one that ignores the extension of
         // the file selected, the history Reorder and the one that deletes tags (ADR 0259).
         let changes = main.flatMap { gd_model_ChangesView($0) }?.pointee
@@ -1089,8 +1101,9 @@ enum MainMenu {
         parentBranch = parentItem
         branch.addItem(parentItem)
         branch.addItem(item(GD_TEXT_restack, GD_ACTION_branch_restack, gd_send_branch_restack))
-        // Git-Flow, a submenu: its setup, and a branch of each kind started, each item dimmed where
-        // the repository's setup doesn't offer it (docs/adr/0300-branches-follow-a-workflow.md).
+        // Git-Flow, a submenu: its setup, a branch of each kind started, and the branch checked out
+        // finished, which the model names, each item dimmed where the repository's setup doesn't
+        // offer it (docs/adr/0300-branches-follow-a-workflow.md).
         let gitFlow = NSMenu(title: GD_TEXT_git_flow)
         gitFlow.addItem(item(GD_TEXT_set_up_git_flow_ellipsis, GD_ACTION_gitflow_setup_open,
                              gd_send_gitflow_setup_open))
@@ -1106,6 +1119,10 @@ enum MainMenu {
                 $0.send(gd_GitFlowStart(kind: kind), gd_send_gitflow_start_open)
             }), id: "\(text(gd_action_name(GD_ACTION_gitflow_start_open))).\(name)", key: "", modifiers: .command))
         }
+        gitFlow.addItem(.separator())
+        let finish = item(GD_TEXT_finish_branch_ellipsis, GD_ACTION_gitflow_finish_open, gd_send_gitflow_finish_open)
+        gitFlowFinish = finish
+        gitFlow.addItem(finish)
         let gitFlowItem = NSMenuItem(title: GD_TEXT_git_flow, action: nil, keyEquivalent: "")
         gitFlowItem.identifier = NSUserInterfaceItemIdentifier("menubar.branch.gitFlow")
         gitFlowItem.submenu = gitFlow

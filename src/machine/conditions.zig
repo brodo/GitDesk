@@ -588,6 +588,13 @@ pub fn Of(comptime M: type) type {
             return open and setUp and operation != .rebase;
         }
 
+        /// A Finish of git-flow, of a feature or a bugfix, merges as a merge does: not while
+        /// anything waits.
+        pub fn canFinishGitFlowBranch(kind: ?t.GitFlowKind, operation: ?t.Operation, open: bool) bool {
+            const finished = kind orelse return false;
+            return open and operation == null and !finished.released();
+        }
+
         /// The restack writes again a branch a remote has, and Settings › Prompts says to confirm a
         /// force push: it warns of the one it will require.
         pub fn restackWarnsOfForcePush(rewritesUpstream: bool, promptIsOn: bool) bool {

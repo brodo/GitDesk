@@ -168,6 +168,9 @@ struct RepositoryModel {
     let updateFromDefault: String
     let checkoutSelected: String
     let parentBranches: [ParentPick]
+    /// Branch › Git-Flow's Finish of the branch checked out, which names it; nil for a branch of
+    /// no kind of git-flow's.
+    let gitFlowFinish: String?
 
     /// Of the main view of `entry`; nil for a main view of no repository.
     init?(_ entry: UnsafePointer<gd_open_view>) {
@@ -184,6 +187,7 @@ struct RepositoryModel {
         updateFromDefault = text(chrome.updateFromDefault)
         checkoutSelected = text(chrome.checkoutSelected)
         parentBranches = list(chrome.parentBranches, chrome.parentBranches_len).map(ParentPick.init)
+        gitFlowFinish = optional(chrome.has_gitFlowFinish, chrome.gitFlowFinish)
     }
 }
 

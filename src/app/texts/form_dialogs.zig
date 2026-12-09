@@ -33,6 +33,7 @@ pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
         .EditCommitMessageDialog => .{ "Edit Commit Message", "Save Message" },
         .GitFlowSetupDialog => .{ "Set Up Git-Flow", "Set Up" },
         .GitFlowStartDialog => .{ "Start", "Start" },
+        .GitFlowFinishDialog => .{ "Finish", "Finish" },
         // Each change applies at once: no button saves.
         .CustomToolsDialog => .{ M.texts.custom_tools, "" },
         else => @compileError(@tagName(view) ++ " is no dialog with a form"),
@@ -96,6 +97,28 @@ pub fn startGitFlow(a: Allocator, kind: t.GitFlowKind) []const u8 {
 pub fn gitFlowStarts(a: Allocator, branch: ?[]const u8, base: []const u8) []const u8 {
     const named = branch orelse "The branch";
     return must(a.print("{s} will be made from {s}, stacked on it, and checked out.", .{ named, base }));
+}
+
+/// The primary button of a Finish of `kind`: "Finish Feature".
+pub fn finishGitFlow(a: Allocator, kind: t.GitFlowKind) []const u8 {
+    return must(a.print("Finish {s}", .{gitFlowKind(kind)}));
+}
+
+/// The title of a Finish of the branch of `kind` named `name` after its prefix: "Finish Feature
+/// “login”", as Tower names it.
+pub fn finishGitFlowBranch(a: Allocator, kind: t.GitFlowKind, name: []const u8) []const u8 {
+    return must(a.print("Finish {s} \u{201c}{s}\u{201d}", .{ gitFlowKind(kind), name }));
+}
+
+/// The item of a menu that opens that Finish: "Finish Feature “login”…".
+pub fn finishGitFlowItem(a: Allocator, kind: t.GitFlowKind, name: []const u8) []const u8 {
+    return must(a.print("{s}\u{2026}", .{finishGitFlowBranch(a, kind, name)}));
+}
+
+/// What a Finish does: `branch` merged into `base`, and deleted where `deletes` says so.
+pub fn gitFlowFinishes(a: Allocator, branch: []const u8, base: []const u8, deletes: bool) []const u8 {
+    if (deletes) return must(a.print("Merges {s} into {s} and deletes it.", .{ branch, base }));
+    return must(a.print("Merges {s} into {s}.", .{ branch, base }));
 }
 
 /// That renaming the published `branch` leaves the branch of the remote as it is.

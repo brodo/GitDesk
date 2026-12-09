@@ -134,6 +134,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.SetParent", 0 },
     .{ .@"Git.Restack", 0 },
     .{ .@"Git.SetUpGitFlow", 0 },
+    .{ .@"Git.FinishGitFlowBranch", 0 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -380,6 +381,15 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             .production = view.branch(s, s.a),
             .development = branch_names[s.b % branch_names.len],
             .prefixes = .{ .versionTag = if (s.c % 2 == 0) "v" else "" },
+        },
+        // A branch finished into the base the status says it has, deleted two times in three, as the
+        // app core asks, but for a branch of no kind: of none the base itself.
+        .@"Git.FinishGitFlowBranch" => finish: {
+            const flow = view.status.gitFlow orelse return null;
+            const branch = view.branch(s, s.a);
+            const base = flow.finishesInto(branch);
+            if (std.mem.eql(u8, branch, base)) return null;
+            break :finish .{ .branch = branch, .base = base, .deleteBranch = s.b % 3 != 0 };
         },
         // A branch stacked on another, or on none, or on one the repository lacks.
         .@"Git.SetParent" => .{
@@ -1680,6 +1690,28 @@ const cases = [_][]const Step{
         .{ .effect = .@"Git.Branch", .a = 3, .b = 1, .c = 3 },
         .{ .effect = .@"Git.SetUpGitFlow", .a = 0, .b = 3, .c = 1 },
         .{ .effect = .@"Git.Branch", .a = 0, .b = 1, .c = 8 },
+    },
+    // Branches git-flow started from side: fix/one with a commit, fast-forwarded into it and kept;
+    // topic with two, merged with a merge commit and deleted; then fix/one finished again, merged
+    // already, which deletes it (ADR 0300).
+    &.{
+        .{ .effect = .@"Git.SetUpGitFlow", .a = 0, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.Branch", .a = 0, .b = 1, .c = 3 },
+        .{ .effect = .@"Git.Branch", .a = 3, .b = 1, .c = 3 },
+        .{ .effect = .@"Git.Switch", .a = 0, .b = 1, .c = 0 },
+        .{ .effect = .@"File.Write", .a = 0, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.Add", .a = 255, .b = 0, .c = 0 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.FinishGitFlowBranch", .a = 0, .b = 0, .c = 0 },
+        .{ .effect = .@"Git.Switch", .a = 3, .b = 1, .c = 0 },
+        .{ .effect = .@"File.Write", .a = 1, .b = 2, .c = 0 },
+        .{ .effect = .@"Git.Add", .a = 255, .b = 0, .c = 0 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 0 },
+        .{ .effect = .@"File.Write", .a = 2, .b = 3, .c = 0 },
+        .{ .effect = .@"Git.Add", .a = 255, .b = 0, .c = 0 },
+        .{ .effect = .@"Git.Commit", .a = 1, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.FinishGitFlowBranch", .a = 3, .b = 1, .c = 0 },
+        .{ .effect = .@"Git.FinishGitFlowBranch", .a = 3, .b = 2, .c = 0 },
     },
     // The top of a working tree in a folder that holds no repository, and is not there.
     &.{.{ .effect = .@"Git.TopLevel", .a = 240, .b = 45, .c = 173 }},

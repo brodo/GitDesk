@@ -313,7 +313,7 @@ pub fn snapshot(
         ),
         .commitTemplate = commit_template,
         .lfsPatterns = try lfs_patterns.read(io, a, r.cwd),
-        .gitFlow = branch_config.gitFlowOf(branch_remotes, refs.branches),
+        .gitFlow = try branch_config.gitFlowOf(a, branch_remotes, refs.branches),
     };
 }
 

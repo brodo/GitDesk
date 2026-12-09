@@ -1,10 +1,12 @@
 //! git-flow, done by git's own commands in git-flow's keys of the repository's config, as git-flow
 //! AVH writes and reads them: the setup `git flow init` writes, which the status reads
-//! (`branch_config.zig`), and the base of a branch a Start makes
+//! (`branch_config.zig`), the base of a branch a Start makes, and a Finish
 //! (docs/adr/0300-branches-follow-a-workflow.md, docs/architecture-executors.md).
 
 const std = @import("std");
 const branch_config = @import("branch_config.zig");
+const stack = @import("stack.zig");
+const stash = @import("stash.zig");
 const Work = @import("work.zig").Work;
 const t = @import("shared.zig").t;
 
@@ -26,6 +28,65 @@ pub fn setUp(work: *Work, flow: t.GitFlow) !void {
 /// Keeps `base` as the branch `branch` is merged into as it finishes, git-flow's key
 /// `gitflow.branch.<name>.base`, as `git flow feature start` keeps it.
 pub fn keepBase(work: *Work, branch: []const u8, base: []const u8) !void {
-    const key = try work.arena.print("gitflow.branch.{s}.base", .{branch});
-    _ = try work.run.out(&.{ "config", "--local", key, base });
+    _ = try work.run.out(&.{ "config", "--local", try baseKey(work, branch), base });
+}
+
+/// After `from` was renamed `to`: the base git-flow keeps of it is kept of `to`, as
+/// `git flow feature rename` keeps it.
+pub fn followRename(work: *Work, from: []const u8, to: []const u8) !void {
+    if (std.mem.eql(u8, from, to)) return;
+    const r = &work.run;
+    const args: []const []const u8 = &.{ "config", "--local", "--get", try baseKey(work, from) };
+    const read = try r.exec(args);
+    // git says with 1 that the key is not set.
+    if (read.code == 1) return;
+    if (read.code != 0) return r.failed(args, read);
+    try keepBase(work, to, std.mem.trim(u8, read.stdout, " \r\n"));
+    try forgetBase(work, from);
+}
+
+/// The base git-flow keeps of `branch` goes, as the branch is deleted.
+pub fn forgetBase(work: *Work, branch: []const u8) !void {
+    const r = &work.run;
+    const args: []const []const u8 = &.{ "config", "--local", "--unset-all", try baseKey(work, branch) };
+    const unset = try r.exec(args);
+    // git says with 5 that the key was not set.
+    if (unset.code != 0 and unset.code != 5) return r.failed(args, unset);
+}
+
+/// Finishes `request.branch` as `git flow feature finish` does: its base is checked out, the
+/// branch merged into it, fast-forwarded where it brings one commit and with a merge commit
+/// else, then deleted with its base where `request.deleteBranch` says so, the branches stacked on it
+/// stacked on its parent. A step done already is skipped: a branch merged is not merged again,
+/// and one deleted has nothing left to finish. A conflict stops it as it stops a merge.
+pub fn finish(work: *Work, request: t.GitFlowFinish) !void {
+    try work.inSubject();
+    const r = &work.run;
+    const a = work.arena;
+    const full = try a.print("refs/heads/{s}", .{request.branch});
+    if (!try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", full })) return;
+    // Named as the merge's message names it, by its full name where a tag has its name, which git
+    // would take first, as `branches.refOf` names it.
+    const tag = try a.print("refs/tags/{s}", .{request.branch});
+    const branch = if (try r.succeeds(&.{ "show-ref", "--verify", "--quiet", tag })) full else request.branch;
+    const current = try stash.currentBranch(r);
+    if (current == null or !std.mem.eql(u8, current.?, request.base)) {
+        _ = try r.out(&.{ "switch", "--quiet", "--end-of-options", request.base });
+    }
+    if (!try r.succeeds(&.{ "merge-base", "--is-ancestor", branch, "HEAD" })) {
+        const lacked = try a.print("HEAD..{s}", .{branch});
+        const brought = try r.line(&.{ "rev-list", "--count", "--max-count=2", lacked });
+        const how = if (std.mem.eql(u8, brought, "1")) "--ff" else "--no-ff";
+        _ = try r.out(&.{ "merge", "--no-edit", how, "--end-of-options", branch });
+    }
+    if (!request.deleteBranch) return;
+    try stack.beforeDelete(work, request.branch);
+    // Merged into HEAD: its upstream, which `--delete` alone would ask about, may lack the merge.
+    _ = try r.out(&.{ "branch", "--delete", "--force", "--end-of-options", request.branch });
+    try forgetBase(work, request.branch);
+}
+
+/// git-flow's key of the base of `branch`.
+fn baseKey(work: *Work, branch: []const u8) ![]const u8 {
+    return work.arena.print("gitflow.branch.{s}.base", .{branch});
 }

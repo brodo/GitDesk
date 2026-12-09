@@ -622,6 +622,13 @@ enum FormFields {
                 guard let model = gd_model_GitFlowStartDialog(shown.top)?.pointee else { return nil }
                 return optional(model.has_namePrefix, model.namePrefix)
             }, edit: gd_edit_GitFlowStartDialog_name)]
+        // Whether a Finish deletes the branch it merged.
+        case GD_FORM_GitFlowFinishDialog:
+            let f = Form(id: form, core: core, label: gd_GitFlowFinishDialog_label,
+                         error: gd_GitFlowFinishDialog_error, hint: gd_GitFlowFinishDialog_hint,
+                         fields: gd_form_GitFlowFinishDialog)
+            return [f.flag("deleteBranch", GD_GitFlowFinishDialog_deleteBranch, has: \.has_deleteBranch,
+                           value: \.deleteBranch, edit: gd_edit_GitFlowFinishDialog_deleteBranch)]
         case GD_FORM_RenameRemoteDialog:
             let f = Form(id: form, core: core, label: gd_RenameRemoteDialog_label,
                          error: gd_RenameRemoteDialog_error, hint: gd_RenameRemoteDialog_hint,

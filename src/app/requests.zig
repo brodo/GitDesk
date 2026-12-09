@@ -252,6 +252,18 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .gitFlow = true,
             };
         },
+        // The branch of the menu, else the one checked out, into the base its Start kept, else
+        // the development branch; deleted where the sheet's box says so.
+        .@"Op.FinishGitFlowBranch" => finished: {
+            const flow = app.st().gitFlow orelse return invalid(op, "the repository is not set up for git-flow");
+            const branch = p.branch orelse app.st().branch;
+            if (flow.kindOf(branch) == null) return invalid(op, "the branch has no prefix of git-flow's");
+            break :finished .{
+                .branch = dupe(a, branch),
+                .base = dupe(a, flow.finishesInto(branch)),
+                .deleteBranch = formValues(.GitFlowFinishDialog, app).deleteBranch orelse true,
+            };
+        },
         // The branches the review picked that it lists, in its order (docs/decisions.md).
         .@"Op.DeleteBranches" => picked: {
             const picks = app.reviewPicks(a);

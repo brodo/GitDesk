@@ -67,7 +67,10 @@ pub fn of(
                 .lfsExtension = items.extension,
             };
         },
-        .BranchContextMenu => .{ .parents = parentItems(a, app, params.branch) },
+        .BranchContextMenu => .{
+            .parents = parentItems(a, app, params.branch),
+            .gitFlowFinish = gitFlowFinishItem(a, app, params.branch),
+        },
         .CommitContextMenu => .{
             .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
             .deleteTag = texts.deleteTags(a, app.tagsOf(params.sha)),
@@ -152,7 +155,17 @@ fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
         .parentBranches = if (app.st().tip == .branch) parentItems(a, app, app.st().branch) else &.{},
+        .gitFlowFinish = if (app.st().tip == .branch) gitFlowFinishItem(a, app, app.st().branch) else null,
     };
+}
+
+/// The item that finishes `branch` as git-flow does, which names it by its kind and its name after
+/// the prefix: "Finish Feature “login”…"; null for a branch of no kind
+/// (docs/adr/0300-branches-follow-a-workflow.md).
+fn gitFlowFinishItem(a: Allocator, app: *const Window, branch: []const u8) ?[]const u8 {
+    const flow = app.st().gitFlow orelse return null;
+    const kind = flow.kindOf(branch) orelse return null;
+    return texts.finishGitFlowItem(a, kind, branch[flow.prefixes.of(kind).len..]);
 }
 
 /// The items of the submenu Parent Branch of `branch`: None, then each other local branch it can

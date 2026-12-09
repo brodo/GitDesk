@@ -1386,8 +1386,11 @@ Name, after Rename…, copies the current branch's name, as a branch's menu copi
 submenu Parent Branch, after Review Branches…, and Restack after it, dimmed where a branch's menu
 leaves it out, are a branch's menu's for the current branch. The submenu Git-Flow, after Restack,
 always lists Set Up Git-Flow…, Edit Git-Flow… and, after a separator, Start Feature…, Start
-Bugfix…, Start Release… and Start Hotfix…, without keys: Set Up is dimmed once the repository is
-set up for git-flow, the others until it is, as a menu always shows the same items
+Bugfix…, Start Release… and Start Hotfix…, and after another, the Finish of the branch checked
+out, without keys: Set Up is dimmed once the repository is set up for git-flow, the others until
+it is, as a menu always shows the same items. The Finish names the branch as the core words it,
+Finish Feature “login”…, and is Finish Branch…, dimmed, on a branch of no kind; a branch's menu
+has the same item after Restack for a branch of a kind, and leaves it out for another
 ([ADR 0300](../adr/0300-branches-follow-a-workflow.md)). Stash
 Checked Files, after Stash All Changes, stashes the files whose boxes are checked, and is disabled
 while none is or every one is; a changed file's menu has it after Stash File while it is offered.

@@ -9074,3 +9074,85 @@ test "git-flow: Set Up writes git-flow's keys and makes develop, the status read
     const missing: t.GitFlow = .{ .production = "nowhere", .development = "dev", .prefixes = .{} };
     _ = try s.expectFailure(.@"Git.SetUpGitFlow", repo, missing);
 }
+
+test "git-flow: Finish fast-forwards a feature of one commit, merges another, deletes it; Rename keeps a base" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = .{} });
+    try s.call(.@"Git.Branch", repo, .{ .name = "feature/one", .from = "develop", .gitFlow = true });
+    try s.call(.@"Git.Branch", repo, .{
+        .name = "feature/two",
+        .from = "develop",
+        .parent = "develop",
+        .gitFlow = true,
+    });
+    // The status reads the bases of the branches.
+    try expectEqual(2, (try s.status(repo)).gitFlow.?.bases.len);
+
+    // Renamed, a branch keeps its base under its new name.
+    try s.call(.@"Git.BranchRename", repo, .{ .branch = "feature/one", .name = "feature/uno" });
+    try expectEqual(null, try configValue(s, "work", "gitflow.branch.feature/one.base"));
+    try expectEqualStrings("develop", (try configValue(s, "work", "gitflow.branch.feature/uno.base")).?);
+
+    // One commit: develop is fast-forwarded to it, and the branch is kept where the sheet says so.
+    _ = try s.git("work", &.{ "switch", "--quiet", "feature/uno" });
+    try s.commitFile("work", "b.txt", "b\n", "One");
+    const kept: t.GitFlowFinish = .{ .branch = "feature/uno", .base = "develop", .deleteBranch = false };
+    try s.call(.@"Git.FinishGitFlowBranch", repo, kept);
+    try expectEqualStrings(try s.revParse("work", "feature/uno"), try s.revParse("work", "develop"));
+    try expectEqualStrings("develop", (try s.status(repo)).branch);
+    // Finished again, merged already, it is deleted with its base.
+    try s.call(.@"Git.FinishGitFlowBranch", repo, .{ .branch = "feature/uno", .base = "develop" });
+    try expectEqual(null, try configValue(s, "work", "gitflow.branch.feature/uno.base"));
+    try expect(!try hasBranch(s, "work", "feature/uno"));
+
+    // Two commits: a merge commit, though a fast-forward would do; the branch and its keys go.
+    _ = try s.git("work", &.{ "switch", "--quiet", "feature/two" });
+    try s.commitFile("work", "c.txt", "c\n", "Two");
+    try s.commitFile("work", "d.txt", "d\n", "Three");
+    const two = try s.revParse("work", "feature/two");
+    try s.call(.@"Git.FinishGitFlowBranch", repo, .{ .branch = "feature/two", .base = "develop" });
+    try expectEqualStrings(two, try s.revParse("work", "develop^2"));
+    const subject = try s.git("work", &.{ "log", "-1", "--format=%s" });
+    try expectEqualStrings("Merge branch 'feature/two' into develop\n", subject);
+    try expectEqual(null, try configValue(s, "work", "gitflow.branch.feature/two.base"));
+    try expectEqual(null, try configValue(s, "work", "branch.feature/two.gitdeskParent"));
+    // A branch gone has nothing left to finish.
+    try s.call(.@"Git.FinishGitFlowBranch", repo, .{ .branch = "feature/two", .base = "develop" });
+}
+
+test "git-flow: a Finish stopped by a conflict waits as a merge, the next deletes the branch; Delete forgets" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "symbolic-ref", "HEAD", "refs/heads/main" });
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.call(.@"Git.SetUpGitFlow", repo, .{ .production = "main", .development = "develop", .prefixes = .{} });
+    try s.call(.@"Git.Branch", repo, .{ .name = "bugfix/crash", .from = "develop", .gitFlow = true });
+    try s.call(.@"Git.Branch", repo, .{ .name = "feature/gone", .from = "develop", .gitFlow = true });
+    _ = try s.git("work", &.{ "switch", "--quiet", "bugfix/crash" });
+    try s.commitFile("work", "a.txt", "ours\n", "Fix");
+    _ = try s.git("work", &.{ "switch", "--quiet", "develop" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change");
+
+    const crash: t.GitFlowFinish = .{ .branch = "bugfix/crash", .base = "develop" };
+    _ = try s.expectFailure(.@"Git.FinishGitFlowBranch", repo, crash);
+    const stopped = try s.status(repo);
+    try expectEqual(.merge, stopped.operation.?);
+    try expectEqual(1, stopped.conflicts.len);
+    // The branch stays, until the merge is committed and the Finish goes on.
+    try expectEqualStrings("develop", (try configValue(s, "work", "gitflow.branch.bugfix/crash.base")).?);
+    try s.write("work/a.txt", "both\n");
+    _ = try s.git("work", &.{ "add", "a.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "--no-edit" });
+    try s.call(.@"Git.FinishGitFlowBranch", repo, .{ .branch = "bugfix/crash", .base = "develop" });
+    try expect(!try hasBranch(s, "work", "bugfix/crash"));
+    try expectEqual(null, try configValue(s, "work", "gitflow.branch.bugfix/crash.base"));
+
+    // Delete forgets the base git-flow kept.
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "feature/gone", .deleteRemote = false });
+    try expectEqual(null, try configValue(s, "work", "gitflow.branch.feature/gone.base"));
+}

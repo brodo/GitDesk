@@ -163,6 +163,20 @@ pub const GitFlowFields = struct {
     }
 };
 
+/// The fields of a Finish of git-flow: whether the branch is deleted once merged
+/// (docs/adr/0300-branches-follow-a-workflow.md).
+pub const GitFlowFinishFields = struct {
+    deleteBranch: ?bool = null,
+
+    pub const initial: GitFlowFinishFields = .{ .deleteBranch = true };
+
+    pub fn label(field: std.meta.FieldEnum(GitFlowFinishFields)) []const u8 {
+        return switch (field) {
+            .deleteBranch => "Delete the branch",
+        };
+    }
+};
+
 /// The fields of Add Submodule: the URL of the repository it clones, and where it goes, relative
 /// to the top of the working tree.
 pub const SubmoduleFields = struct {

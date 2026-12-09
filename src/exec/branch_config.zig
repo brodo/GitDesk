@@ -10,7 +10,8 @@ const git = @import("git.zig");
 
 /// The remote each branch names in git's config, with a branch to merge or without one, and how a
 /// pull of each brings the commits it fetched, with the keys a pull falls back on, and the URLs of
-/// the remotes, and the parent each branch is stacked on with its base (`stack.zig`): a key and its
+/// the remotes, and the parent each branch is stacked on with its base (`stack.zig`), and git-flow's
+/// setup and the bases its Starts kept: a key and its
 /// value after a line end, which NUL ends; a key set without a value has no line end. git matches
 /// keys whose section and name it writes in lower case, and says that none is set with exit code 1.
 pub const branch_remotes_args = [_][]const u8{
@@ -18,7 +19,7 @@ pub const branch_remotes_args = [_][]const u8{
     "--null",
     "--get-regexp",
     "^(branch\\..*\\.(remote|rebase|gitdeskparent|gitdeskbase)|remote\\..*\\.url|pull\\.rebase|rebase\\.autostash" ++
-        "|gitflow\\.(branch\\.(master|develop)|prefix\\..*))$",
+        "|gitflow\\.(branch\\.(master|develop|.*\\.base)|prefix\\..*))$",
 };
 
 // ---- git-flow (docs/adr/0300-branches-follow-a-workflow.md) ----
@@ -26,12 +27,14 @@ pub const branch_remotes_args = [_][]const u8{
 /// The setup of git-flow `configured` holds, git's config as `branch_remotes_args` prints it, with
 /// the last value of each key; null unless it names two branches among `branches`, the local
 /// branches, that differ, and a prefix, as git-flow AVH's `gitflow_is_initialized` says a
-/// repository is set up. A prefix it lacks is git-flow's.
-pub fn gitFlowOf(configured: []const u8, branches: []const []const u8) ?t.GitFlow {
+/// repository is set up. A prefix it lacks is git-flow's. Of the bases, those of the local
+/// branches, each with its last value.
+pub fn gitFlowOf(a: Allocator, configured: []const u8, branches: []const []const u8) Allocator.Error!?t.GitFlow {
     var production: ?[]const u8 = null;
     var development: ?[]const u8 = null;
     var prefixes: t.GitFlowPrefixes = .{};
     var any_prefix = false;
+    var bases: std.ArrayList(t.GitFlowBase) = .empty;
     var entries = std.mem.splitScalar(u8, configured, 0);
     while (entries.next()) |entry| {
         const end = std.mem.findScalar(u8, entry, '\n');
@@ -41,6 +44,13 @@ pub fn gitFlowOf(configured: []const u8, branches: []const []const u8) ?t.GitFlo
             production = value;
         } else if (std.mem.eql(u8, key, "gitflow.branch.develop")) {
             development = value;
+        } else if (std.mem.cutPrefix(u8, key, "gitflow.branch.")) |rest| {
+            const branch = std.mem.cutSuffix(u8, rest, ".base") orelse continue;
+            if (!has(branches, branch)) continue;
+            const known = for (bases.items) |*b| {
+                if (std.mem.eql(u8, b.branch, branch)) break b;
+            } else null;
+            if (known) |b| b.base = value else try bases.append(a, .{ .branch = branch, .base = value });
         } else if (std.mem.cutPrefix(u8, key, "gitflow.prefix.")) |kind| {
             any_prefix = true;
             inline for (.{ "feature", "bugfix", "release", "hotfix", "support" }) |name| {
@@ -53,7 +63,7 @@ pub fn gitFlowOf(configured: []const u8, branches: []const []const u8) ?t.GitFlo
     const develop = development orelse return null;
     if (!any_prefix or std.mem.eql(u8, master, develop)) return null;
     if (!has(branches, master) or !has(branches, develop)) return null;
-    return .{ .production = master, .development = develop, .prefixes = prefixes };
+    return .{ .production = master, .development = develop, .prefixes = prefixes, .bases = bases.items };
 }
 
 /// The commands that write the setup of git-flow `flow`, as `git flow init` writes its keys into
@@ -327,6 +337,34 @@ test "the parents and bases of the branches are read from git's config, the last
     try expectEqual(null, tips[0].parent);
     try expectEqualStrings("feature/api", tips[1].parent.?);
     try expectEqual(3, tips[1].behindParent);
+}
+
+test "git-flow is set up where its two branches differ and are there and a prefix is set; bases of branches" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const branches: []const []const u8 = &.{ "main", "develop", "feature/a.b", "hotfix/1" };
+    const configured = "gitflow.branch.master\nmain\x00gitflow.branch.develop\ndevelop\x00" ++
+        "gitflow.prefix.feature\nf/\x00gitflow.prefix.versiontag\nv\x00" ++
+        "gitflow.branch.feature/a.b.base\nmain\x00gitflow.branch.feature/a.b.base\ndevelop\x00" ++
+        "gitflow.branch.gone.base\ndevelop\x00gitflow.branch.hotfix/1.base\nmain\x00";
+    const flow = (try gitFlowOf(a, configured, branches)).?;
+    try expectEqualStrings("main", flow.production);
+    try expectEqualStrings("f/", flow.prefixes.feature);
+    try expectEqualStrings("bugfix/", flow.prefixes.bugfix);
+    try expectEqualStrings("v", flow.prefixes.versionTag);
+    // The last value of each, of a local branch, a name with a dot too.
+    try expectEqual(2, flow.bases.len);
+    try expectEqualStrings("develop", flow.finishesInto("feature/a.b"));
+    try expectEqualStrings("main", flow.finishesInto("hotfix/1"));
+    try expectEqualStrings("develop", flow.finishesInto("f/x"));
+    try expectEqual(.hotfix, flow.kindOf("hotfix/1").?);
+    try expectEqual(null, flow.kindOf("f/"));
+    try expectEqual(null, flow.kindOf("develop"));
+    // No prefix set, or one branch missing: not set up.
+    const unprefixed = "gitflow.branch.master\nmain\x00gitflow.branch.develop\ndevelop\x00";
+    try expectEqual(null, try gitFlowOf(a, unprefixed, branches));
+    try expectEqual(null, try gitFlowOf(a, configured, &.{"main"}));
 }
 
 test "the remote of a branch is the one its config names, the last if it names several, else origin" {

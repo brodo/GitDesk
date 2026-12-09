@@ -337,12 +337,44 @@ pub const GitFlow = struct {
     /// The branch the features are merged into, git-flow's `develop`.
     development: []const u8,
     prefixes: GitFlowPrefixes,
+    /// The branch each local branch a Start made finishes into, git-flow's
+    /// `gitflow.branch.<name>.base`.
+    bases: []const GitFlowBase = &.{},
 
     /// The branch git-flow starts a branch of `kind` from: the production branch for a hotfix, the
     /// development branch for the others, as `git flow <kind> start` does.
     pub fn baseOf(flow: GitFlow, kind: GitFlowKind) []const u8 {
         return if (kind == .hotfix) flow.production else flow.development;
     }
+
+    /// The kind of `branch`, by the longest prefix its name starts with and goes on after; null
+    /// for a branch of none, and for the production and the development branch.
+    pub fn kindOf(flow: GitFlow, branch: []const u8) ?GitFlowKind {
+        if (std.mem.eql(u8, branch, flow.production) or std.mem.eql(u8, branch, flow.development)) return null;
+        var found: ?GitFlowKind = null;
+        var longest: usize = 0;
+        for (std.enums.values(GitFlowKind)) |kind| {
+            const prefix = flow.prefixes.of(kind);
+            if (prefix.len == 0 or prefix.len <= longest or branch.len <= prefix.len) continue;
+            if (!std.mem.startsWith(u8, branch, prefix)) continue;
+            found = kind;
+            longest = prefix.len;
+        }
+        return found;
+    }
+
+    /// The branch `branch` is merged into as it finishes: the base its Start kept, else the
+    /// development branch, as `git flow feature finish` takes it.
+    pub fn finishesInto(flow: GitFlow, branch: []const u8) []const u8 {
+        for (flow.bases) |b| if (std.mem.eql(u8, b.branch, branch)) return b.base;
+        return flow.development;
+    }
+};
+
+/// A branch a Start made, and the branch it finishes into.
+pub const GitFlowBase = struct {
+    branch: []const u8,
+    base: []const u8,
 };
 
 /// The prefix of each kind of git-flow's branches, and of the tags of its releases. `support`

@@ -160,6 +160,22 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
+    // Finish Feature and the others: the branch merged into its base, which is checked out, and
+    // deleted, as git-flow finishes it; a conflict stops it as it stops a merge, and Finish again
+    // goes on once the merge is committed.
+    .{
+        .name = .@"Op.FinishGitFlowBranch",
+        .effects = &.{ .@"Git.FinishGitFlowBranch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        .then = .home,
+        .errors = &.{
+            .{ .name = .@"Form.Invalid", .do = .stay },
+            .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+        },
+        .params = t.MaybeBranch,
+        .request = t.GitFlowFinish,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
     // Merge / squash-merge / rebase-merge the chosen branch into the current one. A comparison
     // asked for is read again after it, as after every operation that lists `Git.Compare`
     // (docs/adr/index.md#0149).

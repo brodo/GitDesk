@@ -98,12 +98,18 @@ pub const FlowBase = struct {
 };
 
 /// The setup of git-flow `git` keeps, as the status reads it: null unless its two branches are
-/// two branches of the repository, as git-flow AVH says a repository is set up.
-pub fn gitFlowOf(git: *const GitDir) ?t.GitFlow {
-    const flow = git.git_flow orelse return null;
+/// two branches of the repository, as git-flow AVH says a repository is set up; with the bases of
+/// its local branches.
+pub fn gitFlowOf(a: Allocator, git: *const GitDir) !?t.GitFlow {
+    var flow = git.git_flow orelse return null;
     if (eql(flow.production, flow.development)) return null;
     if (refIn(git.branches.items, flow.production) == null) return null;
     if (refIn(git.branches.items, flow.development) == null) return null;
+    var bases: std.ArrayList(t.GitFlowBase) = .empty;
+    for (git.flow_bases.items) |b| if (refIn(git.branches.items, b.branch) != null) {
+        try bases.append(a, .{ .branch = b.branch, .base = b.base });
+    };
+    flow.bases = bases.items;
     return flow;
 }
 
@@ -975,7 +981,7 @@ pub fn snapshot(world: *World, a: Allocator, repo: *Repo, version: u64) !t.Statu
         .branchCounts = if (tip) |head| try branchCountsOf(world, a, repo, head, mine) else &.{},
         .branchTips = try branchTipsOf(world, a, repo),
         .lfsPatterns = try lfsPatternsOf(a, try world.workingText(a, repo, ".gitattributes") orelse ""),
-        .gitFlow = gitFlowOf(repo.git),
+        .gitFlow = try gitFlowOf(a, repo.git),
     };
 }
 
@@ -1819,6 +1825,8 @@ pub fn mergeIn(
     merging: []const u8,
     label: []const u8,
     squash: bool,
+    /// `--no-ff`: a merge commit where a fast-forward would do (ADR 0300).
+    no_ff: bool,
     summary: []const u8,
 ) Error!void {
     // Already up to date: nothing changes, and what the index holds stays, though another git
@@ -1829,7 +1837,7 @@ pub fn mergeIn(
     repo.resolved.clearRetainingCapacity();
     repo.stages.clearRetainingCapacity();
     const ours = tipOf(repo) orelse return world.moveTo(a, repo, merging, "merge");
-    if (!squash and try world.isAncestor(a, ours, merging)) return world.moveTo(a, repo, merging, "merge");
+    if (!squash and !no_ff and try world.isAncestor(a, ours, merging)) return world.moveTo(a, repo, merging, "merge");
     const base = try world.mergeBase(a, ours, merging);
     const head = world.commitOf(ours).?;
     const theirs = world.commitOf(merging).?;
