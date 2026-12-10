@@ -202,8 +202,46 @@ enum CardMenu {
 
     private static var picked: Picked?
 
-    /// The context menu of a card that is open, for the UI script.
+    /// The context menu of a card that is open, for the UI script; or another context menu of the
+    /// shell's own that `tracked` made known.
     private(set) static var opened: NSMenu?
+
+    /// `menu`, made known to the UI script while it is open, as a card's is.
+    static func tracked(_ menu: NSMenu) -> NSMenu {
+        menu.delegate = Opened.shared
+        return menu
+    }
+
+    /// The context menu of a column's header: Edit Columns…, dimmed with the reason as its help
+    /// where the event withholds it.
+    static func header(core: Core, shown: Shown?) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let item = NSMenuItem(title: GD_TEXT_edit_columns_item, action: #selector(EditColumns.picked(_:)),
+                              keyEquivalent: "")
+        let target = EditColumns(core: core)
+        item.target = target
+        item.representedObject = target
+        item.identifier = NSUserInterfaceItemIdentifier(text(gd_action_name(GD_ACTION_issues_columns_open)))
+        item.isEnabled = shown?.can(GD_ACTION_issues_columns_open) ?? false
+        item.explain(GD_ACTION_issues_columns_open, in: shown)
+        menu.addItem(item)
+        return tracked(menu)
+    }
+
+    /// What Edit Columns… of a header's menu sends.
+    @MainActor
+    private final class EditColumns: NSObject {
+        let core: Core
+
+        init(core: Core) {
+            self.core = core
+        }
+
+        @objc func picked(_: NSMenuItem) {
+            core.send(gd_send_issues_columns_open)
+        }
+    }
 
     @MainActor
     private final class Opened: NSObject, NSMenuDelegate {
@@ -366,6 +404,7 @@ final class IssueBoard {
             made.translatesAutoresizingMaskIntoConstraints = false
             made.over = { [unowned self, unowned made] in over($0, made) }
             made.dropped = { [unowned self, unowned made] in drop($0, made) }
+            made.headerMenu = { [unowned self] in CardMenu.header(core: core, shown: shown) }
             document.addSubview(made)
             columnViews.append(made)
         }
@@ -535,8 +574,12 @@ final class BoardColumnView: NSView {
     /// A card is dragged over the column: what it takes, and its drop.
     var over: (NSDraggingInfo) -> NSDragOperation = { _ in [] }
     var dropped: (NSDraggingInfo) -> Bool = { _ in false }
+    /// The context menu of the header.
+    var headerMenu: () -> NSMenu? = { nil }
+    private let header: NSStackView
 
     init() {
+        header = row([done, name, NSView(), count], spacing: 6)
         super.init(frame: .zero)
         registerForDraggedTypes([IssueBoard.cardType])
         line.isHidden = true
@@ -545,7 +588,6 @@ final class BoardColumnView: NSView {
         name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         name.lineBreakMode = .byTruncatingTail
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let header = row([done, name, NSView(), count], spacing: 6)
         header.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         header.height(32)
         document.translatesAutoresizingMaskIntoConstraints = false
@@ -595,6 +637,11 @@ final class BoardColumnView: NSView {
 
     private final class FlippedView: NSView {
         override var isFlipped: Bool { true }
+    }
+
+    /// A secondary click on the header opens its menu, Edit Columns….
+    override func menu(for event: NSEvent) -> NSMenu? {
+        header.frame.contains(convert(event.locationInWindow, from: nil)) ? headerMenu() : nil
     }
 
     // ---- a card dragged over it ----
@@ -674,6 +721,7 @@ final class BoardColumnView: NSView {
         setAccessibilityLabel(column.name)
         name.stringValue = column.name
         name.setAccessibilityIdentifier("\(id).name")
+        header.setAccessibilityIdentifier("\(id).header")
         let size = NSFont.systemFontSize
         name.font = column.takesCards ? .systemFont(ofSize: size, weight: .semibold)
             : NSFontManager.shared.convert(.systemFont(ofSize: size, weight: .semibold), toHaveTrait: .italicFontMask)

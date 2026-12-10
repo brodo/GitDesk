@@ -1201,6 +1201,7 @@ enum MainMenu {
                              id: "\(text(gd_action_name(GD_ACTION_issues_layout))).\(name)", key: "",
                              modifiers: .command))
         }
+        view.addItem(item(GD_TEXT_edit_columns_item, GD_ACTION_issues_columns_open, gd_send_issues_columns_open))
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_view_conflicts_ellipsis, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 

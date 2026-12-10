@@ -65,6 +65,12 @@ in dark mode. What was done once says so.
   top and bottom, the board near its edges; Escape and a drop outside the board slide the image
   back; a drag onto another window of GitDesk or onto another app is refused. The smoke test
   calls the columns' methods of a drop, and draws no drag's image
+- [ ] A row of the sheet Edit Columns dragged with the trackpad: the table draws its line between
+  two rows and none at the row's own place, the row lands there and stays selected; a click on
+  the name of the row selected edits it in place, Escape gives the name back, Return ends the
+  edit with the sheet open, Tab and Shift-Tab leave it, and a secondary click opens Move Up, Move
+  Down and Remove Column. The smoke test calls the table's data source for the drop, and sets the
+  names through the fields' delegate
 - [ ] Hide Whitespace turned on over a file whose indentation alone changed, in the changes and
   in the history: the diff is read again and says "Only whitespace changes found", a file
   included in part is left out, and turned off the lines come back and can be picked

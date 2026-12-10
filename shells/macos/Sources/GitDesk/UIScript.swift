@@ -147,6 +147,11 @@
 //                        data sources as a drag of a hand goes; it fails where the outline or the
 //                        table refuses the drop
 //   nodrop <id> <target>  until the outline or the table refuses that drop, which is not made
+//   drop <id> <row>      drags the row of a table that holds the view <id> and drops it in the gap
+//                        above the row <row> of that table, or under its last row where <row> is
+//                        the number of its rows, through its data source; it fails where the
+//                        table refuses the drop
+//   nodrop <id> <row>    until the table refuses that drop, which is not made
 //   dragover <id> <row>  drags the row of a table that holds the view <id>, with the rows selected
 //                        beside it, and holds it over the gap above the row <row> of that table, or
 //                        under its last row where <row> is the number of its rows, as a drag of a
@@ -1653,6 +1658,25 @@ final class UIScript {
     /// A drag of the rows of a table, dropped or held.
     private func dragCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
         switch command[0] {
+        case "drop" where Int(rest) != nil, "nodrop" where Int(rest) != nil:
+            // Dropped in a gap of the table the row is dragged from.
+            guard let view = find(argument), let table = enclosing(view), let row = Int(rest) else {
+                return retry("no view \(argument) in a table")
+            }
+            if row < 0 || row > table.numberOfRows || table.numberOfRows == 0 { fail("the table has no gap \(row)") }
+            let board = drag(view, of: table)
+            let y = row < table.numberOfRows ? table.rect(ofRow: row).minY + 2 : table.rect(ofRow: row - 1).maxY - 2
+            let drag = ScriptedDrag(board, from: table, over: table, at: NSPoint(x: table.bounds.midX, y: y))
+            let taken = table.dataSource?.tableView?(table, validateDrop: drag, proposedRow: row,
+                                                     proposedDropOperation: .above) ?? []
+            if command[0] == "nodrop" {
+                if !taken.isEmpty { return retry("the table takes \(argument) above row \(row)") }
+            } else {
+                if taken.isEmpty { fail("\(argument) can't be dropped above row \(row)") }
+                if table.dataSource?.tableView?(table, acceptDrop: drag, row: row, dropOperation: .above) != true {
+                    fail("the table did not take \(argument) above row \(row)")
+                }
+            }
         case "drop", "nodrop":
             guard let view = find(argument), let onto = find(rest) else {
                 return retry("no view \(argument) or \(rest)")

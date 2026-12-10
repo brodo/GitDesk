@@ -146,6 +146,14 @@
 #                        against `git issue ls --sort rank`, drops refused without a line, the
 #                        line of a drag held, Move to from a card's menu and Move Up and Move
 #                        Down from the menu Issue and its key
+#   issue-columns        the sheet Edit Columns, from the board's button, a column header's menu
+#                        and View: a column added, a refused name with Save dimmed, a state renamed
+#                        whose issue moves, rows moved by a drag, a key and a row's menu, a state
+#                        with an issue removed and its note, a name edited by the keyboard alone,
+#                        Tab into it, Return ending it and Return again saving, each Save against
+#                        .gitissuez and `git
+#                        issue ls`, Cancel writing nothing, and the command dimmed with its reason
+#                        where git's config sets the states; light and dark
 #   sidebar-size        the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, picked from the
 #                        list of the toolbar's button shown with the History alone, at the
@@ -363,7 +371,7 @@ file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
-review-branches worktrees submodules submodule-changes issues hidden-issues issue-board
+review-branches worktrees submodules submodule-changes issues hidden-issues issue-board issue-columns
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit
@@ -3938,6 +3946,164 @@ $(light_and_dark $out/issue-board-8-many-selected $out/issue-board-8-many-select
 quit
 SCRIPT
 session
+}
+
+# ---- the board's columns edited ----
+part_issue_columns() {
+begin issue-columns
+numbers_repo
+# An issue in ready and one in review, of git-native-issuez's workflow states; no .gitissuez.
+created() { sed -n 's/^Created issue //p'; }
+ready="$(git issue create --workflow ready "Draw the cards" | created)"
+review="$(git issue create --workflow review "Review the board" | created)"
+test -n "$review" && test ! -e .gitissuez
+# The workflow states .gitissuez names, as git-native-issuez reads them.
+states="git -C $tmp/repo config -f .gitissuez issue.workflowStates"
+open_repo
+# The board's button opens the sheet; + adds a row whose name is edited, and Cancel writes nothing.
+# A column header's menu and View › Edit Columns… open it too. A state added, refused while its
+# name is no workflow state's, one renamed, whose issue moves with it, and a row moved by a drag,
+# by ⌥⌘↓ and by its menu's Move Up; Save writes .gitissuez.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+choose issues.layout Board
+wait column:review
+label issues.columns.open Edit Columns
+help issues.columns.open Edit Columns…
+snapshot $out/issue-columns-1-board
+click issues.columns.open
+expect dialog.title Edit Columns
+is dialog.submit Save
+rows columns.list 4
+is columns.name:0 backlog
+is columns.name:1 ready
+is columns.name:2 in-progress
+is columns.name:3 review
+disabled dialog.submit
+disabled columns.remove
+gone columns.note
+gone columns.error
+$(light_and_dark $out/issue-columns-2-sheet $out/issue-columns-2-sheet-dark)
+click columns.add
+rows columns.list 5
+is columns.name:4 new-state
+rowselected columns.name:4
+focused columns.name:4
+click dialog.cancel
+gone dialog.title
+holds test ! -e $tmp/repo/.gitissuez
+rightclick column:ready.header
+item issues.columns.open Edit Columns
+pick issues.columns.open
+expect dialog.title Edit Columns
+rows columns.list 4
+click dialog.cancel
+gone dialog.title
+menubar menubar.issues.columns.open
+expect dialog.title Edit Columns
+click columns.add
+rows columns.list 5
+focused columns.name:4
+type columns.name:4 Testing
+wait columns.refused:4
+expect columns.error Testing is not a workflow state
+disabled dialog.submit
+$(light_and_dark $out/issue-columns-3-refused $out/issue-columns-3-refused-dark)
+type columns.name:4 testing
+gone columns.refused:4
+gone columns.error
+leave columns.name:4
+type columns.name:3 in-review
+leave columns.name:3
+is columns.name:3 in-review
+drop columns.name:4 0
+is columns.name:0 testing
+rowselected columns.name:0
+nodrop columns.name:0 1
+key alt+cmd+down
+is columns.name:1 testing
+rowselected columns.name:1
+rightclick columns.row:1
+item columns.move.down
+pick columns.move.up
+is columns.name:0 testing
+is columns.name:1 backlog
+click dialog.submit
+gone dialog.title
+holds test "\$($states)" = testing,backlog,ready,in-progress,in-review
+holds sh -c "git -C $tmp/repo issue ls --workflow in-review -f oneline | grep -q '^$review '"
+wait column:in-review
+wait column:testing
+gone column:review
+is column:in-review.count 1
+quit
+SCRIPT
+session
+test "$($states)" = testing,backlog,ready,in-progress,in-review
+test "$(git issue ls --workflow review -f oneline | wc -l | tr -d ' ')" = 0
+# A state removed that an issue is in: the note says so; once saved its column stays, only the
+# issue naming it.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+select sidebar.issues
+choose issues.layout Board
+wait column:testing
+click issues.columns.open
+expect dialog.title Edit Columns
+rows columns.list 5
+click columns.name:2
+rowselected columns.name:2
+is columns.name:2 ready
+click columns.remove
+rows columns.list 4
+is columns.name:2 in-progress
+rowselected columns.name:2
+expect columns.note 1 issue is in ready, which Save removes
+$(light_and_dark $out/issue-columns-4-note $out/issue-columns-4-note-dark)
+# By the keyboard alone: Tab from the list edits the name of the row selected; Return ends the
+# edit, the sheet staying open with the name taken; Return again saves.
+click columns.name:0
+rowselected columns.name:0
+unfocused columns.name:0
+key tab
+focused columns.name:0
+type columns.name:0 qa
+key return
+unfocused columns.name:0
+expect dialog.title Edit Columns
+is columns.name:0 qa
+holds test "\$($states)" = testing,backlog,ready,in-progress,in-review
+key return
+gone dialog.title
+holds test "\$($states)" = qa,backlog,in-progress,in-review
+wait column:ready
+is column:ready.count 1
+wheel issues.board 1200 0
+scrolled issues.board.columns x
+snapshot $out/issue-columns-5-removed
+quit
+SCRIPT
+session
+test "$($states)" = qa,backlog,in-progress,in-review
+# Where git's config sets the states, which override .gitissuez, the command is dimmed and says why.
+git config issue.workflowStates "backlog,ready,in-progress,review"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+select sidebar.issues
+choose issues.layout Board
+wait column:review
+disabled issues.columns.open
+help issues.columns.open git's config sets issue.workflowStates
+menubarhelp menubar.issues.columns.open git's config sets issue.workflowStates
+rightclick column:backlog.header
+item issues.columns.open Edit Columns
+snapshot $out/issue-columns-6-overridden
+closemenu
+quit
+SCRIPT
+session
+test "$($states)" = qa,backlog,in-progress,in-review
 }
 
 # ---- the sidebar's size ----

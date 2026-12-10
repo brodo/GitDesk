@@ -311,6 +311,8 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
     private let unmerged = IssuesFilter.statusText("issues.unmerged")
     private let notPushedLine: NSStackView
     private let unmergedLine: NSStackView
+    /// The board's button that opens the dialog Edit Columns; none over the list.
+    private let editColumns: ActionButton?
     /// The bars over the issues, the header under them, and the status under the issues.
     let bars: [NSView]
     let header: NSView
@@ -341,11 +343,23 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
             wide.priority = .init(700)
             wide.isActive = true
             search.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
-            let bar = row([search, state, labelMenu, NSView()], spacing: 8)
+            // At the bar's trailing end, the board's Edit Columns…, a quiet button of a symbol.
+            let edit = ActionButton("", identifier: "issues.columns.open", stands: GD_ACTION_issues_columns_open) {
+                core.send(gd_send_issues_columns_open)
+            }
+            edit.isBordered = false
+            edit.bezelStyle = .accessoryBarAction
+            edit.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
+            edit.imagePosition = .imageOnly
+            edit.help = GD_TEXT_edit_columns_item
+            edit.setAccessibilityLabel(GD_TEXT_edit_columns)
+            editColumns = edit
+            let bar = row([search, state, labelMenu, NSView(), edit], spacing: 8)
             bar.setCustomSpacing(12, after: search)
             bar.edgeInsets = insets
             bars = [bar]
         } else {
+            editColumns = nil
             search.setContentHuggingPriority(.init(1), for: .horizontal)
             let searchBar = row([search], spacing: 6)
             searchBar.edgeInsets = insets
@@ -394,6 +408,7 @@ final class IssuesFilter: NSObject, NSSearchFieldDelegate {
         let labels = list(model.labels, model.labels_len)
         showLabels(labels.map { text($0.name) }, picked: labels.firstIndex { $0.selected != 0 })
         labelMenu.enable(GD_ACTION_issues_label, in: shown)
+        editColumns?.enable(shown)
         let notPushedSaid = optional(model.has_notPushed, model.notPushed)
         let unmergedSaid = optional(model.has_unmerged, model.unmerged)
         notPushed.stringValue = notPushedSaid ?? ""

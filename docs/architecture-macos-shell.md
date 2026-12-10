@@ -83,7 +83,8 @@ Why: [ADR 0045](adr/index.md#0045).
     `DiffLines.swift` (the text, its selection and the gestures of its gutters), `DiffText.swift`
     (the rows read), `DiffSyntax.swift` (the colours of a language's scopes) and
     `DiffGutter.swift`
-  - the dialogs and menus: `Sheets.swift` (the dialogs), `Forms.swift` (the fields of a form),
+  - the dialogs and menus: `Sheets.swift` (the dialogs), `ColumnsSheet.swift` (the sheet Edit
+    Columns of the board), `Forms.swift` (the fields of a form),
     `Menus.swift` (the menus and the menu bar) and `Controls.swift` (small controls the views
     share)
 
@@ -245,7 +246,17 @@ Why: [ADR 0045](adr/index.md#0045).
   column's place and the card it lands before (`CardMove`). A card's context menu and the menu bar's
   Issue (`CardMenu`, `MainMenu.renderMoves`) have Move to, a submenu of the columns, and Move Up
   and Move Down, built from `IssuesModel.columns` for the card and sending the same move, worded
-  by `GD_TEXT_move_to`, `GD_TEXT_move_up` and `GD_TEXT_move_down`.
+  by `GD_TEXT_move_to`, `GD_TEXT_move_up` and `GD_TEXT_move_down`. The board's `IssuesFilter`
+  has the button that sends `issues.columns.open`, a column header's context menu
+  (`CardMenu.header`) the same item, and View › Edit Columns… too, each enabled by the event and
+  explained by its reason. The sheet Edit Columns (`ColumnsSheet.swift`) draws `EditColumnsModel`
+  with the rows of its form, `EditColumnsFields.columns`: a table whose names are text fields
+  edited in place, each keystroke sent as the whole list (`Core.edit(_:columns:_:)`), the row
+  being edited left as typed while the event's rows differ only in its name; + and − send
+  `issues.columns.add` and `issues.columns.remove`, a drag of a row within the table, its context
+  menu and ⌥⌘↑, ⌥⌘↓ `issues.columns.move` with the row it lands before. The row selected is the
+  shell's: after a change it sent, the sheet selects the row it waited for once the event has it,
+  and edits the name of a row added.
   The detail draws `IssuesModel.issue`, laid out again only where
   it differs, so a selection of its text stays, its links sending `issue.select`, and the
   description and each comment drawn from their `document` (`RichTextReader.swift`): a text view

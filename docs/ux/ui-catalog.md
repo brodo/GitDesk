@@ -963,7 +963,11 @@ meanwhile, and a read that fails says so in the notice.
 The issues the filter shows, laid out as a board in place of the list: the search, Open and
 Closed and the label's pop-up over it in one row, and the header and the status lines as the
 list has them. While an issue is selected, its `IssueDetail` stands beside the board; while none
-is, the board fills the window beside the sidebar.
+is, the board fills the window beside the sidebar. At the trailing end of the row of the search,
+a button of a slider symbol, its help "Edit Columns…" (`GD_TEXT_edit_columns_item`), opens
+`EditColumnsDialog` (`issues.columns.open`), as View › Edit Columns… and the context menu of a
+column's header do; each is dimmed, with the reason as its help, where `canEditColumns` doesn't
+hold: before the issues are read, and where git's config sets `issue.workflowStates`.
 
 - `IssueColumn`
   - Kind: list, of a fixed width, which scrolls its cards; the board scrolls sideways
@@ -1622,6 +1626,17 @@ blocker, `parentSearch` and `blockedBySearch`. *Create Issue* writes it as git's
 identity names, then reads the issues again, whether the write failed or not, and selects the
 issue made; a failure shows in `ErrorDialog` over the sheet, which keeps what was typed, and where
 git names no one it says so in git's words, as a commit's does.
+
+`EditColumnsDialog` is the sheet Edit Columns of the board: its `EditColumnsModel` words the
+title, "Edit Columns", and *Save*, and has a row per workflow state of its form's list
+(`EditColumnsFields.columns`, each name with the state it was as the sheet opened), the row's
+refusal where its name is none of a workflow state's or is named twice, whether − removes
+(`removes`, false while one row is left), and the note on the states it removes that open issues
+are in (`note`). A name is edited in place, each keystroke sent as an edit of the whole list; +
+(`issues.columns.add`, "Add Column") adds "new-state" last, − (`issues.columns.remove`, "Remove
+Column") removes the row selected, and a drag, a row's menu (Move Up, Move Down, Remove Column)
+and ⌥⌘↑, ⌥⌘↓ move a row (`issues.columns.move`). *Save* writes `.gitissuez` and moves the issues
+of a state renamed; *Cancel* writes nothing.
 
 `StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, or the git it
 finds is older than 2.38, it shows the error with *Try Again* (`start.retry`) and *Quit*

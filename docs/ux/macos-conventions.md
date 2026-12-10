@@ -377,6 +377,51 @@ added, which starts empty: + adds "New Tool", with no command, and selects it, t
 the commands name the variables git sets for them, and the first tool is selected as the sheet
 opens ([Settings](#settings)).
 
+## A list renamed in place and reordered
+
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets),
+[Drag and drop](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop),
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)
+
+- **People can edit the text of a row where it stands,** where it is short and a name, rather
+  than in a field beside the list; Finder renames a file in place, its name in a field over the
+  row, the text selected, and Escape gives the name back.
+- **Add and Remove are small square buttons joined under the list,** + and − with no words, as
+  the system's settings have them ([A list that people add to](#a-list-that-people-add-to)).
+- **People like to reorder a list,** and a drag within it moves the row; the table draws the line
+  between two rows where it would land, and the row dropped stays selected
+  ([A drop within a list](#a-drop-within-a-list)).
+- **Every drag has a command that does the same,** a menu item and keys, for people who don't
+  drag.
+- **A sheet holds a short task** with Cancel and the button that finishes it, the default one.
+- **Return presses the default button of a sheet,** and in a text field it ends what is typed
+  there; Tab moves the focus to the next control, as the keyboard's navigation goes.
+- The pages don't say how a row that is refused shows it, where the keys of a move are, nor which
+  key starts to edit a row in place where Return is the sheet's: Finder's Return renames, but
+  Finder has no default button.
+
+GitDesk: the sheet Edit Columns (`ColumnsSheet`, `ColumnsSheet.swift`) edits the board's columns,
+the workflow states the settings name ([A board of cards](#a-board-of-cards)), as a sheet of 480
+points ([Sheets, popovers and alerts](#sheets-popovers-and-alerts)): its title, then the states in
+a bordered table of one column without a header, 8 rows high, a row each, + and − joined under it;
+under them in red the first row's refusal, as a form's field has its error under it; then the
+core's note on the states removed that issues are in, in secondary text after a yellow warning
+symbol, as the Switch Branch dialog warns; Cancel and Save, the default one, at the trailing end.
+Save is dimmed while the list is as it opened or a row is refused. A row is its state's name,
+which a click on the row selected or a double click edits in place, as Finder's names are, and
+Tab from the list, the next control in the keyboard's order being the name of the row selected;
+each keystroke is sent, so a refused name shows at once. In a name, Escape gives back the name it
+had and Return ends the edit, each back to the list with the sheet open; Tab ends it and goes on
+to the next control, Shift-Tab back to the list. A
+refused row has a red exclamation mark at its trailing end, the refusal as its help. + adds a row
+last, the core's "new-state", selected and its name being edited; − removes the row selected and
+selects the next, else the one before, dimmed while none is selected or one row is left, as the
+list names one state at least. A row dragged within the table moves where the table draws its
+line, and stays selected. The drag's second way is the row's context menu, Move Up, Move Down and
+the list's Remove, and ⌥⌘↑ and ⌥⌘↓ on the row selected, the keys of the board's Move Up and Move
+Down. With no name edited, Escape cancels and Return saves.
+
 ## A list whose rows nest
 
 [Outline views](https://developer.apple.com/design/human-interface-guidelines/outline-views),

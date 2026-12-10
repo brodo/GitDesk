@@ -553,6 +553,20 @@ extension Core {
         }
     }
 
+    /// An edit of the list of the dialog Edit Columns with `edit`: each row's name, and the state
+    /// it was as the dialog opened, none for one added.
+    func edit(_ form: gd_form_id, columns: [(name: String, was: String?)],
+              _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_WorkflowColumn>?, Int) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        edits[form.rawValue, default: 0] += 1
+        CText.lend { text in
+            let rows = columns.map {
+                gd_WorkflowColumn(name: text($0.name), has_was: $0.was == nil ? 0 : 1, was: $0.was.map { text($0) })
+            }
+            rows.withUnsafeBufferPointer { _ = edit(core, window, revision, $0.baseAddress, $0.count) }
+        }
+    }
+
     /// An edit of one text field of `form` with `edit`, the typed function of the field.
     func edit(_ form: gd_form_id, _ value: String,
               _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) {

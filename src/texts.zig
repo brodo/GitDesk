@@ -134,10 +134,13 @@ pub const done_work_hidden = "Done work is hidden";
 pub const open_work_hidden = "Open work is hidden";
 pub const no_cards = "No issues";
 // View › Edit Columns… and the board's button that opens the dialog Edit Columns, its title, and
-// the button that writes the workflow states it holds (`EditColumnsModel`).
+// the button that writes the workflow states it holds (`EditColumnsModel`), and what + and − under
+// its list do, their help.
 pub const edit_columns_item = "Edit Columns…";
 pub const edit_columns = "Edit Columns";
 pub const save_columns = "Save";
+pub const add_column = "Add Column";
+pub const remove_column = "Remove Column";
 pub const labels = "Labels";
 pub const milestone = "Milestone";
 pub const parent_issue = "Parent";
