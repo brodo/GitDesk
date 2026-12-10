@@ -459,18 +459,25 @@ Why: [ADR 0042](adr/index.md#0042).
   `SyntaxScope` each (`diff_syntax.zig`,
   [ADR 0288](adr/0288-the-diff-is-coloured-by-its-language.md)): every patch is read with
   `--full-index`, and after it the old file is read by the blob its `index` line names, the new
-  one by its blob, or from the working tree in a diff of a change, each its first MiB
-  (`syntax_limit`) without the line that limit cuts, with `git cat-file blob`, which is ended once
-  it printed that much (`Run.head`). Both are tokenised at once, the old on a task of the job's
-  own, each from its first line to the last a hunk shows of it, by the grammar of the file's
-  language (`Shared.languages`, kept while the app runs), for 150 ms at most (`syntax_budget`,
-  `Shared.syntax_budget`), the compiling of the grammar's regexes left out. A removed line takes
-  the old file's spans, an added line the new file's, and a line of context the old file's, or
-  the new one's where the diff only adds or hides white space, as GitHub Desktop picks them
-  (`getLineFilters`), and only where its text is that line of the file. A side that is no file,
-  no regular file, of a language not known, or not UTF-8, a diff with a line that is not UTF-8, a
-  line past the first MiB and one past where the time ran out have none; a side that can't be
-  read or that the tokeniser gives up on fails nothing.
+  one by its blob, or from the working tree in a diff of a change, each up to 64 MiB
+  (`syntax_limit`, against a file of any size) without the line that limit cuts, with
+  `git cat-file blob`, which is ended once it printed that much (`Run.head`), and validated as
+  UTF-8 whole. Both are tokenised at once, the old on a task of the job's own, each through the
+  runs of lines its hunks show, in their order, by the grammar of the file's language
+  (`Shared.languages`, kept while the app runs), for 150 ms at most in all (`syntax_budget`,
+  `Shared.syntax_budget`), the compiling of the grammar's regexes left out. A run whose first
+  line lies within a thousand lines (`sync_reach`) of where the tokeniser is, the file's first
+  line to begin with, is tokenised on from there; one further is tokenised anew, with no rule
+  left open (`Lines.restart`), from 200 lines above it (`sync_lines`), at the first blank line
+  among them where there is one, as Vim's `syntax sync minlines` does. A run that starts inside a
+  comment or a string opened further above has the colours of code until it ends
+  ([decisions](decisions.md)). The lines between are found in one pass over the text. A removed
+  line takes the old file's spans, an added line the new file's, and a line of context the old
+  file's, or the new one's where the diff only adds or hides white space, as GitHub Desktop picks
+  them (`getLineFilters`), and only where its text is that line of the file. A side that is no
+  file, no regular file, of a language not known, or not UTF-8, a diff with a line that is not
+  UTF-8, a line past 64 MiB and a run the time didn't reach have none; a side that can't be read
+  or that the tokeniser gives up on fails nothing.
 
 ## Failures
 
@@ -1089,7 +1096,8 @@ Why: [ADR 0042](adr/index.md#0042).
   - `tokenizer.zig`: `Lines`, a file's lines tokenised in order, the stack of the rules open
     kept from one to the next, each line's tokens made its spans, `start`, `end` and a
     `SyntaxScope`, joined where two of a case meet; past its deadline a line fails as
-    `OutOfTime`.
+    `OutOfTime`. `restart` empties the stack, for a line in the middle of a file tokenised as
+    though it were its first, by the same deadline.
 
   Its tests, in `test-fast`, run on grammars of their own (`tests.zig`), and need no grammar
   the build fetches.

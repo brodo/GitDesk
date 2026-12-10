@@ -145,6 +145,13 @@ pub const Lines = struct {
         l.states.deinit();
     }
 
+    /// Forgets the rules the lines before left open: the next line is tokenised as a file's
+    /// first, by the same deadline, the time the scanners took to compile still left out.
+    pub fn restart(l: *Lines) void {
+        _ = l.states.reset(.retain_capacity);
+        l.stack = null;
+    }
+
     /// Tokenises the next line, without its line break, and appends its spans to `spans`, in
     /// order, apart, and each of a case other than the one before it where they meet. Fails as
     /// `BadRegex` where a regex the line needs doesn't compile.

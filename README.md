@@ -488,8 +488,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   and the stash, coloured by its file's language with GitHub Desktop's colours, light and dark
   and with Increase Contrast, with no setting: keywords, strings, comments, types, names and the
   like, the part of a line that changed in the text's colour over its tint; the lines of a file
-  of a language not known, past its first 1 MiB, or past what 150 ms a side colours from its
-  first line are drawn in one colour
+  of a language not known, past its first 64 MiB, or past what 150 ms a side colours are drawn
+  in one colour, a hunk far into a file coloured from some hundred lines above it
   ([ADR 0288](docs/adr/0288-the-diff-is-coloured-by-its-language.md)), a hunk's header with the controls that show the
   lines hidden above it and a row after the last hunk that shows those below it, as GitHub
   Desktop has them, characters selected, from part of a line to many lines, and copied without

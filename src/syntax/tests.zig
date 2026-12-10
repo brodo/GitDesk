@@ -281,6 +281,28 @@ test "a long line is searched by each regex alone, and what one file found is no
     try std.testing.expectEqualStrings("keyword 0-2 function 3-4\n", second);
 }
 
+test "a restart forgets the rules left open, as a file's first line" {
+    const gpa = std.testing.allocator;
+    var f: Fixture = undefined;
+    try f.init(gpa);
+    defer f.deinit(gpa);
+    const g = (try f.languages.acquire("source.t")).?;
+    defer f.languages.release(g);
+    var lines: tokenizer.Lines = .init(gpa, g, null);
+    defer lines.deinit();
+    var spans: std.ArrayList(tokenizer.Span) = .empty;
+    defer spans.deinit(gpa);
+    try lines.next("/* open", &spans);
+    spans.clearRetainingCapacity();
+    try lines.next("fn a", &spans);
+    try std.testing.expectEqual(1, spans.items.len);
+    try std.testing.expectEqual(.comment, spans.items[0].scope);
+    lines.restart();
+    spans.clearRetainingCapacity();
+    try lines.next("fn a", &spans);
+    try std.testing.expectEqual(.keyword, spans.items[0].scope);
+}
+
 test "a file stops being tokenised at its deadline" {
     const gpa = std.testing.allocator;
     var f: Fixture = undefined;

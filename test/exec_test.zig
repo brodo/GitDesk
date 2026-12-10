@@ -8427,36 +8427,28 @@ test "syntax: a file of no language known, not UTF-8 or binary has no colours" {
     try expectEqual(0, binary.hunks.len);
 }
 
-test "syntax: a line past a file's first MiB, or past the time to colour it, has no colours" {
+test "syntax: a line far past a file's first MiB has colours, one past the time to colour it none" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    // Twenty lines of 64 KiB, comments, and a line of code after them: past the first MiB.
+    // A hundred thousand lines, some 3 MB, the last changed: each side is tokenised anew near it.
     const a = std.testing.allocator;
     var long: std.ArrayList(u8) = .empty;
     defer long.deinit(a);
-    for (0..20) |_| {
-        try long.appendSlice(a, "// ");
-        @memset(try long.addManyAsSlice(a, 64 * 1024), 'x');
-        try long.append(a, '\n');
-    }
-    try long.appendSlice(a, "const end = 1;\n");
+    for (0..100_000) |i| try long.print(a, "const a{d} = \"filler\";\n", .{i});
     try s.commitFile("work", "long.ts", long.items, "Add long");
-    try long.appendSlice(a, "const more = 2;\n");
-    try s.write("work/long.ts", long.items);
+    const end = std.mem.findScalarLast(u8, long.items[0 .. long.items.len - 1], '\n').? + 1;
+    try s.write("work/long.ts", try std.mem.concat(s.arena(), u8, &.{ long.items[0..end], "let last = 1;\n" }));
     // The time is not what this part tries.
     s.executors.shared.syntax_budget = .fromSeconds(60);
     const past = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "long.ts" } }));
-    for (past.hunks[0].lines) |line| try expectEqual(0, line.syntax.len);
-    // A line within it has them: the first line, added in place of the first comment.
-    const rest = long.items[std.mem.findScalar(u8, long.items, '\n').? + 1 ..];
-    try s.write("work/long.ts", try std.mem.concat(s.arena(), u8, &.{ "const start = 0;\n", rest }));
-    const near = try s.call(.@"Git.Diff", repo, plainDiff(.{ .working = .{ .path = "long.ts" } }));
-    const first = near.hunks[0].lines;
-    try expectEqual(.{ .removed, .added }, .{ first[0].kind, first[1].kind });
-    try expect(coloured(first[1], .keyword, "const"));
-    // The old line is a comment, within the old file's first MiB.
-    try expectEqual(1, first[0].syntax.len);
+    const changed = past.hunks[0].lines;
+    const removed = changed[changed.len - 2];
+    const added = changed[changed.len - 1];
+    try expectEqual(.{ .removed, .added }, .{ removed.kind, added.kind });
+    try expect(coloured(removed, .keyword, "const") and coloured(removed, .string, "\"filler\""));
+    try expect(coloured(added, .keyword, "let"));
+    try expect(coloured(changed[0], .keyword, "const"));
 
     // Two hundred lines, the last one changed: no time leaves it without colours, the first one
     // still has them where it was reached.
