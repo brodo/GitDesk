@@ -680,6 +680,15 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
   - Notes: "Your branch is up to date with the compared branch (main)" on the behind tab, "The
     compared branch (main) is up to date with your branch" on the ahead tab: `compare.empty`,
     while the tab lists no commit
+- `AuthorFilterBar`
+  - Kind: bar over the list, under the search field
+  - Notes: While the list holds the commits of one person, `HistoryModel.authorFilter` names who,
+    "Commits by Ada Lovelace", beside the button *Show Everyone's Commits*
+    (`GD_TEXT_show_everyones_commits`); the count says "2 commits by Ada Lovelace" or "No commits
+    by Ada Lovelace" (`commitsLabel`). It holds with the search's text and a file's history. View
+    has the same item, dimmed while the list holds everyone's
+  - Actions: `history.author.clear`; `history.author` with `AuthorChoice`, the e-mail address,
+    from a commit's menu
 - `CommitList`
   - Kind: list
   - Notes: Multi-select with ⇧/⌘†. Supports drag and drop for reorder, squash and cherry-pick†.
@@ -728,7 +737,8 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     numbers in colours of its own
   - Actions: from View in the menu bar, `history.graph.toggle` (Show Commit Graph, checked while
     `HistoryModel.showsGraph`) and `history.order.set` with `CommitOrder` (Sort Commits by Date,
-    Sort Commits by Topology, the one of `HistoryModel.order` checked)
+    Sort Commits by Topology, the one of `HistoryModel.order` checked), then
+    `history.author.clear` (Show Everyone's Commits)
 - `CompareMergeButton`
   - Kind: split button
   - Notes: Footer while comparing: "Create a merge commit ▾", the strategy picked
@@ -757,6 +767,7 @@ from Commit… to the items that delete tags, what makes a branch or a tag of it
 | Delete Tag {name}, a tag each | `tag.deleteOne` {tag} | the commit has several tags |
 | Copy SHA                  | `commit.copySha`      | –                          |
 | Copy Tag                  | `commit.copyTag`      | the commit has a tag       |
+| Show Commits by {author}  | `history.author` {author} of `HistoryView` | the author is known, and the history lists everyone's commits or another's |
 
 The items are texts of the machine (`GD_TEXT_amend_commit_ellipsis`, …) but those that delete
 tags, which name them: `CommitMenuModel.deleteTag`, "Delete Tags v1 and v2", which deletes them
@@ -766,7 +777,11 @@ all, and for a commit with several, `deleteTags`, an item per tag ("Delete Tag v
 that moves commits, `CommitMenuModel.reorder`, which counts them: the commit of the menu, or the
 commits selected where it is one of them and each can be written again. It starts a move in the
 history and opens no view
-([ADR 0184](../adr/index.md#0184)).
+([ADR 0184](../adr/index.md#0184)). The last item, in a group of its own, is
+`CommitMenuModel.authorCommits`: its title names the commit's author, "Show Commits by Ada
+Lovelace", and it sends the history's `history.author` with `author`, the author's e-mail
+address; it is null where the author is not known and while the history lists that person's
+commits already.
 
 ### 6.2 `CommitDetailsView` (main pane, History tab)
 

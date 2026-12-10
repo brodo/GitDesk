@@ -64,6 +64,11 @@ pub fn authorFilter(a: Allocator, who: []const u8) []const u8 {
     return must(a.print("Commits by {s}", .{who}));
 }
 
+/// The item of a commit's menu that lists its author's commits: "Show Commits by Ada Lovelace".
+pub fn showCommitsBy(a: Allocator, who: []const u8) []const u8 {
+    return must(a.print("Show Commits by {s}", .{who}));
+}
+
 /// How many commits of one person the history lists: "No commits by Ada Lovelace", "1 commit by
 /// Ada Lovelace", "12 commits by Ada Lovelace".
 pub fn commitsBy(a: Allocator, count: usize, who: []const u8) []const u8 {

@@ -585,6 +585,22 @@ ends it. The search field stays: its text searches the file's commits, and its c
 Escape list them all again. One commit selected shows the file's diff alone, without the list of
 its files, as Tower's list of a file shows its changeset.
 
+GitDesk: the commits of one person narrow the list of the history as a file's history does, a
+scope of the search, and the pages' scope bar and tokens hold for it as for a file: a token of an
+`NSSearchField` is no control AppKit has, and a scope bar, as Finder's search has under its field,
+picks among scopes a list always offers, not one a person chose elsewhere. Tower narrows its list
+by the field's category Author. Under the search field and over the bar of a file's history, as
+the scope that is set first, a bar of the same kind names who: the symbol of a person (`person`),
+the core's "Commits by Ada Lovelace" in the label's colour, wrapped to a second line in the bar's
+height where the list is narrow, as the sentence of a branch behind its parent is, its end
+truncated past two lines with the whole as its tooltip, and at its trailing side the small
+button "Show Everyone's Commits", the core's words, which ends it. View has the same item after
+the history's options, dimmed while the list holds everyone's commits. The search field and a
+file's history stay with it: the header under them counts "2 commits by Ada Lovelace", or says
+"No commits by Ada Lovelace", as it says "No commits found" of a search. A commit's menu ends
+with "Show Commits by Ada Lovelace", which sets it to the commit's author, absent where the list
+holds that person's commits already.
+
 GitDesk: the history of the current branch while it is behind its parent has a bar of the same
 kind under the search field, over the count: the symbol of a branch (`arrow.triangle.branch`), the
 core's "feature/ui is 2 commits behind its parent feature/api." in the label's colour, wrapped to
@@ -1649,7 +1665,9 @@ an item is there while the event offers its action, and absent otherwise, but fo
 menu of a diff's text, which is dimmed while nothing is selected. The menu shows no keys. A
 commit's menu has three groups: what writes a branch with the commit, Cherry-pick Commit… among
 them; making a branch or a tag of it; and what takes it out of GitDesk, Export as ZIP…, Save as
-Patch…, absent on a merge, an Export … as ZIP… per tag, and copying. A changed file's menu has
+Patch…, absent on a merge, an Export … as ZIP… per tag, and copying; after them, in a group of its
+own, Show Commits by {author}, which lists the author's commits alone in the history, as Show File
+History ends a file's menu, absent where the history lists them already. A changed file's menu has
 three groups: what changes the changes, from Discard Changes… to Ignore All *.txt Files, then
 Track with Git LFS and Track All *.psd Files with Git LFS, each "Untrack …" where
 `.gitattributes` tracks it so, beside the items that ignore it, as both write a file of git's
@@ -1758,7 +1776,8 @@ Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, in the order of the sidebar's row
 its key, as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and
 Show Reflog in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
-Graph, Sort Commits by Date, Sort Commits by Topology; Show as List, Show as Board, checked as
+Graph, Sort Commits by Date, Sort Commits by Topology, Show Everyone's Commits; Show as List, Show
+as Board, checked as
 the issues are laid out; View Conflicts…), Repository, Branch,
 Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Edit Commit Message…,
 Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create

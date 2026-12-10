@@ -546,6 +546,7 @@ pub const MessagePart = models.MessagePart;
 pub const LinkKind = models.LinkKind;
 pub const CommitMenuModel = models.CommitMenuModel;
 pub const TagItem = models.TagItem;
+pub const AuthorItem = models.AuthorItem;
 pub const BranchMenuModel = models.BranchMenuModel;
 pub const BranchParentItem = models.BranchParentItem;
 pub const BehindParentBar = models.BehindParentBar;

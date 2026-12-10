@@ -165,6 +165,7 @@ pub const reflogByline = history.reflogByline;
 pub const reflogMoved = history.reflogMoved;
 pub const fileHistory = history.fileHistory;
 pub const authorFilter = history.authorFilter;
+pub const showCommitsBy = history.showCommitsBy;
 pub const commitsBy = history.commitsBy;
 pub const behindParent = history.behindParent;
 pub const descriptionToggle = history.descriptionToggle;

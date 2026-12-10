@@ -509,7 +509,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   call that moves the branch, and which a drag reorders and
   squashes, the history of a file from its menu in the changes and in a commit, or File › Show
   File History, the commits that changed it, its renames followed, each with the file's diff,
-  until Show All Commits, a squash with the message its dialog edits, which starts as GitHub Desktop's from
+  until Show All Commits, the history narrowed to one person's commits from a commit's menu, Show
+  Commits by its author, under a bar that names them and with the search, until Show Everyone's
+  Commits, a squash with the message its dialog edits, which starts as GitHub Desktop's from
   the commits squashed, a commit's message edited from its menu, which writes it and the
   commits after it again, the changes checked committed as a commit's fixup or squash from its
   menu, which Autosquash folds into it as Tower does, and the keys move: the arrows

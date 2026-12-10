@@ -57,6 +57,9 @@
 #   history-search     the history's search field: reached by Edit › Find › Find…, a message's
 #                        text found past the first page, a prefix of a sha, a text nothing holds,
 #                        and Escape that lists the history again
+#   history-author       the history narrowed to one person's commits from a commit's menu, its
+#                        bar, light and dark, with a search, a text none of theirs holds, and
+#                        everyone's again by the bar's button and by View's item
 #   history-graph        the graph beside the history's commits, a branch merged and another, by
 #                        date and by topology, light and dark, View's options checked as they are,
 #                        the graph hidden and shown, and the options kept for the next session
@@ -355,7 +358,8 @@
 # with what follows `--`: `zig build smoke -- history`.
 set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
-under-popovers text-selection find diff-colors words images history history-search history-graph file-history
+under-popovers text-selection find diff-colors words images history history-search history-author history-graph
+file-history
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
@@ -1884,6 +1888,73 @@ key escape
 rows history.commits 50
 expect history.count $total commits
 snapshot $out/history-search-3-cleared
+quit
+SCRIPT
+session
+}
+
+# ---- one person's commits in the history ----
+part_history_author() {
+begin history-author
+history_repo
+# Three commits of Grace Hopper's among Ada Lovelace's, the newest Ada's.
+grace() { GIT_AUTHOR_NAME="Grace Hopper" GIT_AUTHOR_EMAIL=grace@example.com git commit -q --allow-empty -m "$1"; }
+grace "Fix the compiler"
+git commit -q --allow-empty -m "Commit 61"
+grace "Add a debugger"
+grace "Fix a moth"
+git commit -q --allow-empty -m "Commit 62"
+moth="$(git rev-parse HEAD~1)"
+total="$(git rev-list --count HEAD)"
+open_repo
+# A commit's menu lists its author's commits alone, under a bar that names them, the count theirs;
+# the search finds among them, a text none of theirs holds says so, and the bar's button and View's
+# item list everyone's again.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.history
+select sidebar.history
+rows history.commits 50
+gone history.authorFilter
+menubardisabled menubar.history.author.clear
+rightclick commit:$moth
+item menu.authorCommits Show Commits by Grace Hopper
+snapshot $out/history-author-1-menu
+pick menu.authorCommits
+expect history.authorFilter Commits by Grace Hopper
+rows history.commits 3
+expect history.count 3 commits by Grace Hopper
+expect commit:$moth Fix a moth
+click commit:$moth
+selected history.commits 1
+$(light_and_dark $out/history-author-2-light $out/history-author-2-dark)
+# Her commit's menu has no item of hers while the list holds her commits.
+rightclick commit:$moth
+item menu.copySha
+noitem menu.authorCommits
+closemenu
+type history.search fix
+rows history.commits 2
+expect history.count 2 commits by Grace Hopper
+expect history.authorFilter Commits by Grace Hopper
+type history.search nothing holds this
+rows history.commits 0
+expect history.count No commits by Grace Hopper
+snapshot $out/history-author-3-none
+click history.author.clear
+gone history.authorFilter
+expect history.count No commits found
+click history.search
+key escape
+rows history.commits 50
+expect history.count $total commits
+rightclick commit:$moth
+pick menu.authorCommits
+rows history.commits 3
+menubar menubar.history.author.clear
+gone history.authorFilter
+rows history.commits 50
+expect history.count $total commits
+menubardisabled menubar.history.author.clear
 quit
 SCRIPT
 session

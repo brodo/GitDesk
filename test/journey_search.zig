@@ -356,6 +356,32 @@ test "one person's commits, asked for in the Issues, are HEAD's, in pages, until
     try expectEqualStrings("a3", j.app.selection.commits.get().?[0]);
 }
 
+test "a commit's menu shows its author's commits, and names nobody while the history shows theirs" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    // A commit whose author is not known has no such item.
+    j.send(.@"commit.contextMenu", .{ .sha = "c70" });
+    try expectEqual(null, (try j.modelOf(.CommitContextMenu)).authorCommits);
+    j.send(.dismiss, {});
+
+    // Over every author's commits, the item names the author, and sends their address; the menu
+    // closes as it is sent.
+    j.send(.@"history.search", .{ .search = "fix" });
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = byAda(j, 1, 2), .total = 2 } });
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    const item = (try j.modelOf(.CommitContextMenu)).authorCommits.?;
+    try expectEqualStrings("Show Commits by Ada Lovelace", item.title);
+    try expectEqualStrings("ada@example.com", item.author);
+    j.send(.@"history.author", .{ .author = item.author });
+    try j.expectStack(&.{.HistoryView});
+    try j.answer(.@"Op.ShowAuthorHistory", .{ .@"Git.Log" = .{ .commits = byAda(j, 1, 2), .total = 2 } });
+    try expectEqualStrings("Commits by Ada Lovelace", (try j.modelOf(.HistoryView)).authorFilter.?);
+
+    // The menu of one of their commits has no item of theirs while the history lists them.
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expectEqual(null, (try j.modelOf(.CommitContextMenu)).authorCommits);
+}
+
 test "one person's commits hold with a search by a text, and Show Everyone's Commits keeps the text" {
     const j = try inLongHistory();
     defer j.destroy();

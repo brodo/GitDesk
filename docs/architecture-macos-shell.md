@@ -165,7 +165,11 @@ Why: [ADR 0045](adr/index.md#0045).
   each item sends `branch.parent.set` with the branch and the parent it carries (`ParentPick`).
   Restack of the branch's menu, of Branch and of the bar of the history, which draws
   `HistoryModel.behindParent`, sends `branch.restack`, which acts on the branch of the menu
-  while it is open and on the current branch otherwise. Branch › Git-Flow sends
+  while it is open and on the current branch otherwise. The history's bar of one person's
+  commits draws `HistoryModel.authorFilter` beside Show Everyone's Commits, which sends
+  `history.author.clear`, as View's item of the same title does; a commit's menu ends with
+  `CommitMenuModel.authorCommits`, whose item sends the history's `history.author` with its
+  `author`, the action of the view under the menu, which the core closes first. Branch › Git-Flow sends
   `gitflow.setup.open`, `gitflow.edit.open` and `gitflow.start.open` with the kind of each Start,
   each item enabled as the core offers it, and `gitflow.finish.open` from its Finish, titled by
   `Chrome.gitFlowFinish`, and from a branch's menu where `BranchMenuModel.gitFlowFinish` names

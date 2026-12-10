@@ -6,7 +6,8 @@
 // toolbar's field picks, is shown: its tabs, the commits of the tab shown, and under them a bar of
 // glass with the button that merges the compared branch.
 // While the list holds the commits that changed a file, a bar names the file, with the button
-// Show All Commits; one commit selected shows that file's diff alone.
+// Show All Commits; one commit selected shows that file's diff alone. While it holds the commits of
+// one person, a bar of the same kind names them, with the button Show Everyone's Commits.
 // While commits are moved by the keyboard, the hint over the commits with its buttons, the place
 // they would go as the line a drop there shows, and under it their rows, lifted; the arrows,
 // Return and Escape are the move's while the list has the focus.
@@ -54,6 +55,23 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let fileLabel = headerLabel("history.fileHistory")
     private let fileEnd: ActionButton
     private lazy var fileBar = paneHeader([symbol("doc.text"), fileLabel, fileEnd])
+    /// Whose commits the list holds, with the button that lists everyone's again, which shows while
+    /// the list holds the commits of one person. The name wraps to a second line in the bar's
+    /// height beside the button, as the sentence of a branch behind its parent does.
+    private let authorLabel: NSTextField = {
+        let label = WidthWrappedLabel(wrappingLabelWithString: "")
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        label.textColor = .labelColor
+        label.isSelectable = false
+        label.maximumNumberOfLines = 2
+        label.cell?.truncatesLastVisibleLine = true
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.setContentHuggingPriority(.init(1), for: .horizontal)
+        label.setAccessibilityIdentifier("history.authorFilter")
+        return label
+    }()
+    private let authorEnd: ActionButton
+    private lazy var authorBar = paneHeader([symbol("person"), authorLabel, authorEnd])
     /// How far the branch is behind its parent, with the button that restacks it, which shows
     /// while the current branch is behind its parent. The sentence wraps to a second line in the
     /// bar's height, as a sentence is not cut in its middle; past two lines its end gives way, and
@@ -145,10 +163,14 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                                stands: GD_ACTION_fileHistory_end) {
             core.send(gd_send_fileHistory_end)
         }
+        authorEnd = ActionButton(GD_TEXT_show_everyones_commits, identifier: "history.author.clear",
+                                 stands: GD_ACTION_history_author_clear) {
+            core.send(gd_send_history_author_clear)
+        }
         restack = ActionButton(GD_TEXT_restack, identifier: "history.restack", stands: GD_ACTION_branch_restack) {
             core.send(gd_send_branch_restack)
         }
-        for button in [moveCancel, moveDrop, fileEnd, restack] {
+        for button in [moveCancel, moveDrop, fileEnd, authorEnd, restack] {
             button.controlSize = .small
             button.setContentHuggingPriority(.required, for: .horizontal)
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -197,15 +219,17 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.files.scroll.automaticallyAdjustsContentInsets = false
         files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        // The list: the search, the file whose history it is, the count of the commits or the tabs
-        // of a comparison, the hint of a move, over the commits, which run under the bar of the
-        // merge while a comparison is shown. The button that compares is the toolbar's.
+        // The list: the search, the person whose commits it holds, the file whose history it is, the
+        // count of the commits or the tabs of a comparison, the hint of a move, over the commits,
+        // which run under the bar of the merge while a comparison is shown. The button that
+        // compares is the toolbar's.
         let left = listPane
         let searchBar = row([search], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        let stack = column([searchBar, fileBar, behindBar, countHeader, comparison.tabs, moveBar,
+        let stack = column([searchBar, authorBar, fileBar, behindBar, countHeader, comparison.tabs, moveBar,
                             scroll], spacing: 0)
         moveBar.isHidden = true
+        authorBar.isHidden = true
         fileBar.isHidden = true
         behindBar.isHidden = true
         for part in stack.arrangedSubviews {
@@ -315,6 +339,12 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         fileBar.isHidden = fileHistory == nil
         fileLabel.stringValue = fileHistory ?? ""
         fileEnd.enable(shown)
+        // The person whose commits the list holds, and the button that lists everyone's.
+        let author = optional(model.has_authorFilter, model.authorFilter).map { text($0) }
+        authorBar.isHidden = author == nil
+        authorLabel.stringValue = author ?? ""
+        authorLabel.toolTip = author
+        authorEnd.enable(shown)
         // The branch behind its parent, and the button that restacks it.
         let behind = optional(model.has_behindParent, model.behindParent).map { text($0.text) }
         behindBar.isHidden = behind == nil

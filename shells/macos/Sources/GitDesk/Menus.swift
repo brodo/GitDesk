@@ -632,6 +632,17 @@ enum Menus {
             }
         }
         copyCommitItems(open, shown: shown, core: core)
+        // Its author's commits alone, last, as Show File History ends a file's menu: an action of
+        // the history under the menu, which the core closes first.
+        if let author = optional(model.has_authorCommits, model.authorCommits) {
+            let email = text(author.author)
+            open.separate()
+            open.add(text(author.title), id: "menu.authorCommits", action: GD_ACTION_history_author,
+                     in: shown.drawing(shown.main)) {
+                core.send(gd_send_history_author) { text in gd_AuthorChoice(author: text(email)) }
+            }
+            open.trim()
+        }
     }
 
     /// The items that copy the sha and the tag of the commit a menu names.
@@ -1175,6 +1186,9 @@ enum MainMenu {
                              id: "\(text(gd_action_name(GD_ACTION_history_order_set))).\(name)", key: "",
                              modifiers: .command))
         }
+        // The history's commits of everyone again, while it lists one person's.
+        view.addItem(item(GD_TEXT_show_everyones_commits, GD_ACTION_history_author_clear,
+                          gd_send_history_author_clear))
         view.addItem(.separator())
         // How the issues are laid out, as Finder's View has its layouts, each checked while the
         // issues are so, and no key: ⌘1 to ⌘6 are the areas'.

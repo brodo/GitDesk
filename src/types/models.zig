@@ -684,6 +684,18 @@ pub const CommitMenuModel = struct {
     /// An item per tag of the commit that exports the files of that tag: "Export v1.0 as ZIP…". It
     /// sends `tag.exportZip` with the tag.
     exportTags: []const TagItem = &.{},
+    /// The item that lists the commits of the commit's author alone: "Show Commits by Ada
+    /// Lovelace". It sends `history.author` with `author`. Null where the author is not known, and
+    /// while the history lists that person's commits already.
+    authorCommits: ?AuthorItem = null,
+};
+
+/// An item of a menu that shows the commits of one person: the e-mail address its action carries,
+/// and the item's words.
+pub const AuthorItem = struct {
+    author: []const u8,
+    /// "Show Commits by Ada Lovelace".
+    title: []const u8,
 };
 
 /// The view model of the menu of a local branch. Its other items are texts of the machine.

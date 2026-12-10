@@ -77,6 +77,7 @@ pub fn of(
             .deleteTag = texts.deleteTags(a, app.tagsOf(params.sha)),
             .deleteTags = tagItems(a, app.tagsOf(params.sha)),
             .exportTags = exportItems(a, app.tagsOf(params.sha)),
+            .authorCommits = authorItem(a, app, params.sha),
         },
         // The texts the app ships (`src/shipped.zig`), each titled as the button of About that
         // opens it.
@@ -1024,6 +1025,17 @@ fn exportItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
     const out = must(a.alloc(t.TagItem, tags.len));
     for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.exportTag(a, tag) };
     return out;
+}
+
+/// The item of the menu of the commit `sha` that lists its author's commits, by the author's name,
+/// or by the address where the name is blank; null where the author is not known, and while the
+/// history lists that person's commits already.
+fn authorItem(a: Allocator, app: *const Window, sha: []const u8) ?t.AuthorItem {
+    const author = (app.commitOf(sha) orelse return null).author orelse return null;
+    if (author.email.len == 0) return null;
+    if (app.authorHistory()) |shown| if (std.ascii.eqlIgnoreCase(shown, author.email)) return null;
+    const who = if (author.name.len != 0) author.name else author.email;
+    return .{ .author = author.email, .title = texts.showCommitsBy(a, who) };
 }
 
 /// What the toolbar's repository button names: the repository that is open, by the name the list

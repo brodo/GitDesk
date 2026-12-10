@@ -47,6 +47,7 @@
 //   menu <count>         until the open menu has this many items, separators too
 //   item <id> [<text>]   until the open menu has an item with this identifier, whose title, subtitle
 //                        or badge contains the text, if one is given
+//   noitem <id>          until a menu is open that has no item with this identifier
 //   checked <id>         until the item of the open menu with this identifier is checked
 //   unchecked <id>       until the item of the open menu with this identifier is not checked
 //   pick <id>            chooses the item of the open menu with this identifier
@@ -1132,6 +1133,9 @@ final class UIScript {
             if !rest.isEmpty, !words.contains(where: { $0.contains(rest) }) {
                 return retry("\(argument) says \(words), not \"\(rest)\"")
             }
+        case "noitem":
+            guard let open = menu() else { return retry("no menu is open") }
+            if menuBarItem(argument, in: open) != nil { return retry("the menu has the item \(argument)") }
         case "checked":
             guard let item = menuBarItem(argument, in: menu()) else {
                 return retry("the menu has no item \(argument)")
