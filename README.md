@@ -220,7 +220,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0225](docs/adr/index.md#0225));
   History and Compare to Branch go back to the history of the branch checked out
   ([ADR 0222](docs/adr/index.md#0222)), over which Compare to Branch opens the list of the
-  branches to compare with, its filter focused ([decisions](docs/decisions.md)).
+  branches to compare with in the same press, from any area, its filter focused
+  ([decisions](docs/decisions.md)).
   The issues and milestones a repository keeps are read as a window opens it, after its changes,
   and again by every refresh: the row Issues counts the open ones from the start, the open
   milestones are listed under the areas with how many of their issues are done, and one shows

@@ -329,6 +329,14 @@ pub const operations: []const uim.def.Operation = &.{
     // which the app core holds
     // (docs/adr/index.md#0222).
     .{ .name = .@"Op.ShowHistory", .then = .to(.HistoryView), .mode = .concurrent },
+    // Branch › Compare to Branch from another area: the history of the branch checked out, as
+    // `Op.ShowHistory` shows it, and over it the list of the branches to compare with where the
+    // history offers a comparison (docs/adr/0306-a-target-shows-a-view-and-opens-one-over-it.md).
+    .{
+        .name = .@"Op.CompareToBranch",
+        .then = .over(.HistoryView, .to(.@"CompareList.Route")),
+        .mode = .concurrent,
+    },
     // Show the area Reflog, its newest entries read again; what was read before shows until they
     // arrive (docs/decisions.md).
     .{

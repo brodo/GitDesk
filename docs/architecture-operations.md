@@ -460,12 +460,15 @@ none crosses as JSON text.
   status, and read its first page again where it is not checked out. A branch shown that is
   renamed is shown by its new name, one gone from the status leaves History selected, and a
   repository or a worktree opened shows none. `area.select` of History while a branch is shown
-  (`history.showsBranch`, the one checked out included) and `branch.compare` run
-  `Op.ShowHistory`, concurrent and without an effect, which shows none
-  ([ADR 0222](adr/index.md#0222)). A commit of a branch not checked out is not amended,
-  reset to, reverted, reordered or squashed, its drop into the list stays, and no comparison is
-  offered; `branch.checkoutSelected` checks out the branch of a row's menu, else the one shown
-  ([ADR 0215](adr/index.md#0215)).
+  (`history.showsBranch`, the one checked out included) runs `Op.ShowHistory`, concurrent and
+  without an effect, which shows none ([ADR 0222](adr/index.md#0222)); `branch.compare`, but over
+  a history that offers a comparison, runs `Op.CompareToBranch`, which does the same and goes on
+  `.over(.HistoryView, …)` at `CompareList.Route`, which opens `CompareListFoldout` where the
+  history offers a comparison
+  ([ADR 0306](adr/0306-a-target-shows-a-view-and-opens-one-over-it.md)). A commit of a branch
+  not checked out is not amended, reset to, reverted, reordered or squashed, its drop into the
+  list stays, and no comparison is offered; `branch.checkoutSelected` checks out the branch of a
+  row's menu, else the one shown ([ADR 0215](adr/index.md#0215)).
 - **The search of the history.** The history's search field sends `history.search` at each
   keystroke, offered while no comparison is shown and no commits are moved
   (`canSearchHistory`). It runs `Op.SearchHistory`: concurrent, its one effect `Git.Log` with

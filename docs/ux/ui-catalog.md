@@ -1846,8 +1846,10 @@ GitDesk's machine follows these conventions on top of it:
   route reads the view too: `area.select` goes to `Area.Route`, whose case `areaShown` reads its
   payload, the top view and `history.showsBranch`, and stays on the area shown
   ([ADR 0213](../adr/index.md#0213)); History
-  while a branch is shown goes to `Op.ShowHistory`, as `branch.compare` does
-  ([ADR 0222](../adr/index.md#0222)).
+  while a branch is shown goes to `Op.ShowHistory`, and `branch.compare` to `Op.CompareToBranch`,
+  which shows the history and opens the list of the branches to compare with over it
+  ([ADR 0222](../adr/index.md#0222),
+  [ADR 0306](../adr/0306-a-target-shows-a-view-and-opens-one-over-it.md)).
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
   `repository`, `worktree`, or a line range. Shared shapes are types of `types.zig`
   (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to

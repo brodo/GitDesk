@@ -1166,12 +1166,17 @@ pub const machine: uim.Machine = .{
             .{ .when = .submoduleInitialized, .do = .open(.Repository) },
         }, .otherwise = .stay },
         // Compare to Branch: over the history of the branch checked out, while it offers a
-        // comparison, the list of the branches to compare with opens; elsewhere the history shows.
-        // A target of uim shows a main view or opens a view over the one shown, not both
-        // (issue 4041d7b).
+        // comparison, the list of the branches to compare with opens; elsewhere the history of
+        // the branch checked out shows, and the list opens over it where it offers one
+        // (docs/adr/0306-a-target-shows-a-view-and-opens-one-over-it.md).
         .{ .name = .@"CompareToBranch.Route", .cases = &.{
             .{ .when = .historyComparable, .do = .to(.CompareListFoldout) },
-        }, .otherwise = .to(.@"Op.ShowHistory") },
+        }, .otherwise = .to(.@"Op.CompareToBranch") },
+        // The list over the history `Op.CompareToBranch` showed, where it offers a comparison; the
+        // history alone where it doesn't.
+        .{ .name = .@"CompareList.Route", .cases = &.{
+            .{ .when = .historyComparable, .do = .to(.CompareListFoldout) },
+        }, .otherwise = .stay },
         // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
         // stash, and shows the changes without one
         // (docs/adr/index.md#0213).

@@ -402,8 +402,10 @@ Why: [ADR 0045](adr/index.md#0045).
   closes its popover. A menu or a popover opens under the control of the main view or of the
   toolbar that opens it, and where the pointer is while that control is in the toolbar's
   overflow menu; the list of the branches to compare with, which Branch › Compare to Branch opens
-  over the History as its button does, is dismissed there instead (`Shell.openMenu`), as the overflow menu's item
-  offers the branches as its submenu. And an overlay while a call in the event's
+  over the History as its button does, from any area, is dismissed there instead
+  (`Shell.openMenu`), as the overflow menu's item offers the branches as its submenu; where the
+  History came in the same event, the window is laid out first, so that the button the toolbar
+  just shows is in it. And an overlay while a call in the event's
   `running` is blocking, which `gd_blocking` finds. The overlay says what the call is
   doing: the `doing` of that entry, the words of the app core's `doing` hook, whatever the
   view. Once the call's effect reports progress, it shows the phase and the percent of that

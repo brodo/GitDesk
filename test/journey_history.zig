@@ -418,7 +418,7 @@ test "a name typed into the comparison's field that no other branch has compares
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x" } }) });
-    j.send(.@"branch.compare", {});
+    j.send(.@"area.select", .{ .area = .history });
     try j.expectView(.HistoryView);
     // Neither a name no branch has nor the current branch, which the field doesn't list.
     for ([_][]const u8{ "feature", "main", "" }) |typed| {
@@ -494,7 +494,6 @@ test "the list of the branches to compare with filters them, and a pick from it 
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "topic", "fix-topic" } }) });
     j.send(.@"branch.compare", {});
-    j.send(.@"compareList.toggle", {});
     try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
     var list = try j.modelOf(.CompareListFoldout);
     try expectEqual(3, list.branches.len);
@@ -540,23 +539,84 @@ test "Compare to Branch shows the history, and over it opens the list of the bra
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x" } }) });
     try j.expectStack(&.{.ChangesView});
-    // From another area it shows the history.
-    j.send(.@"branch.compare", {});
-    try j.expectStack(&.{.HistoryView});
-    // Over the history it opens the list, whose filter the shell focuses.
+    // From another area one press shows the history and opens the list over it, whose filter the
+    // shell focuses.
     j.send(.@"branch.compare", {});
     try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
-    try expectEqual(1, (try j.modelOf(.CompareListFoldout)).branches.len);
+    var list = try j.modelOf(.CompareListFoldout);
+    try expectEqual(1, list.branches.len);
+    try expectEqualStrings("feature-x", list.branches[0].name);
+    // Escape closes the list and leaves the history.
+    j.send(.dismiss, {});
+    try j.expectStack(&.{.HistoryView});
+    // Over the history it opens the list.
+    j.send(.@"branch.compare", {});
+    try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
     // The list's toggle closes it, as its button does.
     j.send(.@"compareList.toggle", {});
     try j.expectStack(&.{.HistoryView});
     // Over a branch the sidebar shows, which offers no comparison, it shows the history of the
-    // branch checked out.
+    // branch checked out, which offers one, and opens the list over it.
     try showFeature(j);
     try expect(j.app.showsOther());
     j.send(.@"branch.compare", {});
-    try j.expectStack(&.{.HistoryView});
+    try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
     try expect(!j.app.showsOther());
+    list = try j.modelOf(.CompareListFoldout);
+    try expectEqual(1, list.branches.len);
+}
+
+test "Compare to Branch opens the list over the history from each area in one press" {
+    const areas = [_]struct { t.Area, M.View }{
+        .{ .changes, .ChangesView }, .{ .issues, .IssuesView }, .{ .files, .FilesView }, .{ .history, .HistoryView },
+    };
+    for (areas) |area| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }) });
+        j.send(.@"area.select", .{ .area = area[0] });
+        try j.expectView(area[1]);
+        j.send(.@"branch.compare", {});
+        try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
+        const list = try j.modelOf(.CompareListFoldout);
+        try expectEqual(2, list.branches.len);
+        try expectEqualStrings("feature-x", list.branches[0].name);
+        try expectEqualStrings("topic", list.branches[1].name);
+        // A row compares and closes the list.
+        j.send(.@"compare.branch.select", .{ .branch = "topic" });
+        try j.expectStack(&.{.HistoryView});
+        try expectEqualStrings("topic", (try j.step(.@"Op.LoadCompare", .@"Git.Compare")).branch);
+    }
+}
+
+test "Compare to Branch shows the history alone where it offers no comparison" {
+    // No other branch: the history shows, without the list; the list's button says why.
+    {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.notify(.{ .status = j.status(.{ .branches = &.{"main"} }) });
+        j.send(.@"branch.compare", {});
+        try j.expectStack(&.{.HistoryView});
+        try expect(!try j.can(.@"compareList.toggle"));
+        const why = (try j.withheld(.@"compareList.toggle")).?.reason;
+        try expectEqualDeep(M.Reason{ .canCompareBranch = .noOtherBranch }, why);
+    }
+    // A branch without a commit and a detached HEAD, beside another branch: the list opens.
+    for ([_]t.Tip{ .unborn, .detached }) |tip| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        const branch = if (tip == .unborn) "orphan" else "";
+        j.notify(.{ .status = j.status(.{
+            .tip = tip,
+            .branch = branch,
+            .branches = &.{ "main", "feature-x" },
+            .commits = &.{},
+            .totalCommits = 0,
+        }) });
+        j.send(.@"branch.compare", {});
+        try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
+        try expectEqual(2, (try j.modelOf(.CompareListFoldout)).branches.len);
+    }
 }
 
 test "comparing a branch, picking a strategy and merging it" {
@@ -565,7 +625,7 @@ test "comparing a branch, picking a strategy and merging it" {
     // A week after the commits were written, a row says their date.
     try j.post(.{ .minute = .{ .milliseconds = week_after } });
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }) });
-    j.send(.@"branch.compare", {});
+    j.send(.@"area.select", .{ .area = .history });
     try j.expectView(.HistoryView);
     try expect(!try j.can(.@"compare.merge"));
     // The branches to compare with are every one but the current, as the branch list has them
@@ -3324,7 +3384,8 @@ test "History, and Compare to Branch, go back from a branch shown to the history
     try showFeature(j);
     j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"branch.compare", {});
-    try j.expectStack(&.{.HistoryView});
+    try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
+    j.send(.dismiss, {});
     model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("main", model.title);
     try expect(!j.state().history.showsBranch and try j.can(.@"compare.branch.select"));

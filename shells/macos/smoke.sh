@@ -165,8 +165,9 @@
 #                        window's least width too, the list's filter, Escape and Return, the
 #                        counts of the branches to compare with, its tabs, the strategies of the
 #                        merge, the merge, and the comparison ended from the list; Branch ›
-#                        Compare to Branch showing the History, and over it opening the list with
-#                        the focus in its filter
+#                        Compare to Branch, given in the Changes, showing the History and opening
+#                        the list over it in one press with the focus in its filter, which takes
+#                        what is typed, and Return picking a branch
 #   compare-overflow     the toolbar's button of the comparison given way to the overflow menu
 #                        beside a long repository's name in a narrow window, and back as it widens;
 #                        Compare to Branch there leaving the list closed
@@ -4253,16 +4254,16 @@ gone sidebar.worktrees
 # area; the search field alone heads the history's list.
 gone toolbar.compare
 snapshot $out/9d-compare-toolbar-changes
-# Branch › Compare to Branch shows the History; over it, it opens the list, its filter focused.
-menubar menubar.branch.compare
-wait toolbar.compare
-menu -1
+# Branch › Compare to Branch, given in the Changes, shows the History and opens the list over it in
+# one press, its filter focused; Escape closes the list and leaves the History.
 menubar menubar.branch.compare
 focused compareList.filter
 menu 3
+wait toolbar.compare
 snapshot $out/9d-compare-list-command
 key escape
 menu -1
+is toolbar.compare Compare
 select sidebar.history
 wait toolbar.compare
 is toolbar.compare Compare
@@ -4354,6 +4355,20 @@ pick compareList.end
 gone compare.behind
 wait history.count
 is toolbar.compare Compare
+# From the Changes, the command's list takes what is typed into its focused filter, and Return
+# picks the first branch shown.
+select sidebar.changes
+gone toolbar.compare
+menubar menubar.branch.compare
+focused compareList.filter
+type compareList.filter feat
+menu 2
+item compareBranch:feature
+snapshot $out/9d-compare-list-command-filtered
+key return
+menu -1
+is toolbar.compare Compare: feature
+wait compare.behind
 quit
 SCRIPT
 session

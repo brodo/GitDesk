@@ -315,7 +315,7 @@ test "the commit button and the comparison's merge say why they are not offered"
     try expectEqualStrings("Include one or more changed files to commit", try why(j, .@"commit.submit"));
 
     // No branch is compared yet, and then one whose commits the current branch has.
-    j.send(.@"branch.compare", {});
+    j.send(.@"area.select", .{ .area = .history });
     try expectEqualStrings("Choose a branch to compare first", try why(j, .@"compare.merge"));
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const behind_none: t.Compared = .{ .ahead = &.{}, .behind = &.{} };
