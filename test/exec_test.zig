@@ -7179,6 +7179,157 @@ test "an issue closed by HEAD is closed with the sha of HEAD's commit as its Fix
     try expectEqualStrings(head, after.fixedBy.?);
 }
 
+/// The issue of `id` of `read`.
+fn issueIn(read: t.Issues, id: []const u8) !t.Issue {
+    for (read.issues) |each| if (std.mem.eql(u8, each.id, id)) return each;
+    return error.TestExpectedIssue;
+}
+
+/// The message of the newest commit of the issue of `id`, as `git issue show` reads its fields.
+fn issueTip(s: *Sandbox, id: []const u8) ![]const u8 {
+    return s.git("work", &.{ "log", "-1", "--format=%B", try s.arena().print("refs/issues/{s}", .{id}) });
+}
+
+test "an issue's rank is read as git-native-issuez writes it, and none where it is not valid" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    for ((try s.call(.@"Git.Issues", repo, {})).issues) |issue| try expectEqual(null, issue.rank);
+    // A commit of the issue's history whose trailer gives it a key, as `git issue edit --rank` writes.
+    for ([_][2][]const u8{ .{ ids[0], "i" }, .{ ids[1], "i0" } }) |each| {
+        const ref = try s.arena().print("refs/issues/{s}", .{each[0]});
+        const tree = try s.revParse("work", try s.arena().print("{s}^{{tree}}", .{ref}));
+        const trailer = try s.arena().print("X-Rank: {s}", .{each[1]});
+        const commit = std.mem.trim(u8, try s.git("work", &.{
+            "commit-tree", tree, "-p", ref, "-m", "Rank", "-m", trailer,
+        }), " \r\n");
+        _ = try s.git("work", &.{ "update-ref", ref, commit });
+    }
+    const read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqualStrings("i", (try issueIn(read, ids[0])).rank.?);
+    // A key may not end in `0`.
+    try expectEqual(null, (try issueIn(read, ids[1])).rank);
+}
+
+test "an issue moved in its column is placed before or after another, or last, with keys where it needs them" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    // Of the backlog, the first state of git's config: the sub-issue, then two new ones.
+    const rows = ids[1];
+    const first = (try s.call(.@"Git.CreateIssue", repo, .{ .title = "First" })).id;
+    const second = (try s.call(.@"Git.CreateIssue", repo, .{ .title = "Second" })).id;
+    const backlog: t.IssueColumn = .{ .workflow = "backlog" };
+
+    // Before the oldest, which has no key: the moved one alone gets one.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = second, .change = .{ .move = .{
+        .to = backlog,
+        .place = .{ .before = rows },
+    } } });
+    var read = try s.call(.@"Git.Issues", repo, {});
+    const key = (try issueIn(read, second)).rank.?;
+    try expectEqual(null, (try issueIn(read, rows)).rank);
+    try expectEqual(null, (try issueIn(read, first)).rank);
+    // Its state stays as it was: none, which is the first.
+    try expect(std.mem.indexOf(u8, try issueTip(s, second), "X-Workflow-State") == null);
+    try expect(std.mem.indexOf(u8, try issueTip(s, second), try s.arena().print("X-Rank: {s}", .{key})) != null);
+
+    // After it: right below it, above those without a key.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = first, .change = .{ .move = .{
+        .to = backlog,
+        .place = .{ .after = second },
+    } } });
+    read = try s.call(.@"Git.Issues", repo, {});
+    const after = (try issueIn(read, first)).rank.?;
+    try expect(std.mem.order(u8, key, after) == .lt);
+    try expectEqual(null, (try issueIn(read, rows)).rank);
+
+    // Before it again: above it.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = first, .change = .{ .move = .{
+        .to = backlog,
+        .place = .{ .before = second },
+    } } });
+    read = try s.call(.@"Git.Issues", repo, {});
+    const before = (try issueIn(read, first)).rank.?;
+    try expect(std.mem.order(u8, before, key) == .lt);
+    try expectEqualStrings(key, (try issueIn(read, second)).rank.?);
+
+    // Last: after every key of the column.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = rows, .change = .{ .move = .{ .to = backlog, .place = .last } } });
+    read = try s.call(.@"Git.Issues", repo, {});
+    try expect(std.mem.order(u8, key, (try issueIn(read, rows)).rank.?) == .lt);
+    try expectEqualStrings("backlog", read.workflowStates[(try issueIn(read, rows)).workflow.?]);
+}
+
+test "an issue moved to another state takes its state and its place there, and one moved to done work is closed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const rows = ids[1];
+    const list = ids[0];
+    const milestone = ids[3];
+
+    // To an empty column, last: its state, and a key.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = rows, .change = .{ .move = .{
+        .to = .{ .workflow = "ready" },
+        .place = .last,
+    } } });
+    // Before it, from another state.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = list, .change = .{ .move = .{
+        .to = .{ .workflow = "ready" },
+        .place = .{ .before = rows },
+    } } });
+    var read = try s.call(.@"Git.Issues", repo, {});
+    for ([_][]const u8{ rows, list }) |id| {
+        const issue = try issueIn(read, id);
+        try expectEqualStrings("ready", read.workflowStates[issue.workflow.?]);
+        try expect(std.mem.indexOf(u8, try issueTip(s, id), "X-Workflow-State: ready") != null);
+    }
+    try expect(std.mem.order(u8, (try issueIn(read, list)).rank.?, (try issueIn(read, rows)).rank.?) == .lt);
+
+    // To done work, after the oldest done one: closed, and that one, above it, gets a key too, in
+    // the same write; the other done one, below, none.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = milestone, .change = .{ .move = .{
+        .to = .done,
+        .place = .{ .after = ids[2] },
+    } } });
+    read = try s.call(.@"Git.Issues", repo, {});
+    const closed = try issueIn(read, milestone);
+    try expectEqual(.closed, closed.state);
+    try expectEqual(null, closed.workflow);
+    const above = (try issueIn(read, ids[2])).rank.?;
+    try expect(std.mem.order(u8, above, closed.rank.?) == .lt);
+    try expectEqual(null, (try issueIn(read, ids[4])).rank);
+
+    // Out of done work: open again, in the state it goes to.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = milestone, .change = .{ .move = .{
+        .to = .{ .workflow = "in-progress" },
+        .place = .last,
+    } } });
+    read = try s.call(.@"Git.Issues", repo, {});
+    const open = try issueIn(read, milestone);
+    try expectEqual(.open, open.state);
+    try expectEqualStrings("in-progress", read.workflowStates[open.workflow.?]);
+    const tip = try issueTip(s, milestone);
+    try expect(std.mem.indexOf(u8, tip, "X-Workflow-State: in-progress") != null);
+    try expect(std.mem.indexOf(u8, tip, try s.arena().print("X-Rank: {s}", .{open.rank.?})) != null);
+
+    // A state git's config doesn't name the library refuses, in its words, and nothing is written.
+    const refused = try s.expectFailure(.@"Git.EditIssue", repo, .{ .issue = rows, .change = .{ .move = .{
+        .to = .{ .workflow = "shipped" },
+        .place = .last,
+    } } });
+    try expect(std.mem.startsWith(u8, refused, "not one of the workflow states"));
+    read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqualStrings("ready", read.workflowStates[(try issueIn(read, rows)).workflow.?]);
+}
+
 fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {
     try expectEqual(expected.len, actual.len);
     for (expected, actual) |e, a| try expectEqualStrings(e, a);

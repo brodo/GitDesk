@@ -78,10 +78,95 @@ pub fn create(comptime B: type, arena: Allocator, backend: *B, request: t.NewIss
 /// one.
 pub fn edit(comptime B: type, arena: Allocator, backend: *B, request: t.IssueEdit, head: ?[]const u8) !void {
     const h = try issuez.open(B, arena, backend);
-    _ = try h.repo.update(arena, request.issue, .{ .edit = editOf(request.change, head) }, .{});
+    switch (request.change) {
+        .move => |to| try move(B, arena, h.repo, request.issue, to),
+        else => _ = try h.repo.update(arena, request.issue, .{ .edit = editOf(request.change, head) }, .{}),
+    }
 }
 
-/// The library's edit of `change`.
+/// Moves the issue of `id` as `to` says, in one write, all or none, as git-native-issuez's board
+/// writes a card dropped in a column: closed where it goes to done work, and open again where it
+/// leaves it; its workflow state where it changes; its key, and the keys of those above it that
+/// have none. Before or after another issue, the order is that issue's column's
+/// (`Repo.reorderBeside`); last, after every other issue of the column it goes to.
+fn move(comptime B: type, arena: Allocator, repo: issuez.Repo(B), id: []const u8, to: t.IssueMove) !void {
+    const all = try repo.loadAll(arena);
+    const moved = for (all) |issue| {
+        if (!issue.deleted and std.mem.eql(u8, issue.id, id)) break issue;
+    } else return error.IssueDisappeared;
+    const columns: Columns = .{ .done = repo.doneStates(), .workflow = repo.settings.workflow_states };
+    var spec: issuez.EditSpec = .{};
+    const done = moved.state.isDone(columns.done);
+    switch (to.to) {
+        .done => if (!done) {
+            spec.state = .closed;
+        },
+        .workflow => |name| {
+            if (done) spec.state = .open;
+            // A done issue keeps the state it had for when it is open again.
+            const current = if (done) moved.workflow orelse "" else columns.workflowOf(moved);
+            if (!std.mem.eql(u8, current, name)) spec.workflow = .{ .set = name };
+        },
+    }
+    const ref = try refOf(arena, id);
+    switch (to.place) {
+        .before, .after => |anchor| _ = try repo.reorderBeside(
+            arena,
+            ref,
+            spec,
+            try refOf(arena, anchor),
+            to.place == .after,
+            .{},
+        ),
+        .last => {
+            const Placed = issuez.Repo(B).Reorder.Placed;
+            var others: std.ArrayList(LibraryIssue) = .empty;
+            for (all) |issue| {
+                if (issue.deleted or std.mem.eql(u8, issue.id, id) or !columns.holds(to.to, issue)) continue;
+                try others.append(arena, issue);
+            }
+            std.mem.sort(LibraryIssue, others.items, {}, rankLess);
+            const column = try arena.alloc(Placed, others.items.len);
+            for (column, others.items) |*placed, issue| {
+                placed.* = .{ .ref_name = try refOf(arena, issue.id), .rank = issue.rank, .expect = issue.tip };
+            }
+            _ = try repo.reorder(arena, .{ .ref_name = ref, .spec = spec, .column = column, .at = column.len }, .{});
+        },
+    }
+}
+
+/// What tells the columns of the issues apart, as git-native-issuez's board does: the states that
+/// are done besides `closed`, and the workflow states of git's config.
+const Columns = struct {
+    done: []const []const u8,
+    workflow: []const []const u8,
+
+    /// The workflow state of `issue`, which is open: its own, else the first of git's config.
+    fn workflowOf(columns: Columns, issue: LibraryIssue) []const u8 {
+        return issue.workflow orelse if (columns.workflow.len != 0) columns.workflow[0] else "";
+    }
+
+    /// Whether `issue` is in `column`.
+    fn holds(columns: Columns, column: t.IssueColumn, issue: LibraryIssue) bool {
+        const done = issue.state.isDone(columns.done);
+        return switch (column) {
+            .done => done,
+            .workflow => |name| !done and std.mem.eql(u8, columns.workflowOf(issue), name),
+        };
+    }
+};
+
+/// The order of `git issue ls --sort rank` (`Issue.rank`).
+fn rankLess(_: void, a: LibraryIssue, b: LibraryIssue) bool {
+    return issuez.order.compare(.of(a), .of(b)) == .lt;
+}
+
+/// The ref of the issue of `id`.
+fn refOf(arena: Allocator, id: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(arena, "{s}{s}", .{ issuez.engine.issue_ref_prefix, id });
+}
+
+/// The library's edit of `change`, which is no move.
 fn editOf(change: t.IssueChange, head: ?[]const u8) issuez.EditSpec {
     return switch (change) {
         .title => |title| .{ .title = title },
@@ -99,6 +184,7 @@ fn editOf(change: t.IssueChange, head: ?[]const u8) issuez.EditSpec {
             .closed => .closed,
         } },
         .closedByHead => .{ .state = .closed, .fixed_by = head },
+        .move => unreachable,
     };
 }
 
@@ -149,6 +235,7 @@ fn issuesOf(
             .parent = parentOf(projection, i),
             .blockedBy = blockers.items,
             .workflow = if (projection.workflow(i)) |state| @intCast(states.getIndex(state).?) else null,
+            .rank = issue.rank,
             .author = authorOf(issue.author),
             .assignees = try assigneesOf(arena, issue),
             .description = issue.description,

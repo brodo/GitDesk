@@ -948,7 +948,9 @@ Why: [ADR 0042](adr/index.md#0042).
   none, and its `Provider-ID`s as written. An issue is `open`, or `closed` where it is done:
   closed, or in a state the config counts as done. Its labels and its workflow state are places
   in the lists of the result, the labels by their names and the states in the config's order,
-  then those only an issue names; its milestone, its parent and its blockers are ids: the
+  then those only an issue names; its rank is its `X-Rank`, its place in the order the person
+  gave its column, as `git issue ls --sort rank` orders them: those with a key by key, then
+  those without, oldest first; its milestone, its parent and its blockers are ids: the
   milestone its own or its parent's, the parent one that is there and makes no cycle, the
   blockers those that are there. Its comments are those written as text, as the library's front
   end shows each, and not a change of a field or of the state alone. A milestone has how many of
@@ -970,7 +972,12 @@ Why: [ADR 0042](adr/index.md#0042).
   its state, closed or open again, or closed with the commit HEAD names as its `Fixed-By`
   (`closedByHead`, after a commit whose message closes it; the executor reads HEAD's sha with
   `git rev-parse`, the fake git its own, and HEAD naming none, it is closed with none)
-  (`gitdesk_issues.edit`, the library's `Repo.update`). A write runs to its end when told to
+  (`gitdesk_issues.edit`, the library's `Repo.update`), or a move to a column, a workflow state
+  or done work, placed right before or after another issue or last there, as
+  git-native-issuez's board writes a card dropped: closed where it goes to done work, open again
+  in its state where it leaves it, its workflow state where it changes, and its key with those
+  of the issues above it that have none, in one batch, all or none (`Repo.reorderBeside` in the
+  order of the other issue's column, `Repo.reorder` for the last place). A write runs to its end when told to
   stop. Where git names no one,
   the failure is `Git.Failed` with what git said, as a commit's is; what the library refuses is
   `Git.Failed` with its words ("the milestone is completed; reopen it first").

@@ -99,6 +99,12 @@ pub const Issue = struct {
     /// Its workflow state, by its place in `Issues.workflowStates`: the one it names, else the
     /// first. Null for an issue that is done.
     workflow: ?u32 = null,
+    /// Its place in the order the person gave the issues of its column, its workflow state's or
+    /// done work's, as git-native-issuez writes it (`X-Rank`): a key of digits and lowercase
+    /// letters. Null for one with none, and for one that is not valid. The order is
+    /// `git issue ls --sort rank`'s: those with a key first, by their keys' bytes, then those
+    /// without, the oldest made first; by id where two are the same.
+    rank: ?[]const u8 = null,
     /// Who wrote it, and when.
     author: Author,
     /// The e-mail addresses of the people it is assigned to, in their order, as git-native-issuez
@@ -212,6 +218,36 @@ pub const IssueChange = union(enum) {
     /// writes it: the commit just made, whose message closes it. HEAD naming none, it is closed
     /// with none.
     closedByHead,
+    /// To a workflow state or to done work, at a place in the person's order there.
+    move: IssueMove,
+};
+
+/// An issue moved to a column, a workflow state's or done work's, and placed in the order there
+/// (`Issue.rank`), as `git issue edit --workflow --before` writes it: its own change and the keys
+/// of those the place needs keys for, in one write, all or none.
+pub const IssueMove = struct {
+    to: IssueColumn,
+    place: IssuePlace,
+};
+
+/// A column of the issues: the open ones in a workflow state, or the done ones.
+pub const IssueColumn = union(enum) {
+    /// A workflow state of git's config, one of `Issues.workflowStates`, by its name. An issue that
+    /// is done is open again in it.
+    workflow: []const u8,
+    /// Done work: an issue that is open is closed.
+    done,
+};
+
+/// Where in its column's order an issue goes, among the others of the column. Those above it
+/// that have no key get keys, as the order shows them.
+pub const IssuePlace = union(enum) {
+    /// Right before the issue of this id, in the order of that issue's column.
+    before: []const u8,
+    /// Right after the issue of this id, in the order of that issue's column.
+    after: []const u8,
+    /// After every other issue of the column.
+    last,
 };
 
 /// A new description of an issue, written where it was edited as many times as `edits` says, as
