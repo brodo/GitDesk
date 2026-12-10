@@ -234,9 +234,10 @@ pub const Window = struct {
     /// The text of the filter of the list of repositories, held only where it has one. It is not
     /// saved, and stays while the window is open, as GitHub Desktop keeps it (docs/decisions.md).
     repository_filter: Held([]const u8) = .{},
-    /// What a field of the commit form held before its caret as the shell reported it last
-    /// (`commit.complete`), which the changes view's list completes; null once the list closed.
-    completing: Held(t.CompletionAt) = .{},
+    /// What a field that completes a word held before its caret as the shell reported it last
+    /// (`commit.complete`, `issue.complete`, `issue.new.complete`), with the form of its view, whose
+    /// list completes it; null once the list closed.
+    completing: Held(completions.Completing) = .{},
     /// The number of the last diff a call asked for. A diff is numbered when
     /// its step asks for it, so one asked for later has a higher number: its
     /// read began later, and what it read is newer.
@@ -625,7 +626,7 @@ pub const Window = struct {
     pub const oldestFoldedInto = fixups.oldestFoldedInto;
     pub const autosquashFolds = fixups.folds;
 
-    // ---- the word the commit form completes (app/completion.zig) ----
+    // ---- the word a field of the commit form or of an issue's text completes (app/completion.zig) ----
 
     pub const completion = completions.completion;
 

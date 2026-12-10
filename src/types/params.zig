@@ -151,20 +151,23 @@ pub const FilterOptionToggle = struct {
     filterOption: FilterOption,
 };
 
-/// A text field of the commit form that completes a word as it is typed.
-pub const CommitField = enum { summary, description };
+/// A text field that completes a word as it is typed, by its name in the form of its view: the
+/// summary and the description of the commit form, the description edited in an issue's detail
+/// and its comment, and the description of the sheet New Issue. A view takes those of its form: a
+/// field its form has not completes nothing.
+pub const CompletionField = enum { summary, description, comment };
 
-/// `commit.complete`: what a field of the commit form holds before its caret, as the shell
-/// reports it with each keystroke, which the changes view's `completion` completes the word at the
-/// end of.
+/// `commit.complete`, `issue.complete` and `issue.new.complete`: what a field of the view's form
+/// holds before its caret, as the shell reports it with each keystroke, which the view's
+/// `completion` completes the word at the end of.
 pub const CompletionAt = struct {
-    commitField: CommitField,
+    completionField: CompletionField,
     beforeCaret: []const u8,
 };
 
 /// What `Op.Complete` reads of its action: where the caret is, or nothing for the list closed.
 pub const CompletionParams = struct {
-    commitField: ?CommitField = null,
+    completionField: ?CompletionField = null,
     beforeCaret: ?[]const u8 = null,
 };
 

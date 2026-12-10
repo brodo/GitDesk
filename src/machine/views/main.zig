@@ -562,6 +562,11 @@ pub const views: []const uim.def.View = &.{
             // Comment, which writes the comment the form holds, and Close Issue, Reopen Issue on a
             // closed one.
             .{ .name = .@"issue.comment", .do = .to(.@"Op.CommentOnIssue"), .valid_form = true },
+            // What the description edited or the comment holds before its caret, with each
+            // keystroke, which the model's `completion` completes; and the list closed
+            // (docs/decisions.md).
+            .{ .name = .@"issue.complete", .do = .to(.@"Op.Complete"), .payload = t.CompletionAt },
+            .{ .name = .@"issue.completion.close", .do = .to(.@"Op.Complete") },
             .{ .name = .@"issue.close", .do = .to(.@"Op.CloseIssue"), .when = .canCloseIssue },
             .{ .name = .@"issue.reopen", .do = .to(.@"Op.ReopenIssue"), .when = .canReopenIssue },
             // A commit the detail lists as related to the issue: the history shows it selected.

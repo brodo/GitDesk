@@ -575,6 +575,7 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         .blockedBy = blocked_links.items,
         .parentPicker = picker(a, parents.items, v.parentSearch, .one),
         .blockerPicker = picker(a, blockers, v.blockedBySearch, .several),
+        .completion = Window.completion(a, app, .NewIssueDialog),
     };
 }
 
@@ -792,6 +793,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     const selected = if (area.selected.get()) |id| index.get(id) else null;
     if (selected) |place| {
         out.issue = details(a, app, read, &index, read.issues[place]);
+        out.completion = Window.completion(a, app, .IssueForm);
     } else out.placeholder = if (read.issues.len == 0) M.texts.no_issues_yet else M.texts.no_issue_selected;
     return out;
 }

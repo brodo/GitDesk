@@ -213,8 +213,12 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
         },
         // What the field held before its caret, or the list closed (docs/decisions.md).
         .@"Op.Complete" => switch (call.action) {
-            .@"commit.complete" => |at| app.completing.set(app.gpa, at),
-            .@"commit.completion.close" => app.completing.clear(),
+            .@"commit.complete" => |at| app.completing.set(app.gpa, .{ .form = .CommitMessageForm, .at = at }),
+            .@"issue.complete" => |at| app.completing.set(app.gpa, .{ .form = .IssueForm, .at = at }),
+            .@"issue.new.complete" => |at| app.completing.set(app.gpa, .{ .form = .NewIssueDialog, .at = at }),
+            .@"commit.completion.close", .@"issue.completion.close", .@"issue.new.completion.close" => {
+                app.completing.clear();
+            },
         },
         .@"Op.SetCommitOption" => app.commit_options.toggle(call.params.option),
         // Amend mode starts with the message of the commit it amends, and not where a conflict

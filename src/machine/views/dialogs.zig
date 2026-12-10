@@ -49,6 +49,10 @@ pub const views: []const uim.def.View = &.{
         .actions = &.{
             .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateIssue"), .valid_form = true },
             .{ .name = .@"dialog.cancel", .do = .back },
+            // What the description holds before its caret, with each keystroke, which the model's
+            // `completion` completes; and the list closed (docs/decisions.md).
+            .{ .name = .@"issue.new.complete", .do = .to(.@"Op.Complete"), .payload = t.CompletionAt },
+            .{ .name = .@"issue.new.completion.close", .do = .to(.@"Op.Complete") },
             activated,
         },
     },

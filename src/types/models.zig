@@ -17,7 +17,7 @@ const FilterOption = params.FilterOption;
 const Area = params.Area;
 const MaybeSha = params.MaybeSha;
 const CommitOption = params.CommitOption;
-const CommitField = params.CommitField;
+const CompletionField = params.CompletionField;
 const MergeStrategy = params.MergeStrategy;
 const LeaveOrBring = params.LeaveOrBring;
 const SettingsPane = settings.SettingsPane;
@@ -355,15 +355,16 @@ pub const ChangesModel = struct {
     completion: ?Completion = null,
 };
 
-/// What a row of the commit form's completion list stands for.
+/// What a row of a completion list stands for.
 pub const CompletionKind = enum { issue, commit, file };
 
-/// What completes the word at the caret of a field of the commit form, as the shell reported it
-/// last (`commit.complete`): after `#` an issue, after `c:` a commit of the current branch, after
-/// `\` a changed file, the word starting the text, a line, or after a space or a tab.
+/// What completes the word at the caret of a field of a view's form, as the shell reported it last
+/// (`commit.complete`, `issue.complete`, `issue.new.complete`): after `#` an issue, after `c:` a
+/// commit of the current branch, and in the commit form after `\` a changed file, the word
+/// starting the text, a line, or after a space or a tab.
 pub const Completion = struct {
     /// The field the caret is in.
-    commitField: CommitField,
+    completionField: CompletionField,
     /// The word at the end of the text before the caret, its trigger with it, which a row
     /// replaces: "#wor".
     word: []const u8,
@@ -750,6 +751,9 @@ pub const IssuesModel = struct {
     unmerged: ?[]const u8 = null,
     /// The issue selected, while the issues that were read hold it.
     issue: ?IssueDetails = null,
+    /// The list under the caret of the description edited in the detail or of its comment, of
+    /// what completes the word being typed there; null while none shows (docs/decisions.md).
+    completion: ?Completion = null,
     /// What the detail says while no issue is selected: "No issues yet" (`texts.no_issues_yet`)
     /// where the repository has none, else "No issue selected" (`texts.no_issue_selected`); null
     /// while one is, and while the issues are not read.
@@ -942,6 +946,9 @@ pub const NewIssueModel = struct {
     /// it, every one, that match `blockedBySearch`.
     parentPicker: IssuePicker,
     blockerPicker: IssuePicker,
+    /// The list under the caret of the field `description`, of what completes the word being typed
+    /// there; null while none shows (docs/decisions.md).
+    completion: ?Completion = null,
 };
 
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias

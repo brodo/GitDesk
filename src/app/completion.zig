@@ -1,20 +1,30 @@
-//! What the commit form completes as it is typed in: after a `#` an issue of the area Issues, after
-//! `c:` a commit of the current branch, after `\` a changed file, each where a word starts, as
-//! GitHub Desktop takes `#` (`issues-autocompletion-provider.tsx` of `desktop/desktop`) and Tower
-//! `c:` and `\` (docs/decisions.md). The shell reports the text of the field before its caret; the
-//! core lists what completes the word at its end, the closest first, as `fuzzy` ranks it, and
-//! what each row inserts in place of the word, its trigger with it. The functions of the window
-//! are the window's (`core.Window`), which names each.
+//! What the commit form and the fields of an issue's text complete as they are typed in: after a
+//! `#` an issue of the area Issues, after `c:` a commit of the current branch, and in the commit
+//! form after `\` a changed file, each where a word starts, as GitHub Desktop takes `#`
+//! (`issues-autocompletion-provider.tsx` of `desktop/desktop`) and Tower `c:` and `\`
+//! (docs/decisions.md). An issue's text is not about the working copy: it completes no file. The
+//! shell reports the text of the field before its caret; the core lists what completes the word at
+//! its end, the closest first, as `fuzzy` ranks it, and what each row inserts in place of the word,
+//! its trigger with it. The functions of the window are the window's (`core.Window`), which names
+//! each.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const t = core.t;
+const M = core.M;
 const must = uim.must;
 const fuzzy = @import("fuzzy.zig");
 const texts = @import("texts.zig");
 const Window = core.Window;
+
+/// What the shell reported last of a field that completes a word, and the form of the view it is
+/// in, whose model lists what completes it.
+pub const Completing = struct {
+    form: M.Form,
+    at: t.CompletionAt,
+};
 
 /// The most rows a list holds, as GitHub Desktop's `DefaultMaxHits`.
 const most = 25;
@@ -25,6 +35,12 @@ const triggers = [_]struct { []const u8, t.CompletionKind }{
     .{ "c:", .commit },
     .{ "\\", .file },
 };
+
+/// Whether a field of `form` completes a word of `kind`: the commit form every kind, the fields of
+/// an issue's text no file.
+fn takes(form: M.Form, kind: t.CompletionKind) bool {
+    return kind != .file or form == .CommitMessageForm;
+}
 
 /// The word at the end of a text, which starts with a trigger.
 const Word = struct {
@@ -47,26 +63,32 @@ fn wordAt(before: []const u8) ?Word {
     return null;
 }
 
-/// The list the commit form shows under its caret: what completes the word being typed where the
-/// shell last reported the caret. Null while none shows: the list was closed, the field no longer
-/// holds what the shell reported, as after a commit, the word starts with no trigger, or nothing
-/// completes it. Allocated in `a`.
-pub fn completion(a: Allocator, app: *const Window) ?t.Completion {
-    const at = app.completing.get() orelse return null;
-    const values = app.forms.get(.CommitMessageForm) orelse return null;
-    const text = switch (at.commitField) {
-        .summary => values.summary,
-        .description => values.description,
-    } orelse "";
-    if (!std.mem.startsWith(u8, text, at.beforeCaret)) return null;
+/// The list a field of `form` shows under its caret: what completes the word being typed where the
+/// shell last reported the caret. Null while none shows: the list was closed, the caret is in a
+/// field of another form, or of none of `form`, the field no longer holds what the shell reported,
+/// as after a commit, the word starts with no trigger the field takes, or nothing completes it.
+/// Allocated in `a`.
+pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Completion {
+    const completing = app.completing.get() orelse return null;
+    if (completing.form != form) return null;
+    const at = completing.at;
+    const values = app.forms.get(form) orelse return null;
+    const held: ?[]const u8 = switch (at.completionField) {
+        inline else => |field| if (@hasField(M.FieldsOf(form), @tagName(field)))
+            @field(values, @tagName(field))
+        else
+            return null,
+    };
+    if (!std.mem.startsWith(u8, held orelse "", at.beforeCaret)) return null;
     const word = wordAt(at.beforeCaret) orelse return null;
+    if (!takes(form, word.kind)) return null;
     const items = switch (word.kind) {
         .issue => issues(a, app, word.typed),
         .commit => commits(a, app, word.typed),
         .file => files(a, app, word.typed),
     };
     if (items.len == 0) return null;
-    return .{ .commitField = at.commitField, .word = word.whole, .items = items };
+    return .{ .completionField = at.completionField, .word = word.whole, .items = items };
 }
 
 /// A row and how close it is to what was typed.
