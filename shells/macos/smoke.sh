@@ -178,8 +178,9 @@
 #                        the keys, and the line that names those prefixes
 #   issue-completion     the list under the caret of an issue's comment, its description edited
 #                        and New Issue's description, of the issues after `#` and the commits after
-#                        `c:`, and of no changed file after `\`, and the line by each that names
-#                        the three, `@` a person's
+#                        `c:`, and of a person after `@`, by name or by the login a `[person]` of
+#                        `.gitissuez` gives, and of no changed file after `\`, and the line by
+#                        each that names the three, `@` a person's
 #   patches           a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
@@ -4671,6 +4672,11 @@ begin issue-completion
 numbers_repo
 issue="$(git issue create -l todo -m "Every number in words." "Spell every number" | sed -n 's/^Created issue //p')"
 short="$(printf %.7s "$issue")"
+# Ada, the author of everything, has a login on the mirror's forge by a `[person]`; Bob, the author
+# of the last commit, has none.
+printf '[mirror "github"]\n    url = github:ada/engine\n[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' > .gitissuez
+git add .gitissuez
+git commit -q --author "Bob Builder <bob@example.com>" -m "Add the mirror"
 older="$(git rev-parse --short=7 HEAD~1)"
 open_repo
 # The comment field, the description edited in the detail and New Issue's description each list
@@ -4678,7 +4684,9 @@ open_repo
 # the newest first, ↓ selects the older and Tab inserts it; a changed file after `\` is listed in
 # none, the list showing for `#` closing. Escape closes the list, not the edit or the sheet, and
 # ⌘Return writes the comment and saves the description while no list shows. A line by each field
-# names the three prefixes, `@` a person's, and no file.
+# names the three prefixes, `@` a person's, and no file. `@` lists the people by name, Return
+# inserting `@` and the login where the mirror's forge knows one, else the name; an address as
+# `a@b.c` lists none.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -4701,7 +4709,7 @@ key return
 gone completion.list
 expect issue.comment.field See #$short
 type issue.comment.field See #$short after c:
-rows completion.list 2
+rows completion.list 3
 key down
 key tab
 gone completion.list
@@ -4710,9 +4718,21 @@ type issue.comment.field See #spel
 rows completion.list 1
 type issue.comment.field See \\w
 gone completion.list
-type issue.comment.field See #$short after $older
+type issue.comment.field See #$short after $older, @bob
+rows completion.list 1
+snapshot $out/issue-completion-1-comment-person
+key return
+gone completion.list
+expect issue.comment.field See #$short after $older, Bob Builder
+type issue.comment.field See #$short after $older, Bob Builder and @ada
+rows completion.list 1
+key return
+gone completion.list
+expect issue.comment.field See #$short after $older, Bob Builder and @ada-l
+type issue.comment.field See #$short after $older, Bob Builder and @ada-l or a@b.c
+gone completion.list
 key cmd+return
-expect issue.comment:0.text See #$short after $older
+expect issue.comment:0.text See #$short after $older, Bob Builder and @ada-l or a@b.c
 is issue.comment.field
 click issue.description.edit
 focused issue.description.field
@@ -4732,7 +4752,7 @@ key return
 gone completion.list
 expect issue.description.field Words #$short
 type issue.description.field Words #$short after c:
-rows completion.list 2
+rows completion.list 3
 key down
 key tab
 gone completion.list
@@ -4741,10 +4761,21 @@ type issue.description.field Words #spe
 rows completion.list 1
 type issue.description.field Words \\w
 gone completion.list
-type issue.description.field Words #$short after $older
+type issue.description.field Words #$short after $older by @bob
+rows completion.list 1
+snapshot $out/issue-completion-2-description-person
+key return
+gone completion.list
+expect issue.description.field Words #$short after $older by Bob Builder
+type issue.description.field Words #$short after $older by Bob Builder, @ada
+rows completion.list 1
+key return
+gone completion.list
+type issue.description.field Words #$short after $older by Bob Builder, @ada-l or a@b.c
+gone completion.list
 key cmd+return
 gone issue.description.field
-expect issue.description Words #$short after $older
+expect issue.description Words #$short after $older by Bob Builder, @ada-l or a@b.c
 click toolbar.newIssue
 expect dialog.title New Issue
 is field:description.completionHelp.key:1 c:
@@ -4765,7 +4796,7 @@ key return
 gone completion.list
 expect field:description Like #$short
 type field:description Like #$short after c:
-rows completion.list 2
+rows completion.list 3
 key down
 key tab
 gone completion.list
@@ -4774,17 +4805,28 @@ type field:description Like #spe
 rows completion.list 1
 type field:description Like \\w
 gone completion.list
-type field:description Like #$short after $older
+type field:description Like #$short after $older by @bob
+rows completion.list 1
+snapshot $out/issue-completion-3-new-person
+key return
+gone completion.list
+expect field:description Like #$short after $older by Bob Builder
+type field:description Like #$short after $older by Bob Builder, @ada
+rows completion.list 1
+key return
+gone completion.list
+type field:description Like #$short after $older by Bob Builder, @ada-l or a@b.c
+gone completion.list
 click dialog.submit
 gone dialog.title
 quit
 SCRIPT
 session
-git issue show "$issue" --raw | grep -q "See #$short after $older"
-git issue show "$issue" --raw | grep -q "Words #$short after $older"
+git issue show "$issue" --raw | grep -q "See #$short after $older, Bob Builder and @ada-l or a@b.c"
+git issue show "$issue" --raw | grep -q "Words #$short after $older by Bob Builder, @ada-l or a@b.c"
 new="$(git issue ls -f oneline | sed -n 's/^\([0-9a-f]*\) .*Say the numbers.*/\1/p')"
 test -n "$new"
-git issue show "$new" --raw | grep -q "Like #$short after $older"
+git issue show "$new" --raw | grep -q "Like #$short after $older by Bob Builder, @ada-l or a@b.c"
 }
 
 # ---- a patch that is not applied, and an edit stop ----
