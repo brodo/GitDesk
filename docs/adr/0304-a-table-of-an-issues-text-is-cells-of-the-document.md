@@ -75,5 +75,5 @@ table is an opaque block again, and each shell draws its source.
   breaks no word and scrolls a wide table sideways, which a text table does not. Its costs: a
   selection is within one cell or takes the whole table, the find bar needs a client of the
   shell's own, and the code is some 700 lines to read a table and 450 more to edit it.
-- [ADR 0303](../0303-an-issues-text-is-a-document-read-from-markdown.md): the document this adds
+- [ADR 0303](0303-an-issues-text-is-a-document-read-from-markdown.md): the document this adds
   to, whose list of what stays source loses the table.
