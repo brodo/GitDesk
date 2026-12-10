@@ -1,7 +1,7 @@
 //! Journeys: the commit form completes a word as it is typed: an issue after `#`, a commit after
-//! `c:`, a changed file after `\`; an issue's text an issue, a commit and, after `@`, a person. The
-//! shell reports the text before the caret, and the view's model lists what completes the word, the
-//! closest first (docs/decisions.md).
+//! `c:`, a changed file after `\`; an issue's text these, a file as code, and, after `@`, a person.
+//! The shell reports the text before the caret, and the view's model lists what completes the word,
+//! the closest first (docs/decisions.md).
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -175,6 +175,8 @@ test "`c:` lists the commits of the branch, `\\` the changed files, in the descr
     try expectEqual(1, files.items.len);
     try expectEqual(t.CompletionKind.file, files.items[0].kind);
     try expectEqualStrings("notes.txt", files.items[0].insert);
+    // A commit's message is no Markdown: the path is inserted as it is.
+    try expect(!files.items[0].code);
     // A commit closes the list, and the form with it.
     j.edit(.{ .CommitMessageForm = .{ .summary = "Notes" } });
     j.send(.@"commit.submit", {});
@@ -207,7 +209,18 @@ fn typeInDetail(j: *Journey, field: t.CompletionField, text: []const u8, before:
     j.send(.@"issue.complete", .{ .completionField = field, .beforeCaret = before });
 }
 
-test "an issue's comment completes an issue after `#` and a commit after `c:`, and no file after `\\`" {
+/// Checks that `completion` lists the one changed file `notes.txt` names, as code.
+fn expectNotesAsCode(completion: ?t.Completion) !void {
+    const files = completion.?;
+    try expectEqualStrings("\\no", files.word);
+    try expectEqual(1, files.items.len);
+    try expectEqual(t.CompletionKind.file, files.items[0].kind);
+    try expectEqualStrings("notes.txt", files.items[0].insert);
+    try expect(files.items[0].code);
+    try expect(files.items[0].spaced);
+}
+
+test "an issue's comment completes an issue after `#`, a commit after `c:` and a file after `\\`" {
     const j = try issueSelected();
     defer j.destroy();
     try expectEqual(null, try listedInDetail(j));
@@ -230,11 +243,11 @@ test "an issue's comment completes an issue after `#` and a commit after `c:`, a
     // No closing word: only a commit closes an issue.
     typeInDetail(j, .comment, "See #res", "See #res");
     for ((try listedInDetail(j)).?.items) |item| try expectEqual(t.CompletionKind.issue, item.kind);
-    // A changed file: an issue's text is not about the working copy.
+    // A changed file, inserted as code; every one after the `\` alone.
     typeInDetail(j, .comment, "See \\no", "See \\no");
-    try expectEqual(null, try listedInDetail(j));
+    try expectNotesAsCode(try listedInDetail(j));
     typeInDetail(j, .comment, "See \\", "See \\");
-    try expectEqual(null, try listedInDetail(j));
+    try expectEqual(2, (try listedInDetail(j)).?.items.len);
     // A field the detail has not completes nothing.
     j.edit(.{ .IssueForm = .{ .comment = j.plain("See #") } });
     j.send(.@"issue.complete", .{ .completionField = .summary, .beforeCaret = "See #" });
@@ -247,7 +260,7 @@ test "an issue's comment completes an issue after `#` and a commit after `c:`, a
     try expectEqual(0, j.unresolved());
 }
 
-test "the description edited in an issue's detail completes an issue and a commit, and no file" {
+test "the description edited in an issue's detail completes an issue, a commit and a file" {
     const j = try issueSelected();
     defer j.destroy();
     j.send(.@"issue.text.edit", .{ .issueText = .description });
@@ -260,9 +273,9 @@ test "the description edited in an issue's detail completes an issue and a commi
     // A commit on a line of its own.
     typeInDetail(j, .description, "Fixes #4\nAfter c:a1", "Fixes #4\nAfter c:a1");
     try expectEqualStrings("a1", (try listedInDetail(j)).?.items[0].insert);
-    // No file.
+    // A file, inserted as code.
     typeInDetail(j, .description, "See \\no", "See \\no");
-    try expectEqual(null, try listedInDetail(j));
+    try expectNotesAsCode(try listedInDetail(j));
     // Of a document, the text before the caret within its block: an item of a list, in runs.
     j.edit(.{ .IssueForm = .{ .description = .{ .blocks = &.{
         .{ .kind = .paragraph, .runs = &.{.{ .text = "Why" }} },
@@ -280,6 +293,24 @@ test "the description edited in an issue's detail completes an issue and a commi
     try expectEqual(0, j.unresolved());
 }
 
+test "a path completed in a description is saved as a code span, byte for byte" {
+    const j = try issueSelected();
+    defer j.destroy();
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    j.edit(.{ .IssueForm = .{ .description = .{ .blocks = &.{
+        .{ .kind = .paragraph, .runs = &.{.{ .text = "See \\no" }} },
+    } } } });
+    j.send(.@"issue.complete", .{ .completionField = .description, .beforeCaret = "See \\no" });
+    try expectNotesAsCode(try listedInDetail(j));
+    // What the editor makes of the row: the word replaced by the path as code, and a space, after
+    // which the text goes on.
+    const runs: []const t.Run = &.{ .{ .text = "See " }, .{ .text = "notes.txt", .code = true }, .{ .text = " too" } };
+    j.edit(.{ .IssueForm = .{ .description = .{ .blocks = &.{.{ .kind = .paragraph, .runs = runs }} } } });
+    j.send(.@"issue.text.save", .{ .issueText = .description });
+    const r = (try j.request(.@"Op.EditIssue")).request;
+    try expectEqualStrings("See `notes.txt` too", r.@"Op.EditIssue".change.description.text);
+}
+
 /// What the list of the sheet New Issue holds, or null while none shows.
 fn listedInSheet(j: *Journey) !?t.Completion {
     return (try j.modelOf(.NewIssueDialog)).completion;
@@ -291,7 +322,7 @@ fn typeInSheet(j: *Journey, text: []const u8) void {
     j.send(.@"issue.new.complete", .{ .completionField = .description, .beforeCaret = text });
 }
 
-test "the description of New Issue completes an issue and a commit, and no file" {
+test "the description of New Issue completes an issue, a commit and a file" {
     const j = try Journey.start(.{ .issues = issues });
     defer j.destroy();
     j.send(.@"area.select", .{ .area = .issues });
@@ -309,11 +340,11 @@ test "the description of New Issue completes an issue and a commit, and no file"
     const commits = (try listedInSheet(j)).?;
     try expectEqual(t.CompletionKind.commit, commits.items[0].kind);
     try expectEqualStrings("b2", commits.items[0].insert);
-    // No closing word, and no file.
+    // No closing word; a file, inserted as code.
     typeInSheet(j, "See #res");
     for ((try listedInSheet(j)).?.items) |item| try expectEqual(t.CompletionKind.issue, item.kind);
     typeInSheet(j, "See \\no");
-    try expectEqual(null, try listedInSheet(j));
+    try expectNotesAsCode(try listedInSheet(j));
     // Closed, it stays closed until the next report.
     typeInSheet(j, "Blocks #");
     j.send(.@"issue.new.completion.close", {});
@@ -413,7 +444,10 @@ test "New Issue's description completes a person after `@`, and the commit form 
     try expectEqualStrings("person", detail_help.legend[detail_help.legend.len - 1].word);
     j.send(.@"issue.new.open", {});
     const sheet_help = (try j.modelOf(.NewIssueDialog)).completionHelp;
-    try expectEqualStrings("Type # to complete an issue, c: a commit or @ a person", sheet_help.sentence);
+    try expectEqualStrings(
+        "Type # to complete an issue, c: a commit, \\ a changed file or @ a person",
+        sheet_help.sentence,
+    );
     typeInSheet(j, "Asks @");
     try expectEveryone((try listedInSheet(j)).?);
     typeInSheet(j, "Asks @ada");

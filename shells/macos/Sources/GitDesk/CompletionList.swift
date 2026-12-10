@@ -1,8 +1,8 @@
 // The list under the caret of a field that completes the word being typed: an issue after `#`, a
-// commit after `c:`, and in the commit form a changed file after `\`, as the core lists them in the
-// `completion` of the view's model: the commit form's summary and description, an issue's
-// description and comment, and New Issue's description (docs/ux/macos-conventions.md, "A word
-// completed as it is typed").
+// commit after `c:`, a changed file after `\`, and in an issue's text a person after `@`, as the
+// core lists them in the `completion` of the view's model: the commit form's summary and
+// description, an issue's description and comment, and New Issue's description
+// (docs/ux/macos-conventions.md, "A word completed as it is typed").
 
 import AppKit
 import CGitDesk
@@ -110,7 +110,8 @@ final class CompletingFields {
     func show(_ completion: gd_Completion?) {
         guard let completion, let editor = editor(of: completion.completionField) else { return list.close() }
         let rows = GitDesk.list(completion.items, completion.items_len).map {
-            CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail), spaced: $0.spaced != 0)
+            CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail), spaced: $0.spaced != 0,
+                               code: $0.code != 0)
         }
         list.show(Array(rows), word: text(completion.word), in: editor)
     }
@@ -143,13 +144,15 @@ final class CompletingFields {
 /// clicked, and Escape closes it, as Xcode's completion list does.
 @MainActor
 final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    /// A row: the symbol of its kind, what it inserts and its title or summary, and whether a space
-    /// follows what it inserts.
+    /// A row: the symbol of its kind, what it inserts and its title or summary, whether a space
+    /// follows what it inserts, and whether that is code, which a rich text editor sets as a code
+    /// span.
     struct Row: Equatable {
         let kind: gd_CompletionKind
         let insert: String
         let detail: String
         let spaced: Bool
+        let code: Bool
     }
 
     private let panel: Panel
@@ -304,17 +307,31 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
     /// The word, its trigger with it, replaced by what the row inserts and a space where the core
     /// says, as GitHub Desktop inserts one: an edit of the field as typing is, which the field sends.
+    /// What is code is a code span in a rich text editor where it takes styles, the space after it
+    /// not.
     private func insert(_ row: Int) {
         guard rows.indices.contains(row), let editor else { return }
         let caret = editor.selectedRange().location
         let length = min((word as NSString).length, caret)
         let range = NSRange(location: caret - length, length: length)
-        let text = rows[row].insert + (rows[row].spaced ? " " : "")
+        let shown = rows[row]
+        let text = shown.insert + (shown.spaced ? " " : "")
         close()
-        if editor.shouldChangeText(in: range, replacementString: text) {
+        guard editor.shouldChangeText(in: range, replacementString: text) else { return }
+        if shown.code, let rich = editor as? RichTextView, rich.takesStyles, let storage = rich.textStorage {
+            var plain = rich.typingAttributes
+            plain[.richCode] = nil
+            var code = plain
+            code[.richCode] = true
+            let inserted = NSMutableAttributedString(string: shown.insert, attributes: code)
+            if shown.spaced { inserted.append(NSAttributedString(string: " ", attributes: plain)) }
+            storage.replaceCharacters(in: range, with: inserted)
+            rich.setSelectedRange(NSRange(location: range.location + inserted.length, length: 0))
+            rich.typingAttributes = plain
+        } else {
             editor.replaceCharacters(in: range, with: text)
-            editor.didChangeText()
         }
+        editor.didChangeText()
     }
 
     func numberOfRows(in _: NSTableView) -> Int {

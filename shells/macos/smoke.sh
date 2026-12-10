@@ -194,10 +194,11 @@
 #                        the keys, and the line that names those prefixes; a closing word after `#`,
 #                        then the issue, which the commit closes
 #   issue-completion    the list under the caret of an issue's comment, its description edited
-#                        and New Issue's description, of the issues after `#` and the commits after
-#                        `c:`, and of a person after `@`, by name or by the login a `[person]` of
-#                        `.gitissuez` gives, and of no changed file after `\`, and the line by
-#                        each that names the three, `@` a person's
+#                        and New Issue's description, of the issues after `#`, the commits after
+#                        `c:` and the changed files after `\`, a path inserted in the description
+#                        as a code span and saved so, and of a person after `@`, by name or by the
+#                        login a `[person]` of `.gitissuez` gives, and the line by each that names
+#                        the four, `@` a person's
 #   issue-rich-text      an issue's description read and edited as rich text, light and dark: each
 #                        block it knows drawn as it looks, HTML as its source and a table as its
 #                        cells, a link read opened, a word made bold by ⌘B and saved, its paragraph
@@ -5088,12 +5089,12 @@ older="$(git rev-parse --short=7 HEAD~1)"
 open_repo
 # The comment field, the description edited in the detail and New Issue's description each list
 # the issues after `#`, which Return inserts by `#` and the short id, and the commits after `c:`,
-# the newest first, ↓ selects the older and Tab inserts it; a changed file after `\` is listed in
-# none, the list showing for `#` closing. Escape closes the list, not the edit or the sheet, and
-# ⌘Return writes the comment and saves the description while no list shows. A line by each field
-# names the three prefixes, `@` a person's, and no file. `@` lists the people by name, Return
-# inserting `@` and the login where the mirror's forge knows one, else the name; an address as
-# `a@b.c` lists none.
+# the newest first, ↓ selects the older and Tab inserts it, and the changed files after `\`, which
+# Return inserts in the description as a code span, saved byte for byte. Escape closes the list,
+# not the edit or the sheet, and ⌘Return writes the comment and saves the description while no list
+# shows. A line by each field names the four prefixes, `@` a person's last. `@` lists the people by
+# name, Return inserting `@` and the login where the mirror's forge knows one, else the name; an
+# address as `a@b.c` lists none.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -5102,11 +5103,13 @@ select issue:$issue
 expect issue.title Spell every number
 is issue.comment.completionHelp.key:1 c:
 is issue.comment.completionHelp.word:1 commit
-is issue.comment.completionHelp.key:2 @
-is issue.comment.completionHelp.word:2 person
-gone issue.comment.completionHelp.key:3
-label issue.comment.completionHelp Type # to complete an issue, c: a commit or @ a person
-help issue.comment.completionHelp Type # to complete an issue, c: a commit or @ a person
+is issue.comment.completionHelp.key:2 \\
+is issue.comment.completionHelp.word:2 file
+is issue.comment.completionHelp.key:3 @
+is issue.comment.completionHelp.word:3 person
+gone issue.comment.completionHelp.key:4
+label issue.comment.completionHelp Type # to complete an issue, c: a commit, \\ a changed file or @ a person
+help issue.comment.completionHelp Type # to complete an issue, c: a commit, \\ a changed file or @ a person
 $(light_and_dark $out/issue-completion-0-comment-help $out/issue-completion-0-comment-help-dark)
 click issue.comment.field
 type issue.comment.field See #spell
@@ -5124,6 +5127,8 @@ expect issue.comment.field after $older
 type issue.comment.field See #spel
 rows completion.list 1
 type issue.comment.field See \\w
+rows completion.list 1
+key escape
 gone completion.list
 type issue.comment.field See #$short after $older, @bob
 rows completion.list 1
@@ -5146,8 +5151,9 @@ is issue.comment.field
 click issue.description.edit
 focused issue.description.field
 is issue.description.completionHelp.key:1 c:
-is issue.description.completionHelp.key:2 @
-gone issue.description.completionHelp.key:3
+is issue.description.completionHelp.key:2 \\
+is issue.description.completionHelp.key:3 @
+gone issue.description.completionHelp.key:4
 snapshot $out/issue-completion-2-description-help
 type issue.description.field Words #spell
 rows completion.list 1
@@ -5169,6 +5175,8 @@ expect issue.description.field after $older
 type issue.description.field Words #spe
 rows completion.list 1
 type issue.description.field Words \\w
+rows completion.list 1
+key escape
 gone completion.list
 type issue.description.field Words #$short after $older by @bob
 rows completion.list 1
@@ -5180,18 +5188,24 @@ type issue.description.field Words #$short after $older by Bob Builder, @ada
 rows completion.list 1
 key return
 gone completion.list
-type issue.description.field Words #$short after $older by Bob Builder, @ada-l or a@b.c
+type issue.description.field Words #$short after $older by Bob Builder, @ada-l or a@b.c in \\w.t
+rows completion.list 1
+snapshot $out/issue-completion-2-description-file
+key return
 gone completion.list
+richstyle issue.description.field code new.txt
+expect issue.description.field Words #$short after $older by Bob Builder, @ada-l or a@b.c in new.txt
 key cmd+return
 gone issue.description.field
 # Written from rich text, the address typed as text is escaped in the Markdown stored, so no forge
-# links it, and read as it was typed.
-expect issue.description Words #$short after $older by Bob Builder, @ada-l or a@b.c
+# links it, and read as it was typed; the path is a code span.
+expect issue.description Words #$short after $older by Bob Builder, @ada-l or a@b.c in new.txt
 click toolbar.newIssue
 expect dialog.title New Issue
 is field:description.completionHelp.key:1 c:
-is field:description.completionHelp.key:2 @
-gone field:description.completionHelp.key:3
+is field:description.completionHelp.key:2 \\
+is field:description.completionHelp.key:3 @
+gone field:description.completionHelp.key:4
 snapshot $out/issue-completion-3-new-help
 type field:title Say the numbers
 click field:description
@@ -5215,6 +5229,8 @@ expect field:description after $older
 type field:description Like #spe
 rows completion.list 1
 type field:description Like \\w
+rows completion.list 1
+key escape
 gone completion.list
 type field:description Like #$short after $older by @bob
 rows completion.list 1
@@ -5234,7 +5250,7 @@ quit
 SCRIPT
 session
 git issue show "$issue" --raw | grep -qF "See #$short after $older, Bob Builder and @ada-l or a\\@b.c"
-git issue show "$issue" --raw | grep -qF "Words #$short after $older by Bob Builder, @ada-l or a\\@b.c"
+git issue show "$issue" --raw | grep -qF "Words #$short after $older by Bob Builder, @ada-l or a\\@b.c in \`new.txt\`"
 new="$(git issue ls -f oneline | sed -n 's/^\([0-9a-f]*\) .*Say the numbers.*/\1/p')"
 test -n "$new"
 git issue show "$new" --raw | grep -qF "Like #$short after $older by Bob Builder, @ada-l or a\\@b.c"

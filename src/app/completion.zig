@@ -1,11 +1,12 @@
 //! What the commit form and the fields of an issue's text complete as they are typed in: after a
-//! `#` an issue of the area Issues, after `c:` a commit of the current branch, in the commit form
-//! after `\` a changed file, and in an issue's text after `@` a person, each where a word starts,
-//! as GitHub Desktop takes `#` and `@` (`issues-autocompletion-provider.tsx` and
-//! `user-autocompletion-provider.tsx` of `desktop/desktop`) and Tower `c:` and `\`
-//! (docs/decisions.md). An issue's text is not about the working copy: it completes no file; a
-//! person is mentioned in an issue's text, whose `@login` git-native-issuez mirrors, and not in a
-//! commit's message, where GitHub Desktop's commit form lists people too. The commit form lists
+//! `#` an issue of the area Issues, after `c:` a commit of the current branch, after `\` a changed
+//! file, and in an issue's text after `@` a person, each where a word starts, as GitHub Desktop
+//! takes `#` and `@` (`issues-autocompletion-provider.tsx` and `user-autocompletion-provider.tsx`
+//! of `desktop/desktop`) and Tower `c:` and `\` (docs/decisions.md). A path is inserted in an
+//! issue's text as a code span, which its Markdown keeps byte for byte, whatever spaces, `_` or
+//! `*` the path holds, and in a commit's message, which is no Markdown, as it is. A person is
+//! mentioned in an issue's text, whose `@login` git-native-issuez mirrors, and not in a commit's
+//! message, where GitHub Desktop's commit form lists people too. The commit form lists
 //! the closing words Tower completes, "Closes #", before the issues after a `#` that starts one. The
 //! shell reports the text of the field before its caret, of an issue's text, a document, the text
 //! before it within its block; the core lists what completes the word at
@@ -44,11 +45,11 @@ const triggers = [_]struct { []const u8, t.CompletionKind }{
 };
 
 /// Whether a field of `form` completes a word of `kind`: the commit form no person, the fields of an
-/// issue's text no file.
+/// issue's text no closing word.
 fn takes(form: M.Form, kind: t.CompletionKind) bool {
     return switch (kind) {
-        .issue, .commit => true,
-        .file, .keyword => form == .CommitMessageForm,
+        .issue, .commit, .file => true,
+        .keyword => form == .CommitMessageForm,
         .person => form != .CommitMessageForm,
     };
 }
@@ -119,7 +120,7 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
             issues(a, app, word.typed),
         ) else issues(a, app, word.typed),
         .commit => commits(a, app, word.typed),
-        .file => files(a, app, word.typed),
+        .file => files(a, app, word.typed, form != .CommitMessageForm),
         .person => people(a, app, word.typed),
         .keyword => unreachable,
     };
@@ -243,12 +244,13 @@ fn commits(a: Allocator, app: *const Window, typed: []const u8) []const t.Comple
 }
 
 /// The changed files of the working tree, in the list's order, by what is typed: the path as
-/// `fuzzy` ranks it. Each inserts its path.
-fn files(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
+/// `fuzzy` ranks it. Each inserts its path, as code where `code`.
+fn files(a: Allocator, app: *const Window, typed: []const u8, code: bool) []const t.CompletionItem {
     var ranked: std.ArrayList(Ranked) = .empty;
     for (app.st().changes) |change| {
         const score = fuzzy.score(change.path, typed) orelse continue;
-        must(ranked.append(a, .{ .score = score, .item = .{ .kind = .file, .insert = change.path, .detail = "" } }));
+        const item: t.CompletionItem = .{ .kind = .file, .insert = change.path, .detail = "", .code = code };
+        must(ranked.append(a, .{ .score = score, .item = item }));
     }
     return closest(a, ranked.items);
 }
@@ -321,7 +323,7 @@ fn add(a: Allocator, by_email: *std.StringArrayHashMapUnmanaged(Person), name: [
     if (entry.value_ptr.name.len == 0) entry.value_ptr.name = name;
 }
 
-test "the commit form names every prefix but a person's, an issue's text every one but a file's" {
+test "the commit form names every prefix but a person's, an issue's text every one" {
     const expectEqualStrings = std.testing.expectEqualStrings;
     const commit = help(.CommitMessageForm);
     try std.testing.expectEqual(3, commit.legend.len);
@@ -332,13 +334,18 @@ test "the commit form names every prefix but a person's, an issue's text every o
         commit.sentence,
     );
     for ([_]t.CompletionHelp{ help(.IssueForm), help(.NewIssueDialog) }) |issue| {
-        try std.testing.expectEqual(3, issue.legend.len);
+        try std.testing.expectEqual(4, issue.legend.len);
         try expectEqualStrings("#", issue.legend[0].prefix);
         try expectEqualStrings("c:", issue.legend[1].prefix);
         try expectEqualStrings("commit", issue.legend[1].word);
-        try expectEqualStrings("@", issue.legend[2].prefix);
-        try expectEqualStrings("person", issue.legend[2].word);
-        try expectEqualStrings("Type # to complete an issue, c: a commit or @ a person", issue.sentence);
+        try expectEqualStrings("\\", issue.legend[2].prefix);
+        try expectEqualStrings("file", issue.legend[2].word);
+        try expectEqualStrings("@", issue.legend[3].prefix);
+        try expectEqualStrings("person", issue.legend[3].word);
+        try expectEqualStrings(
+            "Type # to complete an issue, c: a commit, \\ a changed file or @ a person",
+            issue.sentence,
+        );
     }
 }
 

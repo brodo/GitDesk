@@ -399,7 +399,7 @@ pub const Completion = struct {
 pub const CompletionItem = struct {
     kind: CompletionKind,
     /// What the row inserts in place of the word: an issue as a commit's message links it ("#40",
-    /// "gh#40", "#2c41cac"), a commit's short sha, a file's path, a person's login on the default
+    /// "gh#40", "#2c41cac"), a commit's short sha, a changed file's path, a person's login on the default
     /// mirror's forge ("@ada"), else their name, else their e-mail address, a closing word and its
     /// `#` ("Closes #").
     insert: []const u8,
@@ -411,6 +411,9 @@ pub const CompletionItem = struct {
     /// Whether a space follows what the row inserts: none after a closing word, so that the list of
     /// the issues opens at once after its `#`.
     spaced: bool = true,
+    /// Whether what the row inserts is code: a path in an issue's text, which the editor sets as a
+    /// code span, the Markdown keeps byte for byte, whatever spaces or markup the path holds.
+    code: bool = false,
 };
 
 pub const CommitList = struct {
@@ -816,7 +819,7 @@ pub const IssuesModel = struct {
     /// what completes the word being typed there; null while none shows (docs/decisions.md).
     completion: ?Completion = null,
     /// What the description edited and the comment field say of the prefixes they complete: an
-    /// issue, a commit and a person, no file.
+    /// issue, a commit, a changed file and a person.
     completionHelp: CompletionHelp,
     /// What the detail says while no issue is selected: "No issues yet" (`texts.no_issues_yet`)
     /// where the repository has none, else "No issue selected" (`texts.no_issue_selected`); null
@@ -1075,8 +1078,8 @@ pub const NewIssueModel = struct {
     /// The list under the caret of the field `description`, of what completes the word being typed
     /// there; null while none shows (docs/decisions.md).
     completion: ?Completion = null,
-    /// What the field `description` says of the prefixes it completes: an issue, a commit and a
-    /// person, no file.
+    /// What the field `description` says of the prefixes it completes: an issue, a commit, a
+    /// changed file and a person.
     completionHelp: CompletionHelp,
 };
 

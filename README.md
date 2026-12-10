@@ -254,10 +254,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   Closes, Fixes or Resolves right before an open issue's reference (`Closes #40`,
   `fixes: gh#40`) closes that issue once it is made, with it as its Fixed-By, and one that only
   mentions an issue closes nothing; New Issue's description, the description edited and the
-  comment complete an issue after `#` and a commit after `c:` as the commit form does, and a
-  person after `@`, whom the issues and the history name, by their login on the default
-  mirror's forge where `.gitissuez` or a noreply address gives one, else by name, and no changed
-  file, a line by each naming those three prefixes; a description another edited since the
+  comment complete an issue after `#`, a commit after `c:` and a changed file after `\` as the
+  commit form does, the file's path as a code span, and a person after `@`, whom the issues and
+  the history name, by their login on the default mirror's forge where `.gitissuez` or a noreply
+  address gives one, else by name, a line by each naming those four prefixes; a description another edited since the
   edit began is not written over, and the detail shows it as it is now while the field keeps
   the text typed; a fetch, the background's too, a pull and a push sync the
   issues with their remote after them, and where that fails the fetch, the pull or the push is

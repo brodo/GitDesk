@@ -427,6 +427,19 @@ test "what would read as markup is escaped" {
     try f.expect(&code, "", "`` `a` `` `  b  ` `   `");
 }
 
+test "a path as plain text is escaped, as a code span written byte for byte" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const path = "docs/my notes/_draft_*v2*.md";
+    const plain = [_]Block{.{ .kind = .paragraph, .runs = try f.plain(path) }};
+    try f.expect(&plain, "", "docs/my notes/\\_draft\\_\\*v2\\*.md");
+    const code = [_]Block{.{ .kind = .paragraph, .runs = try f.runs(&.{
+        .{ .text = "See " },
+        .{ .text = path, .code = true },
+    }) }};
+    try f.expect(&code, "", "See `docs/my notes/_draft_*v2*.md`");
+}
+
 test "a space at an edge of emphasis is written outside it" {
     var f: Fixture = .init();
     defer f.deinit();

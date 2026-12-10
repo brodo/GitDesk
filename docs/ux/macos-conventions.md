@@ -995,9 +995,9 @@ While the core withholds the field's pick, the button is dimmed and opens nothin
 GitDesk: the commit form's summary and description complete an issue after `#`, a commit after
 `c:` and a changed file after `\`, each at the start of the text, a line or after a space, as
 GitHub Desktop and Tower take them (docs/decisions.md). An issue's text, New Issue's description,
-the description edited in an issue's detail and its comment field, completes an issue and a
-commit the same way, and a person after `@`, and no changed file, as it is not about the working
-copy. In the commit form, a `#` and two letters or more of a closing word list the word first,
+the description edited in an issue's detail and its comment field, completes an issue, a commit
+and a changed file the same way, the file as a code span, and a person after `@`. In the commit
+form, a `#` and two letters or more of a closing word list the word first,
 `Closes #`, `Fixes #` or `Resolves #`, before the issues; a word typed without the `#` lists
 nothing, so a summary that starts "Fix the build" keeps Return and Tab. The core reports what to
 list as people
@@ -1016,7 +1016,8 @@ draws its selection, though the panel is never key, its corners rounded inside t
 menu's item under the pointer; ↓ and ↑ move the selection from the field, Return and Tab insert
 the row selected, a click inserts the row clicked, and the text typed since the trigger, the
 trigger with it, is replaced by what the row inserts and a space, none after a closing word's
-`#`, so the issues list at once. Escape, a click elsewhere, the
+`#`, so the issues list at once; a file's path is set in the rich text editor as code, as Format ›
+Font › Code sets it, the space after it plain. Escape, a click elsewhere, the
 field losing the focus and a caret moved without typing close the list; it closes by itself while
 nothing matches. Return, Tab and Escape act on the field as ever while no list shows: Escape in
 New Issue's description closes the list first, and the sheet once none shows, and in the
@@ -1026,7 +1027,7 @@ and writes the comment, does so while the list shows too, as the list takes no k
 Each field says the prefixes it takes in a line of help by it, always in sight, as a placeholder
 would vanish as the prefix is typed and a help button is for the app's help: the core's legend,
 each prefix with what it completes, `#` issue, `c:` commit and `\` file in the commit form, `#`
-issue, `c:` commit and `@` person by an issue's text, as many entries as the core gives. The pages show keys
+issue, `c:` commit, `\` file and `@` person by an issue's text, as many entries as the core gives. The pages show keys
 only as the symbols of a menu's shortcut, and say nothing of a key drawn in a text; the line
 draws each prefix as a key, as keys are shown in help text: the prefix in the small monospaced
 system font, in a rounded box of the system's quaternary fill with a hairline border of the
