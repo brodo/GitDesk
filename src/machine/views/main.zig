@@ -201,6 +201,8 @@ pub const views: []const uim.def.View = &.{
                 .when = .canCompareBranch,
                 .payload = t.Branch,
             },
+            // The list of the branches to compare with, which picks one.
+            .{ .name = .@"compareList.toggle", .do = .to(.CompareListFoldout), .when = .canCompareBranch },
             .{ .name = .@"compare.clear", .do = .to(.@"Op.LoadCompare"), .when = .comparing },
             .{ .name = .@"compare.tab.behind", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
             .{ .name = .@"compare.tab.ahead", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },

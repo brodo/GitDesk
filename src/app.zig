@@ -234,6 +234,9 @@ pub const Window = struct {
     /// The text of the filter of the list of repositories, held only where it has one. It is not
     /// saved, and stays while the window is open, as GitHub Desktop keeps it (docs/decisions.md).
     repository_filter: Held([]const u8) = .{},
+    /// The text of the filter of the branches to compare with, held only where it has one, kept
+    /// unsaved while the window is open, as that of the repositories is.
+    compare_filter: Held([]const u8) = .{},
     /// What a field that completes a word held before its caret as the shell reported it last
     /// (`commit.complete`, `issue.complete`, `issue.new.complete`), with the form of its view, whose
     /// list completes it; null once the list closed.
@@ -361,6 +364,7 @@ pub const Window = struct {
         };
         if (app.filter.text.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
         if (app.repository_filter.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
+        if (app.compare_filter.get()) |text| Always.at(.filter_text_held_only_with_text, text.len != 0);
         Always.at(.commit_message_open, app.forms.get(.CommitMessageForm) != null);
     }
 
@@ -403,6 +407,7 @@ pub const Window = struct {
         app.selection.description = .{};
         app.filter.text.clear();
         app.repository_filter.clear();
+        app.compare_filter.clear();
         app.completing.clear();
         app.history.commits.deinit(app.gpa);
         app.history.compare_branch.clear();

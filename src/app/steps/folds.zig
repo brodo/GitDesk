@@ -211,6 +211,10 @@ pub fn finished(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) v
             const text = call.action.@"repositoryList.filter".filter;
             if (text.len == 0) app.repository_filter.clear() else app.repository_filter.set(app.gpa, text);
         },
+        .@"Op.FilterCompareBranches" => {
+            const text = call.action.@"compareList.filter".filter;
+            if (text.len == 0) app.compare_filter.clear() else app.compare_filter.set(app.gpa, text);
+        },
         // What the field held before its caret, or the list closed (docs/decisions.md).
         .@"Op.Complete" => switch (call.action) {
             .@"commit.complete" => |at| app.completing.set(app.gpa, .{ .form = .CommitMessageForm, .at = at }),

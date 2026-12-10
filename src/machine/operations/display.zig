@@ -203,8 +203,8 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // Compute ahead/behind commit lists against the compare branch, or clear them. A name typed
-    // into the field that no branch to compare with has compares nothing, and says nothing.
+    // Compute ahead/behind commit lists against the compare branch, or clear them. A name that no
+    // branch to compare with has compares nothing, and says nothing.
     .{
         .name = .@"Op.LoadCompare",
         .then = .stay,
@@ -249,6 +249,9 @@ pub const operations: []const uim.def.Operation = &.{
     // Set the text of the filter of the list of repositories, which the window keeps, unsaved,
     // while it is open.
     .{ .name = .@"Op.FilterRepositories", .then = .stay, .mode = .concurrent },
+    // Set the text of the filter of the branches to compare with, which the window keeps, unsaved,
+    // while it is open.
+    .{ .name = .@"Op.FilterCompareBranches", .then = .stay, .mode = .concurrent },
     // Hold what a field of the commit form, of an issue's detail or of the sheet New Issue has
     // before its caret, which the list of its view completes the word at the end of, or close the
     // list.

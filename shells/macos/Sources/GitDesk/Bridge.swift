@@ -136,6 +136,7 @@ extension gd_Worktree: TextPayload { init(_ text: UnsafePointer<CChar>) { self.i
 extension gd_Commit: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(sha: text) } }
 extension gd_ChangesFilter: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(filter: text) } }
 extension gd_RepositoryFilter: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(filter: text) } }
+extension gd_CompareFilter: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(filter: text) } }
 extension gd_IssueChoice: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(issue: text) } }
 extension gd_IssueSearch: TextPayload { init(_ text: UnsafePointer<CChar>) { self.init(search: text) } }
 /// The URL the command line tool sent.

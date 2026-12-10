@@ -109,6 +109,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.ChangesModel => changes(a, app, running),
         t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => repositoryList(a, app),
+        t.CompareListModel => compareList(a, app),
         t.ConflictsModel => conflicts(a, app),
         t.BranchesReviewModel => dialogs.branchesReview(a, app),
         t.AboutModel => .{ .name = texts.about_name, .version = texts.about_version },
@@ -851,7 +852,7 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
         .compareBranch = h.compare_branch.get(),
         .tab = h.tab,
         .branches = others,
-        .placeholder = if (others.len != 0) texts.select_branch_to_compare else texts.no_branches_to_compare,
+        .title = texts.compareTitle(a, compared),
         .aheadLabel = if (compared != null) texts.compareTab(a, .ahead, ahead.len) else null,
         .behindLabel = if (compared != null) texts.compareTab(a, .behind, behind.len) else null,
         .empty = if (compared) |branch| (if (empty) texts.compareEmpty(a, h.tab, branch) else null) else null,
@@ -862,6 +863,38 @@ fn comparison(a: Allocator, app: *const Window) t.Compare {
         else
             null) else null,
         .mergePreview = if (foreseen) |said| said.preview else null,
+    };
+}
+
+/// The list of the branches to compare with as its filter shows them: every one but the current in
+/// the status's order while it has no text, else those whose name it matches as `fuzzy` ranks them,
+/// the closest first and those as close in that order, as GitHub Desktop's list of branches filters
+/// them.
+fn compareList(a: Allocator, app: *const Window) t.CompareListModel {
+    const h = &app.history;
+    const text = forms.trimmed(app.compare_filter.get());
+    const Ranked = struct {
+        score: fuzzy.Score,
+        item: t.BranchItem,
+
+        fn closer(_: void, x: @This(), y: @This()) bool {
+            return x.score.closer(y.score);
+        }
+    };
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (branches(a, app, app.st().branch)) |item| {
+        const score = fuzzy.score(item.name, text) orelse continue;
+        must(ranked.append(a, .{ .score = score, .item = item }));
+    }
+    // Stable: those as close as each other stay in the status's order.
+    std.mem.sort(Ranked, ranked.items, {}, Ranked.closer);
+    const shown = must(a.alloc(t.BranchItem, ranked.items.len));
+    for (shown, ranked.items) |*item, r| item.* = r.item;
+    return .{
+        .branches = shown,
+        .compared = if (h.comparing) h.compare_branch.get() else null,
+        .filter = app.compare_filter.get() orelse "",
+        .noneFound = text.len != 0 and shown.len == 0,
     };
 }
 

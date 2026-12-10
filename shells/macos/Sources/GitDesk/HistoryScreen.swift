@@ -2,9 +2,9 @@
 // header that names it and counts them, newest first, loaded a page at a time, of which the user
 // selects one or several; beside them the selected commit's details, the files
 // of the selected commits and the diff of the file picked. Over the commits the search field,
-// whose text lists the commits of the whole history it finds, and the field that compares the
-// branch with another: while a comparison is shown, its tabs, the commits of the
-// tab shown, and under them a bar of glass with the button that merges the compared branch.
+// whose text lists the commits of the whole history it finds. While a comparison, which the
+// toolbar's field picks, is shown: its tabs, the commits of the tab shown, and under them a bar of
+// glass with the button that merges the compared branch.
 // While the list holds the commits that changed a file, a bar names the file, with the button
 // Show All Commits; one commit selected shows that file's diff alone.
 // While commits are moved by the keyboard, the hint over the commits with its buttons, the place
@@ -197,13 +197,13 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.files.scroll.automaticallyAdjustsContentInsets = false
         files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        // The list: the search, the field that compares, the file whose history it is, the count of
-        // the commits or the tabs of a comparison, the hint of a move, over the commits, which run
-        // under the bar of the merge while a comparison is shown.
+        // The list: the search, the file whose history it is, the count of the commits or the tabs
+        // of a comparison, the hint of a move, over the commits, which run under the bar of the
+        // merge while a comparison is shown. The button that compares is the toolbar's.
         let left = listPane
         let searchBar = row([search], spacing: 6)
         searchBar.edgeInsets = NSEdgeInsets(top: 8, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        let stack = column([searchBar, comparison.field, fileBar, behindBar, countHeader, comparison.tabs, moveBar,
+        let stack = column([searchBar, fileBar, behindBar, countHeader, comparison.tabs, moveBar,
                             scroll], spacing: 0)
         moveBar.isHidden = true
         fileBar.isHidden = true

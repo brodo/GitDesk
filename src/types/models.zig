@@ -438,9 +438,10 @@ pub const Compare = struct {
     tab: CompareTab,
     /// The branches to compare with, every one but the current, as the branch list has them.
     branches: []const BranchItem = &.{},
-    /// What the field that picks a branch says while none is picked: "Select Branch to Compare…",
-    /// or "No Branches to Compare" where there is no other branch.
-    placeholder: []const u8 = "",
+    /// The title of the button that opens the list of the branches to compare with
+    /// (`compareList.toggle`): "Compare: topic" while the branch `topic` is compared, "Compare"
+    /// while none is.
+    title: []const u8 = "",
     /// The tabs, with their counts: "Ahead (1)", "Behind (2)"; null while nothing is compared.
     aheadLabel: ?[]const u8 = null,
     behindLabel: ?[]const u8 = null,
@@ -457,6 +458,21 @@ pub const Compare = struct {
     /// What git foresees of it, which the symbol before `mergeStatus` shows; null where it
     /// foresees nothing.
     mergePreview: ?MergePreview = null,
+};
+
+/// The view model of the list of the branches to compare with, which the history's button of the
+/// comparison opens (`compareList.toggle`).
+pub const CompareListModel = struct {
+    /// The branches to compare with the filter shows: every one but the current while it has no
+    /// text, else those whose name it matches, the closest first.
+    branches: []const BranchItem = &.{},
+    /// The branch compared, while one is.
+    compared: ?[]const u8 = null,
+    /// The text of the filter, which `compareList.filter` sets; empty for none.
+    filter: []const u8 = "",
+    /// The filter has a text that matches no branch: the list says so in the machine's words,
+    /// "Sorry, I can't find that branch" (`texts.no_branch_found`).
+    noneFound: bool = false,
 };
 
 /// What git foresees of a merge or a rebase of a branch picked, before it starts, as GitHub

@@ -115,7 +115,7 @@ enum Menus {
     /// stash, a file of the area Files, a commit, a branch, a remote, a remote's branch, a worktree,
     /// a submodule, an entry of the reflog and the gutter and the text of a diff, the remote's menu, the
     /// strategies of the merge of a comparison, the options of the next commit, the commit
-    /// templates, and the list of repositories.
+    /// templates, the list of repositories and the list of the branches to compare with.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_StashFileContextMenu,
          GD_VIEW_TreeFileContextMenu, GD_VIEW_CommitContextMenu,
@@ -123,7 +123,7 @@ enum Menus {
          GD_VIEW_WorktreeContextMenu, GD_VIEW_SubmoduleContextMenu, GD_VIEW_ReflogEntryContextMenu,
          GD_VIEW_DiffGutterContextMenu, GD_VIEW_DiffTextContextMenu,
          GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
-         GD_VIEW_CommitTemplatesMenu, GD_VIEW_RepositoryListFoldout].contains(view)
+         GD_VIEW_CommitTemplatesMenu, GD_VIEW_RepositoryListFoldout, GD_VIEW_CompareListFoldout].contains(view)
     }
 
     /// A menu of a view, and whether the user chose one of its items.
@@ -146,10 +146,10 @@ enum Menus {
         }
 
         /// Adds an item with the title `title` that runs `send`, if `shown` offers `action`; with
-        /// `subtitle` under it. Where `dims`, an item whose action is not offered is there and
-        /// dimmed, as the guidelines let Copy be.
+        /// `subtitle` under it and `badge` at its trailing end. Where `dims`, an item whose action is
+        /// not offered is there and dimmed, as the guidelines let Copy be.
         func add(_ title: String, id: String, action: gd_action_id, in shown: Shown, on: Bool = false,
-                 subtitle: String? = nil, dims: Bool = false, send: @escaping () -> Void) {
+                 subtitle: String? = nil, badge: String? = nil, dims: Bool = false, send: @escaping () -> Void) {
             guard shown.can(action) || dims else { return }
             let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
             item.target = self
@@ -159,6 +159,7 @@ enum Menus {
             item.explain(action, in: shown)
             item.state = on ? .on : .off
             item.subtitle = subtitle
+            item.badge = badge.map { NSMenuItemBadge(string: $0) }
             sends.append(send)
             menu.addItem(item)
         }
@@ -391,12 +392,20 @@ enum Menus {
         } else if let model = gd_model_RepositoryListFoldout(top)?.pointee {
             // The filter at the top, over the repositories it shows, which follow each keystroke
             // while the menu is open.
-            let filter = RepositoryFilter(core: core, open: open, text: text(model.filter))
-            filter.field.isEnabled = shown.can(GD_ACTION_repositoryList_filter)
-            open.menu.addItem(filter.item)
-            open.opened = { filter.focus() }
-            open.refresh = { [unowned open] shown in repositoryItems(open, filter: filter, shown: shown, core: core) }
-            repositoryItems(open, filter: filter, shown: shown, core: core)
+            let filter = MenuFilter(open: open, text: text(model.filter), id: "repositoryList.filter") { typed in
+                core.send(typed, gd_send_repositoryList_filter)
+            }
+            filter.show(GD_ACTION_repositoryList_filter, in: shown) { [unowned open] shown in
+                repositoryItems(open, filter: filter, shown: shown, core: core)
+            }
+        } else if let model = gd_model_CompareListFoldout(top)?.pointee {
+            // The same: the filter over the branches it shows.
+            let filter = MenuFilter(open: open, text: text(model.filter), id: "compareList.filter") { typed in
+                core.send(typed, gd_send_compareList_filter)
+            }
+            filter.show(GD_ACTION_compareList_filter, in: shown) { [unowned open] shown in
+                compareItems(open, filter: filter, shown: shown, core: core)
+            }
         } else if shown.view == GD_VIEW_WorktreeContextMenu {
             // Switching to the worktree, absent on the one open; removing it and showing its folder.
             open.add(GD_TEXT_switch_to_worktree, id: "menu.switchWorktree", action: GD_ACTION_worktree_switch,
@@ -469,7 +478,7 @@ enum Menus {
     /// the one open checked, or the core's sentence while it shows none; after them, a group that
     /// adds one, as GitHub Desktop's Add button under its list offers, in its order and in the
     /// File menu's words (docs/decisions.md).
-    private static func repositoryItems(_ open: Open, filter: RepositoryFilter, shown: Shown, core: Core) {
+    private static func repositoryItems(_ open: Open, filter: MenuFilter, shown: Shown, core: Core) {
         guard let model = gd_model_RepositoryListFoldout(shown.top)?.pointee else { return }
         open.removeItems(after: filter.item)
         let current = optional(model.has_current, model.current)
@@ -509,7 +518,7 @@ enum Menus {
     }
 
     /// The rows of the repositories of one section of the list, each with its alternate.
-    private static func repositoryRows(_ open: Open, filter: RepositoryFilter, section: gd_RepositorySection,
+    private static func repositoryRows(_ open: Open, filter: MenuFilter, section: gd_RepositorySection,
                                        current: String?, shown: Shown, core: Core) {
         for repository in list(section.repositories, section.repositories_len) {
             let path = text(repository.path)
@@ -526,6 +535,36 @@ enum Menus {
                 core.send(path, gd_send_repository_openInNewWindow)
             }
         }
+    }
+
+    /// The items of the list of the branches to compare with under its filter, drawn again from each
+    /// event while the list is open: the branches the filter shows by name, their counts against the
+    /// current branch as each one's badge, as GitHub Desktop's rows have them, the one compared
+    /// checked, or the core's sentence while it shows none; after a separator End Comparison while a
+    /// comparison is shown. A row and End Comparison send the history's actions, which close the
+    /// list first.
+    private static func compareItems(_ open: Open, filter: MenuFilter, shown: Shown, core: Core) {
+        guard let model = gd_model_CompareListFoldout(shown.top)?.pointee else { return }
+        let history = shown.drawing(shown.main)
+        open.removeItems(after: filter.item)
+        let compared = optional(model.has_compared, model.compared)
+        filter.first = nil
+        for branch in list(model.branches, model.branches_len) {
+            let name = text(branch.name)
+            if filter.first == nil, history.can(GD_ACTION_compare_branch_select) {
+                filter.first = { core.send(name, gd_send_compare_branch_select) }
+            }
+            open.add(name, id: "compareBranch:\(name)", action: GD_ACTION_compare_branch_select, in: history,
+                     on: name == compared, badge: optional(branch.has_badge, branch.badge)) {
+                core.send(name, gd_send_compare_branch_select)
+            }
+        }
+        if model.noneFound != 0 { open.note(GD_TEXT_no_branch_found, id: "compareList.noneFound") }
+        open.separate()
+        open.add(GD_TEXT_end_comparison_item, id: "compareList.end", action: GD_ACTION_compare_clear, in: history) {
+            core.send(gd_send_compare_clear)
+        }
+        open.trim()
     }
 
     private static func undoable(summary: String, description: String, core: Core) {
@@ -635,28 +674,31 @@ final class ParentPick: NSObject {
     }
 }
 
-/// The filter at the top of the list of repositories: a search field in an item of its own, with
-/// the core's placeholder "Filter", which takes the focus as the list opens, its text selected, as
-/// GitHub Desktop's does. It sends `repositoryList.filter` at each keystroke, and Return picks the
-/// first repository the list shows while it has a text, as GitHub Desktop's Enter does
-/// (docs/decisions.md).
+/// The filter at the top of a list a menu shows, the repositories' or the branches' to compare
+/// with: a search field in an item of its own, with the core's placeholder "Filter", which takes
+/// the focus as the list opens, its text selected, as GitHub Desktop's does. It sends its text at
+/// each keystroke, the list's items under it are drawn again from each event while the menu is
+/// open, and Return picks the first row the list shows while it has a text, as GitHub Desktop's
+/// Enter does (docs/decisions.md).
 @MainActor
-final class RepositoryFilter: NSObject, NSSearchFieldDelegate {
+final class MenuFilter: NSObject, NSSearchFieldDelegate {
     let field = NSSearchField()
     let item = NSMenuItem()
-    /// Picks the first repository the list shows; nil while it shows none.
+    /// Picks the first row the list shows; nil while it shows none.
     var first: (() -> Void)?
-    private let core: Core
     private unowned let open: Menus.Open
+    private let sends: (String) -> Void
     private var sent: String
 
-    init(core: Core, open: Menus.Open, text: String) {
-        self.core = core
+    /// The filter of the menu `open`, with the text `text`, whose field has the identifier `id`;
+    /// `sends` sends a text typed.
+    init(open: Menus.Open, text: String, id: String, sends: @escaping (String) -> Void) {
         self.open = open
+        self.sends = sends
         sent = text
         super.init()
         field.placeholderString = GD_TEXT_filter
-        field.setAccessibilityIdentifier("repositoryList.filter")
+        field.setAccessibilityIdentifier(id)
         field.stringValue = text
         field.sendsSearchStringImmediately = true
         field.delegate = self
@@ -673,7 +715,19 @@ final class RepositoryFilter: NSObject, NSSearchFieldDelegate {
         ])
         box.autoresizingMask = .width
         item.view = box
-        item.identifier = NSUserInterfaceItemIdentifier("repositoryList.filterItem")
+        item.identifier = NSUserInterfaceItemIdentifier("\(id)Item")
+    }
+
+    /// Puts the filter at the top of the menu, enabled while `shown` offers `action`, with the rows
+    /// `rows` draws under it from this event and from each while the menu is open; it takes the
+    /// focus as the menu opens.
+    func show(_ action: gd_action_id, in shown: Shown, rows: @escaping (Shown) -> Void) {
+        field.isEnabled = shown.can(action)
+        open.menu.addItem(item)
+        // The menu keeps the filter, which keeps the menu unowned.
+        open.opened = { self.focus() }
+        open.refresh = rows
+        rows(shown)
     }
 
     /// The field takes the focus, its text selected, once the menu's window shows.
@@ -694,7 +748,7 @@ final class RepositoryFilter: NSObject, NSSearchFieldDelegate {
         send()
     }
 
-    /// Return picks the first repository shown, where the field has a text.
+    /// Return picks the first row shown, where the field has a text.
     func control(_: NSControl, textView _: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
         if !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let first {
@@ -707,7 +761,7 @@ final class RepositoryFilter: NSObject, NSSearchFieldDelegate {
     private func send() {
         guard field.stringValue != sent else { return }
         sent = field.stringValue
-        core.send(field.stringValue, gd_send_repositoryList_filter)
+        sends(field.stringValue)
     }
 }
 

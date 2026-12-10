@@ -656,16 +656,20 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
 
 ### 6.1 `HistorySidebar`
 
-- `CompareBranchField`
-  - Kind: search field
-  - Notes: Placeholder "Select Branch to Compare…" ("No Branches to Compare" when there is only one
-    branch), the model's `compare.placeholder`. Focus opens `CompareBranchList` (groups as in the
-    branch list), the model's `compare.branches`: every branch but the current one, as the branch
-    list has them. Each row shows the commits it has that the current branch hasn't and those the
-    current one has that it hasn't, behind first, as GitHub Desktop's row does: "2↓ 1↑", the
-    item's `badge`, at the row's trailing end in secondary text; a branch not counted shows none
-  - Actions: `compare.branch.select`, `compare.clear` (✕, with the help "End the comparison",
-    `GD_TEXT_end_comparison`)
+- `CompareBranchButton`
+  - Kind: pull-down button
+  - Notes: "Compare" while nothing is compared, "Compare: topic" while the branch `topic` is: the
+    model's `compare.title`. Shown while the repository has a branch to compare with. Opens
+    `CompareListFoldout`, whose model, `CompareListModel`, has the `branches` the filter keeps of
+    the history's `compare.branches`, every branch but the current one, as the branch list has
+    them, ranked as the list of repositories ranks them; the branch `compared`; the `filter`'s
+    text, kept while the window is open; and `noneFound`, which says "Sorry, I can't find that
+    branch" as GitHub Desktop does. Each row shows the commits it has that the current branch
+    hasn't and those the current one has that it hasn't, behind first, as GitHub Desktop's row
+    does: "2↓ 1↑", the item's `badge`; a branch not counted shows none. After a separator, *End
+    Comparison* while a comparison is shown
+  - Actions: `compareList.toggle`, `compareList.filter`; a row and *End Comparison* send the
+    history's `compare.branch.select` and `compare.clear`, which close the list first
 - `CompareTabs`
   - Kind: segmented control
   - Notes: *Behind (n)* / *Ahead (n)*, shown while comparing: `compare.behindLabel`,

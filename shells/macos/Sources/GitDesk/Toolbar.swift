@@ -1,14 +1,15 @@
 // The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
 // the button that shows and hides it; beside it, one section
-// (docs/adr/index.md#0219): a flexible space, then at
-// the trailing edge New Issue and Sync Issues while the area Issues is shown, the repository open, which opens the
-// list of repositories, the diff settings,
-// and the remote's button with its menu, the primary action
+// (docs/adr/index.md#0219): in its center, centered in the window where there is room, the button
+// that opens the list of the branches to compare with while the History is shown; then at the
+// trailing edge New
+// Issue and Sync Issues while the area Issues is shown, the repository open, which opens the list
+// of repositories, the diff settings, and the remote's button with its menu, the primary action
 // (docs/adr/index.md#0226). The branches and the
 // worktrees are rows of the sidebar. A control is enabled while the event offers its action. As
-// the window narrows, the diff settings go to the system's overflow menu first, then the
-// repository; the remote's button stays. And the popover of the diff settings, which the toolbar's
-// control anchors.
+// the window narrows, the comparison's button goes to the system's overflow menu first, then the diff settings,
+// then the repository; the remote's button stays. And the popover of the diff settings, which the
+// toolbar's control anchors.
 
 import AppKit
 import CGitDesk
@@ -18,6 +19,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     let toolbar = NSToolbar(identifier: "GitDesk")
     private let repository: RepositoryButton
     private let remote: RemoteControl
+    /// The button that opens the list of the branches to compare with, while the History is shown.
+    private let compare: CompareButton
     private let diffSettings: ActionButton
     /// New Issue and Sync Issues, while the area Issues is shown; a spinner in place of Sync
     /// Issues's symbol while a sync of the issues runs.
@@ -27,6 +30,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private var repositoryRow = NSStackView()
     private var diffSettingsRow = NSStackView()
     private var newIssueRow = NSStackView()
+    private var compareRow = NSStackView()
 
     /// The distance the first and the last control keep from the ends of the glass the toolbar
     /// draws around its items.
@@ -36,18 +40,21 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private static let remoteItem = NSToolbarItem.Identifier("remote")
     private static let diffSettingsItem = NSToolbarItem.Identifier("diffSettings")
     private static let newIssueItem = NSToolbarItem.Identifier("newIssue")
+    private static let compareItem = NSToolbarItem.Identifier("compare")
     private static let syncSymbol = NSImage(systemSymbolName: "arrow.triangle.2.circlepath",
                                             accessibilityDescription: GD_TEXT_sync_issues)
 
     /// How long an item stays in the toolbar as the window narrows: the lowest goes to the
-    /// overflow menu first. The diff settings have the standard priority.
+    /// overflow menu first: the button of the center before the diff settings, which have the
+    /// standard priority.
     private static let priorities: [NSToolbarItem.Identifier: NSToolbarItem.VisibilityPriority] = [
-        repositoryItem: .high, remoteItem: .user,
+        compareItem: .low, repositoryItem: .high, remoteItem: .user,
     ]
 
     init(core: Core) {
         repository = RepositoryButton(core: core)
         remote = RemoteControl(core: core)
+        compare = CompareButton(core: core)
         diffSettings = ActionButton("", identifier: "diff.settings", stands: GD_ACTION_diffSettings_open) {
             core.send(gd_send_diffSettings_open)
         }
@@ -82,12 +89,15 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         diffSettingsRow = row([diffSettings])
         newIssueRow = row([newIssue, syncSpinner, syncIssues], spacing: 2)
         newIssueRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
+        compareRow = row([compare.button])
+        compareRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         // The repository is the first control of its glass, before the diff settings.
         repositoryRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
         diffSettingsRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
+        toolbar.centeredItemIdentifiers = [Toolbar.compareItem]
     }
 
     /// The control a menu or a popover of `view` opens under, if the toolbar shows it: none while
@@ -95,6 +105,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     func anchor(for view: gd_view_id) -> NSView? {
         let control: NSView? = switch view {
         case GD_VIEW_RepositoryListFoldout: repository.button
+        case GD_VIEW_CompareListFoldout: compare.button
         case GD_VIEW_RemoteActionMenu: remote.menuButton
         case GD_VIEW_DiffSettingsPopover: diffSettings
         default: nil
@@ -121,12 +132,20 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         let button = model?.remote
         remote.render(button)
         repository.render(repositoryName)
+        // The button that compares, from the history's model, as the history drawn under whatever
+        // is over it has it; none while the core withholds the comparison.
+        let history = main.mainView == GD_VIEW_HistoryView ? gd_shown_HistoryView(main.window)?.pointee : nil
+        let compares = compare.render(history.flatMap { optional($0.has_compare, $0.compare) }, top: shown,
+                                      main: main)
         // A main view of no repository, such as the onboarding, has none of the items, the
         // sidebar's button included. Each item the overflow menu has is worded as its control is.
         for item in toolbar.items {
             item.isHidden = button == nil
             if item.itemIdentifier == Toolbar.newIssueItem {
                 item.isHidden = button == nil || main.mainView != GD_VIEW_IssuesView
+            }
+            if item.itemIdentifier == Toolbar.compareItem {
+                item.isHidden = button == nil || !compares
             }
             if item.itemIdentifier == Toolbar.repositoryItem {
                 item.menuFormRepresentation?.title = repositoryName ?? GD_TEXT_current_repository
@@ -135,8 +154,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Toolbar.newIssueItem, Toolbar.repositoryItem,
-         Toolbar.diffSettingsItem, Toolbar.remoteItem]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Toolbar.compareItem, .flexibleSpace,
+         Toolbar.newIssueItem, Toolbar.repositoryItem, Toolbar.diffSettingsItem, Toolbar.remoteItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -156,6 +175,10 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         case Toolbar.newIssueItem:
             item.view = newIssueRow
             item.menuFormRepresentation = newIssue.menuItem(GD_TEXT_new_issue)
+        case Toolbar.compareItem:
+            item.view = compareRow
+            item.label = GD_TEXT_compare_to_branch
+            item.menuFormRepresentation = compare.menuItem
         case Toolbar.remoteItem: item.view = remote.view
         case Toolbar.diffSettingsItem:
             item.view = diffSettingsRow

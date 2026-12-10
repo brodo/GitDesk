@@ -96,10 +96,12 @@ pub fn descriptionToggle(expanded: bool) t.DescriptionToggle {
         .{ .expanded = false, .help = "Expand", .label = "Expand commit description" };
 }
 
-/// What the field that picks a branch to compare with says while none is picked.
-pub const select_branch_to_compare = "Select Branch to Compare\u{2026}";
-/// What it says where there is no branch but the current one.
-pub const no_branches_to_compare = "No Branches to Compare";
+/// The title of the button that opens the list of the branches to compare with: "Compare" while
+/// none is compared, "Compare: topic" while `compared`, "topic", is.
+pub fn compareTitle(a: Allocator, compared: ?[]const u8) []const u8 {
+    const branch = compared orelse return "Compare";
+    return must(a.print("Compare: {s}", .{branch}));
+}
 
 /// A tab of a comparison with the number of its commits: "Ahead (1)", "Behind (2)".
 pub fn compareTab(a: Allocator, tab: t.CompareTab, count: usize) []const u8 {

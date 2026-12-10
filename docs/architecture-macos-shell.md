@@ -65,7 +65,8 @@ Why: [ADR 0045](adr/index.md#0045).
   - the main views: `Screens.swift` (the onboarding, the blank slate, a start that failed, a
     repository that can't be found), `ChangesScreen.swift`, `HistoryScreen.swift` with
     `CommitCell.swift` (a commit's row and its part of the graph, `GraphView`),
-    `CommitDetails.swift`, `Compare.swift` and `MovedCommits.swift`,
+    `CommitDetails.swift`, `Compare.swift` (the comparison, whose button the toolbar's center holds) and
+    `MovedCommits.swift`,
     `StashScreen.swift`, `CommittedFiles.swift`, the files of a commit or of the stash, and
     `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
@@ -632,11 +633,9 @@ Why: [ADR 0045](adr/index.md#0045).
   drives the app, which the views ask it (`UIScript.drives`) before they keep their dividers,
   the sidebar, its folders and the issues' parents open in the user defaults
   ([section 5](architecture-testing.md)).
-  What the platform's controls do by themselves stays the shell's: the history's combo box of
-  the branch to compare with completes a name typed with the first branch of the model's list
-  that starts with it, as an `NSComboBox` that `completes` does from a list of its own, which one
-  with a data source asks it for; and the badge of the commits moved by the keyboard formats
-  their count as the system's badge of a drag of them does, in the user's locale.
+  What the platform's controls do by themselves stays the shell's: the badge of the commits moved
+  by the keyboard formats their count as the system's badge of a drag of them does, in the user's
+  locale.
 
 ## Rules and effects
 

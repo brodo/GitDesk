@@ -135,9 +135,13 @@
 #                        and dark, View › Issues dimmed, kept across a launch and shown again,
 #                        and the milestones hidden alone
 #   sidebar-size        the sidebar at the system's small and large sizes, its icons with it
-#   compare              the current branch compared with another in the history, the counts of
-#                        the branches to compare with, its tabs, the strategies of the merge, and
-#                        the merge
+#   compare              the current branch compared with another in the history, picked from the
+#                        list of the toolbar's button shown with the History alone, at the
+#                        window's least width too, the list's filter, Escape and Return, the
+#                        counts of the branches to compare with, its tabs, the strategies of the
+#                        merge, the merge, and the comparison ended from the list
+#   compare-overflow     the toolbar's button of the comparison given way to the overflow menu
+#                        beside a long repository's name in a narrow window, and back as it widens
 #   merge-preview        what the merge and the rebase dialogs and the comparison foresee before a
 #                        merge: the files that would conflict, a clean merge, and unrelated
 #                        histories, whose merge is not offered
@@ -328,7 +332,7 @@ commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues
-sidebar-size compare merge-preview settings new-repository repository-settings signing
+sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text
 patches dialogs conflict-marks remote stash-files lfs
@@ -3657,20 +3661,52 @@ topic="$(git rev-parse HEAD)"
 git checkout -q main
 git commit -q --allow-empty -m "Main only"
 alone="$(git rev-parse HEAD)"
+git branch -q feature
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 gone sidebar.worktrees
+# The button that compares is an item of the toolbar while the History is shown, and in no other
+# area; the search field alone heads the history's list.
+gone toolbar.compare
+snapshot $out/9d-compare-toolbar-changes
 select sidebar.history
-wait compare.field
-options compare.field 1
-# The branch's row counts the commits it has that main hasn't, and main has that it hasn't.
-option compare.field topic 2↓ 1↑
-expand compare.field
+wait toolbar.compare
+is toolbar.compare Compare
+label toolbar.compare Compare to Branch
+help toolbar.compare Compare to Branch
+height toolbar.compare toolbar.repository
+snapshot $out/9d-compare-toolbar
+# Its list has the filter at its top, with the focus, over a row per branch to compare with, whose
+# badge counts the commits it has that main hasn't, and main has that it hasn't.
+click toolbar.compare
+focused compareList.filter
+menu 3
+item compareBranch:feature 0↓ 0↑
+item compareBranch:topic 2↓ 1↑
+unchecked compareBranch:topic
 snapshot $out/9d-compare-list
-collapse compare.field
+# Its text keeps the branches whose name it matches, and one that matches none says so; Escape
+# closes the list, and Return picks the first branch shown.
+type compareList.filter zzz
+menu 2
+item compareList.noneFound Sorry, I can't find that branch
+snapshot $out/9d-compare-list-none
+type compareList.filter top
+menu 2
+item compareBranch:topic
+snapshot $out/9d-compare-list-filtered
+key escape
+menu -1
 gone compare.behind
 gone compare.merge
-choose compare.field topic
+click toolbar.compare
+focused compareList.filter
+menu 2
+key return
+menu -1
+# The button's title names the branch compared; one that fits keeps the command as its help.
+is toolbar.compare Compare: topic
+help toolbar.compare Compare to Branch
 expect compare.behind Behind (2)
 expect compare.ahead Ahead (1)
 state compare.behind on
@@ -3682,6 +3718,14 @@ click commit:$topic
 expect history.summary Topic two
 expect history.author Ada Lovelace
 snapshot $out/9d-compare
+# At the window's least width, its sidebar collapsed, the button stays beside a short repository's
+# name.
+width 800
+gone sidebar.history
+wait toolbar.compare
+is toolbar.compare Compare: topic
+snapshot $out/9d-compare-toolbar-800
+width 1100
 click compare.ahead
 state compare.ahead on
 rows history.commits 1
@@ -3707,16 +3751,78 @@ rows history.commits 0
 # The commit selected before the merge is no longer in the tab: its details are gone.
 gone history.summary
 snapshot $out/9e-merged
-help compare.clear End the comparison
-click compare.clear
+# The list keeps its text, checks the branch compared, and ends the comparison.
+click toolbar.compare
+menu 4
+is compareList.filter top
+checked compareBranch:topic
+pick compareList.end
 gone compare.behind
 wait history.count
+is toolbar.compare Compare
 quit
 SCRIPT
 session
 git merge-base --is-ancestor topic main
 test "$(git log -1 --format=%p main | wc -w | tr -d ' ')" = 2
 git branch -q -d topic
+}
+
+# ---- the button of the comparison in the toolbar's overflow menu ----
+part_compare_overflow() {
+begin compare-overflow
+# A repository whose name fills the repository's button, a branch compared whose name fills the
+# button of the comparison, cut in its middle, and a remote's button that says when it fetched and
+# counts a commit to push: as the window narrows the button of the comparison gives way to the
+# overflow menu first, while the repository and the remote's button stay; it comes back as the
+# window widens.
+long="$tmp/the-repository-with-a-long-name"
+mkdir "$long"
+cd "$long"
+numbers_repo
+branch=topic/a-branch-whose-name-is-long-to-compare
+git branch -q "$branch"
+# A remote fetched from, which the branch is ahead of: the remote's button says when it fetched
+# and counts the commit to push.
+git init -q --bare "$tmp/remote.git"
+git remote add origin "$tmp/remote.git"
+git push -q -u origin main
+git fetch -q
+git commit -q --allow-empty -m "Not pushed"
+cat > "$tmp/script" <<SCRIPT
+expect welcome.name Ada Lovelace
+click welcome.finish
+wait blank.addLocal
+click blank.addLocal
+type field:path $long
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+wait changes.filesLabel
+select sidebar.history
+wait toolbar.compare
+click toolbar.compare
+pick compareBranch:$branch
+# The title is cut in its middle, its start and its end kept, and whole in the button's help.
+expect toolbar.compare Compare: top
+expect toolbar.compare …
+expect toolbar.compare to-compare
+help toolbar.compare Compare: $branch
+wait toolbar.remote.badge
+snapshot $out/9d-compare-toolbar-long-branch
+width 800
+gone sidebar.history
+snapshot $out/9d-compare-toolbar-narrow
+gone toolbar.compare
+wait toolbar.repository
+wait toolbar.remote
+width 1100
+wait toolbar.compare
+help toolbar.compare Compare: $branch
+snapshot $out/9d-compare-toolbar-long-name
+quit
+SCRIPT
+session
 }
 
 # ---- what a merge foresees ----
@@ -3770,12 +3876,14 @@ click dialog.cancel
 gone dialog.title
 # The comparison says it above its merge button.
 select sidebar.history
-wait compare.field
-choose compare.field other
+wait toolbar.compare
+click toolbar.compare
+pick compareBranch:other
 expect compare.behind Behind (1)
 expect compare.mergeStatus There will be 2 conflicted files when merging other into main
 snapshot $out/9f-compare-conflicts
-choose compare.field clean
+click toolbar.compare
+pick compareBranch:clean
 expect compare.mergeStatus This will merge 1 commit from clean into main
 quit
 SCRIPT

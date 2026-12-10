@@ -515,7 +515,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   offered over the diff of one commit
   ([ADR 0190](docs/adr/index.md#0190)), the stashed
   changes, the worktrees with switching, adding and removing, a comparison of branches with a
-  merge from it, the settings with the editor and the terminal chosen among those installed
+  merge from it, picked from the list, with its filter, of the button "Compare" in the toolbar's
+  center while the History is shown, the settings with the editor and the terminal chosen among
+  those installed
   ([ADR 0207](docs/adr/index.md#0207)), and the diff and the merge tool, and the default branch
   name for new repositories, the signing of commits and tags with a GPG or an SSH key picked among
   those found, and the file of the allowed signers SSH signatures are checked with, for all

@@ -38,6 +38,25 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .dismiss, .do = .back },
         },
     },
+    // The list of the branches to compare with, under the history's button of the comparison. Its
+    // rows and End Comparison send the history's `compare.branch.select` and `compare.clear`, which
+    // close it first; its filter keeps the branches whose name it matches, as GitHub Desktop's
+    // list of branches does.
+    .{
+        .name = .CompareListFoldout,
+        .kind = .foldout,
+        .requires = over_repository,
+        .view_model = t.CompareListModel,
+        .actions = &.{
+            .{
+                .name = .@"compareList.filter",
+                .do = .to(.@"Op.FilterCompareBranches"),
+                .payload = t.CompareFilter,
+            },
+            .{ .name = .@"compareList.toggle", .do = .back },
+            .{ .name = .dismiss, .do = .back },
+        },
+    },
     // Drop-down under RemoteActionMenuButton: Fetch, Force push (when diverged), both global.
     .{
         .name = .RemoteActionMenu,

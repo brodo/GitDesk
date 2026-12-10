@@ -524,13 +524,17 @@ pub const expand_whole_file = "Expand Whole File";
 pub const collapse_expanded_lines = "Collapse Expanded Lines";
 
 // The history: the help of the mark of a merge commit (`CommitInfo.merge`), the help of the mark
-// of a commit not pushed (`CommitInfo.unpushed`), in GitHub Desktop's words, and the button that
-// ends a comparison (`compare.clear`), an icon whose words are its help. What VoiceOver says of
-// the button by a comparison's merge button that opens the menu of its strategies
-// (`mergeStrategyMenu.open`), a symbol alone, is GitHub Desktop's.
+// of a commit not pushed (`CommitInfo.unpushed`), in GitHub Desktop's words. What VoiceOver says
+// of the button by a comparison's merge button that opens the menu of its strategies
+// (`mergeStrategyMenu.open`), a symbol alone, is GitHub Desktop's. The item that ends a comparison
+// (`compare.clear`) in the list of the branches to compare with, and in the submenu that stands
+// for its button in the toolbar's overflow menu.
 pub const merge_commit_help = "A merge commit: it has more than one parent";
 pub const unpushed_commit_help = "This commit has not been pushed to the remote repository";
-pub const end_comparison = "End the comparison";
+pub const end_comparison_item = "End Comparison";
+// What the list of the branches to compare with says while its filter (`compareList.filter`)
+// matches none of them (`CompareListModel.noneFound`), in GitHub Desktop's words.
+pub const no_branch_found = "Sorry, I can't find that branch";
 pub const merge_options = "Merge options";
 // The placeholder of the history's search field (`history.search`), which says what it searches.
 pub const search_history = "Search by message or SHA";

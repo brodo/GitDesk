@@ -110,10 +110,14 @@ in dark mode. What was done once says so.
 - [ ] A row of the list of repositories with Option held, which opens the repository in a window
   of its own; one open in another window brings that window forward
 - [ ] A double click on a worktree's row, which the outline never selects
-- [ ] The combo boxes of a worktree's branch and of a comparison, and the popups and radio
-  buttons of the forms
-- [ ] The comparison's list picked with the mouse and with the keys: the counts of each row end
-  inside the list as the sidebar narrows and widens, and the field takes the name alone
+- [ ] The combo box of a worktree's branch, and the popups and radio buttons of the forms
+- [ ] The list of the branches to compare with opened by a real click on the toolbar's button, a
+  branch picked with the mouse and with the arrow keys from its filter, and the counts of each row
+  as its badge
+- [ ] The toolbar's button of the comparison in the overflow menu of a narrow window, by a real
+  click on its chevron: Compare to Branch opens a submenu of the branches with their counts as
+  badges, the one compared checked, which compares with the branch picked, and End Comparison
+  after a separator while a comparison is shown
 - [ ] A program picked in the pane Integrations of the settings
 - [ ] The menus of an issue's fields opened by a real click on their chevrons, in the detail and
   in the sheet New Issue: each opens under its button, the items checked are those in effect,

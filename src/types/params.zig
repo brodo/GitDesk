@@ -146,6 +146,11 @@ pub const RepositoryFilter = struct {
     filter: []const u8,
 };
 
+/// The text of the filter of the branches to compare with: what `compareList.filter` sets it to.
+pub const CompareFilter = struct {
+    filter: []const u8,
+};
+
 /// `changesFilter.toggle`: the option it turns on or off.
 pub const FilterOptionToggle = struct {
     filterOption: FilterOption,

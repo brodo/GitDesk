@@ -52,10 +52,27 @@ action
 ([ADR 0213](../adr/index.md#0213),
 [ADR 0219](../adr/index.md#0219),
 [ADR 0226](../adr/index.md#0226)). The branches
-and the worktrees are rows of the sidebar, not items of the toolbar. As the window narrows the
-diff settings go to the system's overflow menu first, then the repository; the remote's button
-stays. An item in the overflow menu is an
-entry there that does what its button does. The window's title is not shown in the toolbar, as
+and the worktrees are rows of the sidebar, not items of the toolbar. While the History is shown
+and the core offers a comparison, the button that opens the list of the branches to compare with
+stands in the toolbar's center, centered in the window where there is room, as the common control
+of that view; it is no item of the trailing edge, which keeps what must stay. It is a pull-down
+button as the repository's is: one line, the core's "Compare" while nothing is compared and
+"Compare: topic" while the branch `topic` is, at most 220 points wide as the repository's button
+is, a longer title cut in its middle as macOS cuts a name (see
+[Outline views, lists and tables](#outline-views-lists-and-tables)), and a chevron. The menu
+command's name, "Compare to Branch", is its accessibility label and its help, and the branch
+compared its accessibility value; while the title is cut, the whole title is its help, as a cell
+cut in a table shows it whole. Its list is built as
+the list of repositories is (see
+[A search field and a filter over a list](#a-search-field-and-a-filter-over-a-list)): the filter at
+its top, then a row per branch with the core's counts against the current branch as the item's
+badge ("2↓ 1↑"), as GitHub Desktop's rows have them, the branch compared checked, and End
+Comparison after a separator while a comparison is shown. As the window narrows the button goes to
+the system's overflow menu first, as a control of the center does, then the diff settings, then
+the repository; the remote's button stays. An item in the overflow menu is an entry there that
+does what its control does: the comparison's is Compare to Branch with a submenu of the same
+branches, badges and End Comparison, without the filter. The window's title is not shown in the
+toolbar, as
 the repository's button names it. A main view of no repository shows none of the items. Each
 button has the toolbar's height and one line: the repository's button is a pull-down button
 (below) with the name of the repository open and a chevron, no symbol before it, and "Current
@@ -433,8 +450,8 @@ list's narrow width has no room for and which "All Labels" makes needless. The f
 search are the core's: the shell filters nothing. While the filter shows no issue, the list
 says the core's sentence why.
 
-GitDesk: over the commits of the history, a search field the width of the list, at its top over
-the field that compares, as the search of the issues is over its list: it searches that list
+GitDesk: over the commits of the history, a search field the width of the list, alone at its
+top, as the search of the issues is over its list: it searches that list
 alone, apart from the commit's detail beside it, and the toolbar's trailing side, where Tower has
 its search, is for a search across the panes. Its placeholder is the core's "Search by message
 or SHA", which says what it searches, and it is also its accessibility label. It sends
@@ -483,6 +500,14 @@ separators; the filter keeps in each section the repositories it matches, and a 
 none goes with its header. The menu ends with Edit Groups…, after a separator, which opens the
 settings at the pane Repositories
 ([ADR 0296](../adr/0296-repositories-are-kept-in-groups-the-person-names.md)).
+
+GitDesk: the list of the branches to compare with, the menu of the toolbar's button of the
+comparison (see [Toolbars](#toolbars)), has the same filter at its top, which sends
+`compareList.filter`. It keeps the branches whose name it matches, ranked as the list of
+repositories ranks them; while it matches none, a dimmed item says the core's sentence, GitHub
+Desktop's "Sorry, I can't find that branch". Return picks the first branch shown while the field
+has a text, and Escape closes the menu. Each window keeps the filter's text while the menu is
+closed.
 
 ## A status line under a list
 
@@ -1991,13 +2016,10 @@ the rest (`CommitDetails.swift`).
 - **An item of the list is no wider than the field,** which would cut it and make it hard to read.
 - The pages don't say what a row of the list may show beside its value.
 
-GitDesk: the history's field that picks the branch to compare with is a combo box
-(`Compare.swift`). It starts empty, with the core's placeholder in place of a label ("Select
-Branch to Compare…"), as GitHub Desktop's field does, and takes the name of the branch compared
-once one is. Its list has a row per branch to compare with: the branch's name and, at the row's
-trailing end inside the field's width, the core's counts against the current branch in small
-secondary text with digits of one width ("2↓ 1↑"), as GitHub Desktop's row has them. The field,
-its completion and a name typed take the name alone.
+GitDesk: the field of the branch of a worktree added, in the sheet Add Worktree, is a combo box
+(`FormCombo`, `Forms.swift`) under its form's label, whose list offers the branches no worktree
+has checked out: a name typed and one picked are edits of the form alike. The branch to compare
+with is picked from a list a button opens, not a combo box (see [Toolbars](#toolbars)).
 
 ## Dialogs that ask for a password
 
