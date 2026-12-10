@@ -92,6 +92,12 @@ pub fn validate(app: *const Window, a: Allocator, comptime form: M.Form, _: M.Wi
     var checked = forms.validate(a, form, known, values);
     forms.quietUntouched(form, &checked, app.touched.get(form));
     forms.quietBringsNothing(form, known, &checked);
+    // A list of the workflow states as it opened saves nothing: Save is not offered, and nothing
+    // shows.
+    if (comptime form == .EditColumnsDialog) if (app.columnsUnchanged()) {
+        checked.errors.columns = null;
+        checked.quiet.columns = true;
+    };
     return checked;
 }
 
@@ -218,6 +224,8 @@ pub fn onOpen(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vie
                 .description = commit.description orelse "",
             });
         },
+        // The workflow states the settings name, each as it is.
+        .EditColumnsDialog => app.presetColumns(),
         // The detail's form opens with no text edited (docs/adr/0286-issues-are-an-area-of-the-window.md).
         .IssuesView => app.issues_area.editing = .empty,
         .ReflogView => app.reflog_open = true,

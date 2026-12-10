@@ -309,7 +309,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(116, with_subject);
+    try std.testing.expectEqual(117, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

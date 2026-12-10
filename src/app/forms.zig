@@ -449,6 +449,16 @@ fn check(
         },
         .CreateAliasDialog => errors.alias = required(v.alias),
         .NewIssueDialog => newIssue(a, facts.issues, v, errors),
+        // The executor's refusal of the first row it refuses, in its words.
+        .EditColumnsDialog => {
+            const rows = v.columns orelse &.{};
+            if (rows.len == 0) {
+                errors.columns = must((t.WorkflowRefusal{ .reason = .none }).text(a));
+            } else for (0..rows.len) |i| if (columnRefusal(a, rows, i)) |why| {
+                errors.columns = why;
+                break;
+            };
+        },
         // A title is checked while it is edited, which its field holds.
         // A comment is needed of Comment, which the field is for alone.
         .IssueForm => {
@@ -828,6 +838,16 @@ fn requiredDocument(document: ?t.Document) ?[]const u8 {
 fn requiredSecret(secret: ?uim.Secret) ?[]const u8 {
     const typed = secret orelse return "Required";
     return if (typed.text.len == 0) "Required" else null;
+}
+
+/// Why the row at `at` of the list of the dialog Edit Columns is refused, by the names of the rows
+/// up to it without the white space around them, as the executor refuses the edit in the same
+/// words (`t.stateRefusal`); null where it is not.
+pub fn columnRefusal(a: Allocator, rows: []const t.WorkflowColumn, at: usize) ?[]const u8 {
+    const names = must(a.alloc([]const u8, at + 1));
+    for (names, rows[0 .. at + 1]) |*name, row| name.* = trimmed(row.name);
+    const refusal = t.stateRefusal(names, at) orelse return null;
+    return must(refusal.text(a));
 }
 
 pub fn contains(list: []const []const u8, item: []const u8) bool {

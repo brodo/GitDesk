@@ -15,6 +15,7 @@ const ShellCans = settings.ShellCans;
 const StateSettings = settings.StateSettings;
 const RepositoryAlias = effects.RepositoryAlias;
 const IssueState = @import("issues.zig").IssueState;
+const WorkflowSource = @import("issues.zig").WorkflowSource;
 
 /// Why continuing what waits is not offered: the reasons of the condition `canContinue`
 /// (docs/adr/index.md#0178).
@@ -296,6 +297,17 @@ pub const IssuesLive = struct {
     openSubIssues: bool = false,
     /// Its parent, or one above that, is closed: git-native-issuez opens it not again.
     closedAbove: bool = false,
+    /// Where the workflow states of the issues read come from, which Edit Columns reads; null
+    /// while none were read.
+    workflowSource: ?WorkflowSource = null,
+};
+
+/// Why Edit Columns is not offered: the condition `canEditColumns`.
+pub const EditColumnsWithheld = enum {
+    /// The issues are not read yet, nor where their workflow states come from.
+    unread,
+    /// git's config sets the workflow states, which overrides `.gitissuez`.
+    overridden,
 };
 
 /// Why Close Issue is not offered: the condition `canCloseIssue`.

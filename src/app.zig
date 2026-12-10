@@ -67,6 +67,7 @@ pub const Shared = shared_state.Shared;
 const Handoff = shared_state.Handoff;
 const commit_history = @import("app/history.zig");
 const area_issues = @import("app/issues.zig");
+const edit_columns = @import("app/columns.zig");
 const message_links = @import("app/links.zig");
 const area_reflog = @import("app/reflog.zig");
 const area_files = @import("app/files.zig");
@@ -541,6 +542,12 @@ pub const Window = struct {
     pub const showCommit = area_issues.showCommit;
     pub const commitShownBy = area_issues.shownBy;
     pub const issueLinkOf = area_issues.textLink;
+    pub const presetColumns = edit_columns.presetColumns;
+    pub const columnsEditable = edit_columns.columnsEditable;
+    pub const editColumns = edit_columns.editColumns;
+    pub const workflowStatesEdit = edit_columns.workflowStatesEdit;
+    pub const columnsUnchanged = edit_columns.columnsUnchanged;
+    pub const editColumnsModel = edit_columns.editColumnsModel;
 
     // ---- the links of a commit's message (app/links.zig) ----
 
@@ -1280,6 +1287,7 @@ pub const Window = struct {
             .canCloseIssue => texts.closeIssueWithheld(reason),
             .canReopenIssue => texts.reopenIssueWithheld(reason),
             .canSyncIssues => texts.syncIssuesWithheld(reason),
+            .canEditColumns => texts.editColumnsWithheld(reason),
             .canRenameBranch => texts.renameBranchWithheld(reason),
             .canDeleteBranch => texts.deleteBranchWithheld(reason),
             .canRestack => texts.restackWithheld(a, reason, app.st().operation),

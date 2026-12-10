@@ -1221,6 +1221,12 @@ pub const World = struct {
         // The `path` of a form is a folder, where a repository is made or found; that of a
         // payload is a file of the repository.
         if (place == .form and eql(field, "path")) return .{ .bytes = &folders };
+        // A row of the list of Edit Columns: the states the example names, one of none, one the
+        // library refuses and none; the state it was, one of those, or one the settings name not.
+        if (place == .form and place.form == .EditColumnsDialog) {
+            if (eql(field, "name")) return .{ .bytes = &.{ "ready", "review", "doing", "Bad Name", "" } };
+            if (eql(field, "was")) return .{ .bytes = &.{ "backlog", "ready", "in-progress", "review", "gone" } };
+        }
         // Who the user is, in the forms that ask, and the name of a branch or a tag the user makes:
         // each now and then of one character.
         if (place == .form and eql(field, "name")) switch (place.form) {
@@ -1285,6 +1291,16 @@ pub const World = struct {
         if (eql(field, "column")) {
             var places: std.ArrayList(i64) = .empty;
             for (0..issues_read.workflowStates.len + 2) |column| try places.append(a, @intCast(column));
+            return .{ .int = places.items };
+        }
+        // A row of Edit Columns a row moved lands before: one of its rows, or one past them.
+        if (eql(field, "beforeColumn")) {
+            var rows: usize = 0;
+            if (reading) |picked| if (picked.forms.get(.EditColumnsDialog)) |v| {
+                if (v.columns) |columns| rows = columns.len;
+            };
+            var places: std.ArrayList(i64) = .empty;
+            for (0..rows + 2) |row| try places.append(a, @intCast(row));
             return .{ .int = places.items };
         }
         const names_issue = eql(field, "issue") or eql(field, "parent") or eql(field, "blockedBy") or

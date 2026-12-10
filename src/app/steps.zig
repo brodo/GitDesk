@@ -972,11 +972,12 @@ fn readsIssuesAgain(comptime op: M.Operation) bool {
 }
 
 /// Whether `op` writes the issues the repository keeps, and reads them after its write: a write
-/// of one, and Sync Issues. A commit that closes some reads them after its status.
+/// of one, of the workflow states, and Sync Issues. A commit that closes some reads them after its
+/// status.
 fn writesIssues(comptime op: M.Operation) bool {
     if (closesIssues(op)) return false;
     return @hasField(M.Next(op), "Git.CreateIssue") or @hasField(M.Next(op), "Git.EditIssue") or
-        op == .@"Op.SyncIssues";
+        @hasField(M.Next(op), "Git.EditWorkflowStates") or op == .@"Op.SyncIssues";
 }
 
 /// Whether a call of `op` closes the open issues its commit's message closes, after its commit.

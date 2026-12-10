@@ -860,6 +860,13 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        /// The issues were read, and their workflow states are not git's config's. A window has a
+        /// working tree open, whose `.gitissuez` holds them, so none is withheld for want of one.
+        pub fn canEditColumns(workflowSource: ?t.WorkflowSource) uim.Holds(t.EditColumnsWithheld) {
+            const source = workflowSource orelse return .{ .no = .unread };
+            return if (source == .gitConfig) .{ .no = .overridden } else .yes;
+        }
+
         /// The issue selected is closed, and no issue above it is.
         pub fn canReopenIssue(selected: ?t.IssueState, closedAbove: bool) uim.Holds(t.ReopenIssueWithheld) {
             const state = selected orelse return .{ .no = .noIssue };

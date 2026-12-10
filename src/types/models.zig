@@ -1074,6 +1074,32 @@ pub const NewIssueModel = struct {
     completionHelp: CompletionHelp,
 };
 
+/// The dialog Edit Columns, which `EditColumnsFields` fills and `dialog.submit` writes: the workflow
+/// states the settings name, a column each of the board, written to the work tree's `.gitissuez`
+/// with the issues of a state renamed (`Git.EditWorkflowStates`).
+pub const EditColumnsModel = struct {
+    notice: ?Notice = null,
+    /// "Edit Columns".
+    title: []const u8,
+    /// The button that writes them: "Save".
+    primary: []const u8,
+    /// A row per state of the field `columns`, in its order.
+    columns: []const ColumnRow = &.{},
+    /// − removes the row selected (`issues.columns.remove`): false while the list has one row, as
+    /// it names one state at least.
+    removes: bool = false,
+    /// Under the list: where a state removed has issues, how many, and that they show in a column
+    /// of their own then, which takes no card; null while none has.
+    note: ?[]const u8 = null,
+};
+
+/// A row of the dialog Edit Columns: the name of its state, and why it is refused, in the words of
+/// the executor's refusal (`WorkflowRefusal.text`); null while it is not.
+pub const ColumnRow = struct {
+    name: []const u8,
+    refused: ?[]const u8 = null,
+};
+
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias
 /// or the last part of its path, as `Chrome.repository` names the one open.
 pub const RepositoryItem = struct {

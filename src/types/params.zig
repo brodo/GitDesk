@@ -301,6 +301,20 @@ pub const IssueMoveChoice = struct {
     before: ?[]const u8 = null,
 };
 
+/// A row of the dialog Edit Columns, by its place in `EditColumnsFields.columns`, which
+/// `issues.columns.remove` removes.
+pub const ColumnChoice = struct {
+    column: u32,
+};
+
+/// A row of the dialog Edit Columns moved (`issues.columns.move`), by Move Up, Move Down or a drag:
+/// the row, by its place, and the row it lands right before, by its place among the rows as they
+/// are; none for after every other row.
+pub const ColumnMove = struct {
+    column: u32,
+    beforeColumn: ?u32 = null,
+};
+
 /// The label the list of issues is filtered by (`issues.label`): its place in the repository's
 /// labels, as `IssuesModel.labels` lists them; null for every label.
 pub const LabelChoice = struct {

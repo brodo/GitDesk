@@ -6,6 +6,7 @@ const uim = @import("uim");
 const settings = @import("settings.zig");
 const ProgramChoice = settings.ProgramChoice;
 const Document = @import("documents.zig").Document;
+const WorkflowColumn = @import("issues.zig").WorkflowColumn;
 
 // The fields of the forms. A form opens with the `initial` of its type, or with every field
 // null (`uim.FormStore`). The fields type of a dialog's form labels each field (ADR 0076), and
@@ -335,6 +336,22 @@ pub const IssueFields = struct {
             .comment => "Add a comment",
             .parentSearch, .blockedBySearch => search_issue_placeholder,
             .title, .description => "",
+        };
+    }
+};
+
+/// The fields of the dialog Edit Columns: the workflow states the settings name, a column each of
+/// the board, in their order, each with the name it had as it opened, null for one added. A shell
+/// edits a name in place with an edit of the whole list, each row as it holds it but that one;
+/// `issues.columns.add`, `issues.columns.remove` and `issues.columns.move` add, remove and move a
+/// row. The field's error is the first row's that is refused, and `EditColumnsModel.columns` says
+/// each row's; it is quiet while the list is as it opened.
+pub const EditColumnsFields = struct {
+    columns: ?[]const WorkflowColumn = null,
+
+    pub fn label(field: std.meta.FieldEnum(EditColumnsFields)) []const u8 {
+        return switch (field) {
+            .columns => "Columns",
         };
     }
 };

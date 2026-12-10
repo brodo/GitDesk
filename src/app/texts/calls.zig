@@ -129,6 +129,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.CreateBranch" => "Couldn't Create the Branch",
         .@"Op.CreateIssue" => "Couldn't Create the Issue",
         .@"Op.EditIssue", .@"Op.EditIssueText" => "Couldn't Change the Issue",
+        .@"Op.EditColumns", .@"Op.EditWorkflowStates" => "Couldn't Save the Columns",
         .@"Op.CommentOnIssue" => "Couldn't Comment",
         .@"Op.CloseIssue" => "Couldn't Close the Issue",
         .@"Op.ReopenIssue" => "Couldn't Reopen the Issue",
@@ -575,6 +576,10 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Reading the issues\u{2026}"
         else
             "Changing the issue\u{2026}",
+        .@"Op.EditWorkflowStates" => if (waits_for == .@"Git.Issues")
+            "Reading the issues\u{2026}"
+        else
+            "Saving the columns\u{2026}",
         .@"Op.CommentOnIssue" => if (waits_for == .@"Git.Issues")
             "Reading the issues\u{2026}"
         else
@@ -684,6 +689,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.ShowHistory",
         .@"Op.SelectIssue",
         .@"Op.FilterIssues",
+        .@"Op.EditColumns",
         .@"Op.EditIssueText",
         => unreachable,
     };

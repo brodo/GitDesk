@@ -608,6 +608,13 @@ pub const machine: uim.Machine = .{
         },
         // Sync Issues talks to the remote, as Fetch does.
         .{ .name = .canSyncIssues, .reads = &.{.window(.@"repo.remoteStatus")}, .why = t.SyncIssuesWithheld },
+        // Edit Columns writes the workflow states to `.gitissuez`: not where git's config sets
+        // them, which overrides the file, as git-native-issuez's setup edits them not there.
+        .{
+            .name = .canEditColumns,
+            .reads = &.{.window(.@"issues.workflowSource")},
+            .why = t.EditColumnsWithheld,
+        },
         // How values of a window's state go together, named in `relations`.
         .{ .name = .stashOnBranch, .reads = &.{ .window(.@"repo.hasStash"), .window(.@"repo.tip") } },
         .{ .name = .changedFileIsChange, .reads = &.{ .projection(.pathIsChanged), .window(.@"repo.hasChanges") } },
@@ -842,6 +849,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .CreateAliasDialog, .type = t.AliasFields },
         .{ .name = .NewIssueDialog, .type = t.NewIssueFields },
         .{ .name = .IssueForm, .type = t.IssueFields },
+        .{ .name = .EditColumnsDialog, .type = t.EditColumnsFields },
         .{ .name = .AddWorktreeDialog, .type = t.WorktreeFields },
         .{ .name = .CreateBranchDialog, .type = t.NameFields },
         .{ .name = .RenameBranchDialog, .type = t.NameFields },

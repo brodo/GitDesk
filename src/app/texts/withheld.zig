@@ -171,6 +171,15 @@ pub fn syncIssuesWithheld(reason: t.SyncIssuesWithheld) []const u8 {
     };
 }
 
+/// Why Edit Columns is not offered.
+pub fn editColumnsWithheld(reason: t.EditColumnsWithheld) []const u8 {
+    return switch (reason) {
+        .unread => "The issues are not read yet",
+        .overridden => "git's config sets issue.workflowStates, which overrides .gitissuez: " ++
+            "edit the columns there",
+    };
+}
+
 /// Shown nowhere: the detail of an issue shows only while one is selected.
 const no_issue = "No issue is selected";
 

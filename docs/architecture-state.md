@@ -378,7 +378,17 @@ The library's rule, applied to GitDesk:
     nothing. While its call runs, the board shows the card where its request puts it, read from
     the calls in flight; once the write failed, the issues read again show it where it was. A
     move sent while another of the working tree runs is checked against the issues as read
-    before that one is written. The issue selected is held by its id, the filter showing it or not, so a link of
+    before that one is written. The columns are customized as the workflow states the settings
+    name, in the dialog `EditColumnsDialog` (`issues.columns.open`, `src/app/columns.zig`): its
+    form `EditColumnsFields` holds the list, each row with the state it was as the dialog opened,
+    null for one added, which tells a rename from a state removed and another added;
+    `issues.columns.add`, `issues.columns.remove` and `issues.columns.move` change it
+    (`Op.EditColumns`), and a shell renames a row with an edit of the list. A row is refused in
+    the words the executor refuses the write in (`t.WorkflowRefusal`, a type of the machine both
+    read), and the list as it opened is quiet. Save writes it with the renames
+    (`Op.EditWorkflowStates`, `Git.EditWorkflowStates`), and reads the issues again as the other
+    writes do; it is withheld where git's config sets the states (`canEditColumns`, of
+    `IssuesLive.workflowSource`). The issue selected is held by its id, the filter showing it or not, so a link of
     the detail selects an issue the list hides, and so does the issue the sheet New Issue made,
     before the issues are read again. The sheet's form names a label the issues have by its
     place in their labels: a read while it is open moves each to the place of its name, and one

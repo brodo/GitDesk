@@ -119,6 +119,7 @@ fn content(comptime Model: type, a: Allocator, app: *const Window, running: []co
         t.ReflogModel => reflog(a, app, running),
         t.FilesModel => Window.filesModel(a, app, chrome(a, app, .files, running), running),
         t.NewIssueModel => Window.newIssueModel(a, app),
+        t.EditColumnsModel => Window.editColumnsModel(a, app),
         t.DiffSettingsModel => diffSettings(a, app),
         t.ChangesFilterModel => changesFilter(a, app),
         t.MergeStrategyModel => mergeStrategies(a, app),

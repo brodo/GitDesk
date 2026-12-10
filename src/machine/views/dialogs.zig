@@ -56,6 +56,26 @@ pub const views: []const uim.def.View = &.{
             activated,
         },
     },
+    // Edit Columns: the workflow states the settings name, a column each of the board, renamed in
+    // place, added, removed and moved; Save writes them to the work tree's `.gitissuez` and moves
+    // the issues of a state renamed, as git-native-issuez's setup writes them (docs/decisions.md).
+    .{
+        .name = .EditColumnsDialog,
+        .kind = .dialog,
+        .form = .EditColumnsDialog,
+        .view_model = t.EditColumnsModel,
+        .actions = &.{
+            .{ .name = .@"dialog.submit", .do = .to(.@"Op.EditWorkflowStates"), .valid_form = true },
+            .{ .name = .@"dialog.cancel", .do = .back },
+            // + under the list: a state, last, which its row names at once.
+            .{ .name = .@"issues.columns.add", .do = .to(.@"Op.EditColumns") },
+            // − under the list: the row selected.
+            .{ .name = .@"issues.columns.remove", .do = .to(.@"Op.EditColumns"), .payload = t.ColumnChoice },
+            // Move Up, Move Down and a row dragged to a place among the others.
+            .{ .name = .@"issues.columns.move", .do = .to(.@"Op.EditColumns"), .payload = t.ColumnMove },
+            activated,
+        },
+    },
     // Worktree name, local path, branch name.
     .{
         .name = .AddWorktreeDialog,

@@ -62,9 +62,9 @@ pub fn editWorkflowStates(work: *Work, request: t.WorkflowStatesEdit) !void {
     r.cause = try refusal.text(work.arena);
     r.git_failed = false;
     return switch (refusal.reason) {
-        .invalid, .unlisted => error.WorkflowStateInvalid,
+        .none, .unnamed, .invalid, .unlisted => error.WorkflowStateInvalid,
         .repeated => error.WorkflowStateRepeated,
-        .no_work_tree => error.NoWorkTree,
+        .noWorkTree => error.NoWorkTree,
         .overridden => error.WorkflowStatesOverridden,
     };
 }
@@ -166,4 +166,16 @@ fn failed(work: *Work, e: anyerror, said: []const u8, access: Access) anyerror {
         .read => r.fail("the issues of {s} can't be read: {s}", .{ work.repository.?, why }),
         .write, .sync => r.fail("{s}", .{why}),
     };
+}
+
+// The machine's check of a workflow state's name and its words are the library's: what the dialog
+// Edit Columns refuses on a row, the executor refuses as the library would.
+test "a workflow state's name is one the library takes, in the library's words" {
+    try std.testing.expectEqualStrings(issuez.settings.workflow_states_rule, t.workflow_states_rule);
+    const long: [65]u8 = @splat('x');
+    const names = [_][]const u8{
+        "",    "ready", "in-progress", "a1",      "1a",        "-a",        "Ready", "in progress",
+        "a_b", "done",  "review-2",    "ready\n", long[0..64], long[0..65],
+    };
+    for (names) |name| try std.testing.expectEqual(issuez.format.fields.isSlug(name), t.isWorkflowState(name));
 }

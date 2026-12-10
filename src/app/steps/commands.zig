@@ -153,6 +153,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.CloseIssue",
         .@"Op.ReopenIssue",
         => &.{ .{ .@"Git.EditIssue" = r }, .@"Git.Issues" },
+        .@"Op.EditWorkflowStates" => &.{ .{ .@"Git.EditWorkflowStates" = r }, .@"Git.Issues" },
         // The sync, asking where the call can, then the issues read again.
         .@"Op.SyncIssues" => &.{ .{ .@"Git.SyncIssues" = .{ .branch = r.branch, .mayAsk = may_ask } }, .@"Git.Issues" },
         // What changed, then the branch published to the remote just set
@@ -382,6 +383,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ShowHistory",
         .@"Op.SelectIssue",
         .@"Op.FilterIssues",
+        .@"Op.EditColumns",
         .@"Op.EditIssueText",
         .@"Op.ToggleDontShowAgain",
         .@"Op.ToggleReviewPick",

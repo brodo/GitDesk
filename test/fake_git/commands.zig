@@ -2199,9 +2199,9 @@ fn perform(
                 else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
             if (refused) |refusal| return world.failAs(switch (refusal.reason) {
-                .invalid, .unlisted => .@"Issue.WorkflowStateInvalid",
+                .none, .unnamed, .invalid, .unlisted => .@"Issue.WorkflowStateInvalid",
                 .repeated => .@"Issue.WorkflowStateRepeated",
-                .no_work_tree => .@"Issue.NoWorkTree",
+                .noWorkTree => .@"Issue.NoWorkTree",
                 .overridden => .@"Issue.WorkflowStatesOverridden",
             }, "{s}", .{try refusal.text(a)});
         },

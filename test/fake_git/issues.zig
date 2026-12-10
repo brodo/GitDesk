@@ -70,7 +70,7 @@ pub fn editWorkflowStates(
     store: *Store,
     request: t.WorkflowStatesEdit,
     who: t.Author,
-) !?gitdesk_issues.Refusal {
+) !?t.WorkflowRefusal {
     var sim = try writer(a, store, who);
     const refused = try gitdesk_issues.editWorkflowStates(GitSim, a, &sim, request);
     try sim.commit();

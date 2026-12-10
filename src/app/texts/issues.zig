@@ -73,6 +73,54 @@ pub fn forgeIds(a: Allocator, ids: []const t.ForgeId) ?[]const u8 {
     return must(std.mem.join(a, ", ", each));
 }
 
+/// The name of a workflow state + adds to the dialog Edit Columns, which its row starts with: the
+/// first of "new-state", "new-state-2", … that no row has.
+pub fn newState(a: Allocator, count: usize) []const u8 {
+    if (count < 2) return "new-state";
+    return must(a.print("new-state-{d}", .{count}));
+}
+
+/// What the dialog Edit Columns says under its list where states it removes have open issues:
+/// how many, in which, and where they show then. "2 issues are in ready, which Save removes: they
+/// show in a column of their own then, which takes no card."
+pub fn removedStates(a: Allocator, count: u32, states: []const []const u8) []const u8 {
+    const names = switch (states.len) {
+        0, 1 => if (states.len == 1) states[0] else "",
+        else => must(std.mem.concat(a, u8, &.{
+            must(std.mem.join(a, ", ", states[0 .. states.len - 1])),
+            " and ",
+            states[states.len - 1],
+        })),
+    };
+    const one = count == 1;
+    return must(a.print("{d} {s} {s} in {s}, which Save removes: {s} in a column of {s} own then, " ++
+        "which takes no card.", .{
+        count,
+        plural(count, "issue", "issues"),
+        if (one) "is" else "are",
+        names,
+        if (one) "it shows" else "they show",
+        if (one) "its" else "their",
+    }));
+}
+
+test "the dialog Edit Columns says how many issues are in the states it removes" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings(
+        "1 issue is in ready, which Save removes: it shows in a column of its own then, which takes no card.",
+        removedStates(a, 1, &.{"ready"}),
+    );
+    try std.testing.expectEqualStrings(
+        "3 issues are in ready, review and qa, which Save removes: they show in a column of their own " ++
+            "then, which takes no card.",
+        removedStates(a, 3, &.{ "ready", "review", "qa" }),
+    );
+    try std.testing.expectEqualStrings("new-state", newState(a, 1));
+    try std.testing.expectEqualStrings("new-state-3", newState(a, 3));
+}
+
 test "an issue's forge ids are listed by their labels" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

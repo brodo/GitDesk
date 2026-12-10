@@ -96,72 +96,35 @@ pub fn edit(comptime B: type, arena: Allocator, backend: *B, request: t.IssueEdi
     }
 }
 
-/// Why an edit of the workflow states is refused, before it writes anything, with the name it is
-/// refused for, where one is.
-pub const Refusal = struct {
-    reason: Reason,
-    name: []const u8 = "",
-
-    pub const Reason = enum {
-        /// A name is not one of a workflow state, or the list names none.
-        invalid,
-        /// A state is renamed to one the list doesn't hold.
-        unlisted,
-        /// A name is in the list twice, or two renames are of one state or to one.
-        repeated,
-        /// The repository has no working tree, whose `.gitissuez` holds them.
-        no_work_tree,
-        /// git's config sets them, which overrides `.gitissuez`.
-        overridden,
-    };
-
-    /// Why, in words.
-    pub fn text(refusal: Refusal, arena: Allocator) Allocator.Error![]const u8 {
-        return switch (refusal.reason) {
-            .invalid => if (refusal.name.len == 0)
-                "the list names no workflow state"
-            else
-                std.fmt.allocPrint(arena, "{s} is not a workflow state: {s}, a letter first", .{
-                    refusal.name,
-                    issuez.settings.workflow_states_rule,
-                }),
-            .unlisted => std.fmt.allocPrint(arena, "a state is renamed to {s}, which the list doesn't hold", .{
-                refusal.name,
-            }),
-            .repeated => std.fmt.allocPrint(arena, "{s} is named twice", .{refusal.name}),
-            .no_work_tree => "the repository has no working tree, whose .gitissuez holds the workflow states",
-            .overridden => "git's config sets issue.workflowStates, which overrides .gitissuez",
-        };
-    }
-};
-
 /// Writes the workflow states of `request` to `[issue] workflowStates` of the work tree's
 /// `.gitissuez` of the repository `backend` writes to, keeping its comments and order, and unset
 /// where they are the defaults, as git-native-issuez's terminal UI writes them; then moves, in one
 /// batch, all or none, every issue in a state renamed to its new name. Null where it wrote them,
-/// else why it wrote nothing.
+/// else why it wrote nothing (`t.WorkflowRefusal`, whose words the dialog Edit Columns says too).
 ///
 /// The file is written first: the library takes a workflow state for an issue only where the
 /// settings name it, and the new names are there once the file is. Where the batch fails after
 /// it, the issues are where they were, in states only they name, which the list shows apart, and
 /// the same edit again moves them.
-pub fn editWorkflowStates(comptime B: type, arena: Allocator, backend: *B, request: t.WorkflowStatesEdit) !?Refusal {
-    if (refusalOf(request)) |refusal| return refusal;
+pub fn editWorkflowStates(
+    comptime B: type,
+    arena: Allocator,
+    backend: *B,
+    request: t.WorkflowStatesEdit,
+) !?t.WorkflowRefusal {
+    if (request.refusal()) |refusal| return refusal;
     if (try backend.configGet(arena, issuez.settings.workflow_states_key) != null) return .{ .reason = .overridden };
     const before = (try issuez.open(B, arena, backend)).repo.settings.workflow_states;
-    const setting = issuez.repo_config.issueSettingEdit(
-        arena,
-        .workflow_states,
-        try std.mem.join(arena, ",", request.states),
-    ) catch |e| switch (e) {
-        error.InvalidValue => return .{ .reason = .invalid },
+    const list = try std.mem.join(arena, ",", request.states);
+    const setting = issuez.repo_config.issueSettingEdit(arena, .workflow_states, list) catch |e| switch (e) {
+        error.InvalidValue => return .{ .reason = .invalid, .name = list },
         error.OutOfMemory => return error.OutOfMemory,
     };
     // Written where it changes: no file is made only to unset what it doesn't set.
     const text = try backend.repoFile(arena, issuez.repo_config.file_name) orelse "";
     if (!std.mem.eql(u8, text, try issuez.format.gitconfig.edit(arena, text, &.{setting}))) {
         issuez.repo_config.editFile(B, arena, backend, &.{setting}) catch |e| switch (e) {
-            error.NoWorkTree => return .{ .reason = .no_work_tree },
+            error.NoWorkTree => return .{ .reason = .noWorkTree },
             else => |other| return other,
         };
     }
@@ -188,29 +151,6 @@ pub fn editWorkflowStates(comptime B: type, arena: Allocator, backend: *B, reque
         }
     }
     if (edits.items.len != 0) _ = try h.repo.editBatch(arena, edits.items, .{});
-    return null;
-}
-
-/// Why `request` is refused for what it holds alone; null where it holds what it may.
-fn refusalOf(request: t.WorkflowStatesEdit) ?Refusal {
-    if (request.states.len == 0) return .{ .reason = .invalid };
-    for (request.states, 0..) |state, i| {
-        if (!issuez.format.fields.isSlug(state)) return .{ .reason = .invalid, .name = state };
-        for (request.states[0..i]) |before| {
-            if (std.mem.eql(u8, before, state)) return .{ .reason = .repeated, .name = state };
-        }
-    }
-    for (request.renames, 0..) |rename, i| {
-        if (!issuez.format.fields.isSlug(rename.from)) return .{ .reason = .invalid, .name = rename.from };
-        // A state is renamed to one of the list.
-        for (request.states) |state| {
-            if (std.mem.eql(u8, state, rename.to)) break;
-        } else return .{ .reason = .unlisted, .name = rename.to };
-        for (request.renames[0..i]) |before| {
-            if (std.mem.eql(u8, before.from, rename.from)) return .{ .reason = .repeated, .name = rename.from };
-            if (std.mem.eql(u8, before.to, rename.to)) return .{ .reason = .repeated, .name = rename.to };
-        }
-    }
     return null;
 }
 

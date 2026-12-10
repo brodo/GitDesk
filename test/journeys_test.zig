@@ -25,6 +25,7 @@ test {
     _ = @import("journey_links.zig");
     _ = @import("journey_issues.zig");
     _ = @import("journey_board.zig");
+    _ = @import("journey_columns.zig");
     _ = @import("journey_files.zig");
     _ = @import("journey_dialogs.zig");
     _ = @import("journey_worktrees.zig");

@@ -488,11 +488,12 @@ fn forgetSearches(app: *Window) void {
 
 /// What the conditions of Close Issue and Reopen Issue read of the issue selected: its state,
 /// whether an issue under it is open, and whether one above it is closed, as git-native-issuez
-/// finds them.
+/// finds them; and what Edit Columns reads, where the workflow states come from.
 pub fn live(app: *const Window) t.IssuesLive {
     const read = app.issues.get() orelse return .{};
-    const issue = selectedIssue(app) orelse return .{};
-    var out: t.IssuesLive = .{ .selected = issue.state };
+    const source: t.IssuesLive = .{ .workflowSource = read.workflowSource };
+    const issue = selectedIssue(app) orelse return source;
+    var out: t.IssuesLive = .{ .selected = issue.state, .workflowSource = read.workflowSource };
     // Above it: a loop someone else made ends.
     var up = issue.parent;
     var steps: usize = 0;

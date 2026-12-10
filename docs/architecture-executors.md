@@ -998,7 +998,10 @@ Why: [ADR 0042](adr/index.md#0042).
   that is not one (lowercase letters, digits and `-`, a letter first), a rename to a state the
   list doesn't hold, or no state at all; `Issue.WorkflowStateRepeated`, a state named twice, or
   two renames of one state or to one; `Issue.WorkflowStatesOverridden`, git's config sets
-  `issue.workflowStates`; `Issue.NoWorkTree`, a bare repository, with no file to write. The fake
+  `issue.workflowStates`; `Issue.NoWorkTree`, a bare repository, with no file to write. What it
+  refuses and its words are the machine's (`t.WorkflowRefusal`, `t.stateRefusal`), which the
+  dialog Edit Columns says of its rows too; a test of `src/issues.zig` holds the machine's check
+  of a name and its words to the library's (`isSlug`, `workflow_states_rule`). The fake
   git's working tree holds the `.gitissuez` its library reads and writes, a change of the
   working tree as git's is.
   `Git.SyncIssues` syncs them with the remote a fetch of the request's branch uses, found as a
