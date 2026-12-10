@@ -121,6 +121,18 @@ pub const issue_closed = "Closed";
 pub const issue_open_help = "Show the open issues";
 pub const issue_closed_help = "Show the closed issues";
 pub const blocked = "Blocked";
+// How the area lays out the issues (`IssuesLayout.text`, `IssuesLayout.item`): the toolbar's
+// choice and the items of View; and the board's column of done work (`IssueColumnItem`), what it
+// says while the filter shows the open issues, what a workflow state's says while it shows the
+// closed ones, and what a column says while the filter shows none of its issues.
+pub const issues_list = "List";
+pub const issues_board = "Board";
+pub const show_as_list = "Show as List";
+pub const show_as_board = "Show as Board";
+pub const done_work = "Done";
+pub const done_work_hidden = "Done work is hidden";
+pub const open_work_hidden = "Open work is hidden";
+pub const no_cards = "No issues";
 pub const labels = "Labels";
 pub const milestone = "Milestone";
 pub const parent_issue = "Parent";

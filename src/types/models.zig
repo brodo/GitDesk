@@ -8,6 +8,7 @@ const settings = @import("settings.zig");
 const state = @import("state.zig");
 const issues = @import("issues.zig");
 const IssueState = issues.IssueState;
+const IssuesLayout = issues.IssuesLayout;
 const Document = @import("documents.zig").Document;
 const CommitInfo = status.CommitInfo;
 const CommitOrder = status.CommitOrder;
@@ -774,6 +775,10 @@ pub const IssuesModel = struct {
     search: []const u8 = "",
     /// Which issues the list shows, Open or Closed (`IssueState.text`).
     state: IssueState = .open,
+    /// How the issues the filter shows are laid out, as a list (`rows`) or as a board (`columns`),
+    /// which `issues.layout` changes: a choice of the window, kept while it is open, whatever
+    /// repository it opens; the item of View that names it is checked.
+    layout: IssuesLayout = .list,
     /// The items of the menu Label (`texts.label`), the labels the issues have, by their names;
     /// a row names its labels by their places here. Its first item, `texts.all_labels`, sends
     /// `issues.label` with none, and is checked while no label is.
@@ -781,6 +786,10 @@ pub const IssuesModel = struct {
     /// The issues the filter shows, a sub-issue under its parent where the filter shows that, and
     /// at the top where it doesn't; null until the issues of the working tree open were read.
     rows: ?[]const IssueRow = null,
+    /// The board, while it is the layout and the issues of the working tree open were read: a
+    /// column per workflow state, in their order, then done work; empty otherwise. The search, the
+    /// state and the label filter it as they filter the list. A card dropped sends `issue.move`.
+    columns: []const IssueColumnItem = &.{},
     /// How many issues the list shows, in words: "3 open issues"; "Loading…" while the first read
     /// runs, and empty where it failed, which the notice says.
     rowsLabel: []const u8,
@@ -846,6 +855,60 @@ pub const IssueRow = struct {
     blocked: bool = false,
     /// It is the issue selected.
     selected: bool = false,
+};
+
+/// A column of the board: the open issues in a workflow state, or done work, last.
+pub const IssueColumnItem = struct {
+    /// The workflow state's name, as git's config or an issue names it: "in-progress"; "Done"
+    /// (`texts.done_work`) for done work.
+    name: []const u8,
+    /// It is done work's: a card dropped there is closed, and one taken out of it open again.
+    done: bool = false,
+    /// How many cards it shows.
+    count: u32,
+    /// The issues the filter shows in it, in the order the person gave them (`Issue.rank`): those
+    /// with a key by their keys, then those without, the oldest made first. A card moved shows at
+    /// its place while its write runs, and where it was once the write failed.
+    cards: []const IssueCard = &.{},
+    /// What it says while it shows no card: "Done work is hidden" (`texts.done_work_hidden`) for
+    /// done work while the filter shows the open issues, "Open work is hidden"
+    /// (`texts.open_work_hidden`) for a workflow state while it shows the closed ones, and else
+    /// "No issues" (`texts.no_cards`); null while it shows some.
+    empty: ?[]const u8 = null,
+    /// A card of another column lands in it: false for a workflow state git's config names not,
+    /// which only an issue is in (`Issues.issueOnlyStates`), as git-native-issuez's board takes no
+    /// card there; its own cards move within it all the same.
+    takesCards: bool = true,
+};
+
+/// An issue as a card of the board shows it.
+pub const IssueCard = struct {
+    /// What `issue.select` and `issue.move` name it by.
+    id: []const u8,
+    /// Its short id, and its ids on the forges, as a row shows them.
+    shortId: []const u8,
+    forgeIds: ?[]const u8 = null,
+    title: []const u8,
+    state: IssueState,
+    /// Its labels, by their places in `IssuesModel.labels`.
+    labels: []const u32 = &.{},
+    /// Who it is assigned to, in their order, each by the login of the default mirror's forge
+    /// where the issues read know it, else by the part of the e-mail address before its `@`, as
+    /// git-native-issuez's board names them: "@ada".
+    assignees: []const []const u8 = &.{},
+    /// How many of its sub-issues are done, of how many, and in words, as a row says them.
+    subIssuesDone: u32 = 0,
+    subIssuesTotal: u32 = 0,
+    progress: ?[]const u8 = null,
+    /// An open issue blocks it: the card is marked "Blocked" (`texts.blocked`).
+    blocked: bool = false,
+    /// It is the issue selected.
+    selected: bool = false,
+    /// Where it lands not, as git-native-issuez closes and opens issues: done work, while an
+    /// issue under it is open; and a workflow state's column, while it is done and an issue above
+    /// it is closed.
+    staysOpen: bool = false,
+    staysDone: bool = false,
 };
 
 /// An issue the detail names, as Parent, Blocked by and Blocks list it: a link that sends

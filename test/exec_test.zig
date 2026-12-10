@@ -6787,6 +6787,7 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectEqual(0, none.milestones.len);
     try expectEqual(0, none.labels.len);
     try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, none.workflowStates);
+    try expectEqual(0, none.issueOnlyStates);
 
     try s.writeIssues(repo);
     const read = try s.call(.@"Git.Issues", repo, {});
@@ -6802,6 +6803,7 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectStrings(&.{ "bug", "ui" }, read.labels);
     // The states git's config names, then the one only an issue is in.
     try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, read.workflowStates);
+    try expectEqual(1, read.issueOnlyStates);
     // By their names, each with how many of its issues are done.
     try expectEqual(2, read.milestones.len);
     const done = read.milestones[0];

@@ -113,7 +113,8 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{ .@"Git.Log", .@"Git.Diff" },
     },
     // Set the search text of the issues, which of them the list shows, Open or Closed, or the
-    // label they have; a label the issues read have none of filters nothing, and says nothing.
+    // label they have, or lay them out as a list or as a board; a label the issues read have none
+    // of filters nothing, and says nothing.
     .{
         .name = .@"Op.FilterIssues",
         .then = .stay,
@@ -141,9 +142,11 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .concurrent,
     },
     // Write a change of the issue selected: the title or the description edited, its labels, its
-    // milestone, its parent or what blocks it; then read the issues again, whether the write failed
-    // or not. A title that is not valid stays in its field, which says why; a change that names
-    // what the issues read hold none of, or changes nothing, does nothing, and says nothing.
+    // milestone, its parent or what blocks it; or move the issue of a card of the board to a place
+    // in a column, which shows there while the call runs; then read the issues again, whether the
+    // write failed or not. A title that is not valid stays in its field, which says why; a change
+    // that names what the issues read hold none of, or changes nothing, and a move where the card
+    // can't land or would land where it is, do nothing, and say nothing.
     .{
         .name = .@"Op.EditIssue",
         .then = .stay,

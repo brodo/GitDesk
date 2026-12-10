@@ -1273,10 +1273,18 @@ pub const World = struct {
             return .{ .bytes = texts.items };
         }
         // An issue and a milestone are of those the window read, and one of none; the milestone,
-        // the parent and the blockers of an issue too, and a field of a form that names none.
+        // the parent and the blockers of an issue too, the card a card of the board lands before,
+        // and a field of a form that names none.
         const reading: ?*const Window = if (window) |id| world.core.windows.get(id) else world.model();
         const issues_read = (if (reading) |picked| picked.issues.get() else null) orelse t.Issues{};
-        const names_issue = eql(field, "issue") or eql(field, "parent") or eql(field, "blockedBy");
+        // A column of the board is one of a workflow state, done work's after them, or one past it.
+        if (eql(field, "column")) {
+            var places: std.ArrayList(i64) = .empty;
+            for (0..issues_read.workflowStates.len + 2) |column| try places.append(a, @intCast(column));
+            return .{ .int = places.items };
+        }
+        const names_issue = eql(field, "issue") or eql(field, "parent") or eql(field, "blockedBy") or
+            eql(field, "before");
         if (names_issue or eql(field, "milestone")) {
             var ids: std.ArrayList([]const u8) = .empty;
             if (names_issue) {
@@ -2503,6 +2511,7 @@ fn checkIssuesView(
             (if (parent_row) |p| !eql(p.id, issue.parent.?) or row.depth != p.depth + 1 else row.depth != 0))
             try problems.add("the row of {s} is not where its parent is listed", .{row.shortId});
     }
+    try checkBoard(app, model, read, shown, problems);
     if (model.issue) |detail| if (!eql(detail.id, app.issues_area.selected.get() orelse ""))
         try problems.add("the detail shows {s}, which is not the issue selected", .{detail.shortId});
     // The line under the list counts what the issues read say is not pushed, while the status
@@ -2521,6 +2530,58 @@ fn checkIssuesView(
         left,
         try a.print("{d} ", .{read.unmerged}),
     ))) try problems.add("the list says \"{s}\", and {d} issues could not be merged", .{ left, read.unmerged });
+}
+
+/// The board, while it is the layout, has a column per workflow state of `read`, then done work,
+/// and a card for each of the `shown` issues the filter shows, once: an open one in its workflow
+/// state's column, a done one in done work's, each column's in the order of `git issue ls --sort
+/// rank`. With nothing in flight, no move is on its way.
+fn checkBoard(
+    app: *const Window,
+    model: t.IssuesModel,
+    read: t.Issues,
+    shown: usize,
+    problems: *uim.sim.Problems,
+) !void {
+    if (model.layout == .list) {
+        if (model.columns.len != 0) try problems.add("the list has the board's columns", .{});
+        return;
+    }
+    const states = read.workflowStates.len;
+    if (model.columns.len != states + 1)
+        return problems.add("the board has {d} columns, and {d} workflow states", .{ model.columns.len, states });
+    var cards: usize = 0;
+    for (model.columns, 0..) |column, c| {
+        cards += column.cards.len;
+        if (column.count != column.cards.len) try problems.add("the column {s} counts {d} of {d} cards", .{
+            column.name, column.count, column.cards.len,
+        });
+        for (column.cards, 0..) |card, i| {
+            const issue = app.issueOf(card.id) orelse {
+                try problems.add("the board has a card of {s}, which no issue read is", .{card.shortId});
+                continue;
+            };
+            if (!app.showsIssue(issue))
+                try problems.add("the board shows {s}, which the filter hides", .{card.shortId});
+            const at: usize = if (issue.state == .closed) states else issue.workflow orelse 0;
+            if (at != c) try problems.add("the card of {s} is in the column {s}", .{ card.shortId, column.name });
+            if (i != 0) if (!rankBefore(app.issueOf(column.cards[i - 1].id) orelse continue, issue))
+                try problems.add("the card of {s} is in the column {s} out of order", .{ card.shortId, column.name });
+        }
+    }
+    if (cards != shown) try problems.add("the board has {d} cards, and the filter shows {d} issues", .{ cards, shown });
+}
+
+/// Whether `x` comes before `y` in the order of `git issue ls --sort rank`: those with a key first,
+/// by their keys' bytes, then those without, the oldest made first, by id where two are the same.
+fn rankBefore(x: t.Issue, y: t.Issue) bool {
+    if (x.rank) |one| if (y.rank) |other| {
+        const by = std.mem.order(u8, one, other);
+        return if (by != .eq) by == .lt else std.mem.lessThan(u8, x.id, y.id);
+    };
+    if (x.rank != null or y.rank != null) return x.rank != null;
+    if (x.author.time != y.author.time) return x.author.time < y.author.time;
+    return std.mem.lessThan(u8, x.id, y.id);
 }
 
 /// The kind a row of the changes view says of git's change `change` of the status `s`: resolved

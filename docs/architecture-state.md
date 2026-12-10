@@ -364,7 +364,21 @@ The library's rule, applied to GitDesk:
     moves its place keeps, and holding the search text; a milestone or a label the issues read
     hold none of filters nothing. A sub-issue's row follows its parent's where the list shows
     the parent; which parents are open, as folders, the shell keeps, as it keeps the sidebar's
-    folders. The issue selected is held by its id, the filter showing it or not, so a link of
+    folders. The area lays the issues out as that list or as a board (`IssuesArea.layout`,
+    `issues.layout`), a choice of the window kept while it is open, whatever working tree it
+    opens, and not saved. The board, as git-native-issuez's terminal UI has it, has a column
+    per workflow state, in their order, then done work (`IssuesModel.columns`), the same filter
+    picking its cards, each column's in the person's order (`Issue.rank`); done work says it is
+    hidden while the filter shows the open issues, and the workflow states that open work is
+    while it shows the closed ones. `issue.move` names the card's issue, its column by its place
+    and the card it lands before, and `Op.EditIssue` writes it as `IssueChange.move`, checked
+    against the board read: a workflow state only an issue names (`Issues.issueOnlyStates`)
+    takes no card of another column, done work none with an open sub-issue and the workflow
+    states no done one under a closed issue, and a card that would land where it is writes
+    nothing. While its call runs, the board shows the card where its request puts it, read from
+    the calls in flight; once the write failed, the issues read again show it where it was. A
+    move sent while another of the working tree runs is checked against the issues as read
+    before that one is written. The issue selected is held by its id, the filter showing it or not, so a link of
     the detail selects an issue the list hides, and so does the issue the sheet New Issue made,
     before the issues are read again. The sheet's form names a label the issues have by its
     place in their labels: a read while it is open moves each to the place of its name, and one

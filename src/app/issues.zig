@@ -51,7 +51,11 @@ pub const IssuesArea = struct {
     /// The commits read as related to the issue selected, as it was selected or the area was
     /// shown last; those of another issue are shown of none.
     commits: Held(Related) = .{},
+    /// How the issues are laid out: a choice of the window, which another working tree opened
+    /// keeps, and which is not saved.
+    layout: t.IssuesLayout = .list,
 
+    /// Everything but the layout starts again.
     pub fn clear(area: *IssuesArea) void {
         area.search.clear();
         area.state = .open;
@@ -250,7 +254,7 @@ pub fn filterable(app: *const Window, call: Rt.Call(.@"Op.FilterIssues")) Rt.Pre
             const read = app.issues.get() orelse t.Issues{};
             if (place >= read.labels.len) return invalid(.@"Op.FilterIssues", "the issues have no such label");
         },
-        .@"issues.search", .@"issues.state" => {},
+        .@"issues.search", .@"issues.state", .@"issues.layout" => {},
     }
     return .{ .request = {} };
 }
@@ -371,6 +375,8 @@ fn ofTheWeb(address: []const u8) bool {
 /// `Input.Invalid`, whose route is quiet.
 pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue")) Rt.Prepared(.@"Op.EditIssue") {
     const op = .@"Op.EditIssue";
+    // A card names its issue, selected or not.
+    if (call.action == .@"issue.move") return moveRequest(a, app, call.action.@"issue.move");
     const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
     const read = app.issues.get().?;
     const change: t.IssueChange = switch (call.action) {
@@ -424,6 +430,7 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
             }
             break :blockers .{ .blockedBy = additions(a, issue.blockedBy, wanted.keys()) };
         },
+        .@"issue.move" => unreachable,
     };
     switch (change) {
         .labels, .blockedBy => |both| if (both.add.len == 0 and both.remove.len == 0)
@@ -702,7 +709,7 @@ fn lessThan(_: void, x: []const u8, y: []const u8) bool {
     return std.mem.lessThan(u8, x, y);
 }
 
-/// The search text, which issues the list shows, or the label, as `action` sets it.
+/// The search text, which issues the list shows, the label, or the layout, as `action` sets it.
 pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) void {
     const area = &app.issues_area;
     switch (action) {
@@ -711,6 +718,7 @@ pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) voi
             if (text.len == 0) area.search.clear() else area.search.set(app.gpa, text);
         },
         .@"issues.state" => |choice| area.state = choice.state,
+        .@"issues.layout" => |choice| area.layout = choice.issuesLayout,
         .@"issues.label" => |choice| if (choice.label) |place| {
             // `prepare` refused a place the labels read don't have, in the same message.
             area.label.set(app.gpa, app.issues.get().?.labels[place]);
@@ -720,6 +728,236 @@ pub fn filterIssues(app: *Window, action: M.CallAction(.@"Op.FilterIssues")) voi
 
 fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
     return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
+}
+
+// ---- the board ----
+
+/// The request of `Op.EditIssue` that moves the issue of a card as `choice` says, checked against
+/// the board of the issues read, as git-native-issuez's board checks a drop: the issue is one of
+/// them; the column is one of the board's, and one a card of another column lands in; the card it
+/// lands before is another of that column's; the issue goes to done work only while no issue under
+/// it is open, and out of it only while no issue above it is closed; and it lands somewhere else
+/// than it is, as a write of the place it has would still write its key. Else it fails with
+/// `Input.Invalid`, whose route is quiet.
+fn moveRequest(a: Allocator, app: *const Window, choice: t.IssueMoveChoice) Rt.Prepared(.@"Op.EditIssue") {
+    const op = .@"Op.EditIssue";
+    const read = app.issues.get() orelse return invalid(op, "no issues were read");
+    const index = indexOf(a, read);
+    const place = index.get(choice.issue) orelse return invalid(op, "the repository has no such issue");
+    const issue = read.issues[place];
+    const states: u32 = @intCast(read.workflowStates.len);
+    if (choice.column > states) return invalid(op, "the board has no such column");
+    const done = choice.column == states;
+    const columns = boardOf(a, read);
+    const cards = columns[choice.column].items;
+    const at = std.mem.findScalar(u32, cards, place);
+    if (at == null and !done and choice.column >= states - @min(read.issueOnlyStates, states))
+        return invalid(op, "git's config names no such workflow state");
+    const family = kinOf(a, read, &index);
+    if (done and issue.state == .open and family.open_under[place])
+        return invalid(op, "an issue under it is open");
+    if (!done and issue.state == .closed and family.closed_above[place])
+        return invalid(op, "an issue above it is closed");
+    if (choice.before) |id| {
+        const anchor = index.get(id) orelse return invalid(op, "the repository has no such issue");
+        if (anchor == place) return invalid(op, "a card lands before another");
+        if (std.mem.findScalar(u32, cards, anchor) == null) return invalid(op, "the column has no such card");
+    }
+    // Where it is: right before the card it names, or last.
+    if (at) |i| {
+        const next: ?[]const u8 = if (i + 1 < cards.len) read.issues[cards[i + 1]].id else null;
+        if (core.optionalEql(next, choice.before)) return invalid(op, "the card would land where it is");
+    }
+    const move: t.IssueMove = .{
+        .to = if (done) .done else .{ .workflow = read.workflowStates[choice.column] },
+        .place = if (choice.before) |id| .{ .before = id } else .last,
+    };
+    return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = .{ .move = move } }) };
+}
+
+/// The column of the board `issue` of `read` is in, by its place in the board's columns: done
+/// work, the last, for one that is done, else its workflow state's; none where `read` names no
+/// workflow state of it.
+fn columnOf(read: t.Issues, issue: t.Issue) ?u32 {
+    const states: u32 = @intCast(read.workflowStates.len);
+    if (issue.state == .closed) return states;
+    const place = issue.workflow orelse 0;
+    return if (place < states) place else null;
+}
+
+/// The issues of `read` on the board, by their places, a column per workflow state and done work
+/// last, each in the person's order (`rankLess`).
+fn boardOf(a: Allocator, read: t.Issues) []std.ArrayList(u32) {
+    const columns = must(a.alloc(std.ArrayList(u32), read.workflowStates.len + 1));
+    @memset(columns, .empty);
+    for (read.issues, 0..) |issue, place| if (columnOf(read, issue)) |c| must(columns[c].append(a, @intCast(place)));
+    for (columns) |column| std.mem.sort(u32, column.items, read, rankLess);
+    return columns;
+}
+
+/// The order of `git issue ls --sort rank` (`Issue.rank`), of the issues of `read` at `x` and `y`:
+/// those with a key first, by their keys' bytes, then those without, the oldest made first; by id
+/// where two are the same.
+fn rankLess(read: t.Issues, x: u32, y: u32) bool {
+    const one = read.issues[x];
+    const other = read.issues[y];
+    const by: std.math.Order = if (one.rank != null and other.rank != null)
+        std.mem.order(u8, one.rank.?, other.rank.?)
+    else if (one.rank != null)
+        .lt
+    else if (other.rank != null)
+        .gt
+    else
+        std.math.order(one.author.time, other.author.time);
+    return (if (by != .eq) by else std.mem.order(u8, one.id, other.id)) == .lt;
+}
+
+/// The moves of the calls of `running` that write one, put on `columns`, the board of `read`, in
+/// the order the calls were made: each card at the place its move puts it, as the write will.
+fn withMoves(
+    a: Allocator,
+    read: t.Issues,
+    index: *const Index,
+    columns: []std.ArrayList(u32),
+    running: []const core.Running,
+) void {
+    const Moved = struct {
+        call: u64,
+        issue: []const u8,
+        move: t.IssueMove,
+
+        fn earlier(_: void, x: @This(), y: @This()) bool {
+            return x.call < y.call;
+        }
+    };
+    var moves: std.ArrayList(Moved) = .empty;
+    for (running) |*r| {
+        const call = r.call(.@"Op.EditIssue") orelse continue;
+        const edit = call.request orelse continue;
+        switch (edit.change) {
+            .move => |move| must(moves.append(a, .{ .call = r.id, .issue = edit.issue, .move = move })),
+            else => {},
+        }
+    }
+    std.mem.sort(Moved, moves.items, {}, Moved.earlier);
+    for (moves.items) |moved| {
+        const place = index.get(moved.issue) orelse continue;
+        const to: u32 = switch (moved.move.to) {
+            .done => @intCast(read.workflowStates.len),
+            .workflow => |name| for (read.workflowStates, 0..) |state, i| {
+                if (eql(state, name)) break @intCast(i);
+            } else continue,
+        };
+        for (columns) |*column| if (std.mem.findScalar(u32, column.items, place)) |i| {
+            _ = column.orderedRemove(i);
+        };
+        const cards = &columns[to];
+        const at: usize = switch (moved.move.place) {
+            .last => cards.items.len,
+            inline .before, .after => |id, side| at: {
+                const anchor = index.get(id) orelse break :at cards.items.len;
+                const i = std.mem.findScalar(u32, cards.items, anchor) orelse break :at cards.items.len;
+                break :at if (side == .after) i + 1 else i;
+            },
+        };
+        must(cards.insert(a, at, place));
+    }
+}
+
+/// Of each issue of `read`, by its place: whether an issue under it is open, and whether one
+/// above it is closed, as git-native-issuez finds them.
+const Kin = struct { open_under: []bool, closed_above: []bool };
+
+fn kinOf(a: Allocator, read: t.Issues, index: *const Index) Kin {
+    const kin: Kin = .{
+        .open_under = must(a.alloc(bool, read.issues.len)),
+        .closed_above = must(a.alloc(bool, read.issues.len)),
+    };
+    @memset(kin.open_under, false);
+    @memset(kin.closed_above, false);
+    for (read.issues, 0..) |issue, place| {
+        var up = issue.parent;
+        // A loop someone else made ends.
+        var hops: usize = 0;
+        while (up) |id| : (hops += 1) {
+            if (hops > read.issues.len) break;
+            const above = index.get(id) orelse break;
+            if (issue.state == .open) kin.open_under[above] = true;
+            if (read.issues[above].state == .closed) kin.closed_above[place] = true;
+            up = read.issues[above].parent;
+        }
+    }
+    return kin;
+}
+
+/// The columns of the board of `read`, with the moves of `running` on them, of the issues the
+/// filter shows, each card at its place.
+fn boardColumns(
+    a: Allocator,
+    app: *const Window,
+    read: t.Issues,
+    index: *const Index,
+    sub_issues: SubIssues,
+    running: []const core.Running,
+) []const t.IssueColumnItem {
+    const columns = boardOf(a, read);
+    withMoves(a, read, index, columns, running);
+    const family = kinOf(a, read, index);
+    const states: u32 = @intCast(read.workflowStates.len);
+    const selected = app.issues_area.selected.get();
+    const items = must(a.alloc(t.IssueColumnItem, columns.len));
+    for (items, columns, 0..) |*item, column, c| {
+        const done = c == states;
+        var cards: std.ArrayList(t.IssueCard) = .empty;
+        for (column.items) |place| {
+            // In done work, or out of it, as its move puts it.
+            var issue = read.issues[place];
+            issue.state = if (done) .closed else .open;
+            if (!showsIssue(app, issue)) continue;
+            must(cards.append(a, .{
+                .id = issue.id,
+                .shortId = issue.shortId,
+                .forgeIds = texts.forgeIds(a, issue.forgeIds),
+                .title = issue.title,
+                .state = issue.state,
+                .labels = issue.labels,
+                .assignees = assigneesOf(a, read, issue),
+                .subIssuesDone = sub_issues.done[place],
+                .subIssuesTotal = sub_issues.total[place],
+                .progress = sub_issues.progress(a, place),
+                .blocked = blocked(read, index, issue),
+                .selected = core.optionalEql(selected, issue.id),
+                .staysOpen = read.issues[place].state == .open and family.open_under[place],
+                .staysDone = read.issues[place].state == .closed and family.closed_above[place],
+            }));
+        }
+        const hidden: ?[]const u8 = switch (app.issues_area.state) {
+            .open => if (done) M.texts.done_work_hidden else null,
+            .closed => if (done) null else M.texts.open_work_hidden,
+        };
+        item.* = .{
+            .name = if (done) M.texts.done_work else read.workflowStates[c],
+            .done = done,
+            .count = @intCast(cards.items.len),
+            .cards = cards.items,
+            .empty = if (cards.items.len != 0) null else hidden orelse M.texts.no_cards,
+            .takesCards = done or c < states - @min(read.issueOnlyStates, states),
+        };
+    }
+    return items;
+}
+
+/// Who `issue` of `read` is assigned to, as a card names them: "@" and the login of the default
+/// mirror's forge where `read` knows it, else the part of the e-mail address before its `@`.
+fn assigneesOf(a: Allocator, read: t.Issues, issue: t.Issue) []const []const u8 {
+    const names = must(a.alloc([]const u8, issue.assignees.len));
+    for (names, issue.assignees) |*name, email| {
+        const login = for (read.logins) |known| {
+            if (eql(known.email, email)) break known.login;
+        } else email[0 .. std.mem.findScalar(u8, email, '@') orelse email.len];
+        name.* = texts.assignee(a, login);
+    }
+    return names;
 }
 
 // ---- what is read of them ----
@@ -827,6 +1065,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         .title = if (shownMilestone(app)) |milestone| milestone.name else M.texts.issues,
         .search = area.search.get() orelse "",
         .state = area.state,
+        .layout = area.layout,
         .rowsLabel = "",
         .completionHelp = Window.completionHelp(.IssueForm),
     };
@@ -845,8 +1084,10 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     };
     out.labels = labels;
     const index = indexOf(a, read);
-    const rows = issueRows(a, app, read, &index);
+    const sub_issues: SubIssues = .of(a, read, &index);
+    const rows = issueRows(a, app, read, &index, sub_issues);
     out.rows = rows;
+    if (area.layout == .board) out.columns = boardColumns(a, app, read, &index, sub_issues, running);
     out.rowsLabel = texts.issueCount(a, area.state, rows.len);
     if (rows.len == 0 and read.issues.len != 0) {
         out.empty = texts.noneShown(area.state, area.search.get() != null or label != null);
@@ -861,28 +1102,50 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     return out;
 }
 
+/// Of each issue of `read`, by its place, how many sub-issues it has, and how many of them are
+/// done, whether the filter shows them or not.
+const SubIssues = struct {
+    done: []const u32,
+    total: []const u32,
+
+    fn of(a: Allocator, read: t.Issues, index: *const Index) SubIssues {
+        const done = must(a.alloc(u32, read.issues.len));
+        const total = must(a.alloc(u32, read.issues.len));
+        @memset(done, 0);
+        @memset(total, 0);
+        for (read.issues) |issue| if (issue.parent) |id| if (index.get(id)) |p| {
+            total[p] += 1;
+            done[p] += @intFromBool(issue.state == .closed);
+        };
+        return .{ .done = done, .total = total };
+    }
+
+    /// Of the issue at `place`, in words: "1/3"; null where it has none.
+    fn progress(sub_issues: SubIssues, a: Allocator, place: u32) ?[]const u8 {
+        const total = sub_issues.total[place];
+        return if (total != 0) texts.progress(a, sub_issues.done[place], total) else null;
+    }
+};
+
 /// The rows of the issues the list shows, of `read`: each issue at the top in the order read, and
 /// after it the rows of its sub-issues the list shows, in that order too, a level deeper. An issue
 /// whose parent the list doesn't show is at the top.
-fn issueRows(a: Allocator, app: *const Window, read: t.Issues, index: *const Index) []const t.IssueRow {
+fn issueRows(
+    a: Allocator,
+    app: *const Window,
+    read: t.Issues,
+    index: *const Index,
+    sub_issues: SubIssues,
+) []const t.IssueRow {
     const count = read.issues.len;
     const shown = must(a.alloc(bool, count));
     for (shown, read.issues) |*s, issue| s.* = showsIssue(app, issue);
-    // Of each issue, its sub-issues, and how many of them are done, whether the list shows them or
-    // not; and of those the list shows, which follow its row.
-    const done = must(a.alloc(u32, count));
-    const total = must(a.alloc(u32, count));
-    @memset(done, 0);
-    @memset(total, 0);
+    // Of each issue, the sub-issues the list shows, which follow its row.
     const under = must(a.alloc(std.ArrayList(u32), count));
     @memset(under, .empty);
     var top: std.ArrayList(u32) = .empty;
     for (read.issues, 0..) |issue, i| {
         const parent = if (issue.parent) |id| index.get(id) else null;
-        if (parent) |p| {
-            total[p] += 1;
-            done[p] += @intFromBool(issue.state == .closed);
-        }
         if (!shown[i]) continue;
         const listed_under = if (parent) |p| (if (shown[p]) p else null) else null;
         if (listed_under) |p| must(under[p].append(a, @intCast(i))) else must(top.append(a, @intCast(i)));
@@ -911,9 +1174,9 @@ fn issueRows(a: Allocator, app: *const Window, read: t.Issues, index: *const Ind
             .parent = visit.parent,
             .depth = visit.depth,
             .folder = under[visit.place].items.len != 0,
-            .subIssuesDone = done[visit.place],
-            .subIssuesTotal = total[visit.place],
-            .progress = if (total[visit.place] != 0) texts.progress(a, done[visit.place], total[visit.place]) else null,
+            .subIssuesDone = sub_issues.done[visit.place],
+            .subIssuesTotal = sub_issues.total[visit.place],
+            .progress = sub_issues.progress(a, visit.place),
             .blocked = blocked(read, index, issue),
             .selected = core.optionalEql(selected, issue.id),
         }));

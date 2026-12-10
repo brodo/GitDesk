@@ -532,7 +532,8 @@ pub const views: []const uim.def.View = &.{
         },
     },
     // The Issues of the sidebar, or a milestone of it: the issues the filter shows, nested under
-    // their parents, and the issue selected (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // their parents or on a board, and the issue selected
+    // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     // View hides them, and a window on them shows the Changes (docs/decisions.md).
     .{
         .name = .IssuesView,
@@ -547,6 +548,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issues.search", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueSearch },
             .{ .name = .@"issues.state", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueStateChoice },
             .{ .name = .@"issues.label", .do = .to(.@"Op.FilterIssues"), .payload = t.LabelChoice },
+            // The toolbar's List | Board, and View's Show as List and Show as Board.
+            .{ .name = .@"issues.layout", .do = .to(.@"Op.FilterIssues"), .payload = t.IssuesLayoutChoice },
             // The toolbar's New Issue, and the button of "No issues yet".
             .{ .name = .@"issue.new.open", .do = .to(.NewIssueDialog) },
             // The toolbar's Sync Issues: merges the remote's issues and pushes them.
@@ -561,6 +564,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.milestone", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMilestone },
             .{ .name = .@"issue.parent", .do = .to(.@"Op.EditIssue"), .payload = t.IssueParent },
             .{ .name = .@"issue.blockedBy", .do = .to(.@"Op.EditIssue"), .payload = t.IssueBlockers },
+            // A card of the board dropped in a column, at a place among its cards.
+            .{ .name = .@"issue.move", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMoveChoice },
             // Comment, which writes the comment the form holds, and Close Issue, Reopen Issue on a
             // closed one.
             .{ .name = .@"issue.comment", .do = .to(.@"Op.CommentOnIssue"), .valid_form = true },

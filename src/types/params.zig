@@ -10,6 +10,7 @@ const MergeOrSquash = forms.MergeOrSquash;
 const CommitOrder = @import("status.zig").CommitOrder;
 const GitFlowKind = @import("status.zig").GitFlowKind;
 const IssueState = issues.IssueState;
+const IssuesLayout = issues.IssuesLayout;
 
 pub const Path = struct {
     path: []const u8,
@@ -284,6 +285,20 @@ pub const HistorySearch = struct {
 /// What the list of issues shows: the open ones or the closed ones (`issues.state`).
 pub const IssueStateChoice = struct {
     state: IssueState,
+};
+
+/// How the area Issues lays out the issues (`issues.layout`): as a list, or as a board.
+pub const IssuesLayoutChoice = struct {
+    issuesLayout: IssuesLayout,
+};
+
+/// A card of the board moved (`issue.move`): the issue, by its id, the column it goes to, by its
+/// place in `IssuesModel.columns`, and the card it lands right before there, by its id; none for
+/// after every other card of the column.
+pub const IssueMoveChoice = struct {
+    issue: []const u8,
+    column: u32,
+    before: ?[]const u8 = null,
 };
 
 /// The label the list of issues is filtered by (`issues.label`): its place in the repository's

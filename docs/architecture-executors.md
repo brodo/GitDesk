@@ -948,13 +948,14 @@ Why: [ADR 0042](adr/index.md#0042).
   none, and its `Provider-ID`s as written. An issue is `open`, or `closed` where it is done:
   closed, or in a state the config counts as done. Its labels and its workflow state are places
   in the lists of the result, the labels by their names and the states in the config's order,
-  then those only an issue names; its rank is its `X-Rank`, its place in the order the person
-  gave its column, as `git issue ls --sort rank` orders them: those with a key by key, then
-  those without, oldest first; its milestone, its parent and its blockers are ids: the
-  milestone its own or its parent's, the parent one that is there and makes no cycle, the
-  blockers those that are there. Its comments are those written as text, as the library's front
-  end shows each, and not a change of a field or of the state alone. A milestone has how many of
-  the issues in it that have no sub-issue are done, and how many there are. How many issues are
+  then those only an issue names, which the result counts (`issueOnlyStates`); its rank is its
+  `X-Rank`, its place in the order the person gave its column, as `git issue ls --sort rank`
+  orders them: those with a key by key, then those without, oldest first; its milestone, its
+  parent and its blockers are ids: the milestone its own or its parent's, the parent one that
+  is there and makes no cycle, the blockers those that are there. Its comments are those
+  written as text, as the library's front end shows each, and not a change of a field or of the
+  state alone. A milestone has how many of the issues in it that have no sub-issue are done, and
+  how many there are. How many issues are
   not pushed is what the library's status (`git issue status`) counts against the remote a fetch
   of the current branch uses, which the executor finds as a fetch does: none without a remote. A
   failure of git is `Git.Failed` with what git said, a folder with no repository

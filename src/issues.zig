@@ -267,6 +267,7 @@ fn issuesOf(
         .milestones = out_milestones,
         .labels = labels.keys(),
         .workflowStates = states.keys(),
+        .issueOnlyStates = @intCast(states.count() - configured),
     };
 }
 

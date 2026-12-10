@@ -21,6 +21,9 @@ pub const Issues = struct {
     /// The workflow states, in their order: those git's config names (`issue.workflowStates`), else
     /// git-native-issuez's, then those only an issue names, by their names.
     workflowStates: []const []const u8 = &.{},
+    /// How many of the last of `workflowStates` only an issue names: a card is moved into none of
+    /// them, as git-native-issuez's board moves none there.
+    issueOnlyStates: u32 = 0,
     /// How many issues are not pushed to the remote a fetch of the current branch uses, as
     /// git-native-issuez's status counts them (`git issue status`): written or changed here since
     /// they were last pushed there, or never pushed. Zero without a remote.
@@ -63,6 +66,29 @@ pub const IssueState = enum {
         return switch (state) {
             .open => texts.issue_open_help,
             .closed => texts.issue_closed_help,
+        };
+    }
+};
+
+/// How the area Issues lays out the issues the filter shows: as a list, nested under their
+/// parents, or as a board, a column per workflow state and done work last.
+pub const IssuesLayout = enum {
+    list,
+    board,
+
+    /// Its words, as the toolbar's control names it: "List", "Board".
+    pub fn text(layout: IssuesLayout) []const u8 {
+        return switch (layout) {
+            .list => texts.issues_list,
+            .board => texts.issues_board,
+        };
+    }
+
+    /// The title of its item of View: "Show as List", "Show as Board".
+    pub fn item(layout: IssuesLayout) []const u8 {
+        return switch (layout) {
+            .list => texts.show_as_list,
+            .board => texts.show_as_board,
         };
     }
 };

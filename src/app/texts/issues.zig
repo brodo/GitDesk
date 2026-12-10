@@ -55,6 +55,11 @@ pub fn unmerged(a: Allocator, count: u32) []const u8 {
     return must(a.print("{d} issues could not be merged by themselves: resolve them with git issue", .{count}));
 }
 
+/// Who an issue is assigned to, as a card of the board names them, by their `login`: "@ada".
+pub fn assignee(a: Allocator, login: []const u8) []const u8 {
+    return must(a.print("@{s}", .{login}));
+}
+
 /// How many of some issues are done, of how many: "3/9".
 pub fn progress(a: Allocator, done: u32, total: u32) []const u8 {
     return must(a.print("{d}/{d}", .{ done, total }));
