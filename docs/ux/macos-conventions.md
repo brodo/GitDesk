@@ -842,7 +842,12 @@ an image, HTML, as its Markdown source in the monospaced font in secondary text,
 text. Blocks stand apart by a little more than a line's
 leading, a list's items closer. Over the field, a bar of format controls, as Mail's message has
 one, of small controls that take no focus, each with the core's label as its accessibility
-label and help: a pop-up button of Body and Heading 1 to 3; Bold, Italic, Strikethrough and
+label and help: a pop-up button of Body and Heading 1 to 3, titled by the style of the caret's
+paragraph, a heading's or else Body, in a list's item, a quote, a code block and a table's cell
+too, and by a dash, nothing checked, where the selection's paragraphs are of several, as a pane
+of the system shows a value that is mixed; dimmed in a cell and in what the editor doesn't know,
+it keeps its title, and its Body makes a heading body text and leaves a list, a quote and a code
+block as they are; Bold, Italic, Strikethrough and
 Code, each on while the selection or the typing has it; Add Link…; Bulleted List, Numbered
 List and Checklist; Quote and Code Block, each on while the caret's paragraph is so and a click
 turns it on or off. Add Link… opens a popover under the selection with a field of its address,

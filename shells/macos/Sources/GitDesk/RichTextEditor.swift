@@ -450,6 +450,35 @@ final class RichTextView: NSTextView {
         return all
     }
 
+    /// The style the bar's pop-up names of each paragraph of the selection: a heading's level, or 0,
+    /// Body, for every other block, as a list's item, a quote and a code block are the bar's lists
+    /// and blocks.
+    var paragraphLevels: Set<Int> {
+        Set(selectedParagraphs().map { $0.style.kind == GD_BlockKind_heading ? Int($0.style.shape.level) : 0 })
+    }
+
+    /// Whether the kind of a paragraph can be set where the selection is: not in what the editor
+    /// doesn't know nor beside a table.
+    var takesKinds: Bool {
+        isEditable && !selectedParagraphs().contains {
+            $0.style.kind == GD_BlockKind_opaque || $0.style.kind == GD_BlockKind_tableCell
+        }
+    }
+
+    /// Makes the paragraphs of the selection headings of `level`, or, at 0, their headings body
+    /// text, each other block left as it is: the bar's pop-up, whose Body a list's item, a quote and
+    /// a code block are already.
+    func setLevel(_ level: Int) {
+        if let kind = Kind(rawValue: level), level > 0 { return format(kind) }
+        setBlocks { styles in
+            styles.map { style in
+                style.kind != GD_BlockKind_heading ? style : style.with {
+                    $0 = RichBlock(kind: GD_BlockKind_paragraph, quoteDepth: $0.quoteDepth, readFrom: $0.readFrom)
+                }
+            }
+        }
+    }
+
     /// Makes the paragraphs of the selection `kind`, or, a list, a quote or a code block they all
     /// are already, paragraphs again.
     func format(_ kind: Kind) {
@@ -545,9 +574,7 @@ final class RichTextView: NSTextView {
         case #selector(formatKind(_:)):
             let kind = Kind(rawValue: item.tag)
             item.state = kind.map(holds) == true ? .on : .off
-            return isEditable && !selectedParagraphs().contains {
-                $0.style.kind == GD_BlockKind_opaque || $0.style.kind == GD_BlockKind_tableCell
-            }
+            return takesKinds
         case #selector(formatStyle(_:)):
             item.state = Style(rawValue: item.tag).map(holds) == true && takesStyles ? .on : .off
             return takesStyles
@@ -818,6 +845,10 @@ final class FormatBar: NSObject {
         kind.controlSize = .small
         kind.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         kind.addItems(withTitles: [GD_TEXT_body, GD_TEXT_heading_1, GD_TEXT_heading_2, GD_TEXT_heading_3])
+        // The title of styles that are mixed, which the menu doesn't offer and checks nothing for.
+        let mixed = NSMenuItem(title: GD_TEXT_mixed_paragraph_styles, action: nil, keyEquivalent: "")
+        mixed.isHidden = true
+        kind.menu?.addItem(mixed)
         kind.refusesFirstResponder = true
         kind.setAccessibilityIdentifier("\(identifier).format.kind")
         kind.setAccessibilityLabel(GD_TEXT_paragraph_style)
@@ -850,7 +881,7 @@ final class FormatBar: NSObject {
         }
         editor.window?.makeFirstResponder(editor)
         switch sender {
-        case kind: editor.format(RichTextView.Kind(rawValue: kind.indexOfSelectedItem) ?? .body)
+        case kind: editor.setLevel(kind.indexOfSelectedItem)
         case styles:
             if editor.takesStyles, let style = RichTextView.Style(rawValue: styles.selectedSegment) {
                 editor.toggle(style)
@@ -865,15 +896,19 @@ final class FormatBar: NSObject {
     }
 
     /// Shows what is in effect where the editor's selection is, or the selection of its cell that
-    /// has the focus: there, the styles of a text and its link, and no kind of a paragraph.
+    /// has the focus: there, the styles of a text and its link, and Body, which a cell holds alone,
+    /// dimmed with the other kinds of a paragraph. The pop-up names the style of the selection's
+    /// paragraphs, a heading's or Body, or a dash where they are of several.
     func refresh() {
         guard let editor else { return }
         let cell = editor.tables?.focused
-        kind.isEnabled = cell == nil
+        kind.isEnabled = cell == nil && editor.takesKinds
         for place in 0 ..< lists.segmentCount { lists.setEnabled(cell == nil, forSegment: place) }
         for place in 0 ..< blocks.segmentCount { blocks.setEnabled(cell == nil, forSegment: place) }
+        let levels = cell == nil ? editor.paragraphLevels : [0]
+        let mixed = kind.numberOfItems - 1
+        kind.selectItem(at: levels.count == 1 ? min(levels.first ?? mixed, mixed) : mixed)
         if let cell {
-            kind.select(nil)
             for place in 0 ..< styles.segmentCount {
                 styles.setSelected(RichTextView.Style(rawValue: place).map(cell.holds) == true, forSegment: place)
                 styles.setEnabled(true, forSegment: place)
@@ -882,12 +917,6 @@ final class FormatBar: NSObject {
             for place in 0 ..< lists.segmentCount { lists.setSelected(false, forSegment: place) }
             for place in 0 ..< blocks.segmentCount { blocks.setSelected(false, forSegment: place) }
             return
-        }
-        let kinds: [RichTextView.Kind] = [.body, .heading1, .heading2, .heading3]
-        if let shown = kinds.firstIndex(where: editor.holds) {
-            kind.selectItem(at: shown)
-        } else {
-            kind.select(nil)
         }
         let takes = editor.takesStyles
         for place in 0 ..< styles.segmentCount {

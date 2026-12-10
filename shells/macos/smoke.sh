@@ -213,7 +213,9 @@
 #   issue-rich-text      an issue's description read and edited as rich text, light and dark: each
 #                        block it knows drawn as it looks, HTML as its source and a table as its
 #                        cells, a link read opened, a word made bold by ⌘B and saved, its paragraph
-#                        alone written anew and read bold, the table byte for byte as it was; an
+#                        alone written anew and read bold, the table byte for byte as it was; the
+#                        paragraph style's pop-up titled in an item, a code block, a heading, a
+#                        quote and over two styles; an
 #                        edit after ⌘I cancelled, and `#` completed within an item of a list; a
 #                        comment with a bold word and a list, read so under another,
 #                        its field's placeholder and Tab in it, and New Issue's description with a
@@ -226,7 +228,8 @@
 #                        tables away
 #   issue-table-edit     a table of an issue's description edited in its grid, light and dark: a
 #                        table nobody touched saved byte for byte after a paragraph was edited, and
-#                        read and edited at the same widths; a cell edited, Tab through the cells
+#                        read and edited at the same widths; a cell edited, the paragraph style's
+#                        pop-up Body and dimmed in it, Tab through the cells
 #                        and a row added after the last, a column added from a cell's context menu
 #                        and deleted there, a column centred from the Format menu, one line pasted into a
 #                        cell, undo across the text and a cell, Delete that selects a table and
@@ -5554,10 +5557,12 @@ open_repo
 # The editor shows each block as it looks, the marks gone: the heading large and bold, italic and
 # the link in their paragraph, the list's items at their depths with a task, the code block and the
 # HTML's source in the monospaced font, and the table's cells, the header's bold, a grid where the
-# text is read and where it is edited. ⌘B makes the word
+# text is read and where it is edited. The bar's pop-up of the paragraph style names Body in an item
+# of a list and in the code block, Heading 1 in the heading, and a dash over both. ⌘B makes the word
 # selected bold, which Save writes as `**word**` in its paragraph alone: every other block, the
 # table too, stays as it was read, byte for byte. An edit
-# cancelled after ⌘I writes nothing, and `#` completes an issue within an item of the list.
+# cancelled after ⌘I writes nothing, a paragraph made a quote is Body in the pop-up, and `#`
+# completes an issue within an item of the list.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -5596,6 +5601,16 @@ richstyle issue.description.field cell,plain 12
 help issue.description.field.format.kind Paragraph Style
 label issue.description.field.format Format
 $(light_and_dark $out/issue-rich-text-2-editor $out/issue-rich-text-2-editor-dark)
+textfind issue.description.field Nested point
+is issue.description.field.format.kind Body
+textfind issue.description.field A task
+is issue.description.field.format.kind Body
+textfind issue.description.field const x
+is issue.description.field.format.kind Body
+textfind issue.description.field Plan
+is issue.description.field.format.kind Heading 1
+textfind issue.description.field Plan\nThe work
+is issue.description.field.format.kind —
 textfind issue.description.field word
 snapshot $out/issue-rich-text-3-selection
 menubarkey menubar.format.bold cmd+b
@@ -5634,6 +5649,10 @@ richstyle issue.description.field item,number,depth1 Out of the list
 key tab
 richstyle issue.description.field item,number,depth2 Out of the list
 snapshot $out/issue-rich-text-6-lists
+textfind issue.description.field Make this
+menubar menubar.format.quote
+richstyle issue.description.field quote Make this
+is issue.description.field.format.kind Body
 textfind issue.description.field Second
 typeat issue.description.field #spell
 rows completion.list 1
@@ -5856,15 +5875,15 @@ session
 raw="$(git issue show "$issue" --raw)"
 want="$(printf '%s' "$description" | sed 's/^Before the tables\.$/Before the tables, counted./')"
 case "$raw" in *"$want"*) ;; *) echo "the tables were not kept byte for byte:"; echo "$raw"; false ;; esac
-# The table is read and edited at the same widths and heights. A cell is edited; Tab goes through
-# the cells, each selected, and adds a row after the last; a column added from a cell's context
-# menu, then deleted there; the first column centred from the Format menu; a text of two lines pasted
-# into a cell as one. One undo goes back through the text and a cell, and a table's command;
-# redo does it again. Delete at the start of the paragraph after a table selects it, and again
-# deletes it, which undo takes back. Insert Table at the end puts a table whose first cell has the
-# focus: Tab to the next cell, Return down a row, ⇧Tab back, ⇧Return a line broken within the cell,
-# and Return out of the last row to a paragraph after it. Each key's effect is waited for before
-# the next key.
+# The table is read and edited at the same widths and heights. A cell is edited, the bar's pop-up of
+# the paragraph style Body and dimmed in it; Tab goes through the cells, each selected, and adds a
+# row after the last; a column added from a cell's context menu, then deleted there; the first
+# column centred from the Format menu; a text of two lines pasted into a cell as one. One undo goes
+# back through the text and a cell, and a table's command; redo does it again. Delete at the start
+# of the paragraph after a table selects it, and again deletes it, which undo takes back. Insert
+# Table at the end puts a table whose first cell has the focus: Tab to the next cell, Return down a
+# row, ⇧Tab back, ⇧Return a line broken within the cell, and Return out of the last row to a
+# paragraph after it. Each key's effect is waited for before the next key.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -5881,6 +5900,8 @@ focused issue.description.field.table:0.cell:1.0
 typeat issue.description.field.table:0.cell:1.0 apples and plums
 is issue.description.field.table:0.cell:1.0 apples and plums
 richstyle issue.description.field cell,intable,plain apples and plums
+is issue.description.field.format.kind Body
+disabled issue.description.field.format.kind
 $(light_and_dark $out/issue-table-edit-1-cell $out/issue-table-edit-1-cell-dark)
 key tab
 focused issue.description.field.table:0.cell:1.1

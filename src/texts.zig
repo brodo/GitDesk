@@ -199,6 +199,9 @@ pub const add_link_ellipsis = "Add Link\u{2026}";
 pub const add_link = "Add Link";
 pub const link_address = "Address";
 pub const paragraph_style = "Paragraph Style";
+// The title of the pop-up button of a paragraph's style where the selection's paragraphs are of
+// several, or of one it doesn't list, as a pane of the system shows a value that is mixed.
+pub const mixed_paragraph_styles = "\u{2014}";
 pub const format_bar = "Format";
 // The commands of a table of an issue's text edited as rich text, in the Format menu's Table and in
 // a cell's context menu (docs/adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md).
