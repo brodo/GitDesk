@@ -616,7 +616,9 @@ pub const Maker = struct {
     /// of commits requires a file of a commit the history lists, and a comparison lists another
     /// branch's on a branch without a commit, so it gives that branch's reasons
     /// (test/journey_history.zig, "on a branch without a commit, the menu of a file of a compared
-    /// commit …").
+    /// commit …"). Open in Diff Tool is a global action whose condition holds only where a file of
+    /// the working tree or of a commit is selected, so it is never sent under the menu of a file of a
+    /// stash or of a tree, which has nothing to be compared with (test/journey_menu_bar.zig, "compare").
     pub const never = [_]S.Point{
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .notOne } } },
@@ -641,6 +643,8 @@ pub const Maker = struct {
         .{ .reason = .{ .view = .StashView, .reason = .{ .checkedStashable = .notOnBranch } } },
         .{ .reason = .{ .view = .StashFileContextMenu, .reason = .{ .checkedStashable = .notOnBranch } } },
         .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .checkedStashable = .noChanges } } },
+        .{ .action = .{ .view = .StashFileContextMenu, .action = .@"file.openInDiffTool" } },
+        .{ .action = .{ .view = .TreeFileContextMenu, .action = .@"file.openInDiffTool" } },
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.FinishGitFlowBranch", .@"error" = .@"Form.Invalid" } },
