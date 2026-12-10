@@ -152,6 +152,28 @@ pub const none = "None";
 pub const comment = "Comment";
 pub const close_issue = "Close Issue";
 pub const reopen_issue = "Reopen Issue";
+// The commands that format an issue's text edited as rich text, in the Format menu and the bar of
+// controls over the text: the kinds of its paragraph, its styles and its link, the field of the
+// link's address and the button that applies it, and the labels of the bar and its pop-up button
+// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+pub const body = "Body";
+pub const heading_1 = "Heading 1";
+pub const heading_2 = "Heading 2";
+pub const heading_3 = "Heading 3";
+pub const bulleted_list = "Bulleted List";
+pub const numbered_list = "Numbered List";
+pub const checklist = "Checklist";
+pub const quote = "Quote";
+pub const code_block = "Code Block";
+pub const bold = "Bold";
+pub const italic = "Italic";
+pub const strikethrough = "Strikethrough";
+pub const code = "Code";
+pub const add_link_ellipsis = "Add Link\u{2026}";
+pub const add_link = "Add Link";
+pub const link_address = "Address";
+pub const paragraph_style = "Paragraph Style";
+pub const format_bar = "Format";
 // The titles of the sidebar's sections of the local branches (`Sidebar.branches`) and of the
 // remotes' (`Sidebar.remoteBranches`)
 // (docs/adr/index.md#0215).

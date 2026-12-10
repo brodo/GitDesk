@@ -581,6 +581,36 @@ extension Core {
         }
     }
 
+    /// An edit of a field of `form` that is a document, an issue's text, from the rich text editor
+    /// with `edit`: its blocks, each with the block it was read from where it has one.
+    func edit(_ form: gd_form_id, blocks: [RichBlock],
+              _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Document>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        edits[form.rawValue, default: 0] += 1
+        CText.lend { text in
+            let runs = blocks.map { block in
+                let runs = UnsafeMutableBufferPointer<gd_Run>.allocate(capacity: max(block.runs.count, 1))
+                _ = runs.initialize(from: block.runs.map {
+                    gd_Run(text: text($0.text), bold: $0.bold ? 1 : 0, italic: $0.italic ? 1 : 0,
+                           strike: $0.strike ? 1 : 0, code: $0.code ? 1 : 0, link: text($0.link))
+                })
+                return runs
+            }
+            defer { runs.forEach { $0.deallocate() } }
+            let made = zip(blocks, runs).map { block, runs in
+                gd_Block(kind: block.kind, level: block.level, listDepth: block.listDepth,
+                         quoteDepth: block.quoteDepth, marker: block.marker, number: block.number,
+                         language: text(block.language), has_readFrom: block.readFrom == nil ? 0 : 1,
+                         readFrom: block.readFrom ?? 0, runs: UnsafePointer(runs.baseAddress),
+                         runs_len: block.runs.count)
+            }
+            made.withUnsafeBufferPointer { made in
+                var document = gd_Document(blocks: made.baseAddress, blocks_len: made.count)
+                _ = edit(core, window, revision, &document)
+            }
+        }
+    }
+
     /// An edit of a secret field of `form`, a password or a passphrase, with `edit`. The core is
     /// handed a C copy of the field's text, which is overwritten once the core has taken it: the
     /// shell keeps the secret nowhere but in the field (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).

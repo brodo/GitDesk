@@ -180,6 +180,17 @@ keyboard.
   and Escape cancels its edit, ⌘Return saves the description while Return breaks its line, and
   ⌘Return writes the comment; in the sheet New Issue, a comma and Return turn a new label into a
   token
+- [ ] The rich text editor of an issue's description, typed into by hand: typing, the selection,
+  undo and redo of typing and of each format command, ⇧Return breaking a line within a
+  paragraph, Delete at the start of an item and of a heading, Tab and ⇧Tab in an item, Return on
+  an empty last line of a code block, a click on a task's checkbox, Add Link… ⌘K and its popover,
+  a text with marks typed (`**a**`, `- `), which stays text, and text pasted from Safari and from
+  TextEdit, reduced to the styles the editor knows; the smoke test types through the text view's
+  calls and the keys it posts
+- [ ] An input method in the rich text editor, such as Japanese or the accent menu of a held
+  key: the marked text, which the editor leaves alone until it is committed
+- [ ] With VoiceOver on: the rich text editor reads its text, and its bar of format controls each
+  control by its name, whether it is on, and the pop-up of a paragraph's kind its value
 - [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
   their menus an issue's state before its title
 - [ ] With VoiceOver on: View › Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog

@@ -590,6 +590,25 @@ a drag over the text selects it, the links' text too.
 - The pages don't say how an edit begins in a view that shows text, nor where its buttons go.
   Contacts shows a card read only, with Edit; editing turns its values into fields in place, and
   Done ends it. Reminders and Notes edit at a click, with no buttons.
+- **A text view shows multiline, styled text,** which may be edited, and keeps it legible: several
+  fonts are used with care for readability.
+- **The Format menu adjusts the formatting of the text that has the focus,** its Font submenu
+  with Bold and Italic among its standard items; an app that edits no formatted text leaves it
+  out. **Bold is ⌘B and Italic ⌘I,** each setting the style of the selection or turning it on and
+  off; ⌘U underlines, ⌘T shows the Fonts window
+  ([Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards)).
+- **Every control of a toolbar is a command of the menu bar too,** as a toolbar can be hidden
+  ([Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)); a
+  checkmark marks in a menu the attribute in effect.
+- The pages don't say how a text that is stored as Markdown is styled, nor which styles a field
+  of a detail offers. Notes offers what a note holds, no more: its Format menu has Title,
+  Heading, Subheading, Body, Monostyled, the lists, Block Quote and Checklist, each checked where
+  it is in effect, and Font › Bold, Italic, Underline and Strikethrough; ⌘K adds a link, as in
+  Mail and Pages; Tab and ⇧Tab indent and outdent an item of a list, Return continues the list
+  and Return on an empty item ends it, ⇧Return breaks a line within the item, and a click on the
+  circle of a checklist's item checks it. Mail's message has a bar of format controls over the
+  text, which its toolbar shows and hides. A text pasted from elsewhere keeps the styles the
+  editor knows; Paste and Match Style takes none.
 
 GitDesk: the title and the description of an issue are each edited apart, as the core holds an
 edit of each. Beside the title, at its trailing end, and beside the heading "Description" over the
@@ -608,6 +627,36 @@ in secondary text after a yellow warning symbol, as a choice of a confirmation w
 description shown under it is the text as it is now; the field keeps what the person typed.
 Clicking elsewhere ends no edit: the edit stays until Save or Cancel, or until another issue is
 selected, as the core holds it.
+
+The description is edited as it looks, as Notes edits a note
+([ADR 0303](../adr/0303-an-issues-text-is-a-document-read-from-markdown.md)), with what the
+editor knows and nothing else: a heading larger by its level, the largest of them smaller than
+the issue's title, and bold; bold, italic and struck-through text; code in the monospaced font
+on a rounded fill of the system's quaternary fill; a link in the link color, underlined, its
+address its help, which a click doesn't follow, as the text is being written: the click places
+the caret; a list's items indented by their depth, each after its marker drawn in the indent,
+a bullet, its number, or for a task a checkbox that a click checks and unchecks; a quote after a
+bar in the separator's color, indented by its depth; a code block in the monospaced font on a
+rounded fill as wide as the field; a line that divides as a hairline across it; and what the
+editor doesn't know, a table, an image, HTML, as its Markdown source in the monospaced font in
+secondary text, edited as plain text. Blocks stand apart by a little more than a line's
+leading, a list's items closer. Over the field, a bar of format controls, as Mail's message has
+one, of small controls that take no focus, each with the core's label as its accessibility
+label and help: a pop-up button of Body and Heading 1 to 3; Bold, Italic, Strikethrough and
+Code, each on while the selection or the typing has it; Add Link…; Bulleted List, Numbered
+List and Checklist; Quote and Code Block, each on while the caret's paragraph is so and a click
+turns it on or off. Add Link… opens a popover under the selection with a field of its address,
+the link's where there is one, which Return applies to the selection and Escape closes; an
+address emptied takes the link away. Each is a command of the Format menu too
+([The menu bar](#the-menu-bar)), which acts on the editor with the focus. Return makes a new
+paragraph, continues a list with an item of its kind, and ends the list on an empty item; ⇧Return
+breaks a line within the paragraph; Tab and ⇧Tab indent and outdent an item; Delete at the start
+of an item, a heading or a quote makes it a paragraph first. Return in a code block or in the
+source of what the editor doesn't know breaks a line within it, and on an empty last line ends
+it. Marks typed stay text, as Markdown typed is written as text: `**a**` and `- ` are not turned
+into their styles. A text pasted keeps the styles the editor knows and loses the others, its
+fonts, colors and images; a plain text is pasted plain. Typing, the selection, undo, the
+spelling and input methods are the text view's own.
 
 ## Picking the values of a field
 
@@ -1416,7 +1465,11 @@ Editor, Open File with Default Program, Reveal File in Finder, Show File History
 Path, Copy Relative File Path), Edit (Undo,
 Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Next ⌘G, Find Previous
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J, and after a separator Search Issues
-⌥⌘F), View (Show Toolbar or Hide Toolbar
+⌥⌘F), Format (Body, Heading 1, Heading 2, Heading 3; Bulleted List, Numbered List, Checklist;
+Quote, Code Block; Font with Bold ⌘B, Italic ⌘I, Strikethrough and Code; Add Link… ⌘K, as Mail,
+Notes and Pages key it), whose items act on the issue's text edited as rich text while it has
+the focus, are checked where in effect and are disabled elsewhere
+([A text edited in place](#a-text-edited-in-place)), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
 Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, in the order of the sidebar's rows, each its place as
 its key, as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and
@@ -2052,7 +2105,8 @@ says that the click was taken.
 | ⌘X, ⌘C, ⌘V | Cut, Copy, Paste | text | Edit › Cut, Copy, Paste |
 | ⌘F | Find window | app | Edit › Find › Find… |
 | ⌥⌘F | Jump to the search field | app | Edit › Find › Search Issues |
-| ⌘I | Italic, or an Info window | text, app | Repository › New Issue… |
+| ⌘B | Bold | text | Format › Font › Bold |
+| ⌘I | Italic, or an Info window | text, app | Format › Font › Italic; Repository › New Issue… |
 | ⌘G, ⇧⌘G | Find the next, the previous | app | Edit › Find › Find Next, Find Previous |
 | ⌘E | Use the selection to find | app | Edit › Find › Use Selection for Find |
 | ⌘J | Scroll to the selection | app | Edit › Find › Jump to Selection |
@@ -2061,7 +2115,7 @@ says that the click was taken.
 
 Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘R,
 ⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
-⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⇧⌘A and ⌃⌘S. The table has no key with K or R.
+⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⇧⌘A, ⌃⌘S and ⌘K. The table has no key with K or R.
 
 - **GitHub Desktop and Tower,** looked up for the keys of a list of issues or requests: GitHub
   Desktop has no view of issues, and gives its Create Issue on GitHub ⌘I
@@ -2085,8 +2139,13 @@ while the list of the changes has the focus; it is no item of a menu.
 
 The area Issues has keys for what is done in it most, each enabled while the area is shown:
 Repository › New Issue… is ⌘I, GitHub Desktop's key of its issue, which Apple's table gives
-Italic and an Info window, neither of which GitDesk has, as it styles no text; ⌘N, ⇧⌘N and ⌥⌘N
-are taken. Repository › Sync Issues is ⌘R, Tower's key that brings in what the remote has; the
+Italic and an Info window; ⌘N, ⇧⌘N and ⌥⌘N are taken. Italic is GitDesk's only in an issue's
+text edited as rich text, where Format › Font › Italic takes ⌘I, as a key that edits text is
+the text's: while that text has the focus Italic shows ⌘I and New Issue… none, and elsewhere New
+Issue… has it, as AppKit gives a key two items of the menu bar have to its Format menu's
+Italic.
+Format's Add Link… is ⌘K, the key of Mail, Notes and Pages, which the table doesn't list.
+Repository › Sync Issues is ⌘R, Tower's key that brings in what the remote has; the
 table has no key with R, and GitDesk no pull request that GitHub Desktop's ⌘R would create. Edit ›
 Find › Search Issues is ⌥⌘F, the table's key that goes to the search field. The others have none,
 as neither GitHub Desktop nor Tower gives one to the like of them, and each is a control in sight

@@ -114,6 +114,12 @@
 //   textword <id> <row>  a double click there, which selects a word
 //   textselected <id> <row>  until the core says the selection of the diff's text reaches the row
 //   textunselected <id> <row>  until it does not
+//   textfind <id> <text>  selects the first place of the text in the text view with this identifier,
+//                        which takes the focus
+//   textafter <id> <text>  puts the caret after it there
+//   typeat <id> <text>   the text typed at the caret of the text view, as the keyboard types it
+//   richstyle <id> <styles> <text>  until the first place of the text in the rich text editor has
+//                        each of the styles, separated by commas, `UIScript.richStyles` names
 //   textselection <text>  until the diff's text shows this text selected, with \n for a line break
 //   pasteboard <text>    until the clipboard holds a text that contains this one, with \n for a line
 //                        break
@@ -739,6 +745,46 @@ final class UIScript {
         return shown
     }
 
+    /// The styles of `range` of the rich text editor's text, as `richstyle` names them: those every
+    /// character has, bold, italic, strike, code and link, or plain where none has any; as it is
+    /// drawn, boldfont, italicfont and mono; and of its paragraph's block, its kind (paragraph,
+    /// heading1 to heading6, item, codeblock, opaque, rule), an item's marker (bullet, number,
+    /// task, taskdone), depth1 and the like in lists, and quote where it is in one.
+    static func richStyles(_ storage: NSTextStorage, _ range: NSRange) -> Set<String> {
+        var has: Set<String> = []
+        let inline: [(NSAttributedString.Key, String)] = [(.richBold, "bold"), (.richItalic, "italic"),
+                                                          (.richStrike, "strike"), (.richCode, "code"),
+                                                          (.richLink, "link")]
+        for (key, name) in inline {
+            var all = true
+            storage.enumerateAttribute(key, in: range) { value, _, _ in if value == nil { all = false } }
+            if all { has.insert(name) }
+        }
+        if has.isEmpty { has.insert("plain") }
+        if let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont {
+            let traits = font.fontDescriptor.symbolicTraits
+            if traits.contains(.bold) { has.insert("boldfont") }
+            if traits.contains(.italic) { has.insert("italicfont") }
+            if traits.contains(.monoSpace) { has.insert("mono") }
+        }
+        guard let style = storage.attribute(.richBlock, at: range.location, effectiveRange: nil) as? BlockStyle else {
+            return has
+        }
+        let shape = style.shape
+        let kinds: [gd_BlockKind: String] = [GD_BlockKind_paragraph: "paragraph", GD_BlockKind_listItem: "item",
+                                             GD_BlockKind_codeBlock: "codeblock", GD_BlockKind_opaque: "opaque",
+                                             GD_BlockKind_rule: "rule"]
+        has.insert(shape.kind == GD_BlockKind_heading ? "heading\(shape.level)" : kinds[shape.kind] ?? "")
+        if shape.kind == GD_BlockKind_listItem {
+            let markers: [gd_ListMarker: String] = [GD_ListMarker_bullet: "bullet", GD_ListMarker_number: "number",
+                                                    GD_ListMarker_task: "task", GD_ListMarker_taskDone: "taskdone"]
+            has.insert(markers[shape.marker] ?? "")
+        }
+        if shape.listDepth > 0 { has.insert("depth\(shape.listDepth)") }
+        if shape.quoteDepth > 0 { has.insert("quote") }
+        return has
+    }
+
     private static func sideOf(_ argument: Substring) -> (row: Int, side: DiffSide, column: Int)? {
         let parts = argument.split(separator: ":", maxSplits: 1)
         guard let first = parts.first else { return nil }
@@ -1348,6 +1394,36 @@ final class UIScript {
             let line = number >= 1 && number <= shownLines.count ? shownLines[number - 1] : nil
             if line != wanted {
                 return retry("line \(number) of \(argument) is \"\(line ?? "none")\", not \"\(wanted)\"")
+            }
+        case "textfind", "textafter", "typeat":
+            // The first place of a text in a text view, selected or with the caret after it; or a
+            // text typed at the caret, as the keyboard types it.
+            guard let view = find(argument) as? NSTextView else { return retry("no text \(argument)") }
+            let wanted = rest.replacingOccurrences(of: "\\n", with: "\n")
+            if command[0] == "typeat" {
+                view.window?.makeFirstResponder(view)
+                view.insertText(wanted, replacementRange: view.selectedRange())
+                break
+            }
+            let found = (view.string as NSString).range(of: wanted)
+            if found.location == NSNotFound { return retry("\(argument) shows no \"\(wanted)\"") }
+            view.window?.makeFirstResponder(view)
+            view.setSelectedRange(command[0] == "textfind" ? found : NSRange(location: NSMaxRange(found), length: 0))
+        case "richstyle":
+            // The styles of the first place of a text in the rich text editor: of each character,
+            // bold, italic, strike, code, link or plain, none of them; of its paragraph, its block.
+            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { fail("richstyle needs styles and a text") }
+            guard let view = find(argument) as? NSTextView, let storage = view.textStorage else {
+                return retry("no text \(argument)")
+            }
+            let found = (view.string as NSString).range(of: parts[1].replacingOccurrences(of: "\\n", with: "\n"))
+            if found.location == NSNotFound { return retry("\(argument) shows no \"\(parts[1])\"") }
+            let has = UIScript.richStyles(storage, found)
+            let missing = parts[0].split(separator: ",").map(String.init).filter { !has.contains($0) }
+            if !missing.isEmpty {
+                let shown = has.sorted().joined(separator: ",")
+                return retry("\"\(parts[1])\" is \(shown), not \(missing.joined(separator: ","))")
             }
         case "linedrag":
             // A drag over a text view from the start of one line to the end of another, from 1.

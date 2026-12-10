@@ -67,7 +67,9 @@ Why: [ADR 0045](adr/index.md#0045).
     `CommitCell.swift` (a commit's row and its part of the graph, `GraphView`),
     `CommitDetails.swift`, `Compare.swift` and `MovedCommits.swift`,
     `StashScreen.swift`, `CommittedFiles.swift`, the files of a commit or of the stash, and
-    `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues, and `FilesScreen.swift`, the
+    `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues, and `RichTextEditor.swift`
+    with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
+    document to an attributed string, and `FilesScreen.swift`, the
     area Files: the tree of a commit's files and the lines of one beside their commits, with
     `FileLines.swift`, the lines' text view, a line to a row (`RowLayout`), which selects, copies
     and finds as a text view does, and its gutter of the commits and the numbers, the ruler of its
@@ -223,12 +225,26 @@ Why: [ADR 0045](adr/index.md#0045).
   text is a field with Cancel and Save (`GD_TEXT_save`), `issue.text.cancel` and
   `issue.text.save`, Return saving the title and ⌘Return the description, Escape cancelling, the
   title's error under it, which dims Save, and `descriptionChanged` over the description's field
-  after a warning symbol; the field takes the focus as its edit begins. The description's field,
-  the comment's and New Issue's description edit the Markdown as plain text: a field shows the
-  text of the one opaque block it reported (`plainText`), the model's `description` while the form
-  holds the document the core read, and sends what is typed as a document of one opaque block,
-  none where it is empty (`Core.edit(_:document:_:)`,
-  [ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md)). Labels and Milestone end
+  after a warning symbol; the field takes the focus as its edit begins. The description edited is
+  the rich text editor (`RichTextEditor.swift`, with `RichDocument.swift`,
+  [ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md)): a TextKit 1 text view
+  whose paragraphs are the form's document, each carrying its block, kind, depths, marker, number
+  and `readFrom` as it came, as the attribute `.richBlock`, and each character its styles as
+  attributes of their own; fonts, colors and paragraph styles are drawn from them (`RichText.restyle`)
+  and never read back, and its layout manager draws the markers, checkboxes, quote bars and code
+  fills beside the text, which holds none of them. A code block and an opaque block are as many
+  paragraphs as lines, sharing one block. After each change it makes each paragraph one block
+  again (`RichText.normalize`): a paragraph that comes to share the block of one before it, as
+  Return splits one, takes the block after it, read from none, so the first part keeps
+  `readFrom`, and two paragraphs joined keep the first's; it then sends the whole document
+  (`Core.edit(_:blocks:_:)`). It shows the form's document where it differs from what it holds.
+  Its bar of format controls and the Format menu send to it; ⌘I, New Issue's elsewhere, is
+  Italic's while it has the focus (`MainMenu.italicTakesKey`), as one item holds it at a time.
+  The comment's field and New Issue's description edit the
+  Markdown as plain text: a field shows the text of the one opaque block it reported
+  (`plainText`), empty while the form holds the document the core read, and sends what is typed
+  as a document of one opaque block, none where it is empty (`Core.edit(_:document:_:)`). Labels
+  and Milestone end
   in a pull-down button of their picks (`PickButton`), the labels of the list's `labels` and the
   detail's `milestones`, those in effect checked, after None (`GD_TEXT_none`) for Milestone; a
   pick sends `issue.labels` with those then checked, `issue.milestone` with the one picked or

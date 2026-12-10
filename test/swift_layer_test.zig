@@ -106,6 +106,9 @@ const platform_words = [_][]const u8{
     "Find Previous",
     "Use Selection for Find",
     "Jump to Selection",
+    // The Format menu, with its Font submenu.
+    "Format",
+    "Font",
     // The View menu, whose items say what they do now: AppKit words Show Toolbar.
     "View",
     "Hide Toolbar",

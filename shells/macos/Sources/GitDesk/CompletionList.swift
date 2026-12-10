@@ -7,6 +7,31 @@
 import AppKit
 import CGitDesk
 
+/// A field of several lines that completes a word: a plain text, `FormTextView`, or a rich one,
+/// `RichTextEditor`, which says what it holds before its caret as the core takes it.
+@MainActor
+protocol TextOfLines: AnyObject {
+    var textView: NSTextView { get }
+    var commands: (Selector, Bool) -> Bool { get set }
+    var ended: () -> Void { get set }
+    var typed: () -> Void { get set }
+    func beforeCaret() -> String
+}
+
+extension FormTextView: TextOfLines {
+    var textView: NSTextView { text }
+
+    /// The whole text before the caret.
+    func beforeCaret() -> String {
+        let string = text.string as NSString
+        return string.substring(to: min(text.selectedRange().location, string.length))
+    }
+}
+
+extension RichTextEditor: TextOfLines {
+    var textView: NSTextView { text }
+}
+
 /// The fields of a view's form that complete a word, by one `CompletionList`: each keystroke in one
 /// sends what it holds before its caret with `complete`, the list takes the keys it moves by before
 /// the field's own, a list the person closes sends `close`, and `show` draws the model's
@@ -46,11 +71,13 @@ final class CompletingFields {
 
     /// `input` completes as `field`, as a `FormField` does; a command with ⌘ held, such as the
     /// ⌘Return that saves an issue's description, stays the field's while the list shows.
-    func attach(_ input: FormTextView, as field: gd_CompletionField) {
-        editors.append((field, { [weak input] in input?.text }))
-        fields.append(input.text)
+    func attach(_ input: some TextOfLines, as field: gd_CompletionField) {
+        editors.append((field, { [weak input] in input?.textView }))
+        fields.append(input.textView)
         let (own, ended) = (input.commands, input.ended)
-        input.typed = { [weak self] in self?.report(field) }
+        input.typed = { [weak self, weak input] in
+            if let input { self?.report(field, before: input.beforeCaret()) }
+        }
         input.commands = { [weak self] selector, command in
             !command && self?.list.command(selector) == true || own(selector, command)
         }
@@ -99,7 +126,12 @@ final class CompletingFields {
     private func report(_ field: gd_CompletionField) {
         guard let editor = editor(of: field) else { return }
         let text = editor.string as NSString
-        let before = text.substring(to: min(editor.selectedRange().location, text.length))
+        report(field, before: text.substring(to: min(editor.selectedRange().location, text.length)))
+    }
+
+    /// Sends `before`, what `field` holds before its caret, while it has the focus.
+    private func report(_ field: gd_CompletionField, before: String) {
+        guard editor(of: field) != nil else { return }
         core.send(complete) { lend in
             gd_CompletionAt(completionField: field, beforeCaret: lend(before))
         }

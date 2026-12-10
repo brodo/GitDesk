@@ -182,7 +182,11 @@
 #                        `c:`, and of a person after `@`, by name or by the login a `[person]` of
 #                        `.gitissuez` gives, and of no changed file after `\`, and the line by
 #                        each that names the three, `@` a person's
-#   patches           a `git am` stopped at patches that are not applied, skipped, and given
+#   issue-rich-text      an issue's description edited as rich text, light and dark: each block it
+#                        knows drawn as it looks and a table as its source, a word made bold by ⌘B
+#                        and saved, its paragraph alone written anew; an edit after ⌘I cancelled,
+#                        and `#` completed within an item of a list
+#   patches          a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped and given up, at a white
@@ -323,7 +327,7 @@ parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion
-issue-completion
+issue-completion issue-rich-text
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
@@ -4802,7 +4806,8 @@ type issue.description.field Words #$short after $older by Bob Builder, @ada-l o
 gone completion.list
 key cmd+return
 gone issue.description.field
-expect issue.description Words #$short after $older by Bob Builder, @ada-l or a@b.c
+# Written from rich text, the address typed as text is escaped, so no forge links it.
+expect issue.description Words #$short after $older by Bob Builder, @ada-l or a\@b.c
 click toolbar.newIssue
 expect dialog.title New Issue
 is field:description.completionHelp.key:1 c:
@@ -4850,10 +4855,115 @@ quit
 SCRIPT
 session
 git issue show "$issue" --raw | grep -q "See #$short after $older, Bob Builder and @ada-l or a@b.c"
-git issue show "$issue" --raw | grep -q "Words #$short after $older by Bob Builder, @ada-l or a@b.c"
+git issue show "$issue" --raw | grep -qF "Words #$short after $older by Bob Builder, @ada-l or a\\@b.c"
 new="$(git issue ls -f oneline | sed -n 's/^\([0-9a-f]*\) .*Say the numbers.*/\1/p')"
 test -n "$new"
 git issue show "$new" --raw | grep -q "Like #$short after $older by Bob Builder, @ada-l or a@b.c"
+}
+
+# ---- an issue's description edited as rich text ----
+part_issue_rich_text() {
+begin issue-rich-text
+numbers_repo
+other="$(git issue create -l todo "Spell every number" | sed -n 's/^Created issue //p')"
+short="$(printf %.7s "$other")"
+# A description of each block the editor knows and of one it doesn't, a table, in spellings the
+# editor doesn't write: `_a_`, `*` bullets and a fence of tildes.
+before='# Plan
+
+The work is _italic_ and has [a link](https://example.com/a).
+
+Make this word strong.
+
+* First point
+  * Nested point
+  * [ ] A task to do
+* Second point
+
+~~~zig
+const x = 1;
+~~~
+
+| a | b |
+|---|---|
+| 1 | 2 |'
+after="$(printf '%s' "$before" | sed 's/^Make this word strong\.$/Make this **word** strong./')"
+issue="$(git issue create -l todo -m "$before" "Write the plan" | sed -n 's/^Created issue //p')"
+open_repo
+# The editor shows each block as it looks, the marks gone: the heading large and bold, italic and
+# the link in their paragraph, the list's items at their depths with a task, the code block and the
+# table's source in the monospaced font. ⌘B makes the word selected bold, which Save writes as
+# `**word**` in its paragraph alone: every other block stays as it was read, byte for byte. An edit
+# cancelled after ⌘I writes nothing, and `#` completes an issue within an item of the list.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+select issue:$issue
+expect issue.title Write the plan
+expect issue.description Make this word strong.
+snapshot $out/issue-rich-text-1-read
+click issue.description.edit
+focused issue.description.field
+textline issue.description.field 1 Plan
+textline issue.description.field 2 The work is italic and has a link.
+richstyle issue.description.field heading1,boldfont Plan
+richstyle issue.description.field paragraph,italic,italicfont italic
+richstyle issue.description.field paragraph,link a link
+richstyle issue.description.field paragraph,plain Make this
+richstyle issue.description.field item,bullet,depth1 First point
+richstyle issue.description.field item,bullet,depth2 Nested point
+richstyle issue.description.field item,task,depth2 A task to do
+richstyle issue.description.field codeblock,mono const x = 1;
+richstyle issue.description.field opaque,mono | a | b |
+help issue.description.field.format.kind Paragraph Style
+label issue.description.field.format Format
+$(light_and_dark $out/issue-rich-text-2-editor $out/issue-rich-text-2-editor-dark)
+textfind issue.description.field word
+snapshot $out/issue-rich-text-3-selection
+menubarkey menubar.format.bold cmd+b
+key cmd+b
+richstyle issue.description.field bold,boldfont word
+richstyle issue.description.field plain strong.
+snapshot $out/issue-rich-text-4-bold
+textafter issue.description.field | 1 | 2 |
+snapshot $out/issue-rich-text-5-opaque
+click issue.description.save
+gone issue.description.field
+expect issue.description Make this
+holds git -C $tmp/repo issue show $issue --raw | grep -qF 'Make this **word** strong.'
+click issue.description.edit
+focused issue.description.field
+textfind issue.description.field Second point
+key cmd+i
+richstyle issue.description.field italic,italicfont Second point
+gone dialog.title
+textafter issue.description.field A task to do
+key return
+typeat issue.description.field Another task
+richstyle issue.description.field item,task,depth2 Another task
+key return
+key return
+typeat issue.description.field Out of the list
+richstyle issue.description.field paragraph Out of the list
+menubar menubar.format.numberedList
+richstyle issue.description.field item,number,depth1 Out of the list
+key tab
+richstyle issue.description.field item,number,depth2 Out of the list
+snapshot $out/issue-rich-text-6-lists
+textfind issue.description.field Second
+typeat issue.description.field #spell
+rows completion.list 1
+key return
+gone completion.list
+expect issue.description.field #$short
+richstyle issue.description.field item,bullet,depth1 #$short
+click issue.description.cancel
+gone issue.description.field
+quit
+SCRIPT
+session
+raw="$(git issue show "$issue" --raw)"
+case "$raw" in *"$after"*) ;; *) echo "the description is not as expected:"; echo "$raw"; false ;; esac
 }
 
 # ---- a patch that is not applied, and an edit stop ----
@@ -6667,7 +6777,7 @@ open_repo
 # Help › Show Keyboard Shortcuts, after GitDesk Help and before Report Issue…: a window of its own
 # that lists the menus with a key, each with its items that have one and their keys as the menus
 # write them, light and dark; Escape and ⌘W close it, and it opens with no window open too. The
-# menus GitDesk, File, Edit, View, Repository, Branch and Window: 7 titles and 51 items. First the
+# menus GitDesk, File, Edit, Format, View, Repository, Branch and Window: 8 titles and 54 items. First the
 # keys of the issues: ⌥⌘F takes the focus to their search field, ⌘I opens New Issue, ⌘R syncs.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -6690,7 +6800,7 @@ item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
 closemenu
 menubarkey menubar.app.keyboardShortcuts.open none
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 58
+rows shortcuts.list 62
 keytitle Keyboard Shortcuts
 expect shortcuts.menu:GitDesk GitDesk
 expect shortcuts.title:menubar.app.settings.open Settings…
@@ -6702,11 +6812,16 @@ $(light_and_dark $out/40-shortcuts $out/40a-shortcuts-dark)
 scroll shortcuts.list 23
 expect shortcuts.title:menubar.issues.search Search Issues
 expect shortcuts.keys:menubar.issues.search ⌥⌘F
-scroll shortcuts.list 42
+scroll shortcuts.list 28
+expect shortcuts.menu:Format Format
+expect shortcuts.keys:menubar.format.bold ⌘B
+expect shortcuts.keys:menubar.format.italic ⌘I
+expect shortcuts.keys:menubar.format.link ⌘K
+scroll shortcuts.list 46
 expect shortcuts.title:menubar.issue.new.open New Issue…
 expect shortcuts.keys:menubar.issue.new.open ⌘I
 expect shortcuts.keys:menubar.issues.sync ⌘R
-scroll shortcuts.list 56
+scroll shortcuts.list 60
 expect shortcuts.menu:Window Window
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
 expect shortcuts.keys:menubar.branch.updateFromDefault ⇧⌘U
@@ -6721,7 +6836,7 @@ rows changes.files 1
 key cmd+w
 gone changes.files
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 58
+rows shortcuts.list 62
 key cmd+w
 gone shortcuts.list
 quit

@@ -65,7 +65,7 @@ final class IssueDetailView {
     private let titleEditor: NSStackView
     private let saveTitle: ActionButton
     private let cancelTitle: ActionButton
-    private let descriptionText: FormTextView
+    private let descriptionText: RichTextEditor
     private let descriptionNote: NSStackView
     private let descriptionNoteText: NSTextField = {
         let note = WidthWrappedLabel(wrappingLabelWithString: "")
@@ -111,8 +111,8 @@ final class IssueDetailView {
         titleEditor = column([titleField.field, titleError, IssueDetailView.buttons([cancelTitle, saveTitle])],
                              spacing: 6)
 
-        descriptionText = FormTextView(placeholder: "", identifier: "issue.description.field", bezeled: true) {
-            core.edit(form, document: $0, gd_edit_IssueForm_description)
+        descriptionText = RichTextEditor(identifier: "issue.description.field") {
+            core.edit(form, blocks: $0, gd_edit_IssueForm_description)
         }
         descriptionText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_description)))
         saveDescription = ActionButton(GD_TEXT_save, identifier: "issue.description.save",
@@ -343,16 +343,15 @@ final class IssueDetailView {
         if let form = shown.form, let fields = gd_form_IssueForm(shown.window)?.pointee {
             let current = core.includesEdits(form)
             titleField.show(optional(fields.has_title, fields.title) ?? "", current: current)
-            // The description as the core read it is the model's Markdown.
-            let description = optional(fields.has_description, fields.description).map { plainText($0) }
-            descriptionText.show((description ?? "") ?? details.description, current: current)
+            descriptionText.show(optional(fields.has_description, fields.description).map(RichBlock.blocks) ?? [],
+                                 current: current)
             commentText.show(optional(fields.has_comment, fields.comment).flatMap(plainText) ?? "", current: current)
         }
         let error = text(gd_IssueForm_error(shown.formEntry, GD_IssueForm_title))
         titleError.stringValue = error
         titleError.isHidden = error.isEmpty
-        fit(descriptionText, lines: 5 ... 20)
-        fit(commentText, lines: 3 ... 10)
+        fit(descriptionText.text, in: descriptionText.box, lines: 5 ... 20)
+        fit(commentText.text, in: commentText.view, lines: 3 ... 10)
         for button in [editTitle, editDescription, cancelTitle, cancelDescription, saveDescription, comment] {
             button.enable(shown)
         }
@@ -396,19 +395,18 @@ final class IssueDetailView {
         picker.open(under: button, below: button.superview, in: view)
     }
 
-    /// Makes the text view of `editor` as tall as its text, within `lines`; past that it scrolls.
-    private func fit(_ editor: FormTextView, lines: ClosedRange<Int>) {
-        let text = editor.text
+    /// Makes `box`, which holds `text`, as tall as its text, within `lines`; past that it scrolls.
+    private func fit(_ text: NSTextView, in box: NSView, lines: ClosedRange<Int>) {
         guard let layout = text.layoutManager, let container = text.textContainer else { return }
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container).height
         let line = IssueDetailView.line
         let height = min(max(used, CGFloat(lines.lowerBound) * line), CGFloat(lines.upperBound) * line)
             + 2 * text.textContainerInset.height
-        if let constraint = editor.view.constraints.first(where: { $0.identifier == "fit" }) {
+        if let constraint = box.constraints.first(where: { $0.identifier == "fit" }) {
             if constraint.constant != height { constraint.constant = height }
         } else {
-            let constraint = editor.view.heightAnchor.constraint(equalToConstant: height)
+            let constraint = box.heightAnchor.constraint(equalToConstant: height)
             constraint.identifier = "fit"
             constraint.isActive = true
         }

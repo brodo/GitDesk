@@ -978,6 +978,45 @@ enum MainMenu {
         findItem.submenu = find
         findItem.identifier = NSUserInterfaceItemIdentifier("menubar.edit.findMenu")
 
+        // Format, as Notes has it: the kinds of a paragraph, then Font's styles, then Add Link…, each
+        // sent to the rich text editor with the focus, which checks the one in effect and disables
+        // them elsewhere (docs/ux/macos-conventions.md, "A text edited in place").
+        let format = NSMenu(title: "Format")
+        func formatItem(_ title: String, _ action: Selector, tag: Int, id: String, key: String = "") -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.tag = tag
+            item.identifier = NSUserInterfaceItemIdentifier("menubar.format.\(id)")
+            return item
+        }
+        let kinds: [(String, RichTextView.Kind, String)] = [
+            (GD_TEXT_body, .body, "body"), (GD_TEXT_heading_1, .heading1, "heading1"),
+            (GD_TEXT_heading_2, .heading2, "heading2"), (GD_TEXT_heading_3, .heading3, "heading3"),
+            (GD_TEXT_bulleted_list, .bulleted, "bulletedList"), (GD_TEXT_numbered_list, .numbered, "numberedList"),
+            (GD_TEXT_checklist, .checklist, "checklist"), (GD_TEXT_quote, .quote, "quote"),
+            (GD_TEXT_code_block, .codeBlock, "codeBlock"),
+        ]
+        for (title, kind, id) in kinds {
+            if kind == .bulleted || kind == .quote { format.addItem(.separator()) }
+            format.addItem(formatItem(title, #selector(RichTextView.formatKind(_:)), tag: kind.rawValue, id: id))
+        }
+        format.addItem(.separator())
+        let font = NSMenu(title: "Font")
+        let styles: [(String, RichTextView.Style, String, String)] = [
+            (GD_TEXT_bold, .bold, "bold", "b"), (GD_TEXT_italic, .italic, "italic", "i"),
+            (GD_TEXT_strikethrough, .strike, "strikethrough", ""), (GD_TEXT_code, .code, "code", ""),
+        ]
+        for (title, style, id, key) in styles {
+            let made = formatItem(title, #selector(RichTextView.formatStyle(_:)), tag: style.rawValue, id: id,
+                                  key: key)
+            if style == .italic { italic = made }
+            font.addItem(made)
+        }
+        let fontItem = format.addItem(withTitle: "Font", action: nil, keyEquivalent: "")
+        fontItem.submenu = font
+        fontItem.identifier = NSUserInterfaceItemIdentifier("menubar.format.font")
+        format.addItem(formatItem(GD_TEXT_add_link_ellipsis, #selector(RichTextView.formatLink(_:)), tag: 0,
+                                  id: "link", key: "k"))
+
         let view = NSMenu(title: "View")
         // Showing and hiding the toolbar is the window's, which words the item as the toolbar is,
         // with the platform's key; a window without one, the settings and About, disables it.
@@ -1079,8 +1118,10 @@ enum MainMenu {
                                 gd_send_submodule_add_open))
         // The toolbar's New Issue and Sync Issues while Issues is shown: ⌘I, GitHub Desktop's key of
         // its issue, as GitDesk styles no text, and ⌘R, Tower's key that reloads from the remote.
-        repository.addItem(item(GD_TEXT_new_issue_ellipsis, GD_ACTION_issue_new_open, gd_send_issue_new_open,
-                                key: "i"))
+        let newIssueItem = item(GD_TEXT_new_issue_ellipsis, GD_ACTION_issue_new_open, gd_send_issue_new_open,
+                                key: "i")
+        newIssue = newIssueItem
+        repository.addItem(newIssueItem)
         repository.addItem(item(GD_TEXT_sync_issues, GD_ACTION_issues_sync, gd_send_issues_sync, key: "r"))
         repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_repository_settings_ellipsis, GD_ACTION_repository_settings_open,
@@ -1226,7 +1267,7 @@ enum MainMenu {
                           gd_send_app_keyboardShortcuts_open))
         help.addItem(helpItem(GD_TEXT_report_issue_ellipsis, GD_HelpTopic_reportIssue, name: "reportIssue"))
 
-        let menus = [app, file, edit, view, repository, branch, commit, window, help]
+        let menus = [app, file, edit, format, view, repository, branch, commit, window, help]
         for menu in menus {
             let item = NSMenuItem()
             item.submenu = menu
@@ -1237,9 +1278,22 @@ enum MainMenu {
             let items = keyed(menu)
             return items.isEmpty ? nil : (menu.title, items)
         }
+        // Listed with ⌘I, which it takes while a rich text editor has the focus.
+        italicTakesKey(false)
         NSApp.windowsMenu = window
         NSApp.helpMenu = help
         return main
+    }
+
+    /// Format › Font › Italic and Repository › New Issue…, which share ⌘I: one holds it at a time,
+    /// as AppKit takes a key two items of the menu bar have from the one of its own Format menu.
+    private static var italic: NSMenuItem?
+    private static var newIssue: NSMenuItem?
+
+    /// Gives ⌘I to Italic while a rich text editor has the focus, and to New Issue… otherwise.
+    static func italicTakesKey(_ takes: Bool) {
+        italic?.keyEquivalent = takes ? "i" : ""
+        newIssue?.keyEquivalent = takes ? "" : "i"
     }
 
     /// An item of the menu bar that has a key, as the window Keyboard Shortcuts lists it: its

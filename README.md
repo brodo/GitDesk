@@ -232,7 +232,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   names it, each a link that selects it in the History. New Issue opens a sheet of a title, a
   description, labels, a milestone, a parent and the issues that block it, which the core
   checks; the issue it writes, as git's identity names, is selected once the issues are read
-  again; the detail's title and description are edited in place, its labels, milestone, parent
+  again; the detail's title and description are edited in place, the description as rich text
+  that shows its headings, emphasis, lists, tasks, quotes, links and code as they look, set by a
+  bar of format controls, the Format menu, ⌘B and ⌘I, and written back as Markdown with each
+  paragraph not edited as it was, a table and what else it doesn't know as their source, its
+  labels, milestone, parent
   and blockers changed as they are picked, a parent and a blocker found by typing some
   characters of a title or an id, the closest first, a comment written and the issue closed or
   reopened, where git-native-issuez would, each written and read again; a commit made in the
