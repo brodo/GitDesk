@@ -108,8 +108,9 @@ final class BlockStyle: NSObject {
     /// know, which are edited as plain text.
     var multiline: Bool { kind == GD_BlockKind_codeBlock || kind == GD_BlockKind_opaque }
 
-    /// A cell of a table's header row. Until a table is drawn as a grid, each cell is a paragraph
-    /// of its own, those of a row without space between them and the header's bold.
+    /// A cell of a table's header row. Where the editor shows a table, each cell is a paragraph of
+    /// its own, those of a row without space between them and the header's bold; read, a table is
+    /// a grid (RichTable.swift), whose header's cells are bold too.
     var headerCell: Bool { kind == GD_BlockKind_tableCell && shape.row == 0 }
 
     /// This block changed by `change`, read from the same block.
@@ -187,14 +188,27 @@ enum RichText {
     }
 
     /// The text of `blocks`, each a paragraph or, a code block's and what the editor doesn't know,
-    /// as many as it has lines, drawn as `restyle` draws it.
+    /// as many as it has lines, drawn as `restyle` draws it. With `tables`, the cells of each table
+    /// are one paragraph of a `TableAttachment`, which carries the block of its first cell;
+    /// without, each cell is a paragraph of its own.
     @MainActor
-    static func attributed(_ blocks: [RichBlock]) -> NSTextStorage {
+    static func attributed(_ blocks: [RichBlock], tables: Bool = false) -> NSTextStorage {
         let out = NSTextStorage()
-        for (place, block) in blocks.enumerated() {
+        let pieces = tables ? RichPiece.pieces(blocks) : blocks.map { .block($0) }
+        for (place, shown) in pieces.enumerated() {
+            let block: RichBlock
+            var cells: [RichBlock] = []
+            switch shown {
+            case .block(let one): block = one
+            case .table(let all):
+                block = all[0]
+                cells = all
+            }
             let style = BlockStyle(block)
             let piece = NSMutableAttributedString()
-            if style.multiline {
+            if !cells.isEmpty {
+                piece.append(NSAttributedString(attachment: TableAttachment(RichTableModel(cells))))
+            } else if style.multiline {
                 piece.append(NSAttributedString(string: block.runs.map(\.text).joined()))
             } else if block.kind == GD_BlockKind_rule {
                 piece.append(NSAttributedString(attachment: RuleAttachment.made()))
@@ -204,7 +218,7 @@ enum RichText {
                                                     attributes: styles(of: run)))
                 }
             }
-            if place < blocks.count - 1 { piece.append(NSAttributedString(string: "\n")) }
+            if place < pieces.count - 1 { piece.append(NSAttributedString(string: "\n")) }
             piece.addAttribute(.richBlock, value: style, range: NSRange(location: 0, length: piece.length))
             out.append(piece)
         }

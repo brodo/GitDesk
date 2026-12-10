@@ -1014,7 +1014,15 @@ is, the board fills the window beside the sidebar.
 - `IssueDescription`, `IssueComment`
   - Kind: text
   - Notes: As they were written, Markdown shown as text; the comments oldest first, each with
-    its author and when it was written, worded as the issue's is
+    its author and when it was written, worded as the issue's is. A table of the text is a grid in
+    it (`IssueTable`)
+- `IssueTable`
+  - Kind: table (AXTable of rows and cells), in the text
+  - Notes: The cells of a table of the document
+    ([ADR 0304](../adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)), its header
+    row the column headers, each cell's text with its runs and links; a link of a cell is counted
+    among the text's links in the order of the blocks and sends `issue.link.open` as the text's do
+  - Actions: `issue.link.open`
 - `IssueCommentField`, `IssueCommentButton`, `IssueStateButton`
   - Kind: text view, push buttons
   - Notes: The field "Add a comment" is the form `IssueForm`'s `comment` (its placeholder

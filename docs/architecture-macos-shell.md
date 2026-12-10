@@ -71,7 +71,8 @@ Why: [ADR 0045](adr/index.md#0045).
     `IssuesScreen.swift` with `IssueDetail.swift` and `IssuesBoard.swift`, the area Issues as a
     list or a board, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
-    document to an attributed string, and `RichTextReader.swift`, the same text read, and
+    document to an attributed string, `RichTextReader.swift`, the same text read, and
+    `RichTable.swift`, a table of it drawn as a grid, and
     `FilesScreen.swift`, the
     area Files: the tree of a commit's files and the lines of one beside their commits, with
     `FileLines.swift`, the lines' text view, a line to a row (`RowLayout`), which selects, copies
@@ -246,7 +247,23 @@ Why: [ADR 0045](adr/index.md#0045).
   that is selected and not edited, on the editor's layout manager, with the attributed text
   `RichText.attributed` builds and the editor's inset, as tall as its text; each run of the same
   `.richLink` is a link of its place among the text's links, which a click sends with the comment's
-  place, none for the description, as `issue.link.open`; and the
+  place, none for the description, as `issue.link.open`. Each table is one character of the text,
+  a `TableAttachment` on a line of its own (`RichTable.swift`,
+  [ADR 0304](adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)): `RichPiece` gathers
+  the cells that follow a cell at row 0 and column 0, and `RichText.attributed(_:tables:)` makes
+  them one paragraph of the attachment, which carries the first cell's block. Its cell reserves the
+  table's size at the width the line leaves, and `TableHost`, the layout manager's delegate, puts
+  the table's view, a `TableScroll` of a `TableGrid`, over the rect TextKit 1 gave that glyph after
+  each layout, named `<text>.table:<n>`, and takes it away when the text no longer holds it. The
+  grid is a text view per cell, each on TextKit 1 with the cell's runs drawn as the text's, its
+  columns fitted to their content down to their longest word, and wider than the text it scrolls
+  sideways, passing a scroll mostly up or down on. A cell's link is numbered in the same count, in
+  the order of the blocks, the table's cells in theirs, and a click on it sends the same action. The
+  reader marks a table its selection holds, which the grid outlines; it and a cell copy rich and
+  plain text, each table as its rows of cells separated by tabs (`TableLooks.copied`), as no call
+  of the core writes Markdown of blocks. To accessibility the grid is an AXTable of AXRows of
+  AXCells, each holding its cell's text view, the header's cells its column headers, and a child of
+  the reader; the editor shows a table's cells as paragraphs. The detail draws the
   model's `placeholder` while none is selected, with New Issue… (`GD_TEXT_new_issue_ellipsis`)
   under it where the repository has none: the model has read rows, none of them, and no `empty`.
   The detail writes in the form `IssueForm`, whose fields are made once and kept as the page is

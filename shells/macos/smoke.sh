@@ -206,7 +206,13 @@
 #                        comment with a bold word and a list, read so under another,
 #                        its field's placeholder and Tab in it, and New Issue's description with a
 #                        heading and a task, reached by Tab and created by ⌘Return
-#   patches         a `git am` stopped at patches that are not applied, skipped, and given
+#   issue-table          a table of an issue's description read as a grid, light and dark: its
+#                        cells in a table view with their runs, a link of a cell opened, a table
+#                        wider than the page scrolled sideways and a scroll down over one passed
+#                        to the page, a selection through a table copied as rows of cells separated
+#                        by tabs, a narrow window, and no table view left after an edit takes the
+#                        tables away
+#   patches        a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped and given up, at a white
@@ -347,7 +353,7 @@ parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues issue-board
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion
-issue-completion issue-rich-text
+issue-completion issue-rich-text issue-table
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
@@ -5274,7 +5280,8 @@ git issue comment "$other" -m 'A *first* look:
 open_repo
 # The editor shows each block as it looks, the marks gone: the heading large and bold, italic and
 # the link in their paragraph, the list's items at their depths with a task, the code block and the
-# HTML's source in the monospaced font, and the table's cells, the header's bold. ⌘B makes the word
+# HTML's source in the monospaced font, and the table's cells, the header's bold, a grid where the
+# text is read and a paragraph each where it is edited. ⌘B makes the word
 # selected bold, which Save writes as `**word**` in its paragraph alone: every other block, the
 # table too, stays as it was read, byte for byte. An edit
 # cancelled after ⌘I writes nothing, and `#` completes an issue within an item of the list.
@@ -5292,8 +5299,8 @@ richstyle issue.description item,bullet,depth2 Nested point
 richstyle issue.description item,task,depth2 A task to do
 richstyle issue.description codeblock,mono const x = 1;
 richstyle issue.description opaque,mono <!-- an HTML note -->
-richstyle issue.description cell,boldfont Fruit
-richstyle issue.description cell,plain apples
+richstyle issue.description cell,intable,boldfont Fruit
+richstyle issue.description cell,intable,plain apples
 $(light_and_dark $out/issue-rich-text-1-read $out/issue-rich-text-1-read-dark)
 # A link read opens its page in the browser, which the script answers in place of one.
 link issue.description a link
@@ -5328,11 +5335,11 @@ snapshot $out/issue-rich-text-5-table
 click issue.description.save
 gone issue.description.field
 expect issue.description Make this
-# Read after Save as it was written: the word bold, the HTML its source, the table its cells.
+# Read after Save as it was written: the word bold, the HTML its source, the table a grid.
 richstyle issue.description bold,boldfont word
 richstyle issue.description plain strong.
 richstyle issue.description opaque,mono <!-- an HTML note -->
-richstyle issue.description cell,plain apples
+richstyle issue.description cell,intable,plain apples
 $(light_and_dark $out/issue-rich-text-5b-saved $out/issue-rich-text-5b-saved-dark)
 holds git -C $tmp/repo issue show $issue --raw | grep -qF 'Make this **word** strong.'
 click issue.description.edit
@@ -5460,6 +5467,77 @@ test -n "$new"
 raw="$(git issue show "$new" --raw)"
 want="$(printf '# Steps\n\n- [ ] Count to ten')"
 case "$raw" in *"$want"*) ;; *) echo "the new issue's description is not as expected:"; echo "$raw"; false ;; esac
+}
+
+# ---- a table of an issue's text, read as a grid ----
+part_issue_table() {
+begin issue-table
+numbers_repo
+# A description of two tables: one whose columns are aligned, with a bold cell, a link in a cell and
+# a note long enough to wrap, and one of words too long to fit the page, which scrolls sideways;
+# and enough paragraphs after them that the page scrolls.
+long='Incomprehensibilities'
+description="The fruit counted, read as a grid:
+
+| Fruit | Count | Notes |
+|:------|------:|:-----:|
+| **apples** | 12 | from [the orchard](https://example.com/orchard) |
+| pears | 7 | a long note whose words wrap within their column where the page is narrow |
+
+After the table, a paragraph.
+
+| one | two | three | four | five | six |
+|---|---|---|---|---|---|
+| $long | $long | $long | $long | $long | the end |
+$(for i in $(seq 1 30); do printf '\nA paragraph after the tables, %s.\n' "$i"; done)"
+issue="$(git issue create -l todo -m "$description" "Count the fruit" | sed -n 's/^Created issue //p')"
+open_repo
+# The description is read with each table a grid: its cells in a table view, the header's bold, the
+# bold and the link of a cell's runs; a link of a cell opens its page. The wide table is wider than
+# it shows and a scroll sideways over it scrolls it, while a scroll down over the other scrolls the
+# page. A drag from the paragraph before the first table to the one after it selects the table whole,
+# which Copy puts as its rows of cells separated by tabs. A narrow window narrows the columns. The
+# description edited to one without a table leaves no table view.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+select issue:$issue
+expect issue.title Count the fruit
+wait issue.description.table:0
+wait issue.description.table:1
+richstyle issue.description cell,intable,boldfont Fruit
+richstyle issue.description cell,intable,bold,boldfont apples
+richstyle issue.description cell,intable,link the orchard
+richstyle issue.description cell,intable,plain pears
+richstyle issue.description paragraph,plain After the table
+$(light_and_dark $out/issue-table-1-read $out/issue-table-1-read-dark)
+link issue.description the orchard
+browser https://example.com/orchard
+wider issue.description.table:1
+wheel issue.description.table:1 400 0
+scrolled issue.description.table:1 x
+snapshot $out/issue-table-2-wide-scrolled
+linedrag issue.description 1 3
+snapshot $out/issue-table-3-selected
+key cmd+c
+pasteboard Fruit\tCount\tNotes\napples\t12\tfrom the orchard\npears\t7\t
+pasteboard grid:\nFruit
+wheel issue.description.table:0 0 200
+scrolled issue.description.table:0 y
+wheel issue.description.table:0 0 -2000
+width 760
+snapshot $out/issue-table-4-narrow
+click issue.description.edit
+focused issue.description.field
+type issue.description.field Nothing to count.
+click issue.description.save
+gone issue.description.field
+expect issue.description Nothing to count.
+gone issue.description.table:0
+gone issue.description.table:1
+quit
+SCRIPT
+session
 }
 
 # ---- a patch that is not applied, and an edit stop ----

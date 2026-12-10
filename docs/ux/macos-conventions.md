@@ -777,7 +777,8 @@ bar in the separator's color, indented by its depth; a code block in the monospa
 rounded fill as wide as the field; a line that divides as a hairline across it; a table's cells
 ([ADR 0304](../adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)) each a
 paragraph of its own, in the order of the text, the header row's bold and the cells of a row
-without space between them, until a table is drawn as a grid; and what the editor doesn't know,
+without space between them, where the text read draws the table as a grid
+([A table in a text](#a-table-in-a-text)); and what the editor doesn't know,
 an image, HTML, as its Markdown source in the monospaced font in secondary text, edited as plain
 text. Blocks stand apart by a little more than a line's
 leading, a list's items closer. Over the field, a bar of format controls, as Mail's message has
@@ -823,8 +824,8 @@ document ([ADR 0303](../adr/0303-an-issues-text-is-a-document-read-from-markdown
 editor's styles ([A text edited in place](#a-text-edited-in-place)): a heading larger by its
 level and bold, bold, italic and struck-through text, code on its fill, a list's items with their
 markers at their depths, a quote after its bar, a code block on its fill, a line that divides,
-a table's cells as the editor shows them, and an image or HTML as its Markdown source in the
-monospaced font in secondary text.
+a table as a grid ([A table in a text](#a-table-in-a-text)), and an image or HTML as its
+Markdown source in the monospaced font in secondary text.
 Its text stands where the editor's does, three points and the line's padding in from the page's
 edge, in the same fonts, so the text doesn't move sideways as Edit begins; the view is as tall as
 its text at the page's width and doesn't scroll, the page does. The text is selected by a drag
@@ -836,6 +837,52 @@ the browser where it is one of the web, `http:` or `https:`, as GitHub Desktop o
 Markdown it draws, and nothing for another. VoiceOver reads each
 as a static text whose value is its text. An issue with no description shows the heading and Edit
 alone.
+
+## A table in a text
+
+[Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),
+[Scroll views](https://developer.apple.com/design/human-interface-guidelines/scroll-views),
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **Useful text is selectable,** so people can copy it; text that is only read can be selectable
+  without being editable.
+- **A scroll view inside another doesn't scroll the same way:** one that scrolls sideways may stand
+  in one that scrolls up and down, and a scroll mostly up or down over it moves the outer one.
+- **A column's heading says what the column holds,** and the data of a table is easy to scan: its
+  text legible, its columns wide enough for their content.
+- **Every element is described to VoiceOver** as what it is: a table as a table, with its rows,
+  its cells and its column headers, which VoiceOver navigates and reads by row and column.
+- The pages say nothing of a table that stands within a text. Notes draws a table of a note as a
+  grid of thin rules in the separator's color, each column as wide as its content allows, a
+  table wider than the note scrolled sideways in place while the note scrolls up and down around
+  it; a selection dragged through the note from the text before a table to the text after takes
+  the table whole, drawn as an object selected, and within a cell a selection is the cell's text.
+  Pages stresses a table's header row with a fill. GitHub's page of an issue draws a table's
+  header row bold, each column aligned as its delimiter row says, the rows between thin rules.
+
+GitDesk: a table of a text that is read
+([ADR 0304](../adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)) stands on a line
+of its own where it is in the text, at the text's indent, as a grid: hairline rules in the
+separator's color around and between its cells, its header row bold on the system's quaternary
+fill, each column aligned left, centred or right as its delimiter row says, at the leading edge
+where it says none, and each cell's
+text with its bold, italic, struck-through text, code and links as the text around draws them, in
+the same font, six points in from its rules. Each column is as wide as its widest cell on one
+line; where the columns don't fit the text's width, the widest are made narrower, their cells
+wrapping, down to their longest word, which is not broken unless it is wider than 220 points;
+where even that is wider than the text, each column is as wide as its widest cell up to 240
+points, no narrower than its longest word, and the table scrolls sideways in place, an
+overlay scroller under it, while a scroll mostly up or down over it scrolls the page. A link in a
+cell is drawn and followed as a link of the text ([A text read as it was
+written](#a-text-read-as-it-was-written)). A drag from the text before a table to the text after
+it selects the table whole, drawn as the text's selection behind it and an outline in the
+selection's color around it, as Notes draws a table selected; Copy puts the text with each table
+as its rows, a line each, its cells separated by tabs, as a spreadsheet copies cells. A drag or a
+double click within a cell selects its text alone, which Copy copies. VoiceOver reads the table as
+a table of rows and cells, its header row as the column headers, each cell's text as a text, and
+says its number of rows and columns in its own words. The read view has no find bar, and a table
+adds none.
 
 ## Picking the values of a field
 

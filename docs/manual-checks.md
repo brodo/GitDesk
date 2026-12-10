@@ -210,6 +210,12 @@ keyboard.
   the text, a real click on a link opens its page in the browser and a click on a task's checkbox
   changes nothing, the pointer a hand over a link with its address as its tooltip; and with
   VoiceOver on each reads as a static text with its text
+- [ ] A table of an issue's text read, by hand: a table wider than the page scrolled sideways by
+  a trackpad's two fingers and by Shift and the wheel, a scroll mostly up or down over it moving
+  the page, its overlay scroller; a drag from the text before it to the text after outlines it,
+  ⌘C pastes into TextEdit and Numbers as rows of tab-separated cells, a double click in a cell
+  selects a word there alone; and with VoiceOver on (⌘F5) it reads as a table of its rows and
+  columns, the header's cells as column headers, VO-arrows moving cell by cell
 - [ ] An input method in the rich text editor, such as Japanese or the accent menu of a held
   key: the marked text, which the editor leaves alone until it is committed
 - [ ] With VoiceOver on: the rich text editor reads its text, the comment field its label

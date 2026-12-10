@@ -32,7 +32,8 @@
 //                        holds the view, such as a group's header, which AppKit shows only while
 //                        the pointer is over the row
 //   link <id> <text>     a mouse click in the middle of the link of the text view with this
-//                        identifier that shows this text, once it is there
+//                        identifier that shows this text, or of a cell of a table drawn in it, once
+//                        it is there
 //   rightclick <id>      a right click in the middle of the view
 //   doubleclick <id>     a double click in the middle of the view: two clicks 150 ms apart, the
 //                        second counted as the second of two
@@ -102,6 +103,10 @@
 //   rows <id> <count>    until the table, or the diff's text, has this many rows
 //   selected <id> <count>  until the table has this many rows selected
 //   scroll <id> <row>    the table, or the diff's text, shows this row
+//   wheel <id> <x> <y>   a scroll of the wheel or the trackpad over the view, x points sideways and y
+//                        down, as the view and those around it take it
+//   scrolled <id> <axis>  until a scroll view around the view is scrolled along x, sideways, or y,
+//                        down, from its start
 //   gutter <id> <row>    a mouse click at the left edge of the row of the diff's text, in its gutter;
 //                        a row followed by r, such as 4r, is the new side of the row of the split
 //                        layout, here and in the commands below; the row is from 0, as shown, the
@@ -123,11 +128,12 @@
 //   textafter <id> <text>  puts the caret after it there
 //   typeat <id> <text>   the text typed at the caret of the text view, as the keyboard types it
 //   richstyle <id> <styles> <text>  until the first place of the text in the rich text editor, or in
-//                        a text read drawn as it draws one, has
-//                        each of the styles, separated by commas, `UIScript.richStyles` names
+//                        a text read drawn as it draws one, else in a cell of a table drawn in it,
+//                        has each of the styles, separated by commas, `UIScript.richStyles` names,
+//                        and `intable` for a cell's
 //   textselection <text>  until the diff's text shows this text selected, with \n for a line break
 //   pasteboard <text>    until the clipboard holds a text that contains this one, with \n for a line
-//                        break
+//                        break and \t for a tab
 //   findbar <id> <side>  until the find bar of the diff's text shows over the side old or new alone,
 //                        over its text and within the diff, the rows of the two sides level, or
 //                        until none shows where the side is none
@@ -454,7 +460,7 @@ final class UIScript {
     /// The commands that act: each is followed once what it caused settled (`settled`).
     private static let acting: Set<String> = [
         "click", "link", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select", "pick", "menubar",
-        "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "gutter",
+        "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "wheel", "gutter",
         "rightgutter", "drag",
         "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "carddrop",
         "cardover", "width",
@@ -763,7 +769,7 @@ final class UIScript {
     /// The styles of `range` of the rich text editor's text, as `richstyle` names them: those every
     /// character has, bold, italic, strike, code and link, or plain where none has any; as it is
     /// drawn, boldfont, italicfont and mono; and of its paragraph's block, its kind (paragraph,
-    /// heading1 to heading6, item, codeblock, opaque, rule), an item's marker (bullet, number,
+    /// heading1 to heading6, item, codeblock, opaque, rule, cell), an item's marker (bullet, number,
     /// task, taskdone), depth1 and the like in lists, and quote where it is in one.
     static func richStyles(_ storage: NSTextStorage, _ range: NSRange) -> Set<String> {
         var has: Set<String> = []
@@ -798,6 +804,13 @@ final class UIScript {
         if shape.listDepth > 0 { has.insert("depth\(shape.listDepth)") }
         if shape.quoteDepth > 0 { has.insert("quote") }
         return has
+    }
+
+    /// The text views of the cells of the tables drawn in `text`, each table's in the order of the
+    /// text (RichTable.swift).
+    static func cells(of text: NSTextView) -> [NSTextView] {
+        guard let storage = text.textStorage else { return [] }
+        return TableHost.tables(of: storage).flatMap { $0.attachment.grid.cells.joined() }
     }
 
     private static func sideOf(_ argument: Substring) -> (row: Int, side: DiffSide, column: Int)? {
@@ -962,6 +975,17 @@ final class UIScript {
             if view.frame.height <= clip.bounds.height {
                 return retry("\(argument) is \(view.frame.height) tall, no taller than \(clip.bounds.height)")
             }
+        case "scrolled":
+            // The nearest scroll view around the view that is scrolled along the axis.
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            guard rest == "x" || rest == "y" else { fail("the axis is x or y, not \(rest)") }
+            var scroll = view.enclosingScrollView
+            while let around = scroll {
+                let origin = around.contentView.bounds.origin
+                if (rest == "x" ? origin.x : origin.y) > 0 { break }
+                scroll = around.enclosingScrollView
+            }
+            if scroll == nil { return retry("no scroll view around \(argument) is scrolled along \(rest)") }
         case "expect":
             let view = find(argument)
             let shown = (view as? NSControl)?.stringValue ?? (view as? NSTextView)?.string ?? ""
@@ -975,17 +999,22 @@ final class UIScript {
                 ?? (view as? NSTextView)?.string
             if shown != rest { return retry("\(argument) shows \"\(shown ?? "nothing")\", not \"\(rest)\"") }
         case "link":
-            guard let view = find(argument) as? NSTextView, let window = view.window,
-                  let storage = view.textStorage, let manager = view.layoutManager, let container = view.textContainer
-            else { return retry("no text view \(argument)") }
-            var found: NSRange?
-            storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
-                if value != nil, storage.attributedSubstring(from: range).string == rest {
-                    found = range
-                    stop.pointee = true
+            guard let text = find(argument) as? NSTextView else { return retry("no text view \(argument)") }
+            var found: (view: NSTextView, range: NSRange)?
+            for view in [text] + UIScript.cells(of: text) {
+                guard let storage = view.textStorage else { continue }
+                let whole = NSRange(location: 0, length: storage.length)
+                storage.enumerateAttribute(.link, in: whole) { value, range, stop in
+                    if value != nil, storage.attributedSubstring(from: range).string == rest {
+                        found = (view, range)
+                        stop.pointee = true
+                    }
                 }
+                if found != nil { break }
             }
-            guard let found else { return retry("\(argument) has no link \"\(rest)\"") }
+            guard let (view, found) = found, let window = view.window, let manager = view.layoutManager,
+                  let container = view.textContainer
+            else { return retry("\(argument) has no link \"\(rest)\"") }
             let glyphs = manager.glyphRange(forCharacterRange: found, actualCharacterRange: nil)
             let box = manager.boundingRect(forGlyphRange: glyphs, in: container)
             let origin = view.textContainerOrigin
@@ -1344,6 +1373,16 @@ final class UIScript {
             }
             guard let table = find(argument) as? NSTableView else { return retry("no table \(argument)") }
             table.scrollRowToVisible(row)
+        case "wheel":
+            // A scroll of a wheel or a trackpad over the view, in points sideways and down.
+            let deltas = rest.split(separator: " ").compactMap { Int32($0) }
+            guard deltas.count == 2 else { fail("wheel needs a distance sideways and one down") }
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            guard let made = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: -deltas[1],
+                                     wheel2: -deltas[0], wheel3: 0),
+                let event = NSEvent(cgEvent: made)
+            else { fail("no event") }
+            view.scrollWheel(with: event)
         case "select":
             guard let view = find(argument) else { return retry("no view \(argument)") }
             guard let table = enclosing(view) else { fail("\(argument) is in no table") }
@@ -1446,12 +1485,15 @@ final class UIScript {
             // bold, italic, strike, code, link or plain, none of them; of its paragraph, its block.
             let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { fail("richstyle needs styles and a text") }
-            guard let view = find(argument) as? NSTextView, let storage = view.textStorage else {
-                return retry("no text \(argument)")
-            }
-            let found = (view.string as NSString).range(of: parts[1].replacingOccurrences(of: "\\n", with: "\n"))
-            if found.location == NSNotFound { return retry("\(argument) shows no \"\(parts[1])\"") }
-            let has = UIScript.richStyles(storage, found)
+            guard let text = find(argument) as? NSTextView else { return retry("no text \(argument)") }
+            let wanted = parts[1].replacingOccurrences(of: "\\n", with: "\n")
+            // In the text, else in a cell of a table drawn in it, which is `intable`.
+            guard let (view, found) = ([text] + UIScript.cells(of: text)).lazy.compactMap({ view in
+                let found = (view.string as NSString).range(of: wanted)
+                return found.location == NSNotFound ? nil : (view, found)
+            }).first, let storage = view.textStorage else { return retry("\(argument) shows no \"\(parts[1])\"") }
+            var has = UIScript.richStyles(storage, found)
+            if view is TableCellView { has.insert("intable") }
             let missing = parts[0].split(separator: ",").map(String.init).filter { !has.contains($0) }
             if !missing.isEmpty {
                 let shown = has.sorted().joined(separator: ",")
@@ -1682,7 +1724,7 @@ final class UIScript {
         switch command[0] {
         case "pasteboard":
             let words = rest.isEmpty ? argument : argument + " " + rest
-            let wanted = words.replacingOccurrences(of: "\\n", with: "\n")
+            let wanted = words.replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t")
             let copied = NSPasteboard.general.string(forType: .string) ?? ""
             if !copied.contains(wanted) { return retry("the clipboard holds \"\(copied.prefix(80))\"") }
         case "activate":
