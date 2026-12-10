@@ -6787,7 +6787,7 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectEqual(0, none.milestones.len);
     try expectEqual(0, none.labels.len);
     try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, none.workflowStates);
-    try expectEqual(0, none.issueOnlyStates);
+    try expectEqual(4, none.configuredStates);
 
     try s.writeIssues(repo);
     const read = try s.call(.@"Git.Issues", repo, {});
@@ -6803,7 +6803,7 @@ test "the issues a repository keeps are read with their labels, milestones, pare
     try expectStrings(&.{ "bug", "ui" }, read.labels);
     // The states git's config names, then the one only an issue is in.
     try expectStrings(&.{ "backlog", "ready", "in-progress", "review" }, read.workflowStates);
-    try expectEqual(1, read.issueOnlyStates);
+    try expectEqual(3, read.configuredStates);
     // By their names, each with how many of its issues are done.
     try expectEqual(2, read.milestones.len);
     const done = read.milestones[0];
@@ -7330,6 +7330,131 @@ test "an issue moved to another state takes its state and its place there, and o
     try expect(std.mem.startsWith(u8, refused, "not one of the workflow states"));
     read = try s.call(.@"Git.Issues", repo, {});
     try expectEqualStrings("ready", read.workflowStates[(try issueIn(read, rows)).workflow.?]);
+}
+
+test "workflow states are written to .gitissuez, its comments kept, read back with their source, the default unset" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const defaults = [_][]const u8{ "backlog", "ready", "in-progress", "review" };
+
+    var read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqual(.defaults, read.workflowSource);
+    try expectEqual(4, read.configuredStates);
+    try expectStrings(&defaults, read.workflowStates);
+
+    // A list of its own is set in the file, whose comments and other keys stay.
+    const file = "# Shared by everyone.\n[issue]\n\t# What counts as done.\n\tdoneStates = wontfix\n";
+    try s.write("work/.gitissuez", file);
+    const own = [_][]const u8{ "todo", "doing", "in-review" };
+    try s.call(.@"Git.EditWorkflowStates", repo, .{ .states = &own });
+    read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqual(.file, read.workflowSource);
+    try expectEqual(3, read.configuredStates);
+    try expectStrings(&own, read.workflowStates);
+    var written = try s.read("work/.gitissuez");
+    for ([_][]const u8{ "# Shared by everyone.", "# What counts as done.", "doneStates = wontfix" }) |kept| {
+        try expect(std.mem.indexOf(u8, written, kept) != null);
+    }
+    try expect(std.mem.indexOf(u8, written, "workflowStates = todo,doing,in-review") != null);
+
+    // The defaults unset the key, and nothing else.
+    try s.call(.@"Git.EditWorkflowStates", repo, .{ .states = &defaults });
+    written = try s.read("work/.gitissuez");
+    try expect(std.mem.indexOf(u8, written, "workflowStates") == null);
+    try expect(std.mem.indexOf(u8, written, "doneStates = wontfix") != null);
+    read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqual(.defaults, read.workflowSource);
+    try expectStrings(&defaults, read.workflowStates);
+
+    // git's config overrides the file.
+    try s.call(.@"Git.EditWorkflowStates", repo, .{ .states = &own });
+    _ = try s.git("work", &.{ "config", "issue.workflowStates", "next,now" });
+    read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqual(.gitConfig, read.workflowSource);
+    try expectEqual(2, read.configuredStates);
+    try expectStrings(&.{ "next", "now" }, read.workflowStates);
+}
+
+test "a workflow state renamed moves its issues, those that name none in the first state among them" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    // The example's git config names the states, which the file can't override.
+    _ = try s.git("work", &.{ "config", "--unset", "issue.workflowStates" });
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const list = ids[0]; // in-progress
+    const rows = ids[1]; // none: the first, backlog
+    const milestone = ids[3]; // review
+    const review_tip = try issueTip(s, milestone);
+
+    try s.call(.@"Git.EditWorkflowStates", repo, .{
+        .states = &.{ "todo", "ready", "doing", "review" },
+        .renames = &.{ .{ .from = "in-progress", .to = "doing" }, .{ .from = "backlog", .to = "todo" } },
+    });
+    const read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqual(.file, read.workflowSource);
+    try expectEqual(4, read.configuredStates);
+    try expectStrings(&.{ "todo", "ready", "doing", "review" }, read.workflowStates);
+    try expectEqualStrings("doing", read.workflowStates[(try issueIn(read, list)).workflow.?]);
+    try expect(std.mem.indexOf(u8, try issueTip(s, list), "X-Workflow-State: doing") != null);
+    try expectEqualStrings("todo", read.workflowStates[(try issueIn(read, rows)).workflow.?]);
+    try expect(std.mem.indexOf(u8, try issueTip(s, rows), "X-Workflow-State: todo") != null);
+    // An issue in a state not renamed is not written.
+    try expectEqualStrings(review_tip, try issueTip(s, milestone));
+}
+
+test "an edit of the workflow states is refused, and writes nothing, for each reason of its own" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const Case = struct { name: sandbox.M.Error, edit: t.WorkflowStatesEdit, says: []const u8 };
+    const cases = [_]Case{
+        .{ .name = .@"Issue.WorkflowStateInvalid", .edit = .{ .states = &.{} }, .says = "names no workflow state" },
+        .{
+            .name = .@"Issue.WorkflowStateInvalid",
+            .edit = .{ .states = &.{ "todo", "In Progress" } },
+            .says = "In Progress is not a workflow state",
+        },
+        .{
+            .name = .@"Issue.WorkflowStateInvalid",
+            .edit = .{ .states = &.{"todo"}, .renames = &.{.{ .from = "backlog", .to = "doing" }} },
+            .says = "renamed to doing, which the list doesn't hold",
+        },
+        .{
+            .name = .@"Issue.WorkflowStateRepeated",
+            .edit = .{ .states = &.{ "todo", "doing", "todo" } },
+            .says = "todo is named twice",
+        },
+        .{
+            .name = .@"Issue.WorkflowStateRepeated",
+            .edit = .{ .states = &.{ "todo", "doing" }, .renames = &.{
+                .{ .from = "backlog", .to = "todo" },
+                .{ .from = "backlog", .to = "doing" },
+            } },
+            .says = "backlog is named twice",
+        },
+    };
+    for (cases) |case| {
+        const said = try s.expectError(.@"Git.EditWorkflowStates", case.name, repo, case.edit);
+        try expect(std.mem.indexOf(u8, said, case.says) != null);
+    }
+    try expect(!try s.exists("work/.gitissuez"));
+
+    // git's config sets them.
+    _ = try s.git("work", &.{ "config", "issue.workflowStates", "next,now" });
+    _ = try s.expectError(.@"Git.EditWorkflowStates", .@"Issue.WorkflowStatesOverridden", repo, .{
+        .states = &.{"todo"},
+    });
+    try expect(!try s.exists("work/.gitissuez"));
+
+    // A bare repository has no working tree to hold the file.
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "bare.git" });
+    const said = try s.expectError(.@"Git.EditWorkflowStates", .@"Issue.NoWorkTree", try s.path("bare.git"), .{
+        .states = &.{"todo"},
+    });
+    try expect(std.mem.indexOf(u8, said, "no working tree") != null);
 }
 
 fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {

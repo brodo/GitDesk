@@ -48,6 +48,27 @@ pub fn edit(work: *Work, request: t.IssueEdit) !void {
         failed(work, e, git.lastStderr(), .write);
 }
 
+/// The workflow states of the work tree's `.gitissuez` of the repository of the call's subject, and
+/// the issues of a state renamed moved to its new name, by whom git's identity names
+/// (`t.WorkflowStatesEdit`). What it refuses, it refuses before it writes anything, each with an
+/// error of its own and why in words.
+pub fn editWorkflowStates(work: *Work, request: t.WorkflowStatesEdit) !void {
+    var git = try open(work, .write);
+    defer git.close();
+    const refused = gitdesk_issues.editWorkflowStates(GitProcess, work.arena, &git, request) catch |e|
+        return failed(work, e, git.lastStderr(), .write);
+    const refusal = refused orelse return;
+    const r = &work.run;
+    r.cause = try refusal.text(work.arena);
+    r.git_failed = false;
+    return switch (refusal.reason) {
+        .invalid, .unlisted => error.WorkflowStateInvalid,
+        .repeated => error.WorkflowStateRepeated,
+        .no_work_tree => error.NoWorkTree,
+        .overridden => error.WorkflowStatesOverridden,
+    };
+}
+
 /// The sha of the commit HEAD names; null where it names none, on a branch without a commit.
 fn headSha(work: *Work) !?[]const u8 {
     const output = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });

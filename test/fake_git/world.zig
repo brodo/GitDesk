@@ -525,6 +525,7 @@ pub const World = struct {
     pub const isPinned = commands_file.isPinned;
     pub const subjectRepo = commands_file.subjectRepo;
     pub const issuesOf = commands_file.issuesOf;
+    pub const issuesAt = commands_file.issuesAt;
     pub const issuesRemote = commands_file.issuesRemote;
     pub const branchFor = commands_file.branchFor;
     pub const run = commands_file.run;

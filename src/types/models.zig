@@ -876,7 +876,7 @@ pub const IssueColumnItem = struct {
     /// "No issues" (`texts.no_cards`); null while it shows some.
     empty: ?[]const u8 = null,
     /// A card of another column lands in it: false for a workflow state git's config names not,
-    /// which only an issue is in (`Issues.issueOnlyStates`), as git-native-issuez's board takes no
+    /// which only an issue is in (past `Issues.configuredStates`), as git-native-issuez's board takes no
     /// card there; its own cards move within it all the same.
     takesCards: bool = true,
 };

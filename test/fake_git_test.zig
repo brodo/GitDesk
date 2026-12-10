@@ -1510,6 +1510,41 @@ test "a comment, a close and a reopen are written the same, and a close of a par
     try f.fails(.@"Git.EditIssue", close);
 }
 
+test "the workflow states are written, their issues moved and an edit refused the same" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    try bothWithIssues(s, f, repo);
+    const edit: t.WorkflowStatesEdit = .{
+        .states = &.{ "todo", "ready", "doing", "review" },
+        .renames = &.{ .{ .from = "in-progress", .to = "doing" }, .{ .from = "backlog", .to = "todo" } },
+    };
+    // The example's git config names the states, which overrides the file.
+    const overridden = .@"Issue.WorkflowStatesOverridden";
+    _ = try s.expectError(.@"Git.EditWorkflowStates", overridden, repo, edit);
+    try f.failsWith(.@"Git.EditWorkflowStates", overridden, edit);
+    _ = try s.git("work", &.{ "config", "--unset", "issue.workflowStates" });
+    var sim = try @import("fake_git/issues.zig").open(f.arena(), f.repo.git.issues.?);
+    try sim.configUnsetValue("issue.workflowStates", "backlog,ready,in-progress");
+    try sim.commit();
+    try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
+
+    try s.call(.@"Git.EditWorkflowStates", repo, edit);
+    try f.call(.@"Git.EditWorkflowStates", edit);
+    try expectSameIssues(try s.call(.@"Git.Issues", repo, {}), try f.call(.@"Git.Issues", {}));
+    // The file is one git doesn't track on both.
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try expectEqual(1, st.changes.len);
+        try std.testing.expectEqualStrings(".gitissuez", st.changes[0].path);
+        try expectEqual(.untracked, st.changes[0].kind);
+    }
+    const repeated: t.WorkflowStatesEdit = .{ .states = &.{ "todo", "todo" } };
+    _ = try s.expectError(.@"Git.EditWorkflowStates", .@"Issue.WorkflowStateRepeated", repo, repeated);
+    try f.failsWith(.@"Git.EditWorkflowStates", .@"Issue.WorkflowStateRepeated", repeated);
+}
+
 /// Each issue of `real` and `faked` is in the same state, in the same order.
 fn expectSameStates(real: t.Issues, faked: t.Issues) !void {
     try expectEqual(real.issues.len, faked.issues.len);
@@ -1550,6 +1585,8 @@ fn expectSameIssues(real: t.Issues, faked: t.Issues) !void {
     };
     try strings.expect(real.labels, faked.labels);
     try strings.expect(real.workflowStates, faked.workflowStates);
+    try expectEqual(real.configuredStates, faked.configuredStates);
+    try expectEqual(real.workflowSource, faked.workflowSource);
     try expectEqual(real.notPushed, faked.notPushed);
     try expectEqual(real.unmerged, faked.unmerged);
     try expectEqual(real.milestones.len, faked.milestones.len);

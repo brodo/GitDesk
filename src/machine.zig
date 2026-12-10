@@ -132,7 +132,11 @@ pub const machine: uim.Machine = .{
     // show is not there; `Shell.Refused`, the platform was asked and didn't do it;
     // `Program.Missing`, the editor or the terminal a request names is not there
     // (docs/adr/index.md#0207). `Issue.Changed`: an edit of an issue's description failed, as it
-    // was edited since it was read (docs/adr/0286-issues-are-an-area-of-the-window.md).
+    // was edited since it was read (docs/adr/0286-issues-are-an-area-of-the-window.md). An edit of
+    // the workflow states is refused, and writes nothing: `Issue.WorkflowStateInvalid`, a name is
+    // not one, or the list names none; `Issue.WorkflowStateRepeated`, two are the same;
+    // `Issue.NoWorkTree`, the repository has no working tree, whose `.gitissuez` holds them;
+    // `Issue.WorkflowStatesOverridden`, git's config sets them, which overrides the file.
     .other_errors = &.{
         .@"Git.Failed",
         .@"Git.Missing",
@@ -145,6 +149,10 @@ pub const machine: uim.Machine = .{
         .@"Shell.Refused",
         .@"Program.Missing",
         .@"Issue.Changed",
+        .@"Issue.WorkflowStateInvalid",
+        .@"Issue.WorkflowStateRepeated",
+        .@"Issue.NoWorkTree",
+        .@"Issue.WorkflowStatesOverridden",
     },
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
@@ -1616,6 +1624,8 @@ pub const machine: uim.Machine = .{
         // Each write is by whom git's identity names, and the issues are read again after it.
         .{ .name = .@"Git.CreateIssue", .request = t.NewIssue, .result = t.CreatedIssue },
         .{ .name = .@"Git.EditIssue", .request = t.IssueEdit },
+        // The workflow states of the work tree's `.gitissuez`, and the issues of a state renamed.
+        .{ .name = .@"Git.EditWorkflowStates", .request = t.WorkflowStatesEdit },
         // Merges the issues of the remote a fetch of the request's branch uses, and pushes them, as
         // `git issue sync` does; it asks as a fetch does.
         .{ .name = .@"Git.SyncIssues", .request = t.FetchRequest, .result = t.RemoteEnd, .progress = t.Progress },

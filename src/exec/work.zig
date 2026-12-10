@@ -96,6 +96,10 @@ pub const Work = struct {
             error.StateUnreadable => .{ .name = .@"Git.Failed", .cause = "the file of GitDesk's state can't be read" },
             error.Rejected => .{ .name = .@"Git.PushRejected", .cause = work.run.cause },
             error.IssueChanged => .{ .name = .@"Issue.Changed", .cause = work.run.cause },
+            error.WorkflowStateInvalid => .{ .name = .@"Issue.WorkflowStateInvalid", .cause = work.run.cause },
+            error.WorkflowStateRepeated => .{ .name = .@"Issue.WorkflowStateRepeated", .cause = work.run.cause },
+            error.NoWorkTree => .{ .name = .@"Issue.NoWorkTree", .cause = work.run.cause },
+            error.WorkflowStatesOverridden => .{ .name = .@"Issue.WorkflowStatesOverridden", .cause = work.run.cause },
             // A write of the saved state the disk refused fails as `run` fails any other error, with
             // `Internal`, and says which file and why in words (`store.whyNotWritten`).
             else => if (comptime writesState(effect)) written: {

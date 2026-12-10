@@ -69,8 +69,9 @@ Why: [ADR 0042](adr/index.md#0042).
       with, and `Git.SetLocalConfig`
     - the issues the repository keeps: `Git.Issues`, which reads them and its milestones,
       `Git.IssueCommits`, which lists the commits of HEAD's history its `Fixed-By` names and
-      whose message holds its id or its number (`git rev-list --grep`), and `Git.CreateIssue`
-      and `Git.EditIssue`, which write one
+      whose message holds its id or its number (`git rev-list --grep`), `Git.CreateIssue`
+      and `Git.EditIssue`, which write one, and `Git.EditWorkflowStates`, which writes the
+      workflow states to `.gitissuez` and moves the issues of a state renamed
       ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md))
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
   - Sources with a runner (`sourceRoutes` of `src/core.zig`): `Folder.Watch`, the executors'
@@ -948,14 +949,16 @@ Why: [ADR 0042](adr/index.md#0042).
   none, and its `Provider-ID`s as written. An issue is `open`, or `closed` where it is done:
   closed, or in a state the config counts as done. Its labels and its workflow state are places
   in the lists of the result, the labels by their names and the states in the config's order,
-  then those only an issue names, which the result counts (`issueOnlyStates`); its rank is its
-  `X-Rank`, its place in the order the person gave its column, as `git issue ls --sort rank`
-  orders them: those with a key by key, then those without, oldest first; its milestone, its
-  parent and its blockers are ids: the milestone its own or its parent's, the parent one that
-  is there and makes no cycle, the blockers those that are there. Its comments are those
-  written as text, as the library's front end shows each, and not a change of a field or of the
-  state alone. A milestone has how many of the issues in it that have no sub-issue are done, and
-  how many there are. How many issues are
+  then those only an issue names; the result says how many the config names
+  (`configuredStates`), and where they come from (`WorkflowSource`): `issue.workflowStates` of
+  git's config, which overrides `[issue] workflowStates` of `.gitissuez`, which overrides
+  git-native-issuez's defaults (`backlog,ready,in-progress,review`). Its rank is its `X-Rank`,
+  its place in the order the person gave its column, as `git issue ls --sort rank` orders them:
+  those with a key by key, then those without, oldest first; its milestone, its parent and its blockers are ids: the
+  milestone its own or its parent's, the parent one that is there and makes no cycle, the
+  blockers those that are there. Its comments are those written as text, as the library's front
+  end shows each, and not a change of a field or of the state alone. A milestone has how many of
+  the issues in it that have no sub-issue are done, and how many there are. How many issues are
   not pushed is what the library's status (`git issue status`) counts against the remote a fetch
   of the current branch uses, which the executor finds as a fetch does: none without a remote. A
   failure of git is `Git.Failed` with what git said, a folder with no repository
@@ -982,6 +985,22 @@ Why: [ADR 0042](adr/index.md#0042).
   stop. Where git names no one,
   the failure is `Git.Failed` with what git said, as a commit's is; what the library refuses is
   `Git.Failed` with its words ("the milestone is completed; reopen it first").
+  `Git.EditWorkflowStates` writes a `WorkflowStatesEdit`, the workflow states in their order and
+  the states renamed, as git-native-issuez's terminal UI writes them
+  (`gitdesk_issues.editWorkflowStates`): `[issue] workflowStates` of the work tree's `.gitissuez`,
+  its comments and order kept, unset where the list is the defaults, and no file made only to
+  unset it (`repo_config.issueSettingEdit`, `repo_config.editFile`); then every issue in a state
+  renamed, its own or, open and naming none, the first the config named, moves to the new name, in
+  one batch, all or none (`Repo.editBatch`). The file is written first, as the library takes a
+  state for an issue only where the config names it; where the batch fails after it, the issues
+  stay in states only they name, and the same edit again moves them. Before it writes anything it
+  refuses, each with an error of its own and why in words: `Issue.WorkflowStateInvalid`, a name
+  that is not one (lowercase letters, digits and `-`, a letter first), a rename to a state the
+  list doesn't hold, or no state at all; `Issue.WorkflowStateRepeated`, a state named twice, or
+  two renames of one state or to one; `Issue.WorkflowStatesOverridden`, git's config sets
+  `issue.workflowStates`; `Issue.NoWorkTree`, a bare repository, with no file to write. The fake
+  git's working tree holds the `.gitissuez` its library reads and writes, a change of the
+  working tree as git's is.
   `Git.SyncIssues` syncs them with the remote a fetch of the request's branch uses, found as a
   fetch finds it, as `git issue sync` does (`gitdesk_issues.sync`, the library's `Sync.sync`): it
   fetches the remote's issues and milestones into the library's own refs, merges what both sides

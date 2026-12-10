@@ -751,7 +751,7 @@ fn moveRequest(a: Allocator, app: *const Window, choice: t.IssueMoveChoice) Rt.P
     const columns = boardOf(a, read);
     const cards = columns[choice.column].items;
     const at = std.mem.findScalar(u32, cards, place);
-    if (at == null and !done and choice.column >= states - @min(read.issueOnlyStates, states))
+    if (at == null and !done and choice.column >= @min(read.configuredStates, states))
         return invalid(op, "git's config names no such workflow state");
     const family = kinOf(a, read, &index);
     if (done and issue.state == .open and family.open_under[place])
@@ -941,7 +941,7 @@ fn boardColumns(
             .count = @intCast(cards.items.len),
             .cards = cards.items,
             .empty = if (cards.items.len != 0) null else hidden orelse M.texts.no_cards,
-            .takesCards = done or c < states - @min(read.issueOnlyStates, states),
+            .takesCards = done or c < @min(read.configuredStates, states),
         };
     }
     return items;

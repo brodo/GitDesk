@@ -18,12 +18,14 @@ pub const Issues = struct {
     milestones: []const Milestone = &.{},
     /// The labels the issues have, by their names, each once.
     labels: []const []const u8 = &.{},
-    /// The workflow states, in their order: those git's config names (`issue.workflowStates`), else
-    /// git-native-issuez's, then those only an issue names, by their names.
+    /// The workflow states, in their order: those the settings name (`issue.workflowStates`), then
+    /// those only an issue names, by their names.
     workflowStates: []const []const u8 = &.{},
-    /// How many of the last of `workflowStates` only an issue names: a card is moved into none of
-    /// them, as git-native-issuez's board moves none there.
-    issueOnlyStates: u32 = 0,
+    /// How many of `workflowStates`, the first, the settings name; the rest only an issue names,
+    /// and a card is moved into none of them, as git-native-issuez's board moves none there.
+    configuredStates: u32 = 0,
+    /// Where the settings' workflow states come from.
+    workflowSource: WorkflowSource = .defaults,
     /// How many issues are not pushed to the remote a fetch of the current branch uses, as
     /// git-native-issuez's status counts them (`git issue status`): written or changed here since
     /// they were last pushed there, or never pushed. Zero without a remote.
@@ -38,6 +40,35 @@ pub const Issues = struct {
     /// that mirror, else the one the forge's noreply address names (`ada@users.noreply.github.com`).
     /// None without a default mirror, and none for a person neither gives one.
     logins: []const Login = &.{},
+};
+
+/// Where the workflow states the settings name come from, as git-native-issuez reads them: git's
+/// config overrides `.gitissuez`, which overrides the defaults.
+pub const WorkflowSource = enum {
+    /// Neither names any: git-native-issuez's own, `backlog,ready,in-progress,review`.
+    defaults,
+    /// `[issue] workflowStates` of the work tree's `.gitissuez`, which is committed and shared.
+    file,
+    /// `issue.workflowStates` of git's config.
+    gitConfig,
+};
+
+/// The workflow states `Git.EditWorkflowStates` writes to `[issue] workflowStates` of the work
+/// tree's `.gitissuez`, unset where they are the defaults, and the issues it moves, in one batch,
+/// all or none, from a state renamed to its new name. A name is lowercase letters, digits and `-`,
+/// a letter first, at most 64.
+pub const WorkflowStatesEdit = struct {
+    /// The states, in their order, each once; at least one.
+    states: []const []const u8,
+    /// The states renamed, each once: an issue in one, its own or, open and naming none, the first
+    /// the settings named, is moved to its new name, one of `states`.
+    renames: []const WorkflowRename = &.{},
+};
+
+/// A workflow state renamed: `from` is its name before, `to` its name in the new list.
+pub const WorkflowRename = struct {
+    from: []const u8,
+    to: []const u8,
 };
 
 /// A person's login on the default mirror's forge.

@@ -62,6 +62,39 @@ pub fn edit(a: Allocator, store: *Store, request: t.IssueEdit, who: t.Author, he
     try sim.commit();
 }
 
+/// Writes the workflow states of `request` to the `.gitissuez` `store` holds, and moves the issues
+/// of a state renamed, by `who` at its time, as the executor of `Git.EditWorkflowStates` does, with
+/// the same function: null where it wrote them, else why it wrote nothing.
+pub fn editWorkflowStates(
+    a: Allocator,
+    store: *Store,
+    request: t.WorkflowStatesEdit,
+    who: t.Author,
+) !?gitdesk_issues.Refusal {
+    var sim = try writer(a, store, who);
+    const refused = try gitdesk_issues.editWorkflowStates(GitSim, a, &sim, request);
+    try sim.commit();
+    return refused;
+}
+
+/// The file of the working tree git-native-issuez reads its settings and mirrors from.
+pub const config_file = issuez.repo_config.file_name;
+
+/// The text of `.gitissuez` `store` holds; null for none.
+pub fn configOf(store: *const Store) ?[]const u8 {
+    for (store.files) |file| if (std.mem.eql(u8, file.path, config_file)) return file.data;
+    return null;
+}
+
+/// `store` holds `text` as its `.gitissuez`, or none, as the working tree the library reads it in
+/// does. `a` holds it, and must outlive the store.
+pub fn holdConfig(a: Allocator, store: *Store, text: ?[]const u8) !void {
+    var files: std.ArrayList(Store.File) = .empty;
+    for (store.files) |file| if (!std.mem.eql(u8, file.path, config_file)) try files.append(a, file);
+    if (text) |held| try files.append(a, .{ .path = config_file, .data = try a.dupe(u8, held) });
+    store.files = files.items;
+}
+
 /// Syncs `local`, what a repository keeps of its issues, with `remote`, what the remote it names
 /// `name` keeps, as the executor of `Git.SyncIssues` syncs a real one, with the same function. For
 /// the sync both are clones of one world of `GitSim`'s, the remote's at `sim:hub`, as the

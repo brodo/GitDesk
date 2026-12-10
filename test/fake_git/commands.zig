@@ -1433,6 +1433,15 @@ pub fn leaveWork(
                 else => |other| return other,
             };
         },
+        // The file is written, then the issues of a state renamed in one transaction of their refs:
+        // nothing, the file alone, or all of it.
+        .@"Git.EditWorkflowStates" => if (random.uintLessThan(u8, 3) != 0) {
+            const left: t.WorkflowStatesEdit = if (random.boolean()) .{ .states = request.states } else request;
+            _ = world.run(a, effect, left, subject) catch |e| switch (e) {
+                error.Failed, error.Rejected => {},
+                else => |other| return other,
+            };
+        },
         // A sync that did nothing, merged the remote's issues and pushed none, or did all of it.
         .@"Git.SyncIssues" => if (repo) |r| switch (random.uintLessThan(u8, 3)) {
             0 => {},
@@ -1668,6 +1677,14 @@ pub fn issuesOf(world: *World, repo: *Repo) !*issues_file.Store {
     if (repo.git.issues) |store| return store;
     const store = try issues_file.empty(world.w(), world.seed);
     repo.git.issues = store;
+    return store;
+}
+
+/// What `repo` keeps of its issues, as `issuesOf` gives it, holding the `.gitissuez` of its working
+/// tree, which the library reads there as it reads a real one's.
+pub fn issuesAt(world: *World, a: Allocator, repo: *Repo) !*issues_file.Store {
+    const store = try world.issuesOf(repo);
+    try issues_file.holdConfig(world.w(), store, try world.workingText(a, repo, issues_file.config_file));
     return store;
 }
 
@@ -2103,6 +2120,7 @@ fn perform(
         .@"Git.Issues" => {
             const repo = try world.subjectRepo(subject);
             const store = repo.git.issues orelse try issues_file.empty(a, world.seed);
+            try issues_file.holdConfig(world.w(), store, try world.workingText(a, repo, issues_file.config_file));
             const read = issues_file.read(a, store, world.issuesRemote(repo)) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => return world.fail("the issues of {s} can't be read: {s}", .{
@@ -2132,7 +2150,7 @@ fn perform(
         // says so, as for a commit, once the library asks for it, after what it checks first.
         .@"Git.CreateIssue" => {
             const repo = try world.subjectRepo(subject);
-            const store = try world.issuesOf(repo);
+            const store = try world.issuesAt(a, repo);
             // What the library refuses is said in its words, which the executor fails with as its
             // own, so that another git's lock of the index doesn't make it `Repository.Locked`.
             const made = issues_file.create(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
@@ -2147,7 +2165,7 @@ fn perform(
         },
         .@"Git.EditIssue" => {
             const repo = try world.subjectRepo(subject);
-            const store = try world.issuesOf(repo);
+            const store = try world.issuesAt(a, repo);
             const head = if (request.change == .closedByHead) tipOf(repo) else null;
             issues_file.edit(world.w(), store, request, issueWriter(world, repo), head) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
@@ -2160,6 +2178,32 @@ fn perform(
                 }),
                 else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
             };
+        },
+        // The workflow states written to the working tree's `.gitissuez`, a change of it git lists,
+        // and the issues of a state renamed moved; or refused, with nothing written.
+        .@"Git.EditWorkflowStates" => {
+            const repo = try world.subjectRepo(subject);
+            const store = try world.issuesAt(a, repo);
+            const was = issues_file.configOf(store);
+            const wrote = issues_file.editWorkflowStates(world.w(), store, request, issueWriter(world, repo));
+            // The file is written first, and stays where the issues' write fails after it.
+            if (issues_file.configOf(store)) |now| {
+                if (was == null or !eql(was.?, now)) try world.writeText(repo, issues_file.config_file, now);
+            }
+            const refused = wrote catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.IdentityUnknown => {
+                    try world.identified(repo);
+                    unreachable;
+                },
+                else => return world.refuse("{s}", .{@import("issuez").errors.describe(e) orelse @errorName(e)}),
+            };
+            if (refused) |refusal| return world.failAs(switch (refusal.reason) {
+                .invalid, .unlisted => .@"Issue.WorkflowStateInvalid",
+                .repeated => .@"Issue.WorkflowStateRepeated",
+                .no_work_tree => .@"Issue.NoWorkTree",
+                .overridden => .@"Issue.WorkflowStatesOverridden",
+            }, "{s}", .{try refusal.text(a)});
         },
         // The issues synced with the remote a fetch of the request's branch uses, as the library
         // syncs them: the remote's merged, and the repository's pushed there.

@@ -372,7 +372,7 @@ The library's rule, applied to GitDesk:
     hidden while the filter shows the open issues, and the workflow states that open work is
     while it shows the closed ones. `issue.move` names the card's issue, its column by its place
     and the card it lands before, and `Op.EditIssue` writes it as `IssueChange.move`, checked
-    against the board read: a workflow state only an issue names (`Issues.issueOnlyStates`)
+    against the board read: a workflow state only an issue names (past `Issues.configuredStates`)
     takes no card of another column, done work none with an open sub-issue and the workflow
     states no done one under a closed issue, and a card that would land where it is writes
     nothing. While its call runs, the board shows the card where its request puts it, read from

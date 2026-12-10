@@ -91,7 +91,7 @@ const example: t.Issues = .{
     },
     .labels = &.{ "bug", "ui" },
     .workflowStates = &.{ "backlog", "in-progress", "review" },
-    .issueOnlyStates = 1,
+    .configuredStates = 2,
     .logins = &.{.{ .email = "ada@example.com", .login = "ada-l" }},
 };
 
