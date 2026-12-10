@@ -66,6 +66,10 @@ const Fence = struct {
     offset: usize = 0,
 };
 
+/// The bytes of the text a block was read from: its lines whole, from the start of the first to
+/// the end of the last, without its line ending. A list item's are from its marker's line.
+pub const Source = struct { start: usize, end: usize };
+
 pub const Tree = struct {
     nodes: []const Node,
     /// The bytes of each line of the text, its line ending left out.

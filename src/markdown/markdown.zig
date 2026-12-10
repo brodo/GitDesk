@@ -18,10 +18,9 @@ const Block = types.Block;
 const Run = types.Run;
 const blocks = @import("blocks.zig");
 const inlines = @import("inlines.zig");
+const writing = @import("write.zig");
 
-/// The bytes of the text a block was read from: its lines whole, from the start of the first to
-/// the end of the last, without its line ending. A list item's are from its marker's line.
-pub const Source = struct { start: usize, end: usize };
+pub const Source = blocks.Source;
 
 /// A document as read, with the source of each block, by the place of the block.
 pub const Read = struct { document: Document, sources: []const Source };
@@ -51,6 +50,80 @@ pub fn readWithSources(gpa: Allocator, text: []const u8) Allocator.Error!Read {
     const document = try copy(gpa, flat.blocks.items);
     errdefer free(gpa, document);
     return .{ .document = document, .sources = try gpa.dupe(Source, flat.sources.items) };
+}
+
+/// `document` as Markdown, allocated in `gpa`: `as_read`, the text it was read from, is read again
+/// and compared, and a block whose content is as the block it names was read is written as that
+/// block's source, the others anew (`write.zig`). Blocks are joined as they were where both are
+/// where they were, and the text before the first and after the last stays with them; so a
+/// document as read comes out as `as_read`, byte for byte. A paragraph with no text is written
+/// as nothing.
+///
+/// What is written is read again: where a block doesn't read back as it is, the blocks beside
+/// it that were written as read are written anew and their joins with them, until it does. A
+/// document within what the editor knows reads back as it is but for spaces at the edges of
+/// bold, italic and strike-through, which are written outside them, as `write.zig` says.
+pub fn write(gpa: Allocator, document: Document, as_read: []const u8) Allocator.Error![]u8 {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const old = try readWithSources(arena, as_read);
+    const was: writing.AsRead = .{ .text = as_read, .blocks = old.document.blocks, .sources = old.sources };
+    var written: std.ArrayList(Block) = .empty;
+    var states: std.ArrayList(writing.State) = .empty;
+    var unchanged = document.blocks.len == old.document.blocks.len;
+    for (document.blocks, 0..) |block, i| {
+        if (writing.isEmpty(block)) {
+            unchanged = false;
+            continue;
+        }
+        const state = try writing.stateOf(arena, block, old.document.blocks);
+        unchanged = unchanged and state == .source and block.readFrom.? == i;
+        try written.append(arena, block);
+        try states.append(arena, state);
+    }
+    if (unchanged) return gpa.dupe(u8, as_read);
+    while (true) {
+        const out = switch (try writing.attempt(arena, was, written.items, states.items)) {
+            .demote => |at| {
+                states.items[at] = .edited;
+                continue;
+            },
+            .written => |out| out,
+        };
+        const again = try readWithSources(arena, out.text);
+        const failed = (try firstFailure(arena, out, again)) orelse return gpa.dupe(u8, out.text);
+        // The blocks beside it, one step each: from their source to anew, then to joined anew.
+        var demoted = false;
+        for (failed -| 1..@min(failed + 2, states.items.len)) |at| {
+            switch (states.items[at]) {
+                .source => states.items[at] = .edited,
+                .edited => states.items[at] = .anew,
+                .anew => continue,
+            }
+            demoted = true;
+        }
+        if (!demoted) return gpa.dupe(u8, out.text);
+    }
+}
+
+/// The place of the first block written that doesn't read back as it is: as no block, as more
+/// than one, or as another.
+fn firstFailure(arena: Allocator, written: writing.Written, again: Read) Allocator.Error!?usize {
+    if (written.ranges.len == 0) return null;
+    const count = try arena.alloc(usize, written.ranges.len);
+    @memset(count, 0);
+    var at: usize = 0;
+    for (again.document.blocks, again.sources) |block, source| {
+        while (at + 1 < written.ranges.len and written.ranges[at + 1].start <= source.start) at += 1;
+        count[at] += 1;
+        const expected = written.expected[at] orelse continue;
+        if (count[at] > 1 or !try writing.same(arena, block, expected)) return at;
+    }
+    for (count, written.expected, 0..) |n, expected, i| {
+        if (expected != null and n != 1) return i;
+    }
+    return null;
 }
 
 /// Frees a document `read` allocated.
@@ -313,4 +386,5 @@ fn isTableDelimiter(line: []const u8) bool {
 
 test {
     _ = @import("read_test.zig");
+    _ = @import("write_test.zig");
 }

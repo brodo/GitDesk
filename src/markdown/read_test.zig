@@ -9,6 +9,7 @@
 
 const std = @import("std");
 const markdown = @import("markdown.zig");
+const write_test = @import("write_test.zig");
 const Document = @import("gitdesk_machine").types.Document;
 
 const gpa = std.testing.allocator;
@@ -77,6 +78,7 @@ fn expectCases(cases: []const Case) !void {
             try std.testing.expect(source.start >= end and source.end >= source.start and source.end <= text.len);
             end = source.end;
         }
+        try write_test.expectRoundTrip(text);
     }
 }
 

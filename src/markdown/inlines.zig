@@ -484,10 +484,10 @@ fn skipWhitespace(s: []const u8, from: usize) usize {
     return i;
 }
 
-const Autolink = struct { end: usize, email: bool };
+pub const Autolink = struct { end: usize, email: bool };
 
 /// An autolink `<scheme:…>` or `<address@host>` that starts at `i`.
-fn autolinkEnd(s: []const u8, i: usize) ?Autolink {
+pub fn autolinkEnd(s: []const u8, i: usize) ?Autolink {
     const close = std.mem.findScalar(u8, s[i..], '>') orelse return null;
     const inner = s[i + 1 .. i + close];
     const end = i + close + 1;
@@ -517,7 +517,7 @@ fn autolinkEnd(s: []const u8, i: usize) ?Autolink {
 
 /// Whether the `@` at `i` is within what GitHub links as an email address: a letter, a digit or
 /// one of `.+_-` before it, and after it a host with a period.
-fn emailAround(s: []const u8, i: usize) bool {
+pub fn emailAround(s: []const u8, i: usize) bool {
     if (i == 0 or !(std.ascii.isAlphanumeric(s[i - 1]) or std.mem.findScalar(u8, ".+_-", s[i - 1]) != null)) {
         return false;
     }

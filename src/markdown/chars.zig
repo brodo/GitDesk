@@ -33,7 +33,8 @@ fn classOf(bytes: []const u8) Class {
     return classOfCodepoint(cp);
 }
 
-fn decode(bytes: []const u8) ?u21 {
+/// The character `bytes`, one UTF-8 sequence, encode; null where they are not one.
+pub fn decode(bytes: []const u8) ?u21 {
     const len = std.unicode.utf8ByteSequenceLength(bytes[0]) catch return null;
     if (len != bytes.len) return null;
     var cp: u21 = switch (len) {
