@@ -18,11 +18,15 @@ struct RichRun: Equatable {
     var code = false
     /// The address the text links to; empty for none.
     var link = ""
+    /// What the text refers to, in a document read, and what a click on it sends; none in one
+    /// edited (`gd_Run.reference`).
+    var reference = GD_ReferenceKind_none
+    var refersTo = ""
 
-    /// Whether `other` has the same styles.
+    /// Whether `other` has the same styles. Two references are never joined.
     func styled(as other: RichRun) -> Bool {
         bold == other.bold && italic == other.italic && strike == other.strike && code == other.code
-            && link == other.link
+            && link == other.link && reference == GD_ReferenceKind_none && other.reference == GD_ReferenceKind_none
     }
 }
 
@@ -54,7 +58,8 @@ struct RichBlock: Equatable {
                       readFrom: optional(block.has_readFrom, block.readFrom),
                       runs: joined(list(block.runs, block.runs_len).map {
                           RichRun(text: text($0.text), bold: $0.bold != 0, italic: $0.italic != 0,
-                                  strike: $0.strike != 0, code: $0.code != 0, link: text($0.link))
+                                  strike: $0.strike != 0, code: $0.code != 0, link: text($0.link),
+                                  reference: $0.reference, refersTo: text($0.refersTo))
                       }))
         }
     }
@@ -207,11 +212,7 @@ enum RichText {
                 } else if block.kind == GD_BlockKind_rule {
                     piece.append(NSAttributedString(attachment: RuleAttachment.made()))
                 } else {
-                    for run in block.runs {
-                        piece.append(NSAttributedString(
-                            string: run.text.replacingOccurrences(of: "\n", with: lineBreak),
-                            attributes: styles(of: run)))
-                    }
+                    for run in block.runs { piece.append(text(of: run)) }
                 }
             }
             if place < pieces.count - 1 { piece.append(NSAttributedString(string: "\n")) }
@@ -231,6 +232,19 @@ enum RichText {
         if run.code { styles[.richCode] = true }
         if !run.link.isEmpty { styles[.richLink] = run.link }
         return styles
+    }
+
+    /// The text of `run` with its styles: its words, a line broken within it a line separator, or
+    /// for a reference its chip, one character (ReferenceChip.swift).
+    @MainActor
+    static func text(of run: RichRun) -> NSMutableAttributedString {
+        guard run.reference != GD_ReferenceKind_none else {
+            return NSMutableAttributedString(string: run.text.replacingOccurrences(of: "\n", with: lineBreak),
+                                             attributes: styles(of: run))
+        }
+        let chip = NSMutableAttributedString(attachment: ReferenceChip(run))
+        chip.addAttributes(styles(of: run), range: NSRange(location: 0, length: chip.length))
+        return chip
     }
 
     /// The tables whose characters are within `range` of `text`.
@@ -437,7 +451,10 @@ enum RichText {
             .foregroundColor: style.kind == GD_BlockKind_opaque ? NSColor.secondaryLabelColor : NSColor.textColor,
         ]
         if styles[.richStrike] != nil { looks[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        if styles[.richCode] != nil { looks[.backgroundColor] = NSColor.quaternarySystemFill }
+        // A chip draws its own fill, a path written as code too.
+        if styles[.richCode] != nil, !(styles[.attachment] is ReferenceChip) {
+            looks[.backgroundColor] = NSColor.quaternarySystemFill
+        }
         if let link = styles[.richLink] as? String {
             looks[.foregroundColor] = NSColor.linkColor
             looks[.underlineStyle] = NSUnderlineStyle.single.rawValue

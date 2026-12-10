@@ -232,7 +232,12 @@
 #                        cell, undo across the text and a cell, Delete that selects a table and
 #                        deletes it, and Insert Table with Return and ⇧Return in its cells; the
 #                        tables written anew as the core writes an edited table
-#   patches       a `git am` stopped at patches that are not applied, skipped, and given
+#   issue-references     the issues, the person, the file and the commit an issue's description
+#                        refers to drawn as chips, light and dark, in a heading, a paragraph, a list,
+#                        a quote and a table's cell, and what it doesn't know as text; each chip
+#                        clicked to its view and back, the commit's reached by Tab and followed by
+#                        Return, and a selection over chips copied as their words
+#   patches      a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped and given up, at a white
@@ -374,7 +379,7 @@ parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues issue-board issue-columns
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion
-issue-completion issue-rich-text issue-table issue-table-edit
+issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
@@ -5958,6 +5963,94 @@ want="$(printf '%s\n' 'Before the tables, counted.' '' '| Fruit | Count |' '| :-
     '| Kept   | As   |' '|--------|------|' '| it     | was  |' '' 'After the tables.' '' '| Name | Value |' \
     '| --- | --- |' '| a<br>b | 42 |' '' 'The end.')"
 case "$raw" in *"$want"*) ;; *) echo "the description is not as expected:"; echo "$raw"; false ;; esac
+}
+
+# ---- the references of an issue's text, drawn as chips ----
+part_issue_references() {
+begin issue-references
+numbers_repo
+created() { sed -n 's/^Created issue //p'; }
+# Ada, the author of everything, has a login on the mirror's forge by a `[person]`.
+printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
+printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
+git add .gitissuez
+git commit -q -m "Add the mirror"
+spelled="$(git rev-parse HEAD~1)"
+short="$(printf %.7s "$spelled")"
+# numbers.txt modified: a change of the status, which the core knows without the area Files.
+echo 401 >> numbers.txt
+other="$(git issue create -l todo "Spell the numbers" | created)"
+othershort="$(printf %.7s "$other")"
+# A description that refers to the other issue in its heading and at the end of a paragraph long
+# enough to wrap, to the commit, to the file in a paragraph, a list and a quote, and to Ada in a
+# table's cell; and to what the window knows none of.
+description="# Follows #$othershort
+
+Ada changed "'`numbers.txt`'" in $short, and the words of this sentence go on for long enough that \
+the line breaks well before its end, which refers to #$othershort
+
+- In a list: "'`numbers.txt`'"
+
+> In a quote: $short
+
+Unknown: #fffffff, @nobody, "'`gone.txt`'" and fffffff.
+
+| Who | What |
+|---|---|
+| @ada-l | "'`numbers.txt`'" |"
+issue="$(git issue create -l todo -m "$description" "Refer to what is known" | created)"
+open_repo
+# The history is read first, which holds the commit. Each reference the core knows is a chip, what it
+# knows none of text. The heading's chip selects the other issue; the file's shows it in the area
+# Files; Tab from the words before the file's chip selects it, and the commit's next, which Return
+# follows to the history; the cell's chip of Ada shows her commits. A drag over the heading and the
+# paragraph copies the chips as their words.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+select sidebar.history
+rows history.commits 3
+select sidebar.issues
+select issue:$issue
+expect issue.title Refer to what is known
+wait issue.description.table:0
+richstyle issue.description heading1 Follows
+richstyle issue.description paragraph,plain Ada changed
+richstyle issue.description paragraph,plain Unknown: #fffffff, @nobody,
+richstyle issue.description paragraph,code gone.txt
+richstyle issue.description paragraph,plain and fffffff.
+richstyle issue.description cell,intable,plain Who
+$(light_and_dark $out/issue-references-1-read $out/issue-references-1-read-dark)
+link issue.description #$othershort
+expect issue.title Spell the numbers
+select issue:$issue
+expect issue.title Refer to what is known
+link issue.description numbers.txt
+wait files.name
+expect files.name numbers.txt
+select sidebar.issues
+expect issue.title Refer to what is known
+textfind issue.description Ada changed
+key tab
+key tab
+key return
+wait history.summary
+expect history.summary Spell a number
+rowselected commit:$spelled
+select sidebar.issues
+expect issue.title Refer to what is known
+link issue.description @ada-l
+expect history.authorFilter Commits by Ada Lovelace
+select sidebar.issues
+expect issue.title Refer to what is known
+linedrag issue.description 1 2
+snapshot $out/issue-references-3-selected
+key cmd+c
+pasteboard Follows #$othershort\nAda changed numbers.txt in $short,
+width 760
+snapshot $out/issue-references-2-narrow
+quit
+SCRIPT
+session
 }
 
 # ---- a patch that is not applied, and an edit stop ----

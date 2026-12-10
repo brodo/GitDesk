@@ -72,6 +72,7 @@ Why: [ADR 0045](adr/index.md#0045).
     list or a board, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
     document to an attributed string, `RichTextReader.swift`, the same text read,
+    `ReferenceChip.swift`, a reference of it drawn as a chip,
     `RichTable.swift`, a table of it drawn as a grid, and `RichTableEdit.swift`, the grid edited,
     and
     `FilesScreen.swift`, the
@@ -279,7 +280,24 @@ Why: [ADR 0045](adr/index.md#0045).
   plain text, each table as its rows of cells separated by tabs (`TableLooks.copied`), as no call
   of the core writes Markdown of blocks. To accessibility the grid is an AXTable of AXRows of
   AXCells, each holding its cell's text view, the header's cells its column headers, and a child of
-  the reader. The editor's `TableHost` makes the cells editable (`RichTableEdit.swift`), each named
+  the reader. A run of the document read that refers (`gd_Run.reference`, `refersTo`) is a
+  `ReferenceChip` (`ReferenceChip.swift`, docs/ux/macos-conventions.md, "A reference in a text"):
+  one attachment character, in the text or in a cell, whose cell draws the kind's symbol and the
+  run's words on a rounded fill, in the font the text gives that character, as tall as the font's
+  ascender and descender on the baseline. A character, not a drawn range of the words, keeps the
+  chip whole: never broken, selected whole and cut in its middle where it is wide, while the copy
+  (`TableLooks.copied`) and the text's accessibility value put its words back. Each event offers
+  the chips their kind's action, `issue.select`, `history.author`, `issue.path.show` or
+  `issue.commit.select` (`RichTextReader.offer`): a chip offered carries itself as its `.link`, so
+  the text view gives it the pointing hand and its click, which the detail sends; one withheld has
+  no link, is drawn dimmed and has the view's reason as its tooltip. The reader's text and its
+  cells draw a link's color and underline from the text's own attributes, the text view adding the
+  pointer alone. Tab and ⇧Tab of the reader or of a cell select the next and the previous link or
+  chip, through the cells in the order of the text, and Return follows the one selected; each link
+  and chip is an AXLink child of its text view (`LinkElement`), labelled by the core's word for
+  its kind (`GD_TEXT_reference_*`), its words its value, as the shell builds no words of its own.
+  The editor's document names no reference, so the
+  editor shows the words as text. The editor's `TableHost` makes the cells editable (`RichTableEdit.swift`), each named
   `<text>.table:<n>.cell:<row>.<column>`: `RichText.blocks(of:trailing:)` reads a table's line
   back as its grid's cells, each a `tableCell` block with the block the table was read from, so
   the core writes a table nobody changed as it was read; `normalize` keeps the table's block on its

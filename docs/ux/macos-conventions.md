@@ -893,9 +893,11 @@ it, as a change of a task is an edit. A link is drawn as AppKit draws one, in th
 underlined, the pointing hand over it, its address as its help; a click sends it
 (`issue.link.open`) with its place among the links of the text, and the core opens the address in
 the browser where it is one of the web, `http:` or `https:`, as GitHub Desktop opens a link of the
-Markdown it draws, and nothing for another. VoiceOver reads each
-as a static text whose value is its text. An issue with no description shows the heading and Edit
-alone.
+Markdown it draws, and nothing for another. An issue, a person, a file or a commit the text
+refers to is a chip that is clicked ([A reference in a text](#a-reference-in-a-text)), and the
+keyboard reaches the links and the chips there. VoiceOver reads each text as a static text whose
+value is its text, its links and chips as links within it. An issue with no description shows the
+heading and Edit alone.
 
 ## A table in a text
 
@@ -974,6 +976,66 @@ leaves it. Each command and each edit of a cell is a step of the window's undo, 
 Text pasted into a cell is put on one line, its styles the editor knows kept; a table copied and
 pasted into the text is a table of its own. A table nobody changed is saved as it was read, byte
 for byte, and one whose cell, row or column changed is written anew by the core.
+
+## A reference in a text
+
+[Token fields](https://developer.apple.com/design/human-interface-guidelines/token-fields),
+[Color](https://developer.apple.com/design/human-interface-guidelines/color),
+[SF Symbols](https://developer.apple.com/design/human-interface-guidelines/sf-symbols),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility),
+[Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards)
+
+- **A token stands for something other than its words:** a word or a short phrase drawn on a
+  rounded, tinted shape within text, which is selected and acted on as a whole; a token may say
+  more of what it stands for at a click.
+- **A link is drawn in the system's link color** ([A link in text](#a-link-in-text)), and
+  information is conveyed with more than color: a shape or a symbol tells one kind from another.
+- **A symbol beside text is drawn at the text's size and weight,** as SF Symbols align with the
+  text they stand in; the same symbol means the same thing throughout an app.
+- **Every element is described to VoiceOver,** a link as a link that says where it goes, and the
+  keyboard alone reaches and uses what the pointer does.
+- The pages say nothing of a token within text that is only read, nor of its pointer or its states.
+  Mail draws an address of a message read as a token, a rounded shape of the accent color's tint
+  around the name, selected and copied whole, as the name and its address; it takes the line's
+  height and doesn't break. Notes draws a mention in a note in the accent color, one unit that
+  is deleted whole. AppKit draws no hover state for a link of a text, the pointer a pointing hand
+  over it.
+
+GitDesk: a reference of an issue's text as read, to an issue, a person, a file or a commit the
+core names (`Run.reference`), is a chip: its words as written, `#40`, `@grace`, a path, a short
+sha, after the symbol of its kind, on a rounded rectangle of four points' radius, the shape of
+the labels' tags, filled with the link color at a sixth of its strength, its words and symbol in
+the link color, so it reads as a link and is told from the text around by its shape and its
+symbol, not by its color alone. The kinds share the one tint and are told apart by their
+symbols, those the window draws for each elsewhere: the issue symbol of the sidebar's Issues;
+`person` and `doc`, the symbols of the list that completes a person and a file as they are typed
+([A word completed as it is typed](#a-word-completed-as-it-is-typed)); and for a commit
+`circle.and.line.horizontal`, a dot on a line as the history's graph draws a commit, as the
+list's commit symbol, a dot in a circle, is not told from the issue symbol at a text's size, and
+`number` marks an issue's short id in its detail. Its words are in the font of the text where it stands,
+a heading's size and weight in a heading, a code span's monospaced font for a path written as
+code, the symbol at four fifths of that size; it sits on the line's baseline and is as tall as
+the font's ascender and descender, so a line with a chip is no taller than one without. A chip
+is one character of the text, never broken across lines; one wider than 240 points is cut in its
+middle with an ellipsis, as a path is cut in a list, and its tooltip says what it refers to
+whole: the issue's id, the person's address, the path, the commit's sha. A drag selects it
+whole, as Mail selects a token, the selection drawn behind it, and Copy puts its words as
+written. The pointer is the pointing hand over it, as over a link; it draws no hover state, as a
+link of a text has none, and its fill is darker while the mouse is down on it. A click sends its
+kind's action: `issue.select`, `history.author`, `issue.path.show`, `issue.commit.select`. Where
+the view withholds that action, the chip is drawn in secondary text on the quaternary fill, the
+pointer an arrow over it, a click does nothing, and its tooltip is the view's reason. In Dark
+Mode the system's colors give the chip its tint; with Increase Contrast it is outlined in its
+tint as well. A reference the core doesn't know is text. The editor shows each reference as its
+words, text as typed, and draws no chip.
+
+The links and the chips of a text read are reached alike by the keyboard: while the text has the
+focus, Tab selects the next of them in the order of the text, a table's cells in theirs, and ⇧Tab
+the previous one; past the last, or before the first, Tab and ⇧Tab move the focus on as they do
+elsewhere. Return follows the link or the chip that is selected. VoiceOver reads each link and
+each chip as a link within the text: a chip by its kind's word as its label and its words as its
+value, "Issue, #40, link", the core's words for the kinds, a link by its words; a withheld chip
+is a link that is dimmed, and its press does nothing, as its click.
 
 ## Picking the values of a field
 

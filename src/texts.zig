@@ -150,6 +150,12 @@ pub const blocks = "Blocks";
 // with (`IssueCommitItem.fixes`).
 pub const issue_commits = "Commits";
 pub const fixed_by = "Fixed by";
+// The kind of what a reference of an issue's text read refers to (`Run.reference`), which a shell
+// says before its words to accessibility and in its help: "Issue #40", "Commit 1a2b3c4".
+pub const reference_issue = "Issue";
+pub const reference_person = "Person";
+pub const reference_path = "File";
+pub const reference_commit = "Commit";
 pub const no_issues_yet = "No issues yet";
 pub const no_issue_selected = "No issue selected";
 // The toolbar's button that opens the sheet New Issue (`issue.new.open`), the sheet's title and

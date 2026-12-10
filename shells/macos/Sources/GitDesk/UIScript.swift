@@ -33,7 +33,7 @@
 //                        the pointer is over the row
 //   link <id> <text>     a mouse click in the middle of the link of the text view with this
 //                        identifier that shows this text, or of a cell of a table drawn in it, once
-//                        it is there
+//                        it is there; a reference's chip that is offered is a link of its words
 //   rightclick <id>      a right click in the middle of the view
 //   doubleclick <id>     a double click in the middle of the view: two clicks 150 ms apart, the
 //                        second counted as the second of two
@@ -1043,7 +1043,9 @@ final class UIScript {
                 guard let storage = view.textStorage else { continue }
                 let whole = NSRange(location: 0, length: storage.length)
                 storage.enumerateAttribute(.link, in: whole) { value, range, stop in
-                    if value != nil, storage.attributedSubstring(from: range).string == rest {
+                    // A reference's chip, one character, by its words.
+                    let words = (value as? ReferenceChip)?.run.text ?? storage.attributedSubstring(from: range).string
+                    if value != nil, words == rest {
                         found = (view, range)
                         stop.pointee = true
                     }

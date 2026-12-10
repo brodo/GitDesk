@@ -1034,7 +1034,17 @@ hold: before the issues are read, and where git's config sets `issue.workflowSta
   - Kind: text
   - Notes: As they were written, Markdown shown as text; the comments oldest first, each with
     its author and when it was written, worded as the issue's is. A table of the text is a grid in
-    it (`IssueTable`)
+    it (`IssueTable`), and a reference of it a chip (`IssueReference`)
+- `IssueReference`
+  - Kind: chip (AXLink), in the text and in a table's cells
+  - Notes: A run of the document read that names an issue, a person, a file or a commit the core
+    knows (`Run.reference`, `Run.refersTo`): its words on a rounded fill after its kind's symbol,
+    in the link color, what it refers to its tooltip, its kind (`GD_TEXT_reference_issue`,
+    `_person`, `_path`, `_commit`) its accessibility label and its words its value. A click, or
+    Return once Tab selected it, sends its kind's action with `refersTo`; where the view withholds
+    it, the chip is dimmed, does nothing, and has the view's reason as its tooltip. Copied as its
+    words; the editor shows the words as text
+  - Actions: `issue.select`, `history.author`, `issue.path.show`, `issue.commit.select`
 - `IssueTable`
   - Kind: table (AXTable of rows and cells), in the text
   - Notes: The cells of a table of the document

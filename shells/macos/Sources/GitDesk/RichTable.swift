@@ -98,9 +98,10 @@ enum TableLooks {
         let style = BlockStyle(cell)
         let out = NSMutableAttributedString()
         for run in cell.runs {
-            let styles = RichText.styles(of: run)
-            out.append(NSAttributedString(string: run.text.replacingOccurrences(of: "\n", with: RichText.lineBreak),
-                                          attributes: styles.merging(looks(style, styles, align: align)) { $1 }))
+            let piece = RichText.text(of: run)
+            piece.addAttributes(looks(style, RichText.styles(of: run), align: align),
+                                range: NSRange(location: 0, length: piece.length))
+            out.append(piece)
         }
         out.addAttribute(.richBlock, value: style, range: NSRange(location: 0, length: out.length))
         return out
@@ -121,7 +122,8 @@ enum TableLooks {
     }
 
     /// `text` as it is copied: each table in it as its rows, a line each, its cells separated by
-    /// tabs, as a spreadsheet copies cells; and a link to its address.
+    /// tabs, as a spreadsheet copies cells; each reference's chip as its words; and a link to its
+    /// address.
     @MainActor
     static func copied(_ text: NSAttributedString) -> NSAttributedString {
         let out = NSMutableAttributedString(attributedString: text)
@@ -139,6 +141,15 @@ enum TableLooks {
                 }
             }
             out.replaceCharacters(in: range, with: rows)
+        }
+        var chips: [(NSRange, ReferenceChip)] = []
+        out.enumerateAttribute(.attachment, in: NSRange(location: 0, length: out.length)) { value, range, _ in
+            if let chip = value as? ReferenceChip { chips.append((range, chip)) }
+        }
+        for (range, chip) in chips.reversed() {
+            var attributes = out.attributes(at: range.location, effectiveRange: nil)
+            attributes[.attachment] = nil
+            out.replaceCharacters(in: range, with: NSAttributedString(string: chip.run.text, attributes: attributes))
         }
         let whole = NSRange(location: 0, length: out.length)
         out.removeAttribute(.link, range: whole)
@@ -175,14 +186,32 @@ final class TableCellView: NSTextView {
         cell.isVerticallyResizable = false
         cell.isHorizontallyResizable = false
         cell.isAutomaticLinkDetectionEnabled = false
+        // A link's color and underline are the text's own, and a chip draws its own.
+        cell.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         cell.usesFontPanel = false
         cell.usesRuler = false
         cell.allowsUndo = true
         return cell
     }
 
+    /// The links and chips of the cell of a text read, to accessibility (`RichTextReader.offer`).
+    var links: [LinkElement] = []
+
     override func accessibilityParent() -> Any? {
         element
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        (super.accessibilityChildren() ?? []) + links
+    }
+
+    /// The cell's text, each chip its words.
+    override func accessibilityValue() -> String? {
+        textStorage.map(ReferenceChip.spoken)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        pressingChip(event) { super.mouseDown(with: event) }
     }
 
     /// One selection at a time: a cell that takes the focus lets the text's go, and one that
@@ -461,6 +490,7 @@ final class TableGrid: NSView, NSTextViewDelegate {
 
     func textView(_: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
         if let place = (link as? NSNumber)?.uint32Value { attachment?.host?.clicked(place) }
+        if let chip = link as? ReferenceChip, chip.offered { attachment?.host?.referred(chip.run) }
         return true
     }
 
@@ -589,6 +619,8 @@ final class TableHost: NSObject, NSLayoutManagerDelegate {
     let identifier: String
     /// A link of a cell clicked, by its place among the links of the text.
     var clicked: (UInt32) -> Void = { _ in }
+    /// A reference's chip of a cell clicked, by its run.
+    var referred: (RichRun) -> Void = { _ in }
     /// Whether the cells are edited, as the text is.
     let editable: Bool
     /// What the text does after a cell or the table changed, and after the focus or the selection

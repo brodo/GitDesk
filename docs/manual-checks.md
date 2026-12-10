@@ -216,6 +216,13 @@ keyboard.
   the text, a real click on a link opens its page in the browser and a click on a task's checkbox
   changes nothing, the pointer a hand over a link with its address as its tooltip; and with
   VoiceOver on each reads as a static text with its text
+- [ ] The references of an issue's text read, by hand: a real click on each kind of chip, the
+  pointing hand over one offered and the arrow over one withheld, its fill darker while the mouse
+  is down, its tooltip; a chip of a long path cut in its middle; ⌘C over chips pasted into TextEdit
+  as their words; Tab and ⇧Tab through the links and chips, a table's too, and on out of the text,
+  Return following the one selected; Increase Contrast outlining a chip; and with VoiceOver on
+  (⌘F5), VO-arrows over the text reading each chip as a link, "Issue #…, link", "Commit …, link",
+  VO-Space following it, a withheld one dimmed
 - [ ] A table of an issue's text read, by hand: a table wider than the page scrolled sideways by
   a trackpad's two fingers and by Shift and the wheel, a scroll mostly up or down over it moving
   the page, its overlay scroller; a drag from the text before it to the text after outlines it,

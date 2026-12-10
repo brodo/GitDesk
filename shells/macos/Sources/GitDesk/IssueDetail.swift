@@ -37,6 +37,8 @@ final class IssueDetailView {
     private var links: [LinkButton] = []
     /// The commits drawn, each a link, which each event enables.
     private var commitLinks: [LinkButton] = []
+    /// The description and the comments as read, whose chips each event offers.
+    private var readers: [RichTextReader] = []
     /// The menus of the fields drawn, each with the action it sends.
     private var pickers: [(PickButton, gd_action_id)] = []
     /// Parent's and Blocked by's buttons and the pickers of issues they open, made once: a pick
@@ -323,6 +325,12 @@ final class IssueDetailView {
         }
         for link in links { link.enable(GD_ACTION_issue_select, in: shown) }
         for link in commitLinks { link.enable(GD_ACTION_issue_commit_select, in: shown) }
+        for reader in readers {
+            reader.offer { kind in
+                guard let action = Self.action(of: kind) else { return (false, nil) }
+                return (shown.can(action), shown.why(action))
+            }
+        }
         for (picker, action) in pickers { picker.enable(action, in: shown) }
         parentButton.enable(GD_ACTION_issue_parent, in: shown)
         blockerButton.enable(GD_ACTION_issue_blockedBy, in: shown)
@@ -421,6 +429,7 @@ final class IssueDetailView {
         page.arrangedSubviews.forEach { $0.removeFromSuperview() }
         links = []
         commitLinks = []
+        readers = []
         pickers = []
     }
 
@@ -680,7 +689,29 @@ final class IssueDetailView {
             core.send(gd_IssueLinkChoice(has_comment: comment == nil ? 0 : 1, comment: comment ?? 0, link: link),
                       gd_send_issue_link_open)
         }
+        reader.referred = { [unowned self] run in
+            guard let shown, let action = Self.action(of: run.reference), shown.can(action) else { return }
+            switch run.reference {
+            case GD_ReferenceKind_issue: core.send(run.refersTo, gd_send_issue_select)
+            case GD_ReferenceKind_person:
+                core.send(gd_send_history_author) { text in gd_AuthorChoice(author: text(run.refersTo)) }
+            case GD_ReferenceKind_path: core.send(run.refersTo, gd_send_issue_path_show)
+            default: core.send(run.refersTo, gd_send_issue_commit_select)
+            }
+        }
+        readers.append(reader)
         return reader
+    }
+
+    /// The action a click on a reference of `kind` sends.
+    private static func action(of kind: gd_ReferenceKind) -> gd_action_id? {
+        switch kind {
+        case GD_ReferenceKind_issue: GD_ACTION_issue_select
+        case GD_ReferenceKind_person: GD_ACTION_history_author
+        case GD_ReferenceKind_path: GD_ACTION_issue_path_show
+        case GD_ReferenceKind_commit: GD_ACTION_issue_commit_select
+        default: nil
+        }
     }
 }
 

@@ -134,9 +134,9 @@ extension TableGrid {
     }
 
     @objc func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard editable, let cell = view as? TableCellView else { return false }
+        guard let cell = view as? TableCellView else { return false }
         if attachment?.host?.commands(selector) == true { return true }
-        return command(selector, in: cell)
+        return editable && command(selector, in: cell)
     }
 
     /// What is typed in `cell` takes the styles of the character before the caret, and the cell's
