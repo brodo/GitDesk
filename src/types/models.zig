@@ -353,10 +353,23 @@ pub const ChangesModel = struct {
     /// The list under the caret of a field of the commit form, of what completes the word being
     /// typed there; null while none shows (docs/decisions.md).
     completion: ?Completion = null,
+    /// What the summary and the description say of the prefixes they complete: an issue, a commit
+    /// and a changed file.
+    completionHelp: CompletionHelp,
 };
 
 /// What a row of a completion list stands for.
 pub const CompletionKind = enum { issue, commit, file };
+
+/// What the fields of a view that complete a word say of the prefixes they take, each prefix of
+/// the field's and no other: a line the shell shows by the fields, and a sentence, its tooltip and
+/// the fields' help for VoiceOver.
+pub const CompletionHelp = struct {
+    /// "# issue · c: commit · \ file".
+    legend: []const u8,
+    /// "Type # to complete an issue, c: a commit or \ a changed file".
+    sentence: []const u8,
+};
 
 /// What completes the word at the caret of a field of a view's form, as the shell reported it last
 /// (`commit.complete`, `issue.complete`, `issue.new.complete`): after `#` an issue, after `c:` a
@@ -754,6 +767,9 @@ pub const IssuesModel = struct {
     /// The list under the caret of the description edited in the detail or of its comment, of
     /// what completes the word being typed there; null while none shows (docs/decisions.md).
     completion: ?Completion = null,
+    /// What the description edited and the comment field say of the prefixes they complete: an
+    /// issue and a commit, no file.
+    completionHelp: CompletionHelp,
     /// What the detail says while no issue is selected: "No issues yet" (`texts.no_issues_yet`)
     /// where the repository has none, else "No issue selected" (`texts.no_issue_selected`); null
     /// while one is, and while the issues are not read.
@@ -949,6 +965,9 @@ pub const NewIssueModel = struct {
     /// The list under the caret of the field `description`, of what completes the word being typed
     /// there; null while none shows (docs/decisions.md).
     completion: ?Completion = null,
+    /// What the field `description` says of the prefixes it completes: an issue and a commit, no
+    /// file.
+    completionHelp: CompletionHelp,
 };
 
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias

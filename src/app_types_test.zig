@@ -50,6 +50,7 @@ test "the types of the app core hold no IO" {
         @import("app/texts/app_windows.zig"),
         @import("app/texts/calls.zig"),
         @import("app/texts/changes.zig"),
+        @import("app/texts/completion.zig"),
         @import("app/texts/confirmations.zig"),
         @import("app/texts/conflicts.zig"),
         @import("app/texts/files.zig"),

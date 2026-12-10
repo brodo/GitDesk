@@ -629,6 +629,7 @@ pub const Window = struct {
     // ---- the word a field of the commit form or of an issue's text completes (app/completion.zig) ----
 
     pub const completion = completions.completion;
+    pub const completionHelp = completions.help;
 
     // ---- the selection (app/selection.zig) ----
 

@@ -10,7 +10,9 @@ import CGitDesk
 /// The fields of a view's form that complete a word, by one `CompletionList`: each keystroke in one
 /// sends what it holds before its caret with `complete`, the list takes the keys it moves by before
 /// the field's own, a list the person closes sends `close`, and `show` draws the model's
-/// `completion` under the caret of its field while that field is typed into.
+/// `completion` under the caret of its field while that field is typed into. `showHelp` says the
+/// prefixes the fields take, in the model's `completionHelp`: its legend on each line of help, the
+/// sentence as the line's tooltip and as the help VoiceOver reads of the line and of each field.
 @MainActor
 final class CompletingFields {
     private let list = CompletionList()
@@ -18,6 +20,9 @@ final class CompletingFields {
     private let complete: SendWith<gd_CompletionAt>
     /// The text editor of each field while it is typed into.
     private var editors: [(field: gd_CompletionField, editor: () -> NSTextView?)] = []
+    /// The views of the fields, which take the help for VoiceOver, and the lines of help by them.
+    private var fields: [NSView] = []
+    private var helpLines: [NSTextField] = []
 
     init(core: Core, complete: @escaping SendWith<gd_CompletionAt>, close: @escaping Send) {
         self.core = core
@@ -29,6 +34,7 @@ final class CompletingFields {
     /// it keeps: a command the list doesn't take is the field's, as is every one while no list shows.
     func attach(_ input: FormField, as field: gd_CompletionField) {
         editors.append((field, { [weak input] in input?.field.currentEditor() as? NSTextView }))
+        fields.append(input.field)
         let (own, ended) = (input.commands, input.ended)
         input.typed = { [weak self] in self?.report(field) }
         input.commands = { [weak self] selector in self?.list.command(selector) == true || own(selector) }
@@ -42,6 +48,7 @@ final class CompletingFields {
     /// ⌘Return that saves an issue's description, stays the field's while the list shows.
     func attach(_ input: FormTextView, as field: gd_CompletionField) {
         editors.append((field, { [weak input] in input?.text }))
+        fields.append(input.text)
         let (own, ended) = (input.commands, input.ended)
         input.typed = { [weak self] in self?.report(field) }
         input.commands = { [weak self] selector, command in
@@ -51,6 +58,28 @@ final class CompletingFields {
             self?.list.close()
             ended()
         }
+    }
+
+    /// A line of help by the fields, in small secondary text, which takes the room its row leaves it
+    /// and is cut at its end; `showHelp` fills it.
+    func helpLine(identifier: String) -> NSTextField {
+        let line = hintLabel(identifier: identifier)
+        line.lineBreakMode = .byTruncatingTail
+        line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        line.setContentHuggingPriority(.init(1), for: .horizontal)
+        helpLines.append(line)
+        return line
+    }
+
+    /// The prefixes the fields take, as `help` words them.
+    func showHelp(_ help: gd_CompletionHelp) {
+        let (legend, sentence) = (text(help.legend), text(help.sentence))
+        for line in helpLines where line.stringValue != legend {
+            line.stringValue = legend
+            line.toolTip = sentence
+            line.setAccessibilityLabel(sentence)
+        }
+        for field in fields where field.accessibilityHelp() != sentence { field.setAccessibilityHelp(sentence) }
     }
 
     /// The list of `completion` under the caret of its field, while that field is typed into; none

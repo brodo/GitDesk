@@ -188,7 +188,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
   back ([ADR 0292](docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The summary
   and the description complete a word as it is typed, in a list under the caret that the core
   ranks: the issues after `#`, as GitHub Desktop does, the commits of the branch after `c:` and
-  the changed files after `\`, as Tower does. It
+  the changed files after `\`, as Tower does, and a line by the fields names those prefixes. It
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was: the time the shell started the core at, which `minute` posts anew
   each minute; and a new repository's license names this year, of that time in the shell's
@@ -235,7 +235,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   characters of a title or an id, the closest first, a comment written and the issue closed or
   reopened, where git-native-issuez would, each written and read again; New Issue's
   description, the description edited and the comment complete an issue after `#` and a commit
-  after `c:` as the commit form does, and no changed file; a description another
+  after `c:` as the commit form does, and no changed file, a line by each naming those two
+  prefixes; a description another
   edited since the edit began is not written over, and the detail shows it as it is now while
   the field keeps the text typed; a fetch, the background's too, a pull and a push sync the
   issues with their remote after them, and where that fails the fetch, the pull or the push is

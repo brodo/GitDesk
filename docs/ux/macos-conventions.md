@@ -697,8 +697,14 @@ While the core withholds the field's pick, the button is dimmed and opens nothin
 [Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields),
 [Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),
 [Combo boxes](https://developer.apple.com/design/human-interface-guidelines/combo-boxes),
-[Token fields](https://developer.apple.com/design/human-interface-guidelines/token-fields)
+[Token fields](https://developer.apple.com/design/human-interface-guidelines/token-fields),
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
+[Offering help](https://developer.apple.com/design/human-interface-guidelines/offering-help)
 
+- **A placeholder says what a field is for and disappears as people type,** so what people need
+  while they type is said in text of its own by the field, not in the placeholder.
+- **A help button opens the app's help documentation,** in a corner of a view, and is not for
+  other purposes; a tooltip is a brief note that shows on hover alone.
 - **A field may suggest as people type,** as a token field and a combo box do, the most likely
   first, without taking the focus from the field: people keep typing, and the suggestions follow.
 - **A suggestion is picked by the keyboard as well as by a click.**
@@ -707,7 +713,9 @@ While the core withholds the field's pick, the button is dimmed and opens nothin
   one line each, with no second column. Xcode's code completion opens a list under the caret as
   people type, its rows a symbol, the name and what it is, the first one selected, which ↑ and ↓
   move while the focus stays in the editor, Return and Tab insert, and Escape closes; Mail's
-  address fields list matches under the field the same way.
+  address fields list matches under the field the same way. The pages don't say how a field tells
+  of the prefixes it takes; GitHub Desktop says nothing of `#`, and Tower lists a field's prefixes
+  after `/` typed in it, which a person has to know of first.
 
 GitDesk: the commit form's summary and description complete an issue after `#`, a commit after
 `c:` and a changed file after `\`, each at the start of the text, a line or after a space, as
@@ -732,6 +740,17 @@ nothing matches. Return, Tab and Escape act on the field as ever while no list s
 New Issue's description closes the list first, and the sheet once none shows, and in the
 description edited cancels the edit once none shows. ⌘Return, which saves the description edited
 and writes the comment, does so while the list shows too, as the list takes no key with ⌘.
+
+Each field says the prefixes it takes in a line of help by it, always in sight, as a placeholder
+would vanish as the prefix is typed and a help button is for the app's help: the core's legend,
+each prefix with what it completes, "# issue · c: commit · \ file" in the commit form and "# issue
+· c: commit" by an issue's text, in small secondary text, cut at its end where the room is short.
+It stands in the row under the field, in the room its controls leave: in the commit form after
+Templates, at the trailing end, under the summary and the description it is of; by the
+description edited and the comment field at the leading end, before their buttons; in New Issue
+under the description, as a form's field has its hint. The core's sentence, "Type # to complete
+an issue, c: a commit or \ a changed file", is the line's tooltip and the help VoiceOver reads of
+the line and of each field.
 
 ## A comment field under a text
 

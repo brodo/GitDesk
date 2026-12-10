@@ -208,12 +208,13 @@ enum FormFields {
         /// A text of several lines: of code, such as patterns of files, in a monospaced font, or of
         /// prose, such as a commit's description, in the system's. `editable` and `applies` are a
         /// text field's. One that `completes` a word does so as its field of `CompletingFields`,
-        /// showing the `completion` of the model of `shown` under its caret.
+        /// showing the `completion` of the model of `shown` under its caret, and under the field the
+        /// model's `help` of the prefixes it takes.
         func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                    value: KeyPath<Fields, UnsafePointer<CChar>?>, monospaced: Bool = true, height: CGFloat = 112,
                    editable: ((Shown) -> Bool)? = nil, applies: gd_SettingsField? = nil,
                    completes: (fields: CompletingFields, completionField: gd_CompletionField,
-                               completion: (Shown) -> gd_Completion?)? = nil,
+                               completion: (Shown) -> gd_Completion?, help: (Shown) -> gd_CompletionHelp?)? = nil,
                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             // Drawn as the text fields of the form are, which stand over and under it.
@@ -229,12 +230,22 @@ enum FormFields {
                 : .systemFont(ofSize: NSFont.systemFontSize)
             input.view.height(height)
             if let completes { completes.fields.attach(input, as: completes.completionField) }
-            return row(name, field, control: input.view, named: input.text, show: { shown, current in
+            let made = row(name, field, control: input.view, named: input.text, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
                 input.text.isEditable = editable?(shown) ?? true
-                if let completes { completes.fields.show(completes.completion(shown)) }
+                if let completes {
+                    completes.fields.show(completes.completion(shown))
+                    if let help = completes.help(shown) { completes.fields.showHelp(help) }
+                }
             })
+            // The prefixes it completes under the field, last, as the row's line of help.
+            if let completes, let stack = made.view as? NSStackView {
+                let help = completes.fields.helpLine(identifier: "field:\(name).completionHelp")
+                stack.addArrangedSubview(help)
+                help.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            }
+            return made
         }
 
         /// An enum, each case worded by `title`, the header's `gd_<Enum>_text`, in their order: a
@@ -749,7 +760,8 @@ enum FormFields {
                         completes: (CompletingFields(core: core, complete: gd_send_issue_new_complete,
                                                      close: gd_send_issue_new_completion_close),
                                     GD_CompletionField_description,
-                                    { model($0).flatMap { optional($0.has_completion, $0.completion) } }),
+                                    { model($0).flatMap { optional($0.has_completion, $0.completion) } },
+                                    { model($0)?.completionHelp }),
                         edit: gd_edit_NewIssueDialog_description),
                 f.several("labels", GD_NewIssueDialog_labels, picks: { shown in
                     list(model(shown)?.labels, model(shown)?.labels_len ?? 0).enumerated().map { place, label in

@@ -131,8 +131,13 @@ final class IssueDetailView {
         descriptionNote = row([symbol("exclamationmark.triangle.fill", color: .systemYellow), descriptionNoteText],
                               spacing: 4)
         descriptionNote.alignment = .firstBaseline
+        let completing = CompletingFields(core: core, complete: gd_send_issue_complete,
+                                          close: gd_send_issue_completion_close)
+        self.completing = completing
+        let descriptionHelp = completing.helpLine(identifier: "issue.description.completionHelp")
         descriptionEditor = column([descriptionNote, descriptionText.view,
-                                    IssueDetailView.buttons([cancelDescription, saveDescription])], spacing: 6)
+                                    IssueDetailView.buttons([cancelDescription, saveDescription],
+                                                            after: descriptionHelp)], spacing: 6)
 
         editTitle = IssueDetailView.edit("issue.title.edit") {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_title), gd_send_issue_text_edit)
@@ -150,9 +155,9 @@ final class IssueDetailView {
             core.send(gd_send_issue_comment)
         }
         closeIssue = ActionButton(GD_TEXT_close_issue, identifier: "issue.close", stands: GD_ACTION_issue_close) {}
-        commentArea = column([commentText.view, IssueDetailView.buttons([closeIssue, comment])], spacing: 8)
-        completing = CompletingFields(core: core, complete: gd_send_issue_complete,
-                                      close: gd_send_issue_completion_close)
+        let commentHelp = completing.helpLine(identifier: "issue.comment.completionHelp")
+        commentArea = column([commentText.view, IssueDetailView.buttons([closeIssue, comment], after: commentHelp)],
+                             spacing: 8)
 
         newIssue = ActionButton(GD_TEXT_new_issue_ellipsis, identifier: "issue.new", stands: GD_ACTION_issue_new_open) {
             core.send(gd_send_issue_new_open)
@@ -263,11 +268,13 @@ final class IssueDetailView {
         completing.attach(commentText, as: GD_CompletionField_comment)
     }
 
-    /// `buttons` at the trailing end of a row.
-    private static func buttons(_ buttons: [NSButton]) -> NSStackView {
-        let rest = NSView()
+    /// `buttons` at the trailing end of a row, and `help` in the room they leave, at its leading end.
+    private static func buttons(_ buttons: [NSButton], after help: NSTextField? = nil) -> NSStackView {
+        let rest: NSView = help ?? NSView()
         rest.setContentHuggingPriority(.init(1), for: .horizontal)
-        return row([rest] + buttons, spacing: 8)
+        let buttons = row([rest] + buttons, spacing: 8)
+        buttons.alignment = .centerY
+        return buttons
     }
 
     /// A small borderless Edit, which begins an edit in place.
@@ -317,6 +324,7 @@ final class IssueDetailView {
         guard let details, let issue = optional(model.has_issue, model.issue) else { return completing.show(nil) }
         showForm(of: shown, details)
         completing.show(optional(model.has_completion, model.completion))
+        completing.showHelp(model.completionHelp)
         showPickers(issue, of: shown, redrawn: details != was)
         // The field of an edit that begins takes the focus.
         if details.editingTitle, was?.editingTitle != true || was?.id != details.id {

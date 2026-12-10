@@ -742,6 +742,7 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
                 texts.banner(a, operation, s.unresolved(), s.editing),
         } else null,
         .completion = Window.completion(a, app, .CommitMessageForm),
+        .completionHelp = Window.completionHelp(.CommitMessageForm),
     };
 }
 

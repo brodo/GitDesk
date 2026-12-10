@@ -42,6 +42,20 @@ fn takes(form: M.Form, kind: t.CompletionKind) bool {
     return kind != .file or form == .CommitMessageForm;
 }
 
+/// What the fields of `form` say of the prefixes they complete: the triggers they take, in their
+/// order.
+pub fn help(comptime form: M.Form) t.CompletionHelp {
+    return comptime said: {
+        var prefixes: []const []const u8 = &.{};
+        var kinds: []const t.CompletionKind = &.{};
+        for (triggers) |trigger| if (takes(form, trigger[1])) {
+            prefixes = prefixes ++ .{trigger[0]};
+            kinds = kinds ++ .{trigger[1]};
+        };
+        break :said texts.completionHelp(prefixes, kinds);
+    };
+}
+
 /// The word at the end of a text, which starts with a trigger.
 const Word = struct {
     kind: t.CompletionKind,
@@ -168,6 +182,15 @@ fn files(a: Allocator, app: *const Window, typed: []const u8) []const t.Completi
         must(ranked.append(a, .{ .score = score, .item = .{ .kind = .file, .insert = change.path, .detail = "" } }));
     }
     return closest(a, ranked.items);
+}
+
+test "the commit form names every prefix, an issue's text no file" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("# issue · c: commit · \\ file", help(.CommitMessageForm).legend);
+    for ([_]t.CompletionHelp{ help(.IssueForm), help(.NewIssueDialog) }) |issue| {
+        try expectEqualStrings("# issue · c: commit", issue.legend);
+        try expectEqualStrings("Type # to complete an issue or c: a commit", issue.sentence);
+    }
 }
 
 test "the word at the caret starts with a trigger where a word starts" {

@@ -239,8 +239,11 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             for part in box.arrangedSubviews { part.widthAnchor.constraint(equalTo: box.widthAnchor).isActive = true }
         }
         // The button of the templates at the leading edge under the description, as a toolbar of
-        // the field.
-        let templatesRow = row([templates, NSView()], spacing: 0)
+        // the field, and in the room it leaves, at the trailing end, the prefixes the fields complete.
+        let help = completing.helpLine(identifier: "commit.completionHelp")
+        help.alignment = .right
+        let templatesRow = row([templates, help], spacing: 8)
+        templatesRow.alignment = .centerY
         let formBox = column([amendRow, summaryBox, descriptionBox, templatesRow, commitRow, lastRow], spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
@@ -347,6 +350,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             }
         }
         completing.show(optional(model.has_completion, model.completion))
+        completing.showHelp(model.completionHelp)
         commit.title = text(model.commitButton)
         commit.enable(shown)
         commitOptions.enable(shown)

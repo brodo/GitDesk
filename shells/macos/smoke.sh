@@ -175,10 +175,11 @@
 #                        Autosquash folding them in
 #   completion           the list under the commit form's caret of the issues after `#`, the
 #                        changed files after `\` and the commits after `c:`, closed and inserted by
-#                        the keys
+#                        the keys, and the line that names those prefixes
 #   issue-completion     the list under the caret of an issue's comment, its description edited
 #                        and New Issue's description, of the issues after `#` and the commits after
-#                        `c:`, and of no changed file after `\`
+#                        `c:`, and of no changed file after `\`, and the line by each that names
+#                        the two
 #   patches           a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
@@ -4617,8 +4618,13 @@ open_repo
 # only one selected, which Return inserts with a space after it. The description lists the commits
 # after `c:`, the newest first, ↓ selects the older and Tab inserts it; Return inserts the issue
 # by `#` and its short id, as it has no number. git's log has the message with what was inserted.
+# A line under the description names the three prefixes, its tooltip and its label in a sentence.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
+is commit.completionHelp # issue · c: commit · \\ file
+help commit.completionHelp Type # to complete an issue, c: a commit or \\ a changed file
+label commit.completionHelp Type # to complete an issue, c: a commit or \\ a changed file
+snapshot $out/14q-completion-help
 click commit.summary
 type commit.summary Count #spell
 rows completion.list 1
@@ -4667,13 +4673,17 @@ open_repo
 # the issues after `#`, which Return inserts by `#` and the short id, and the commits after `c:`,
 # the newest first, ↓ selects the older and Tab inserts it; a changed file after `\` is listed in
 # none, the list showing for `#` closing. Escape closes the list, not the edit or the sheet, and
-# ⌘Return writes the comment and saves the description while no list shows.
+# ⌘Return writes the comment and saves the description while no list shows. A line by each field
+# names the two prefixes, and no file.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
 rows issues.list 1
 select issue:$issue
 expect issue.title Spell every number
+is issue.comment.completionHelp # issue · c: commit
+help issue.comment.completionHelp Type # to complete an issue or c: a commit
+snapshot $out/issue-completion-0-comment-help
 click issue.comment.field
 type issue.comment.field See #spell
 rows completion.list 1
@@ -4697,6 +4707,8 @@ expect issue.comment:0.text See #$short after $older
 is issue.comment.field
 click issue.description.edit
 focused issue.description.field
+is issue.description.completionHelp # issue · c: commit
+snapshot $out/issue-completion-2-description-help
 type issue.description.field Words #spell
 rows completion.list 1
 snapshot $out/issue-completion-2-description
@@ -4724,6 +4736,8 @@ gone issue.description.field
 expect issue.description Words #$short after $older
 click toolbar.newIssue
 expect dialog.title New Issue
+is field:description.completionHelp # issue · c: commit
+snapshot $out/issue-completion-3-new-help
 type field:title Say the numbers
 click field:description
 type field:description Like #spell

@@ -21,6 +21,9 @@ const calls = @import("texts/calls.zig");
 const app_windows = @import("texts/app_windows.zig");
 const outside = @import("texts/outside.zig");
 const files = @import("texts/files.zig");
+const completion = @import("texts/completion.zig");
+
+pub const completionHelp = completion.completionHelp;
 
 pub const fileCount = files.fileCount;
 pub const blameCommit = files.blameCommit;
@@ -241,4 +244,5 @@ test {
     _ = app_windows;
     _ = outside;
     _ = files;
+    _ = completion;
 }

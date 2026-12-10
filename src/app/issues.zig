@@ -576,6 +576,7 @@ pub fn newIssueModel(a: Allocator, app: *const Window) t.NewIssueModel {
         .parentPicker = picker(a, parents.items, v.parentSearch, .one),
         .blockerPicker = picker(a, blockers, v.blockedBySearch, .several),
         .completion = Window.completion(a, app, .NewIssueDialog),
+        .completionHelp = Window.completionHelp(.NewIssueDialog),
     };
 }
 
@@ -766,6 +767,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
         .search = area.search.get() orelse "",
         .state = area.state,
         .rowsLabel = "",
+        .completionHelp = Window.completionHelp(.IssueForm),
     };
     const read = app.issues.get() orelse {
         for (running) |*r| if (r.call(.@"Op.ShowIssues") != null or r.call(.@"Op.ReadIssues") != null or
