@@ -71,9 +71,14 @@ C ABI, a log or a file on disk holds a relation.
    the condition reads, or one another such fact reads. Each combination of their values in which
    a fact doesn't hold is left out. A reason no combination left gives is no reason of the
    condition in the view, so no point of the simulation; where no combination left holds, the
-   action is not available there, as for any condition that can't hold in a view. A condition
-   whose variables, with the facts', have many values or more than `tried_values` combinations is
-   tried as today, without the facts.
+   action is not available there, as for any condition that can't hold in a view. The facts that
+   read a variable in common are tried as a group, apart from the condition, and leave the
+   combinations of the condition's variables they read in which they can all hold; the condition
+   is tried with those alone, so what the facts rule out is never counted, and a condition of more
+   than `tried_values` combinations is tried where the facts leave at most that many. A group of
+   facts with a variable of many values, or more than `tried_values` combinations, is left out of
+   the trial; a condition with a variable of many values, or more than `tried_values`
+   combinations left, is tried without the facts.
 3. **The simulator holds each relation of every open view,** at each event, beside the generic
    invariants: a relation that doesn't hold is a violation that names it and the view.
 4. **What rules a point out is named:** `M.conditions.ruledOut(view, owner, place, reason)` and

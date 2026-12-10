@@ -608,11 +608,7 @@ pub const Maker = struct {
     /// bar gives for no commit selected and for a move are never the menu's.
     /// The machine's relations rule out the reasons of HEAD off a branch in Stashed Changes, and
     /// that of no change in the menu of a changed file, which are no points
-    /// (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md). Stash Checked Files
-    /// reads more values than the library tries a condition with under the relations, so the
-    /// relation of the stash doesn't rule out its reason of HEAD off a branch in Stashed Changes and
-    /// in the menu of a file of it, nor the relation of the changes its reason of no change in the
-    /// menu of a changed file, where no round gives them. The menu of a file
+    /// (docs/adr/0284-a-machine-says-how-values-of-its-state-go-together.md). The menu of a file
     /// of commits requires a file of a commit the history lists, and a comparison lists another
     /// branch's on a branch without a commit, so it gives that branch's reasons
     /// (test/journey_history.zig, "on a branch without a commit, the menu of a file of a compared
@@ -640,9 +636,6 @@ pub const Maker = struct {
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .canAutosquash = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotMerge = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .commitNotMerge = .notOne } } },
-        .{ .reason = .{ .view = .StashView, .reason = .{ .checkedStashable = .notOnBranch } } },
-        .{ .reason = .{ .view = .StashFileContextMenu, .reason = .{ .checkedStashable = .notOnBranch } } },
-        .{ .reason = .{ .view = .ChangedFileContextMenu, .reason = .{ .checkedStashable = .noChanges } } },
         .{ .action = .{ .view = .StashFileContextMenu, .action = .@"file.openInDiffTool" } },
         .{ .action = .{ .view = .TreeFileContextMenu, .action = .@"file.openInDiffTool" } },
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
