@@ -138,7 +138,11 @@
 #                        columns and their counts against `git issue ls`, a column only an issue
 #                        names, the cards' marks, a card selected beside its detail, the arrow keys,
 #                        the search, a label and Closed picking the cards; many cards, a column
-#                        that scrolls and more columns than fit, a narrow window, light and dark
+#                        that scrolls and more columns than fit, a narrow window, light and dark;
+#                        a card dragged within its column, to another, to done work and back,
+#                        against `git issue ls --sort rank`, drops refused without a line, the
+#                        line of a drag held, Move to from a card's menu and Move Up and Move
+#                        Down from the menu Issue and its key
 #   sidebar-size        the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, picked from the
 #                        list of the toolbar's button shown with the History alone, at the
@@ -3749,6 +3753,81 @@ wait card:$board
 width 800
 wait card:$board
 $(light_and_dark $out/issue-board-6-narrow $out/issue-board-6-narrow-dark)
+quit
+SCRIPT
+session
+# A card moved: dragged within its column, to another, to done work, which closes it, and back,
+# which opens it again, each against the order of `git issue ls --sort rank`; a drop where it can't
+# land shows no line and moves nothing. Then Move to from a card's menu, and Move Up by its key.
+second="$(git issue create "Sketch the columns" | created)"
+order="git issue ls --sort rank -f oneline"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+width 1400
+select sidebar.issues
+choose issues.layout Board
+wait card:$second
+is column:backlog.count 2
+holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $second"
+# Its own place, a column only an issue names, and done work for a parent whose sub-issue is open
+# take no drop, and show no line.
+nocarddrop card:$second column:backlog 1
+nocarddrop card:$second column:backlog 2
+nocarddrop card:$second column:waiting 0
+nocarddrop card:$parent column:Done 0
+gone column:Done.drop
+gone column:backlog.drop
+# A drag held over the first gap of its column shows the line there.
+cardover card:$second column:backlog 0
+wait column:backlog.drop
+$(light_and_dark $out/issue-board-9-drag $out/issue-board-9-drag-dark)
+dragend
+gone column:backlog.drop
+carddrop card:$second column:backlog 0
+holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$second $board"
+carddrop card:$second column:review 0
+is column:review.count 1
+holds test "\$($order --workflow review | cut -d' ' -f1 | xargs)" = "$second"
+holds test "\$($order --workflow in-progress | cut -d' ' -f1 | xargs)" = "$parent"
+# To done work: the issue closes, and the filter of the open issues hides it.
+carddrop card:$second column:Done 0
+gone card:$second
+holds sh -c "git issue ls -s closed -f oneline | grep -q '^$second '"
+choose issues.state Closed
+wait card:$second
+# Back to a workflow state: it opens again, last there.
+carddrop card:$second column:backlog 0
+gone card:$second
+holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $second"
+choose issues.state Open
+wait card:$second
+# A card's menu: Move to, its column checked; Move Up and Move Down within it.
+rightclick card:$cards
+item issue.move.to
+checked issue.move.to.ready
+unchecked issue.move.to.backlog
+# Alone in its column, it has no Move Up or Move Down.
+menu 1
+snapshot $out/issue-board-10-card-menu
+pick issue.move.to.backlog
+holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $second $cards"
+is column:ready.count 0
+# The menu Issue, for the card selected: Move Up by its key.
+click card:$cards
+axselected card:$cards
+menubarkey menubar.issue.move.up alt+cmd+up
+menubarkey menubar.issue.move.down alt+cmd+down
+menubardisabled menubar.issue.move.down
+key alt+cmd+up
+holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $cards $second"
+axselected card:$cards
+menubarmenu Issue
+item menubar.issue.move.to
+item menubar.issue.move.up Move Up
+snapshot $out/issue-board-11-issue-menu
+closemenu
+menubar menubar.issue.move.down
+holds test "\$($order --workflow backlog | cut -d' ' -f1 | xargs)" = "$board $second $cards"
 quit
 SCRIPT
 session

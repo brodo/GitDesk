@@ -200,6 +200,7 @@ final class Windows: NSObject, NSMenuItemValidation {
             return
         }
         if let pick = entry.pick { return pick(core, item) }
+        if let act = entry.act, let shown = key?.shown { return act(core, shown) }
         entry.send(core)
     }
 }

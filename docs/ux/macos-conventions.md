@@ -478,6 +478,52 @@ collection view's selection moves, and the card selected is scrolled into view. 
 each column as a list named by its name, and each card as a group named by its title, with its
 state as its value.
 
+[Drag and drop](https://developer.apple.com/design/human-interface-guidelines/drag-and-drop), as
+read for a card moved (see also [A drop within a list](#a-drop-within-a-list)):
+
+- **A drag starts once the pointer moved about three points with the button held,** and shows a
+  translucent copy of what it carries at once, so the destinations stay in sight under it.
+  Selecting and dragging are one motion, without a pause between them.
+- **A destination shows an insertion point only where the drop is valid,** one at a time, and
+  nothing where it is not; the cue goes as the drag leaves.
+- **A container with more than it shows scrolls while the drag is over its edge,** and stops as
+  the drag leaves it.
+- **A drop that can't be made sends the item back to its source,** while the source is in sight.
+- **A move within one container is what people expect;** dropped content stays selected where it
+  went.
+- **Every drag has a menu command that does the same,** for people who can't drag, and the keys
+  of Full Keyboard Access.
+- The page doesn't say how a board shows where a card lands, nor what a key moves.
+
+GitDesk: a card is dragged to a place in its column or in another, within the window. The drag
+starts once the pointer moved three points from where it was pressed, which first selected the
+card, so a click still selects it; it carries the card's image, drawn as a card not selected, at
+the opacity the system gives a drag, and a type of the app's own with the issue's id, which no
+other window and no other app takes. A column under the drag shows the place the card would land
+as a table shows a drop between rows: a line across the cards' width, 2 points thick, square at
+its ends, in `selectedContentBackgroundColor`, in the middle of the gap between two cards, over
+the first or under the last, at the top of a column with none. It shows none, and the drop is
+refused, where the card can't land, as the board's model says: at the card's own place, in a
+column that takes no card of another (`takesCards`), in done work for a card that stays open
+(`staysOpen`, an issue under it is open), and in a workflow state for a card that stays done
+(`staysDone`, an issue above it is closed). A column scrolls its cards while the drag is within
+24 points of its top or bottom edge, and the board scrolls sideways while it is within 24 points
+of its leading or trailing edge. The drop sends the move, and the card shows at its place at once,
+still selected; Escape, or a drop where none is taken, slides the image back to the card, as the
+system does.
+
+The drag's second way is a menu: a card's context menu, from a secondary click on it, and the
+menu Issue of the menu bar, after Commit, for the card selected (see
+[The menu bar](#the-menu-bar)), have Move to, a submenu of the board's columns in their order,
+the column the card is in checked and dimmed, as a menu of choices of one value marks the value
+taken, and those where it can't land dimmed; then Move Up and Move Down, which move it one place
+within its column, above the card over it or under the card under it. A card moved to another
+column lands last in it. In the context menu, which hides what doesn't apply, Move Up is absent on
+the first card of its column and Move Down on the last; the menu Issue shows them always, dimmed
+there and while no card is selected or the issues are laid out as the list, with Move to without
+a submenu then. Move Up is ⌥⌘↑ and Move Down ⌥⌘↓, keys no item of the system's text editing or of
+GitDesk takes, as Option with Command is for the rarer commands; the context menu shows no keys.
+
 ## A search field and a filter over a list
 
 [Search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields),
@@ -1637,7 +1683,9 @@ Graph, Sort Commits by Date, Sort Commits by Topology; Show as List, Show as Boa
 the issues are laid out; View Conflicts…), Repository, Branch,
 Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Edit Commit Message…,
 Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
-Tag…, Delete Tag; Copy SHA, Copy Tag; Create Branch from Entry…, Reset to Entry…), Window
+Tag…, Delete Tag; Copy SHA, Copy Tag; Create Branch from Entry…, Reset to Entry…), Issue (Move
+to, with the board's columns, Move Up ⌥⌘↑ and Move Down ⌥⌘↓, for the card the board has
+selected; see [A board of cards](#a-board-of-cards)), Window
 (Minimize, Zoom, Bring All to Front, and the windows AppKit lists) and Help (GitDesk Help; Show
 Keyboard Shortcuts, Report Issue…), which AppKit gives its search. AppKit adds AutoFill, Start
 Dictation… and Emoji & Symbols to Edit, and Show Tab
@@ -2274,7 +2322,8 @@ says that the click was taken.
 
 Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘4, ⌘5, ⌘R,
 ⌘⌫, ⇧⌘⌫, ⇧⌘B, ⇧⌘D, ⇧⌘E, ⇧⌘F, ⇧⌘H, ⇧⌘K, ⇧⌘M, ⇧⌘N,
-⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⇧⌘A, ⌃⌘S and ⌘K. The table has no key with K or R.
+⇧⌘O, ⇧⌘R, ⇧⌘T, ⇧⌘U, ⌥⌘N, ⌥⌘↑, ⌥⌘↓, ⌥⇧⌘A, ⌃⌘S and ⌘K.
+The table has no key with K or R.
 
 - **GitHub Desktop and Tower,** looked up for the keys of a list of issues or requests: GitHub
   Desktop has no view of issues, and gives its Create Issue on GitHub ⌘I
@@ -2304,6 +2353,8 @@ the text's: while that text has the focus Italic shows ⌘I and New Issue… non
 Issue… has it, as AppKit gives a key two items of the menu bar have to its Format menu's
 Italic.
 Format's Add Link… is ⌘K, the key of Mail, Notes and Pages, which the table doesn't list.
+Issue › Move Up and Move Down are ⌥⌘↑ and ⌥⌘↓, which no command of Apple's table and no binding
+of the system's text editing has (⌘↑ and ⌥↑ move the caret, ⌃↑ is Mission Control's).
 Repository › Sync Issues is ⌘R, Tower's key that brings in what the remote has; the
 table has no key with R, and GitDesk no pull request that GitHub Desktop's ⌘R would create. Edit ›
 Find › Search Issues is ⌥⌘F, the table's key that goes to the search field. The others have none,

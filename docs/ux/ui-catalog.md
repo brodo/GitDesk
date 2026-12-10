@@ -961,8 +961,13 @@ is, the board fills the window beside the sidebar.
   - Notes: The title on two lines at most, the short id and the forge ids, how many sub-issues
     are done (`progress`), the labels and "Blocked" as a row has them, the people it is assigned
     to ("@ada"); the one `selected` drawn as a selected row. The arrow keys move the selection
-    within a column and to the next column with cards
-  - Actions: `issue.select`; `issue.move` where it is dropped (not drawn yet)
+    within a column and to the next column with cards. Dragged to a place in its column or in
+    another, a line shows where it lands, and none where it can't (its own place, `takesCards`
+    false from another column, done work for `staysOpen`, a state for `staysDone`). Its context
+    menu and the menu bar's Issue have Move to, with the columns, its own checked and those it
+    can't go to dimmed, and Move Up and Move Down (⌥⌘↑, ⌥⌘↓ in the menu bar), "Move to", "Move
+    Up", "Move Down"; a card moved to another column lands last
+  - Actions: `issue.select`; `issue.move` where it is dropped or moved from a menu
 
 ### 7.2 `IssueDetail`
 
@@ -1702,6 +1707,10 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   Tag… (`commit.createTag`), Delete Tag (`tag.delete`, worded by `HistoryModel.deleteTag`,
   `GD_TEXT_delete_tag` while the commit selected has none); Copy SHA (`commit.copySha`), Copy Tag
   (`commit.copyTag`) ([ADR 0259](../adr/0259-the-menu-bar-acts-on-what-is-selected.md))
+- Issue (`GD_TEXT_issue_menu`), GitDesk's own, for the card the board has selected: Move to
+  (`GD_TEXT_move_to`, a submenu of the columns, each `issue.move` last there, dimmed with no
+  submenu while no card is selected), Move Up ⌥⌘↑ and Move Down ⌥⌘↓ (`GD_TEXT_move_up`,
+  `GD_TEXT_move_down`, `issue.move` within its column, dimmed at its column's ends)
 - Window: Standard macOS items
 - Help: GitDesk Help (topic `userGuides`), then after a separator Show Keyboard Shortcuts
   (`app.keyboardShortcuts.open`, an action of the app that opens the window Keyboard Shortcuts,

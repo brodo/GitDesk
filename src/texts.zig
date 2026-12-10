@@ -258,6 +258,13 @@ pub const branch_menu = "Branch";
 // The menu of the commit selected, after Branch, with the items of a commit's menu
 // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md).
 pub const commit_menu = "Commit";
+// The menu of the card the board has selected, after Commit, and the items it and a card's menu
+// have: Move to, a submenu of the board's columns, and Move Up and Move Down within its column,
+// each sending `issue.move` (docs/ux/macos-conventions.md, "A board of cards").
+pub const issue_menu = "Issue";
+pub const move_to = "Move to";
+pub const move_up = "Move Up";
+pub const move_down = "Move Down";
 
 // Items of the menus that open a dialog.
 // File › New Repository… and Clone Repository… (`repository.create.open`, `repository.clone.open`),

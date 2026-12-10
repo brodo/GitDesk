@@ -148,7 +148,15 @@
 //   dragover <id> <target>  the same drag held on the row of another table that holds the view
 //                        <target>, which highlights it, until `dragend`; it fails where that
 //                        table refuses the drop
-//   dragend             ends the drag `dragover` holds, with no drop
+//   carddrop <id> <column> <gap>  drags the card of the board with this identifier, as it carries
+//                        itself, and drops it on the column with the identifier <column> at its
+//                        gap <gap>, from 0 over its first card, its count under its last, through
+//                        the column's methods of a drag destination as a drag of a hand goes; it
+//                        fails where the column refuses the drop
+//   nocarddrop <id> <column> <gap>  until the column refuses that drop, which is not made
+//   cardover <id> <column> <gap>  the same drag held there, which shows the line where the card
+//                        lands, until `dragend`; it fails where the column refuses the drop
+//   dragend             ends the drag `dragover` or `cardover` holds, with no drop
 //   mark <id> <row> <state>  until the check column of the row of the diff's text is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
@@ -245,8 +253,8 @@ final class UIScript {
     /// The menu or popover `closemenu` or `closepopover` closes, and the view it drew: the command
     /// is done once the core shows another view, so the next command acts on what is under it.
     private var closing: (menu: NSMenu?, view: gd_view_id?)?
-    /// The drag `dragover` holds over a table, until `dragend`.
-    private var held: (table: NSTableView, drag: ScriptedDrag)?
+    /// The drag `dragover` or `cardover` holds over a table or a column, until `dragend` ends it.
+    private var held: (() -> Void)?
 
     /// The file of the script, which `GITDESK_UI_SCRIPT` names; nil where none drives the app.
     private static let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"]
@@ -347,7 +355,7 @@ final class UIScript {
 
     /// The menu that is open, if one is.
     private func menu() -> NSMenu? {
-        menuBarMenu ?? popupMenu ?? shell?.openedMenu
+        menuBarMenu ?? popupMenu ?? CardMenu.opened ?? shell?.openedMenu
     }
 
     /// The item of `menu` or of a menu under it with the identifier `id`.
@@ -382,7 +390,8 @@ final class UIScript {
         if flags.contains(.option) { parts.append("alt") }
         if flags.contains(.shift) || upper { parts.append("shift") }
         if flags.contains(.command) { parts.append("cmd") }
-        parts.append(item.keyEquivalent == "\u{8}" ? "delete" : item.keyEquivalent.lowercased())
+        let named = ["\u{8}": "delete", "\u{F700}": "up", "\u{F701}": "down"]
+        parts.append(named[item.keyEquivalent] ?? item.keyEquivalent.lowercased())
         return parts.joined(separator: "+")
     }
 
@@ -447,7 +456,8 @@ final class UIScript {
         "click", "link", "rightclick", "doubleclick", "secondclick", "press", "disclose", "select", "pick", "menubar",
         "closemenu", "closepopover", "closepicker", "key", "send", "type", "choose", "scroll", "gutter",
         "rightgutter", "drag",
-        "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "width",
+        "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "carddrop",
+        "cardover", "width",
         "sidebarwidth", "leave", "toolbar", "activate", "handed", "chooser", "save", "browser", "browserrefuses",
         "openfile", "quit",
     ]
@@ -1074,7 +1084,9 @@ final class UIScript {
         case "closemenu":
             if closing == nil {
                 guard let open = menu() else { fail("no menu is open") }
-                closing = (open, open === menuBarMenu || open === popupMenu ? nil : shell?.shown?.view)
+                // A menu of the shell's own leaves the view under it as it was.
+                let own = open === menuBarMenu || open === popupMenu || open === CardMenu.opened
+                closing = (open, own ? nil : shell?.shown?.view)
                 open.cancelTracking()
             }
             // A menu of the menu bar leaves the view under it as it was: it names none.
@@ -1606,7 +1618,7 @@ final class UIScript {
                 target.draggingExited(drag)
                 fail("\(argument) can't be dropped on \(rest)")
             }
-            held = (target, drag)
+            held = { target.draggingExited(drag) }
         case "dragover":
             guard let view = find(argument), let table = enclosing(view), let row = Int(rest) else {
                 return retry("no view \(argument) in a table, or no row")
@@ -1621,10 +1633,41 @@ final class UIScript {
                 table.draggingExited(drag)
                 fail("\(argument) can't be dropped above row \(row)")
             }
-            held = (table, drag)
+            held = { table.draggingExited(drag) }
+        case "carddrop", "nocarddrop", "cardover":
+            // A card dragged over a column at a gap, through the column's methods of a drag
+            // destination as a drag of a hand goes.
+            let words = rest.split(separator: " ").map(String.init)
+            guard words.count == 2, let gap = Int(words[1]) else { fail("\(command[0]) needs a column and a gap") }
+            guard let card = find(argument) as? BoardCardView, let column = find(words[0]) as? BoardColumnView,
+                  let carried = card.dragged else {
+                return retry("no card \(argument) or column \(words[0])")
+            }
+            let board = NSPasteboard(name: .init("org.gitdesk.uiscript.drag"))
+            board.clearContents()
+            board.writeObjects([carried])
+            let drag = ScriptedDrag(board, from: card, over: column, at: column.point(ofGap: gap))
+            let taken = !column.draggingEntered(drag).isEmpty && !column.draggingUpdated(drag).isEmpty
+            switch command[0] {
+            case "nocarddrop":
+                column.draggingExited(drag)
+                if taken { return retry("\(words[0]) takes \(argument) at the gap \(gap)") }
+            case "cardover":
+                if !taken {
+                    column.draggingExited(drag)
+                    fail("\(words[0]) refuses \(argument) at the gap \(gap)")
+                }
+                held = { column.draggingExited(drag) }
+            default:
+                if !taken {
+                    column.draggingExited(drag)
+                    fail("\(words[0]) refuses \(argument) at the gap \(gap)")
+                }
+                if !column.performDragOperation(drag) { fail("\(words[0]) did not take \(argument)") }
+            }
         case "dragend":
             guard let held else { fail("no drag is held") }
-            held.table.draggingExited(held.drag)
+            held()
             self.held = nil
         default:
             return nil

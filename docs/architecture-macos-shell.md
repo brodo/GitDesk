@@ -229,7 +229,17 @@ Why: [ADR 0045](adr/index.md#0045).
   columns (`BoardColumnView`) draw `IssuesModel.columns` again where they differ, keeping a card's
   view (`BoardCardView`) by its issue's id; a click on a card or an arrow key of the board's view
   (`BoardDocument`), which takes the focus, sends `issue.select`. A card's labels, ids and count
-  are the row's pieces (`IssueMarks`).
+  are the row's pieces (`IssueMarks`). A card is the source of a drag (`NSDraggingSource`, within
+  the app alone, a move) once the pointer moved three points from its press, carrying its image
+  drawn as a card not selected and its issue's id in `IssueBoard.cardType`; each column is a
+  destination of that type, which takes a card of its own board only. Where a card lands is read
+  from the model's fields alone (`CardPlaces`: `takesCards`, `staysOpen`, `staysDone` and the
+  card's own place), and the column draws a `DropLine` there while the drag is over it, scrolling
+  near its top and bottom, the board sideways near its edges; the drop sends `issue.move` with the
+  column's place and the card it lands before (`CardMove`). A card's context menu and the menu bar's
+  Issue (`CardMenu`, `MainMenu.renderMoves`) have Move to, a submenu of the columns, and Move Up
+  and Move Down, built from `IssuesModel.columns` for the card and sending the same move, worded
+  by `GD_TEXT_move_to`, `GD_TEXT_move_up` and `GD_TEXT_move_down`.
   The detail draws `IssuesModel.issue`, laid out again only where
   it differs, so a selection of its text stays, its links sending `issue.select`, and the
   description and each comment drawn from their `document` (`RichTextReader.swift`): a text view

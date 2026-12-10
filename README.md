@@ -229,7 +229,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   an open one blocks, and says under it how many issues are not pushed to the remote; the
   toolbar's List | Board and View lay the issues out instead as a board, a column per workflow
   state and done work, each with its count and its cards in the person's order, the same filter
-  picking them, a card selected by a click or the arrow keys showing its issue beside the board;
+  picking them, a card selected by a click or the arrow keys showing its issue beside the board,
+  and dragged to a place in its column or another, a line showing where it lands, done work
+  closing it and a state opening it again, or moved by Move to, Move Up ⌥⌘↑ and Move Down ⌥⌘↓ of
+  its menu and the menu Issue;
   and its detail shows
   the issue selected, its fields, and its description and comments read as they were written,
   each link of them opening its page in the browser, each issue it names a link that

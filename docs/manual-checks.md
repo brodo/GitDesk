@@ -58,6 +58,13 @@ in dark mode. What was done once says so.
 - [ ] The board of the issues with VoiceOver: a column is read as a list by its name, a card by
   its title and its state, the card selected as selected; and a trackpad's swipe over a column
   scrolls its cards, and sideways the board
+- [ ] A card of the board dragged with the trackpad, in light and dark: the drag starts once the
+  pointer moved a little and a click still selects; the image is the card not selected and
+  translucent; a line shows between the cards where it lands, and none over its own place, a
+  column in italics or done work for a parent with an open sub-issue; a column scrolls near its
+  top and bottom, the board near its edges; Escape and a drop outside the board slide the image
+  back; a drag onto another window of GitDesk or onto another app is refused. The smoke test
+  calls the columns' methods of a drop, and draws no drag's image
 - [ ] Hide Whitespace turned on over a file whose indentation alone changed, in the changes and
   in the history: the diff is read again and says "Only whitespace changes found", a file
   included in part is left out, and turned off the lines come back and can be picked

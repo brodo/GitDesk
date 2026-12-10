@@ -794,6 +794,23 @@ enum MainMenu {
         /// What the item does in the window in place of sending, where it only moves the focus: it is
         /// enabled while the event offers `action`, which the control it focuses sends.
         var focus: ((Shell) -> Void)?
+        /// What the item sends in place of `send`, from what the window shows: Move Up and Move Down
+        /// of the card the board has selected.
+        var act: ((Core, Shown) -> Void)?
+        /// Whether what the window shows lets the item act, beside the event offering its action.
+        var allows: ((Shown) -> Bool)?
+    }
+
+    /// The board's columns the main view of `shown` shows: none while the issues are laid out as the
+    /// list, or none are shown.
+    static func columns(_ shown: Shown) -> [IssueColumn] {
+        guard let model = gd_model_IssuesView(shown.main)?.pointee else { return [] }
+        return list(model.columns, model.columns_len).map { IssueColumn($0, labels: []) }
+    }
+
+    /// The card the board of `shown` has selected, where the event offers its move.
+    static func selectedCard(_ shown: Shown) -> CardPlaces? {
+        shown.can(GD_ACTION_issue_move) ? CardPlaces(selectedIn: columns(shown)) : nil
     }
 
     /// The items that send an action, by their tag, which is the index here plus one.
@@ -834,6 +851,31 @@ enum MainMenu {
         reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
         renderParents(model?.parentBranches ?? [])
+        renderMoves(shown.flatMap(selectedCard).map(CardMenu.targets) ?? [])
+    }
+
+    /// Issue › Move to, its items the board's columns for the card selected; with none, the item
+    /// has no submenu and is dimmed. Its items are made again only where they changed.
+    private static var moveTo: NSMenuItem?
+    private static var moveTag = 0
+    private static var movesShown: [CardMenu.Target] = []
+
+    private static func renderMoves(_ targets: [CardMenu.Target]) {
+        guard let moveTo, targets != movesShown || (moveTo.submenu == nil) != targets.isEmpty else { return }
+        movesShown = targets
+        guard !targets.isEmpty else {
+            moveTo.submenu = nil
+            return
+        }
+        moveTo.submenu = CardMenu.moveTo(targets, id: "menubar.issue.move.to") { move in
+            // An item with no action is dimmed.
+            let item = NSMenuItem(title: "", action: move == nil ? nil : #selector(Windows.menuBarItem(_:)),
+                                  keyEquivalent: "")
+            item.target = moveTo.target
+            item.tag = moveTag
+            item.representedObject = move.map(MovePick.init)
+            return item
+        }
     }
 
     /// Branch › Parent Branch, its items those the model of the main view gives for the branch
@@ -878,6 +920,7 @@ enum MainMenu {
     /// the model of the main view lists its area.
     static func enabled(_ entry: Entry, in shown: Shown) -> Bool {
         guard shown.can(entry.action) else { return false }
+        if let allows = entry.allows, !allows(shown) { return false }
         guard let area = entry.area else { return true }
         guard let sidebar = RepositoryModel(shown.main)?.sidebar else { return false }
         return list(sidebar.areas, sidebar.areas_len).contains { $0.area == area }
@@ -1314,6 +1357,30 @@ enum MainMenu {
         commit.addItem(.separator())
         addShared(SharedItems.reflogEntry, to: commit)
 
+        // The items of a card's menu for the card the board has selected: Move to, whose items
+        // send the move each carries, and Move Up and Move Down with keys no other item and no text
+        // takes (docs/ux/macos-conventions.md, "A board of cards").
+        let issue = NSMenu(title: GD_TEXT_issue_menu)
+        entries.append(Entry(action: GD_ACTION_issue_move, send: { _ in }, pick: { core, item in
+            (item.representedObject as? MovePick)?.move.send(core)
+        }))
+        moveTag = entries.count
+        let moveToItem = NSMenuItem(title: GD_TEXT_move_to, action: nil, keyEquivalent: "")
+        moveToItem.target = windows
+        moveToItem.identifier = NSUserInterfaceItemIdentifier("menubar.issue.move.to")
+        moveTo = moveToItem
+        issue.addItem(moveToItem)
+        issue.addItem(.separator())
+        let arrows: [(String, String, String, (CardPlaces) -> CardMove?)] = [
+            (GD_TEXT_move_up, "up", "\u{F700}", \.up), (GD_TEXT_move_down, "down", "\u{F701}", \.down),
+        ]
+        for (title, name, key, way) in arrows {
+            issue.addItem(add(title, Entry(action: GD_ACTION_issue_move, send: { _ in },
+                                           act: { core, shown in selectedCard(shown).flatMap(way)?.send(core) },
+                                           allows: { selectedCard($0).flatMap(way) != nil }),
+                              id: "issue.move.\(name)", key: key, modifiers: [.command, .option]))
+        }
+
         // The platform's Window menu with its standard items, to which AppKit adds the windows.
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
@@ -1338,7 +1405,7 @@ enum MainMenu {
                           gd_send_app_keyboardShortcuts_open))
         help.addItem(helpItem(GD_TEXT_report_issue_ellipsis, GD_HelpTopic_reportIssue, name: "reportIssue"))
 
-        let menus = [app, file, edit, format, view, repository, branch, commit, window, help]
+        let menus = [app, file, edit, format, view, repository, branch, commit, issue, window, help]
         for menu in menus {
             let item = NSMenuItem()
             item.submenu = menu
@@ -1411,5 +1478,6 @@ enum MainMenu {
     /// The keys a menu writes as a symbol.
     private static let keySymbols: [String: String] = [
         "\u{8}": "⌫", "\u{7f}": "⌫", "\u{F728}": "⌦", "\r": "↩", "\u{1b}": "⎋", "\t": "⇥",
+        "\u{F700}": "↑", "\u{F701}": "↓",
     ]
 }
