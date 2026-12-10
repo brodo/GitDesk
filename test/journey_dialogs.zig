@@ -106,6 +106,8 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     const saved = try j.step(.@"Op.SetRepositoryAlias", .@"State.Rename");
     try expectEqualStrings(journey.demo, saved.repository);
     try expectEqualStrings("Demo app", saved.alias.?);
+    // Its report of the saved alias comes again once the call went on, and is refused as stale.
+    try j.answerTwice(.@"Op.SetRepositoryAlias", .{ .@"State.Rename" = {} });
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     // The toolbar names it by its alias (ADR 0164).

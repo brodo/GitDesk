@@ -2879,6 +2879,8 @@ test "a changed file's menu tracks it or its extension with Git LFS, and untrack
         .changes = &.{ attributes, cover, makefile },
         .lfsPatterns = &.{"art/big[[:space:]]cover\\[1\\].psd"},
     };
+    // Its report of the write comes again once the status is read, and is refused as stale.
+    try j.answerTwice(.@"Op.TrackWithLfs", .{ .@"Git.LfsTrack" = {} });
     try j.finishWith(.@"Op.TrackWithLfs", j.status(tracked));
     // Tracked by its name, the file's item untracks it; its extension is tracked by none yet.
     j.send(.@"changes.file.contextMenu", .{ .path = cover.path });

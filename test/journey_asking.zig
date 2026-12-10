@@ -211,6 +211,33 @@ test "a clone that blocks asks over its dialog, lets the dialog's actions throug
     try expectEqualStrings("/r/engine", j.app.current.get().?);
 }
 
+test "a clone asks for a passphrase, and a fetch of a remote asks git's question, each over its view" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.clone.open", {});
+    j.edit(.{ .CloneRepositoryDialog = .{ .source = "git@example.com:ada/engine.git", .path = "/r" } });
+    j.send(.@"dialog.submit", {});
+    try asks(j, .@"Op.CloneRepository", .@"Git.Clone", passphrase);
+    try j.expectStack(&.{ .ChangesView, .CloneRepositoryDialog, .PassphraseDialog });
+    j.edit(.{ .PassphraseDialog = .{ .passphrase = .{ .text = "pass phrase" } } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("pass phrase", (try j.step(.@"Op.CloneRepository", .@"Git.Answer")).secret.text);
+    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Answer" = .{} });
+    try j.finishWith(.@"Op.CloneRepository", j.status(.{ .repository = "/r/engine", .changes = &.{} }));
+    try j.expectStack(&.{.ChangesView});
+
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    j.send(.@"remote.fetchRemote", {});
+    try asks(j, .@"Op.FetchRemote", .@"Git.Fetch", .{ .other = .{ .text = "Verification code: " } });
+    try j.expectStack(&.{ .ChangesView, .GitQuestionDialog });
+    j.edit(.{ .GitQuestionDialog = .{ .answer = .{ .text = "123456" } } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("123456", (try j.step(.@"Op.FetchRemote", .@"Git.Answer")).secret.text);
+    try j.answer(.@"Op.FetchRemote", .{ .@"Git.Answer" = .{} });
+    try j.finishWith(.@"Op.FetchRemote", j.status(.{ .repository = "/r/engine", .changes = &.{} }));
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
 test "a passphrase that is wrong is asked for again, its field empty, and the key is named from ~" {
     const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .started = journey.started } });
     defer j.destroy();

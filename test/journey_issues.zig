@@ -747,9 +747,9 @@ test "a write that fails reads the issues again, and says why; with no identity,
     try expectEqualStrings("the referenced issue doesn't exist", (try j.modelOf(.ErrorDialog)).message);
     j.send(.@"dialog.cancel", {});
     // A read after a write that ended that fails ends the call: the sheet closes, and the issues
-    // read stay.
+    // read stay. The write's report comes again once the call reads, and is refused as stale.
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.CreateIssue", .{ .@"Git.CreateIssue" = .{ .id = new_id } });
+    try j.answerTwice(.@"Op.CreateIssue", .{ .@"Git.CreateIssue" = .{ .id = new_id } });
     try j.fail(.@"Op.CreateIssue", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{.IssuesView});

@@ -336,8 +336,27 @@ test "Open in Diff Tool acts from the views of a file of the changes or of the c
     try j.answer(.@"Op.OpenInDiffTool", .{ .@"Git.DiffTool" = {} });
 }
 
-test "Remove Alias acts from the stash, the area Files and the menus of their files" {
-    const views = [_]M.View{ .StashView, .StashFileContextMenu, .CommittedFileContextMenu, .TreeFileContextMenu };
+test "Force Push acts from the menu of a diff's gutter of a branch that diverged from its upstream" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    var diverged = behind;
+    diverged.published = branches;
+    diverged.ahead = 1;
+    diverged.behind = 1;
+    j.notify(.{ .status = j.status(diverged) });
+    try settle(j, diverged);
+    try open(j, .DiffGutterContextMenu, diverged);
+    try sendAndCancel(j, .DiffGutterContextMenu, .@"remote.forcePush", {});
+}
+
+test "Remove Alias acts from the stash, the area Files, the changes' filter and the menus of their files" {
+    const views = [_]M.View{
+        .StashView,
+        .StashFileContextMenu,
+        .CommittedFileContextMenu,
+        .TreeFileContextMenu,
+        .ChangesFilterPopover,
+    };
     for (views) |view| {
         const j = try Journey.start(.{ .aliases = &.{.{ .repository = journey.demo, .alias = "Demo app" }} });
         defer j.destroy();
@@ -359,7 +378,7 @@ fn checkOutSelected(j: *Journey, view: M.View) !void {
     j.send(.@"branch.checkoutSelected", {});
 }
 
-test "Check Out of the branch the history shows acts from the stash, the area Files and the menus over them" {
+test "Check Out of the branch the history shows acts from the stash, the area Files, the diff and the menus over them" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(behind) });
@@ -369,6 +388,7 @@ test "Check Out of the branch the history shows acts from the stash, the area Fi
         .FilesView,
         .TreeFileContextMenu,
         .DiffGutterContextMenu,
+        .DiffSettingsPopover,
     };
     for (views) |view| {
         j.send(.@"branch.show", .{ .branch = "develop" });
