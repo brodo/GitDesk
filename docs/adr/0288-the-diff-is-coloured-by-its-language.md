@@ -1,5 +1,8 @@
 # The diff is coloured by its language
 
+Its limit of 1 MiB and its start at a file's first line are superseded by
+[ADR 0305](0305-a-hunk-far-into-a-file-is-coloured-from-near-it.md).
+
 ## What a person sees
 
 **What happens now.** A diff draws every line's text in one colour: the lines removed over red,
