@@ -5,10 +5,17 @@
 //! the rest is an opaque block, which holds its source.
 //!
 //! The tree of `blocks.zig` is flattened into a list of blocks, each deep in lists and in quotes.
+//! A table, as GitHub's extension defines it, is its cells
+//! (docs/adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md, `tables.zig`): a
+//! paragraph whose second line is a delimiter row of as many cells as its first.
+//!
 //! What is opaque is a unit: a block of the text's top level, or an item of a list there, whole.
 //! A unit is opaque where anything in it is: an HTML block, a paragraph whose inlines are not
-//! known (`inlines.zig`), a table, a definition of a link, a list's item whose first block is
-//! no paragraph, an ordered task, an empty quote, and a quote within a list.
+//! known (`inlines.zig`), a definition of a link, a list's item whose first block is no
+//! paragraph, an ordered task, an empty quote, and a quote within a list. Of a table, what the
+//! reading is not sure of is opaque: a delimiter row under a line other than a paragraph's
+//! first, or not of hyphens and colons alone, a line of it taken in lazily, and a row that would
+//! start a block after a table where it doesn't after a paragraph.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -18,6 +25,7 @@ const Block = types.Block;
 const Run = types.Run;
 const blocks = @import("blocks.zig");
 const inlines = @import("inlines.zig");
+const tables = @import("tables.zig");
 const writing = @import("write.zig");
 
 pub const Source = blocks.Source;
@@ -72,56 +80,79 @@ pub fn write(gpa: Allocator, document: Document, as_read: []const u8) Allocator.
     var written: std.ArrayList(Block) = .empty;
     var states: std.ArrayList(writing.State) = .empty;
     var unchanged = document.blocks.len == old.document.blocks.len;
-    for (document.blocks, 0..) |block, i| {
+    for (document.blocks) |block| {
         if (writing.isEmpty(block)) {
             unchanged = false;
             continue;
         }
-        const state = try writing.stateOf(arena, block, old.document.blocks);
-        unchanged = unchanged and state == .source and block.readFrom.? == i;
         try written.append(arena, block);
-        try states.append(arena, state);
+    }
+    // A unit's state is its first block's, which each of its blocks has.
+    var i: usize = 0;
+    while (i < written.items.len) {
+        const end = writing.unitEnd(written.items, i);
+        const state = try writing.stateOf(arena, written.items[i..end], old.document.blocks);
+        unchanged = unchanged and state == .source and written.items[i].readFrom.? == i;
+        try states.appendNTimes(arena, state, end - i);
+        i = end;
     }
     if (unchanged) return gpa.dupe(u8, as_read);
     while (true) {
         const out = switch (try writing.attempt(arena, was, written.items, states.items)) {
             .demote => |at| {
-                states.items[at] = .edited;
+                setUnit(written.items, states.items, at, .edited);
                 continue;
             },
             .written => |out| out,
         };
         const again = try readWithSources(arena, out.text);
         const failed = (try firstFailure(arena, out, again)) orelse return gpa.dupe(u8, out.text);
-        // The blocks beside it, one step each: from their source to anew, then to joined anew.
+        // The units beside it, one step each: from their source to anew, then to joined anew.
+        const unit = writing.unitOf(written.items, failed);
+        var at = if (unit.start > 0) writing.unitOf(written.items, unit.start - 1).start else unit.start;
+        const last = if (unit.end < written.items.len) writing.unitEnd(written.items, unit.end) else unit.end;
         var demoted = false;
-        for (failed -| 1..@min(failed + 2, states.items.len)) |at| {
-            switch (states.items[at]) {
-                .source => states.items[at] = .edited,
-                .edited => states.items[at] = .anew,
+        while (at < last) : (at = writing.unitEnd(written.items, at)) {
+            setUnit(written.items, states.items, at, switch (states.items[at]) {
+                .source => .edited,
+                .edited => .anew,
                 .anew => continue,
-            }
+            });
             demoted = true;
         }
         if (!demoted) return gpa.dupe(u8, out.text);
     }
 }
 
-/// The place of the first block written that doesn't read back as it is: as no block, as more
+/// Sets the state of the unit the block at `at` is in.
+fn setUnit(written: []const Block, states: []writing.State, at: usize, state: writing.State) void {
+    const unit = writing.unitOf(written, at);
+    @memset(states[unit.start..unit.end], state);
+}
+
+/// The place of the first unit written that doesn't read back as it is: as no unit, as more
 /// than one, or as another.
 fn firstFailure(arena: Allocator, written: writing.Written, again: Read) Allocator.Error!?usize {
-    if (written.ranges.len == 0) return null;
-    const count = try arena.alloc(usize, written.ranges.len);
+    const units = written.units;
+    if (units.len == 0) return null;
+    const count = try arena.alloc(usize, units.len);
     @memset(count, 0);
     var at: usize = 0;
-    for (again.document.blocks, again.sources) |block, source| {
-        while (at + 1 < written.ranges.len and written.ranges[at + 1].start <= source.start) at += 1;
+    var i: usize = 0;
+    const blocks_again = again.document.blocks;
+    while (i < blocks_again.len) {
+        const end = writing.unitEnd(blocks_again, i);
+        defer i = end;
+        while (at + 1 < units.len and units[at + 1].range.start <= again.sources[i].start) at += 1;
         count[at] += 1;
-        const expected = written.expected[at] orelse continue;
-        if (count[at] > 1 or !try writing.same(arena, block, expected)) return at;
+        const expected = units[at].expected orelse continue;
+        if (count[at] > 1 or expected.len != end - i) return units[at].at;
+        for (expected, blocks_again[i..end]) |want, got| {
+            if (!try writing.same(arena, got, want)) return units[at].at;
+        }
     }
-    for (count, written.expected, 0..) |n, expected, i| {
-        if (expected != null and n != 1) return i;
+    for (count, units) |n, unit| {
+        if (unit.expected != null and n != 1) return unit.at;
     }
     return null;
 }
@@ -255,15 +286,18 @@ const Flat = struct {
         const at: Block = .{ .kind = .paragraph, .listDepth = list_depth, .quoteDepth = quote_depth };
         switch (node.kind) {
             .paragraph => {
+                const lines = node.lines.items;
+                const headed = lines.len >= 2 and tables.looksLikeDelimiter(lines[1].text);
+                if (headed and try f.table(node, at)) return;
                 var with = at;
-                with.runs = try f.runs(try f.paragraph(node));
+                with.runs = try f.runs(try f.paragraph(node, headed));
                 try f.add(with, node.firstLine, node.lastLine);
             },
             .heading => {
                 var with = at;
                 with.kind = .heading;
                 with.level = node.level;
-                const text = if (node.setext) try f.paragraph(node) else atxText(node.lines.items[0].text);
+                const text = if (node.setext) try f.paragraph(node, false) else atxText(node.lines.items[0].text);
                 with.runs = try f.runs(text);
                 try f.add(with, node.firstLine, node.lastLine);
             },
@@ -314,7 +348,7 @@ const Flat = struct {
         if (children.len == 0) return f.add(at, node.firstLine, node.firstLine);
         const first = f.tree.node(children[0]);
         if (first.kind != .paragraph) return error.Opaque;
-        var text = try f.paragraph(first);
+        var text = try f.paragraph(first, false);
         if (try task(text)) |done| {
             if (list.ordered) return error.Opaque;
             at.marker = if (done) .taskDone else .task;
@@ -325,14 +359,47 @@ const Flat = struct {
         for (children[1..]) |child| try f.block(child, list_depth, quote_depth);
     }
 
+    /// The cells of the table a paragraph is, after `at`'s depths; false where its first line has
+    /// not as many cells as the delimiter row under it, which makes it no table.
+    fn table(f: *Flat, node: *const blocks.Node, at: Block) inlines.Error!bool {
+        const lines = node.lines.items;
+        for (lines) |line| if (line.lazy) return error.Opaque;
+        const aligns = try tables.delimiter(f.arena, lines[1].text) orelse return error.Opaque;
+        const head = try tables.cells(f.arena, lines[0].text) orelse return false;
+        if (head.len != aligns.len) return false;
+        for (lines[2..]) |line| if (tables.unsureRow(line.text)) return error.Opaque;
+        const start: u32 = @intCast(f.blocks.items.len);
+        const source: Source = .{ .start = f.tree.lineStarts[node.firstLine], .end = f.tree.lineEnds[node.lastLine] };
+        for (lines, 0..) |line, place| {
+            if (place == 1) continue;
+            const row = if (place == 0) head else try tables.cells(f.arena, line.text) orelse return error.Opaque;
+            for (aligns, 0..) |alignment, column| {
+                // A row with fewer cells has empty ones; what it has more is left out.
+                const cell = if (column < row.len) row[column] else "";
+                var with = at;
+                with.kind = .tableCell;
+                with.row = @intCast(place -| 1);
+                with.column = @intCast(column);
+                with.columnAlign = alignment;
+                with.readFrom = start;
+                with.runs = try f.runs(try tables.cellInline(f.arena, cell));
+                try f.blocks.append(f.arena, with);
+                try f.sources.append(f.arena, source);
+            }
+        }
+        return true;
+    }
+
     /// A paragraph's text: its lines without the spaces that start them, joined by line feeds,
-    /// and without the spaces that end the last. A table or a definition of a link is opaque.
-    fn paragraph(f: *Flat, node: *const blocks.Node) inlines.Error![]const u8 {
+    /// and without the spaces that end the last. A definition of a link is opaque, and so is a
+    /// line that looks like a table's delimiter row, unless `headed` says the second is one under
+    /// a line of other cells.
+    fn paragraph(f: *Flat, node: *const blocks.Node, headed: bool) inlines.Error![]const u8 {
         if (mayDefine(node.lines.items)) return error.Opaque;
         var text: std.ArrayList(u8) = .empty;
         for (node.lines.items, 0..) |line, i| {
             if (i > 0) {
-                if (isTableDelimiter(line.text)) return error.Opaque;
+                if (!(headed and i == 1) and tables.looksLikeDelimiter(line.text)) return error.Opaque;
                 try text.append(f.arena, '\n');
             }
             try text.appendSlice(f.arena, std.mem.trimStart(u8, line.text, " \t"));
@@ -370,21 +437,8 @@ fn task(text: []const u8) error{Opaque}!?bool {
     return done;
 }
 
-/// Whether a line of a paragraph is the row under a table's head: pipes, colons, hyphens and
-/// spaces, with a hyphen and a pipe or a colon.
-fn isTableDelimiter(line: []const u8) bool {
-    var hyphen = false;
-    var marks = false;
-    for (line) |c| switch (c) {
-        '-' => hyphen = true,
-        '|', ':' => marks = true,
-        ' ', '\t' => {},
-        else => return false,
-    };
-    return hyphen and marks;
-}
-
 test {
     _ = @import("read_test.zig");
     _ = @import("write_test.zig");
+    _ = @import("tables.zig");
 }

@@ -667,9 +667,12 @@ address its help, which a click doesn't follow, as the text is being written: th
 the caret; a list's items indented by their depth, each after its marker drawn in the indent,
 a bullet, its number, or for a task a checkbox that a click checks and unchecks; a quote after a
 bar in the separator's color, indented by its depth; a code block in the monospaced font on a
-rounded fill as wide as the field; a line that divides as a hairline across it; and what the
-editor doesn't know, a table, an image, HTML, as its Markdown source in the monospaced font in
-secondary text, edited as plain text. Blocks stand apart by a little more than a line's
+rounded fill as wide as the field; a line that divides as a hairline across it; a table's cells
+([ADR 0304](../adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)) each a
+paragraph of its own, in the order of the text, the header row's bold and the cells of a row
+without space between them, until a table is drawn as a grid; and what the editor doesn't know,
+an image, HTML, as its Markdown source in the monospaced font in secondary text, edited as plain
+text. Blocks stand apart by a little more than a line's
 leading, a list's items closer. Over the field, a bar of format controls, as Mail's message has
 one, of small controls that take no focus, each with the core's label as its accessibility
 label and help: a pop-up button of Body and Heading 1 to 3; Bold, Italic, Strikethrough and
@@ -713,7 +716,8 @@ document ([ADR 0303](../adr/0303-an-issues-text-is-a-document-read-from-markdown
 editor's styles ([A text edited in place](#a-text-edited-in-place)): a heading larger by its
 level and bold, bold, italic and struck-through text, code on its fill, a list's items with their
 markers at their depths, a quote after its bar, a code block on its fill, a line that divides,
-and a table, an image or HTML as its Markdown source in the monospaced font in secondary text.
+a table's cells as the editor shows them, and an image or HTML as its Markdown source in the
+monospaced font in secondary text.
 Its text stands where the editor's does, three points and the line's padding in from the page's
 edge, in the same fonts, so the text doesn't move sideways as Edit begins; the view is as tall as
 its text at the page's width and doesn't scroll, the page does. The text is selected by a drag

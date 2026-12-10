@@ -59,9 +59,10 @@ Beside these documents:
   and the request builders, the steps of each operation, view models and forms
 - [src/markdown/](../src/markdown/): Markdown read into a document of blocks and styled runs, the
   machine's `Document`, as CommonMark and GitHub's extensions define what the editor of an
-  issue's text knows, the rest an opaque block of its source; and a document written back, each
-  block as its source where it is as read and in the editor's one spelling where not, the text
-  read again to check it (`write.zig`); pure, and imported by the app core alone
+  issue's text knows, a table as its cells (`tables.zig`), the rest an opaque block of its
+  source; and a document written back, each block and each table as its source where it is as
+  read and in the editor's one spelling where not, the text read again to check it
+  (`write.zig`); pure, and imported by the app core alone
   ([ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md))
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`

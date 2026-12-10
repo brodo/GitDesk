@@ -56,7 +56,9 @@ fn expectReadsBack(arena: Allocator, text: []const u8, blocks: []const Block, ch
     const back = try markdown.read(arena, out);
     const named = try std.fmt.allocPrint(arena, "written: {s}\nfrom: {s}", .{ out, text });
     var expected = try arena.dupe(Block, blocks);
-    expected[changed] = try intended(arena, blocks[changed]);
+    // A table's cells are written anew with the one changed.
+    const unit = writing.unitOf(blocks, changed);
+    for (unit.start..unit.end) |at| expected[at] = try intended(arena, blocks[at]);
     try expectBlocks(arena, named, expected, back.blocks);
     return out;
 }
@@ -65,7 +67,9 @@ fn expectReadsBack(arena: Allocator, text: []const u8, blocks: []const Block, ch
 fn intended(arena: Allocator, block: Block) !Block {
     var out = block;
     switch (block.kind) {
-        .paragraph, .heading, .listItem => out.runs = (try writing.writeInline(arena, block.runs, false)).runs,
+        .paragraph, .listItem => out.runs = (try writing.writeInline(arena, block.runs, .text)).runs,
+        .heading => out.runs = (try writing.writeInline(arena, block.runs, .heading)).runs,
+        .tableCell => out.runs = (try writing.writeInline(arena, block.runs, .cell)).runs,
         else => {},
     }
     return out;
@@ -99,6 +103,9 @@ fn render(arena: Allocator, blocks: []const Block) ![]const u8 {
         if (block.kind == .heading) try out.print(arena, "{d}", .{block.level});
         if (block.kind == .listItem) try out.print(arena, " {t}{d}", .{ block.marker, block.number });
         if (block.kind == .codeBlock) try out.print(arena, "({s})", .{block.language});
+        if (block.kind == .tableCell) {
+            try out.print(arena, "{d},{d} {t}", .{ block.row, block.column, block.columnAlign });
+        }
         try out.appendSlice(arena, ":");
         for (block.runs) |run| {
             try out.print(arena, " [{s}{s}{s}{s}{s}]{s}", .{
@@ -244,12 +251,60 @@ test "a block as read that would take in the block after it is written anew" {
 test "an opaque block is written as its text" {
     var f: Fixture = .init();
     defer f.deinit();
-    const text = "a\n\n| x | y |\n|---|---|\n";
+    const text = "a\n\n<p>\nx\n</p>\n";
     var blocks = try f.read(text);
-    blocks[1].runs = try f.plain("| x | z |\n|---|---|");
-    try f.expect(blocks, text, "a\n\n| x | z |\n|---|---|\n");
+    blocks[1].runs = try f.plain("<p>\nz\n</p>");
+    try f.expect(blocks, text, "a\n\n<p>\nz\n</p>\n");
     const html: Block = .{ .kind = .@"opaque", .runs = try f.plain("<div>\nhi\n</div>") };
     try f.expect(&.{ blocks[0], html }, text, "a\n\n<div>\nhi\n</div>\n");
+}
+
+test "a table nobody changed is written as read, one with a cell changed anew whole" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const text = "a\n\n|  Name | Count  |\n|:------|------:|\n| x\\|y |   **2** |\n| z<br>w |\n\nb\n";
+    var blocks = try f.read(text);
+    try std.testing.expectEqual(8, blocks.len);
+    try f.expect(blocks, text, text);
+    blocks[3].runs = try f.plain("x|y!");
+    try f.expect(blocks, text, "a\n\n| Name | Count |\n| :--- | ---: |\n| x\\|y! | **2** |\n| z<br>w |  |\n\nb\n");
+    blocks = try f.read(text);
+    for (blocks[1..7]) |*cell| cell.columnAlign = .center;
+    try f.expect(blocks, text, "a\n\n| Name | Count |\n| :---: | :---: |\n| x\\|y | **2** |\n| z<br>w |  |\n\nb\n");
+
+    // In a quote and in a list, as a paragraph is.
+    const nested = "> | a |\n> | - |\n\n- b\n\n  | c |\n  | - |\n";
+    blocks = try f.read(nested);
+    try f.expect(blocks, nested, nested);
+    blocks[0].runs = try f.plain("A");
+    blocks[2].runs = try f.plain("C");
+    try f.expect(blocks, nested, "> | A |\n> | --- |\n\n- b\n\n  | C |\n  | --- |\n");
+}
+
+test "cells that make no rectangle are placed by their rows and columns" {
+    var f: Fixture = .init();
+    defer f.deinit();
+    const cell = struct {
+        fn of(row: u32, column: u32, runs: []const Run) Block {
+            return .{ .kind = .tableCell, .row = row, .column = column, .runs = runs };
+        }
+    }.of;
+    const a = try f.plain("a");
+    const b = try f.plain("b");
+    // A row and a column no cell names are left out, a place no cell names is an empty cell, and
+    // the header's row is there where no cell is in it.
+    const out = try markdown.write(f.arena(), .{ .blocks = &.{ cell(0, 0, a), cell(3, 5, b) } }, "");
+    try std.testing.expectEqualStrings("| a |  |\n| --- | --- |\n|  | b |", out);
+    const headless = try markdown.write(f.arena(), .{ .blocks = &.{ cell(2, 0, a), cell(2, 1, b) } }, "");
+    try std.testing.expectEqualStrings("|  |  |\n| --- | --- |\n| a | b |", headless);
+    // A cell at a place another took joins its text after a line break; one in the header's first
+    // place starts another table.
+    const same_place = [_]Block{ cell(0, 0, a), cell(1, 0, a), cell(1, 0, &.{}), cell(1, 0, b), cell(0, 0, b) };
+    const twice = try markdown.write(f.arena(), .{ .blocks = &same_place }, "");
+    try std.testing.expectEqualStrings("| a |\n| --- |\n| a<br>b |\n\n| b |\n| --- |", twice);
+    // A table with no cells left is written as nothing.
+    const blocks = try f.read("x\n\n| a |\n| - |\n\ny\n");
+    try f.expect(&.{ blocks[0], blocks[2] }, "x\n\n| a |\n| - |\n\ny\n", "x\n\ny\n");
 }
 
 test "every kind of block written anew reads back as it is" {
@@ -426,7 +481,7 @@ fn randomDocument(arena: Allocator, random: std.Random) ![]Block {
             quote = next;
         }
         var block: Block = .{ .kind = .paragraph, .quoteDepth = quote };
-        switch (random.uintLessThan(u8, 6)) {
+        switch (random.uintLessThan(u8, 7)) {
             0, 1 => {
                 block.kind = .listItem;
                 block.listDepth = random.intRangeAtMost(u32, 1, @min(depth + 1, 4));
@@ -471,6 +526,22 @@ fn randomDocument(arena: Allocator, random: std.Random) ![]Block {
                 block.kind = .rule;
                 block.listDepth = random.uintAtMost(u32, depth);
             },
+            5 => {
+                // A table, as deep as a paragraph: its cells but the last, which is `block`.
+                block.kind = .tableCell;
+                block.listDepth = random.uintAtMost(u32, depth);
+                const rows = random.intRangeAtMost(u32, 1, 3);
+                const columns = random.intRangeAtMost(u32, 1, 3);
+                var aligns: [3]types.ColumnAlign = undefined;
+                for (&aligns) |*alignment| alignment.* = random.enumValue(types.ColumnAlign);
+                for (0..rows) |row| for (0..columns) |column| {
+                    block.row = @intCast(row);
+                    block.column = @intCast(column);
+                    block.columnAlign = aligns[column];
+                    block.runs = try randomRuns(arena, random, true);
+                    if (row + 1 < rows or column + 1 < columns) try out.append(arena, block);
+                };
+            },
             else => {
                 block.listDepth = random.uintAtMost(u32, depth);
                 block.runs = try randomRuns(arena, random, true);
@@ -488,7 +559,8 @@ fn randomDocument(arena: Allocator, random: std.Random) ![]Block {
 fn randomRuns(arena: Allocator, random: std.Random, breaks: bool) ![]const Run {
     const words = [_][]const u8{ "a", "word", " ", "*", "_", "a_b", "#", "1.", "-", "`", "``", "[", "]", "<" } ++
         [_][]const u8{ ">", "&amp;", "\\", "!", "~", "~~", "@", "é", ":", "|", "=", "(", ")", "x", "+", "  " } ++
-        [_][]const u8{ "www.", "http", "://x.y", "\t", "&#1;", "\u{0E01}", "😀", "\n", "https://x.example" };
+        [_][]const u8{ "www.", "http", "://x.y", "\t", "&#1;", "\u{0E01}", "😀", "\n", "https://x.example" } ++
+        [_][]const u8{ "<br>", "\\|", "&#10;" };
     const links = [_][]const u8{ "u", "https://x.example", "a b", "(p)", "\\q", "&amp;" };
     var runs: std.ArrayList(Run) = .empty;
     for (0..random.intRangeAtMost(usize, 1, 5)) |_| {

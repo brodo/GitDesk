@@ -774,7 +774,7 @@ final class UIScript {
         let shape = style.shape
         let kinds: [gd_BlockKind: String] = [GD_BlockKind_paragraph: "paragraph", GD_BlockKind_listItem: "item",
                                              GD_BlockKind_codeBlock: "codeblock", GD_BlockKind_opaque: "opaque",
-                                             GD_BlockKind_rule: "rule"]
+                                             GD_BlockKind_rule: "rule", GD_BlockKind_tableCell: "cell"]
         has.insert(shape.kind == GD_BlockKind_heading ? "heading\(shape.level)" : kinds[shape.kind] ?? "")
         if shape.kind == GD_BlockKind_listItem {
             let markers: [gd_ListMarker: String] = [GD_ListMarker_bullet: "bullet", GD_ListMarker_number: "number",

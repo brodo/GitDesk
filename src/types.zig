@@ -425,6 +425,7 @@ pub const Document = documents.Document;
 pub const Block = documents.Block;
 pub const BlockKind = documents.BlockKind;
 pub const ListMarker = documents.ListMarker;
+pub const ColumnAlign = documents.ColumnAlign;
 pub const Run = documents.Run;
 
 pub const FilesRequest = files.FilesRequest;

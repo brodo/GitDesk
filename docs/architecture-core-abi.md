@@ -185,8 +185,12 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   ([ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md)) crosses as a list of
   structs with lists does: `gd_Document` with `blocks` and `blocks_len`; `gd_Block` with `kind`
   (`gd_BlockKind`), `level`, `listDepth`, `quoteDepth`, `marker` (`gd_ListMarker`), `number`,
-  `language`, `has_readFrom` and `readFrom`, `runs` and `runs_len`; and `gd_Run` with `text`,
-  `bold`, `italic`, `strike`, `code` and `link`. A model has it beside the Markdown it was read
+  `language`, `row`, `column` and `columnAlign` (`gd_ColumnAlign`), `has_readFrom` and
+  `readFrom`, `runs` and `runs_len`; and `gd_Run` with `text`, `bold`, `italic`, `strike`, `code`
+  and `link`. A table is its cells, blocks of the kind `GD_BlockKind_tableCell` in the order of
+  the text, each with its row and column, and each names the table's first cell as the block it
+  was read from ([ADR 0304](adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)).
+  A model has it beside the Markdown it was read
   from: `gd_IssueDetails.document` beside `description`, `gd_IssueCommentItem.document` beside
   `text`. The form's field is one too: `gd_IssueFields.description` and `comment`,
   `gd_NewIssueFields.description`, which a shell reads from `gd_form_IssueForm` and

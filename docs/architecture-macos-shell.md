@@ -240,7 +240,9 @@ Why: [ADR 0045](adr/index.md#0045).
   attributes of their own; fonts, colors and paragraph styles are drawn from them (`RichText.restyle`)
   and never read back, and its layout manager draws the markers, checkboxes, quote bars and code
   fills beside the text, which holds none of them. A code block and an opaque block are as many
-  paragraphs as lines, sharing one block. After each change it makes each paragraph one block
+  paragraphs as lines, sharing one block. A table's cell is a paragraph with its row, column and
+  alignment ([ADR 0304](adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)), and
+  Return after it makes a paragraph, as after a heading. After each change it makes each paragraph one block
   again (`RichText.normalize`): a paragraph that comes to share the block of one before it, as
   Return splits one, takes the block after it, read from none, so the first part keeps
   `readFrom`, and two paragraphs joined keep the first's; it then sends the whole document

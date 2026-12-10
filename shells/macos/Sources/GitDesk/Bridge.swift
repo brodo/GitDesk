@@ -581,7 +581,8 @@ extension Core {
             let made = zip(blocks, runs).map { block, runs in
                 gd_Block(kind: block.kind, level: block.level, listDepth: block.listDepth,
                          quoteDepth: block.quoteDepth, marker: block.marker, number: block.number,
-                         language: text(block.language), has_readFrom: block.readFrom == nil ? 0 : 1,
+                         language: text(block.language), row: block.row, column: block.column,
+                         columnAlign: block.columnAlign, has_readFrom: block.readFrom == nil ? 0 : 1,
                          readFrom: block.readFrom ?? 0, runs: UnsafePointer(runs.baseAddress),
                          runs_len: block.runs.count)
             }

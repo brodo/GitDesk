@@ -190,10 +190,11 @@
 #                        `.gitissuez` gives, and of no changed file after `\`, and the line by
 #                        each that names the three, `@` a person's
 #   issue-rich-text      an issue's description read and edited as rich text, light and dark: each
-#                        block it knows drawn as it looks and a table as its source, a link read
-#                        opened, a word made bold by ⌘B and saved, its paragraph alone written anew
-#                        and read bold; an edit after ⌘I cancelled, and `#` completed within an item
-#                        of a list; a comment with a bold word and a list, read so under another,
+#                        block it knows drawn as it looks, HTML as its source and a table as its
+#                        cells, a link read opened, a word made bold by ⌘B and saved, its paragraph
+#                        alone written anew and read bold, the table byte for byte as it was; an
+#                        edit after ⌘I cancelled, and `#` completed within an item of a list; a
+#                        comment with a bold word and a list, read so under another,
 #                        its field's placeholder and Tab in it, and New Issue's description with a
 #                        heading and a task, reached by Tab and created by ⌘Return
 #   patches         a `git am` stopped at patches that are not applied, skipped, and given
@@ -5009,8 +5010,8 @@ begin issue-rich-text
 numbers_repo
 other="$(git issue create -l todo "Spell every number" | sed -n 's/^Created issue //p')"
 short="$(printf %.7s "$other")"
-# A description of each block the editor knows and of one it doesn't, a table, in spellings the
-# editor doesn't write: `_a_`, `*` bullets and a fence of tildes.
+# A description of each block the editor knows and of one it doesn't, HTML, in spellings the
+# editor doesn't write: `_a_`, `*` bullets, a fence of tildes and a table whose pipes line up.
 before='# Plan
 
 The work is _italic_ and has [a link](https://example.com/a).
@@ -5026,9 +5027,11 @@ Make this word strong.
 const x = 1;
 ~~~
 
-| a | b |
-|---|---|
-| 1 | 2 |'
+<!-- an HTML note -->
+
+| Fruit  | Count |
+|:-------|------:|
+| apples |    12 |'
 after="$(printf '%s' "$before" | sed 's/^Make this word strong\.$/Make this **word** strong./')"
 issue="$(git issue create -l todo -m "$before" "Write the plan" | sed -n 's/^Created issue //p')"
 # The other issue's thread starts with a comment of a list and a quote.
@@ -5041,8 +5044,9 @@ git issue comment "$other" -m 'A *first* look:
 open_repo
 # The editor shows each block as it looks, the marks gone: the heading large and bold, italic and
 # the link in their paragraph, the list's items at their depths with a task, the code block and the
-# table's source in the monospaced font. ⌘B makes the word selected bold, which Save writes as
-# `**word**` in its paragraph alone: every other block stays as it was read, byte for byte. An edit
+# HTML's source in the monospaced font, and the table's cells, the header's bold. ⌘B makes the word
+# selected bold, which Save writes as `**word**` in its paragraph alone: every other block, the
+# table too, stays as it was read, byte for byte. An edit
 # cancelled after ⌘I writes nothing, and `#` completes an issue within an item of the list.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
@@ -5057,7 +5061,9 @@ richstyle issue.description paragraph,link a link
 richstyle issue.description item,bullet,depth2 Nested point
 richstyle issue.description item,task,depth2 A task to do
 richstyle issue.description codeblock,mono const x = 1;
-richstyle issue.description opaque,mono | a | b |
+richstyle issue.description opaque,mono <!-- an HTML note -->
+richstyle issue.description cell,boldfont Fruit
+richstyle issue.description cell,plain apples
 $(light_and_dark $out/issue-rich-text-1-read $out/issue-rich-text-1-read-dark)
 # A link read opens its page in the browser, which the script answers in place of one.
 link issue.description a link
@@ -5074,7 +5080,9 @@ richstyle issue.description.field item,bullet,depth1 First point
 richstyle issue.description.field item,bullet,depth2 Nested point
 richstyle issue.description.field item,task,depth2 A task to do
 richstyle issue.description.field codeblock,mono const x = 1;
-richstyle issue.description.field opaque,mono | a | b |
+richstyle issue.description.field opaque,mono <!-- an HTML note -->
+richstyle issue.description.field cell,boldfont Count
+richstyle issue.description.field cell,plain 12
 help issue.description.field.format.kind Paragraph Style
 label issue.description.field.format Format
 $(light_and_dark $out/issue-rich-text-2-editor $out/issue-rich-text-2-editor-dark)
@@ -5085,15 +5093,16 @@ key cmd+b
 richstyle issue.description.field bold,boldfont word
 richstyle issue.description.field plain strong.
 snapshot $out/issue-rich-text-4-bold
-textafter issue.description.field | 1 | 2 |
-snapshot $out/issue-rich-text-5-opaque
+textafter issue.description.field 12
+snapshot $out/issue-rich-text-5-table
 click issue.description.save
 gone issue.description.field
 expect issue.description Make this
-# Read after Save as it was written: the word bold, the table its source.
+# Read after Save as it was written: the word bold, the HTML its source, the table its cells.
 richstyle issue.description bold,boldfont word
 richstyle issue.description plain strong.
-richstyle issue.description opaque,mono | 1 | 2 |
+richstyle issue.description opaque,mono <!-- an HTML note -->
+richstyle issue.description cell,plain apples
 $(light_and_dark $out/issue-rich-text-5b-saved $out/issue-rich-text-5b-saved-dark)
 holds git -C $tmp/repo issue show $issue --raw | grep -qF 'Make this **word** strong.'
 click issue.description.edit

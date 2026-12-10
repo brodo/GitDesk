@@ -4,8 +4,9 @@
 //!
 //! A document is compared as a line a block: how deep it is in quotes (`q1 `) and in lists
 //! (`l1 `), its kind (`p`, `h1`…`h6`, `li-`, `li3.`, `li[ ]`, `li[x]`, `code`, `code(lang)`,
-//! `hr`, `opaque`), and its runs, each in tags for its styles: `<a url>`, `<b>`, `<i>`, `<s>`,
-//! `<c>`.
+//! `hr`, `opaque`, and `td1,0` for a table's cell in row 1 and column 0, with `<`, `=` or `>`
+//! after it for its column aligned left, centre or right), and its runs, each in tags for its
+//! styles: `<a url>`, `<b>`, `<i>`, `<s>`, `<c>`.
 
 const std = @import("std");
 const markdown = @import("markdown.zig");
@@ -34,6 +35,12 @@ fn render(document: Document) ![]u8 {
             } else try out.appendSlice(gpa, "code"),
             .rule => try out.appendSlice(gpa, "hr"),
             .@"opaque" => try out.appendSlice(gpa, "opaque"),
+            .tableCell => try out.print(gpa, "td{d},{d}{s}", .{ block.row, block.column, switch (block.columnAlign) {
+                .none => "",
+                .left => "<",
+                .center => "=",
+                .right => ">",
+            } }),
         }
         if (block.runs.len > 0) try out.appendSlice(gpa, ": ");
         for (block.runs) |run| {
@@ -72,13 +79,26 @@ fn expectCases(cases: []const Case) !void {
         const got_named = try std.mem.concat(gpa, u8, &.{ "read: ", text, "\n", got });
         defer gpa.free(got_named);
         try std.testing.expectEqualStrings(want_named, got_named);
-        var end: usize = 0;
-        for (read.document.blocks, read.sources, 0..) |block, source, i| {
-            try std.testing.expectEqual(@as(?u32, @intCast(i)), block.readFrom);
-            try std.testing.expect(source.start >= end and source.end >= source.start and source.end <= text.len);
-            end = source.end;
-        }
+        try expectPlaces(read, text.len);
         try write_test.expectRoundTrip(text);
+    }
+}
+
+/// Checks that each block is read from its own place, a table's cells from its first's, and that
+/// the sources of the blocks follow each other, a table's cells sharing the table's.
+fn expectPlaces(read: markdown.Read, len: usize) !void {
+    var end: usize = 0;
+    var table: u32 = 0;
+    for (read.document.blocks, read.sources, 0..) |block, source, i| {
+        const continues = block.kind == .tableCell and (block.row > 0 or block.column > 0);
+        if (!continues) table = @intCast(i);
+        try std.testing.expectEqual(@as(?u32, table), block.readFrom);
+        if (continues) {
+            try std.testing.expectEqual(read.sources[i - 1], source);
+            continue;
+        }
+        try std.testing.expect(source.start >= end and source.end >= source.start and source.end <= len);
+        end = source.end;
     }
 }
 
@@ -800,11 +820,48 @@ test "textual content (6.9)" {
     });
 }
 
-test "a table is opaque" {
+test "tables (4.10)" {
     try expectCases(&.{
-        .{ "| a | b |\n| --- | --- |\n| c | d |", "opaque: | a | b |\n| --- | --- |\n| c | d |\n" },
-        .{ "a | b\n--|--\nc | d\n\nafter", "opaque: a | b\n--|--\nc | d\np: after\n" },
+        .{ "| foo | bar |\n| --- | --- |\n| baz | bim |", "td0,0: foo\ntd0,1: bar\ntd1,0: baz\ntd1,1: bim\n" },
+        .{
+            "| abc | defghi |\n:-: | -----------:\nbar | baz",
+            "td0,0=: abc\ntd0,1>: defghi\ntd1,0=: bar\ntd1,1>: baz\n",
+        },
+        .{
+            "| f\\|oo  |\n| ------ |\n| b `\\|` az |\n| b **\\|** im |",
+            "td0,0: f|oo\ntd1,0: b <c>|</c> az\ntd2,0: b <b>|</b> im\n",
+        },
+        .{
+            "| abc | def |\n| --- | --- |\n| bar | baz |\n> bar",
+            "td0,0: abc\ntd0,1: def\ntd1,0: bar\ntd1,1: baz\nq1 p: bar\n",
+        },
+        .{
+            "| abc | def |\n| --- | --- |\n| bar | baz |\nbar\n\nbar",
+            "td0,0: abc\ntd0,1: def\ntd1,0: bar\ntd1,1: baz\ntd2,0: bar\ntd2,1\np: bar\n",
+        },
+        .{ "| abc | def |\n| --- |\n| bar |", "p: | abc | def | | --- | | bar |\n" },
+        .{
+            "| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |",
+            "td0,0: abc\ntd0,1: def\ntd1,0: bar\ntd1,1\ntd2,0: bar\ntd2,1: baz\n",
+        },
+        .{ "| abc | def |\n| --- | --- |", "td0,0: abc\ntd0,1: def\n" },
+    });
+}
+
+test "a table in a list and in a quote, with line breaks, and what it is not sure of" {
+    try expectCases(&.{
+        .{ "- a\n\n  | x |\n  |:--|\n  | y |", "l1 li-: a\nl1 td0,0<: x\nl1 td1,0<: y\n" },
+        .{ "> | x |\n> | - |\n> | y |\n\nz", "q1 td0,0: x\nq1 td1,0: y\np: z\n" },
+        .{ "| a<br>b | `c<BR/>` |\n|---|---|", "td0,0: a\nb\ntd0,1: <c>c<BR/></c>\n" },
+        .{ "| a |\n| - |\n- b", "td0,0: a\nl1 li-: b\n" },
+        .{ "> | x |\n> | - |\n| y |", "opaque: > | x |\n> | - |\n| y |\n" },
+        .{ "| a |\n| - |\n2. b", "opaque: | a |\n| - |\n2. b\n" },
+        .{ "| a |\n| - |\n    b", "opaque: | a |\n| - |\n    b\n" },
+        .{ "a\n| x |\n| - |", "opaque: a\n| x |\n| - |\n" },
+        .{ "a\n:--", "opaque: a\n:--\n" },
+        .{ "| a |\n| -:- |", "opaque: | a |\n| -:- |\n" },
         .{ "- a | b\n  :-- | --", "opaque: - a | b\n  :-- | --\n" },
+        .{ "| [a](<br>) |\n| - |", "opaque: | [a](<br>) |\n| - |\n" },
     });
 }
 
@@ -834,12 +891,7 @@ test "every start of a text that holds each construct reads, its blocks in order
         const read = try markdown.readWithSources(gpa, text[0..len]);
         defer gpa.free(read.sources);
         defer markdown.free(gpa, read.document);
-        var end: usize = 0;
-        for (read.document.blocks, read.sources, 0..) |block, source, i| {
-            try std.testing.expectEqual(@as(?u32, @intCast(i)), block.readFrom);
-            try std.testing.expect(source.start >= end and source.end >= source.start and source.end <= len);
-            end = source.end;
-        }
+        try expectPlaces(read, len);
     }
 }
 

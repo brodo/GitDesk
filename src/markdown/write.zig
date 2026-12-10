@@ -15,6 +15,14 @@
 //! character would neither open nor close, that character is written as a reference, which reads
 //! as punctuation.
 //!
+//! A table is its cells, written as one: as its source where every cell is as it was read and
+//! the rows and columns are as many, else anew whole, one row a line, a cell padded with one
+//! space, the delimiter row as `---`, `:---`, `:---:` or `---:`, a pipe in a cell as `\|` and a
+//! line break as `<br>`. Cells written anew are placed by their row and their column: a row or a
+//! column no cell names is left out, but for the header's, which is empty where no cell is in
+//! it; a place no cell names is an empty cell, and a cell at a place another took joins its text
+//! after a line break.
+//!
 //! Blocks are joined as they were read where both are where they were, else by one blank line,
 //! the quote's marks on it, and two items of a list by a line break, as a tight list is.
 
@@ -27,6 +35,13 @@ const blocks = @import("blocks.zig");
 const Source = blocks.Source;
 const chars = @import("chars.zig");
 const inlines = @import("inlines.zig");
+const tables = @import("tables.zig");
+const ColumnAlign = types.ColumnAlign;
+
+fn hasText(runs: []const Run) bool {
+    for (runs) |run| if (run.text.len > 0) return true;
+    return false;
+}
 
 /// How a block is written: as its source; anew, joined to the blocks beside it as read; or anew
 /// and joined anew.
@@ -37,11 +52,18 @@ pub const AsRead = struct { text: []const u8, blocks: []const Block, sources: []
 
 pub const Written = struct {
     text: []const u8,
-    /// The bytes each block was written to.
-    ranges: []const Source,
-    /// What each block reads as where it is alone, or null where that is not known: an opaque
-    /// block written anew, which is written as its text, and a task with no text.
-    expected: []const ?Block,
+    /// Each block written, or table, in order.
+    units: []const Written.Unit,
+
+    pub const Unit = struct {
+        /// The place of its first block.
+        at: usize,
+        /// The bytes it was written to.
+        range: Source,
+        /// What it reads as where it is alone, or null where that is not known: an opaque block
+        /// written anew, which is written as its text, and a task with no text.
+        expected: ?[]const Block,
+    };
 };
 
 pub const Attempt = union(enum) {
@@ -51,13 +73,47 @@ pub const Attempt = union(enum) {
     demote: usize,
 };
 
-/// How a block is written: as its source where it is as the block it names was read, joined as
-/// read where only its content differs.
-pub fn stateOf(arena: Allocator, block: Block, as_read: []const Block) Allocator.Error!State {
+/// A block, or the cells of a table, by their places.
+pub const Unit = struct { start: usize, end: usize };
+
+fn startsTable(block: Block) bool {
+    return block.row == 0 and block.column == 0;
+}
+
+/// The end of the unit that starts at `i`: after the cells that follow a table's first, none of
+/// which starts another; after the block else.
+pub fn unitEnd(list: []const Block, i: usize) usize {
+    if (list[i].kind != .tableCell) return i + 1;
+    var end = i + 1;
+    while (end < list.len and list[end].kind == .tableCell and !startsTable(list[end])) end += 1;
+    return end;
+}
+
+/// The unit the block at `at` is in.
+pub fn unitOf(list: []const Block, at: usize) Unit {
+    var start = at;
+    while (start > 0 and list[start].kind == .tableCell and !startsTable(list[start]) and
+        list[start - 1].kind == .tableCell) start -= 1;
+    return .{ .start = start, .end = unitEnd(list, start) };
+}
+
+/// How a unit is written: as its source where it is as the unit it names was read, joined as
+/// read where only its content differs. A table is as read where its cells all name its first
+/// as read, and are as many and each as the cell at its place was read.
+pub fn stateOf(arena: Allocator, unit: []const Block, as_read: []const Block) Allocator.Error!State {
+    const block = unit[0];
     const from = block.readFrom orelse return .anew;
     if (from >= as_read.len) return .anew;
     const was = as_read[from];
-    if (try same(arena, block, was)) return .source;
+    if (block.kind == .tableCell) {
+        if (was.kind != .tableCell or was.readFrom != from) return .anew;
+        const cells = as_read[from..unitEnd(as_read, from)];
+        var as_was = cells.len == unit.len;
+        if (as_was) for (unit, cells) |cell, old| {
+            as_was = as_was and cell.readFrom == from and try same(arena, cell, old);
+        };
+        if (as_was) return .source;
+    } else if (try same(arena, block, was)) return .source;
     if (block.kind == was.kind and block.listDepth == was.listDepth and block.quoteDepth == was.quoteDepth) {
         return .edited;
     }
@@ -79,6 +135,7 @@ pub fn same(arena: Allocator, a: Block, b: Block) Allocator.Error!bool {
         .heading => if (a.level != b.level) return false,
         .listItem => if (a.marker != b.marker or (a.marker == .number and a.number != b.number)) return false,
         .codeBlock => if (!std.mem.eql(u8, a.language, b.language)) return false,
+        .tableCell => if (a.row != b.row or a.column != b.column or a.columnAlign != b.columnAlign) return false,
         else => {},
     }
     if (a.kind == .codeBlock or a.kind == .@"opaque") {
@@ -134,26 +191,35 @@ pub fn attempt(
         .states = states,
         .eol = lineEnding(as_read.text),
     };
-    const ranges = try arena.alloc(Source, written.len);
-    const expected = try arena.alloc(?Block, written.len);
-    for (written, 0..) |block, i| {
+    var units: std.ArrayList(Written.Unit) = .empty;
+    var i: usize = 0;
+    while (i < written.len) {
+        const block = written[i];
+        const end = unitEnd(written, i);
         try w.join(i);
-        ranges[i].start = w.out.items.len;
+        const start = w.out.items.len;
+        var expected: ?[]const Block = null;
         if (states[i] == .source) {
             const source = as_read.sources[block.readFrom.?];
             try w.out.appendSlice(arena, as_read.text[source.start..source.end]);
             try w.enterSource(i, block, as_read.text[source.start..source.end]);
-            expected[i] = block;
+            expected = written[i..end];
         } else {
-            expected[i] = try w.anew(i, block);
+            expected = if (block.kind == .tableCell)
+                try w.table(written[i..end])
+            else if (try w.anew(i, block)) |one_block|
+                try one(Block, arena, one_block)
+            else
+                null;
             if (w.demote) |at| return .{ .demote = at };
         }
-        ranges[i].end = w.out.items.len;
+        const range: Source = .{ .start = start, .end = w.out.items.len };
+        try units.append(arena, .{ .at = i, .range = range, .expected = expected });
+        i = end;
     }
     try w.trail();
-    return .{ .written = .{ .text = w.out.items, .ranges = ranges, .expected = expected } };
+    return .{ .written = .{ .text = w.out.items, .units = units.items } };
 }
-
 /// The line ending of the text as read, its first; a line feed where it has none.
 fn lineEnding(text: []const u8) []const u8 {
     const at = std.mem.findScalar(u8, text, '\n') orelse return "\n";
@@ -184,6 +250,12 @@ const Writer = struct {
         return w.states[i] != .anew;
     }
 
+    /// The block read that the unit of the block at `i` names: its first block's, which a unit
+    /// whose join is kept has.
+    fn readOf(w: *Writer, i: usize) u32 {
+        return w.blocks[unitOf(w.blocks, i).start].readFrom.?;
+    }
+
     fn join(w: *Writer, i: usize) Allocator.Error!void {
         const sources = w.as_read.sources;
         if (i == 0) {
@@ -194,8 +266,9 @@ const Writer = struct {
         }
         const a = w.blocks[i - 1];
         const b = w.blocks[i];
-        if (w.keepsJoin(i - 1) and w.keepsJoin(i) and a.readFrom.? + 1 == b.readFrom.?) {
-            return w.put(w.as_read.text[sources[a.readFrom.?].end..sources[b.readFrom.?].start]);
+        // The block read after `a`, or after its table.
+        if (w.keepsJoin(i - 1) and w.keepsJoin(i) and unitEnd(w.as_read.blocks, w.readOf(i - 1)) == b.readFrom.?) {
+            return w.put(w.as_read.text[sources[w.readOf(i - 1)].end..sources[b.readFrom.?].start]);
         }
         try w.put(w.eol);
         if (tight(a, b)) return;
@@ -211,8 +284,8 @@ const Writer = struct {
             return;
         }
         const last = w.blocks.len - 1;
-        if (w.keepsJoin(last) and w.blocks[last].readFrom.? + 1 == w.as_read.blocks.len) {
-            return w.put(text[w.as_read.sources[w.blocks[last].readFrom.?].end..]);
+        if (w.keepsJoin(last) and unitEnd(w.as_read.blocks, w.readOf(last)) == w.as_read.blocks.len) {
+            return w.put(text[w.as_read.sources[w.readOf(last)].end..]);
         }
         if (text.len > 0 and (text[text.len - 1] == '\n' or text[text.len - 1] == '\r')) try w.put(w.eol);
     }
@@ -333,7 +406,7 @@ const Writer = struct {
                     .numbered = block.marker == .number,
                     .number = expected.number,
                 });
-                const text = try w.spell(block.runs, false);
+                const text = try w.spell(block.runs, .text);
                 expected.runs = text.runs;
                 switch (block.marker) {
                     .task => try first.appendSlice(a, "[ ] "),
@@ -351,13 +424,13 @@ const Writer = struct {
         const lead = try w.prefix(block.quoteDepth, indent);
         switch (block.kind) {
             .paragraph => {
-                const text = try w.spell(block.runs, false);
+                const text = try w.spell(block.runs, .text);
                 expected.runs = text.runs;
                 try w.lines(text.text, lead, lead);
             },
             .heading => {
                 expected.level = std.math.clamp(block.level, 1, 6);
-                const text = try w.spell(block.runs, true);
+                const text = try w.spell(block.runs, .heading);
                 expected.runs = text.runs;
                 const first = try std.mem.concat(a, u8, &.{ lead, "######"[0..expected.level], " " });
                 try w.lines(text.text, first, lead);
@@ -371,7 +444,7 @@ const Writer = struct {
                 const language = block.language[0 .. std.mem.findAny(u8, block.language, " \t\r\n") orelse
                     block.language.len];
                 expected.language = language;
-                expected.runs = if (code.len == 0) &.{} else try one(a, .{ .text = code });
+                expected.runs = if (code.len == 0) &.{} else try one(Run, a, .{ .text = code });
                 const fence_char: u8 = if (std.mem.findScalar(u8, language, '`') != null) '~' else '`';
                 const fence = try a.alloc(u8, @max(3, longestRun(code, fence_char) + 1));
                 @memset(fence, fence_char);
@@ -397,7 +470,7 @@ const Writer = struct {
                 try w.put(lead);
                 try w.put(fence);
             },
-            .listItem, .@"opaque" => unreachable,
+            .listItem, .@"opaque", .tableCell => unreachable,
         }
         return expected;
     }
@@ -424,16 +497,99 @@ const Writer = struct {
         }
     }
 
-    fn spell(w: *Writer, runs: []const Run, heading: bool) Allocator.Error!Inline {
-        return writeInline(w.arena, runs, heading);
+    fn spell(w: *Writer, runs: []const Run, spelling: Spelling) Allocator.Error!Inline {
+        return writeInline(w.arena, runs, spelling);
+    }
+
+    /// Writes a table's cells anew, and gives what it reads as; null where the column of the list
+    /// it is in can't be told. It is as deep as its first cell.
+    fn table(w: *Writer, cells: []const Block) Allocator.Error!?[]const Block {
+        const a = w.arena;
+        const first = cells[0];
+        w.enterQuote(first.quoteDepth);
+        w.closeBelow(first.listDepth);
+        const indent = w.column(first.listDepth) orelse return null;
+        const lead = try w.prefix(first.quoteDepth, indent);
+        const grid: Grid = try .of(a, cells);
+        const width = grid.columns.len;
+        const runs = try a.alloc(std.ArrayList(Run), grid.rows.len * width);
+        @memset(runs, .empty);
+        const aligns = try a.alloc(?ColumnAlign, width);
+        @memset(aligns, null);
+        for (cells) |cell| {
+            const at = grid.place(cell);
+            if (hasText(runs[at].items) and hasText(cell.runs)) try runs[at].append(a, .{ .text = "\n" });
+            try runs[at].appendSlice(a, cell.runs);
+            if (aligns[at % width] == null) aligns[at % width] = cell.columnAlign;
+        }
+        const expected = try a.alloc(Block, runs.len);
+        for (0..grid.rows.len) |row| {
+            if (row > 0) try w.put(w.eol);
+            try w.put(lead);
+            try w.put("|");
+            for (0..width) |col| {
+                const at = row * width + col;
+                const text = try w.spell(runs[at].items, .cell);
+                try w.put(" ");
+                try w.put(text.text);
+                try w.put(" |");
+                expected[at] = .{
+                    .kind = .tableCell,
+                    .listDepth = first.listDepth,
+                    .quoteDepth = first.quoteDepth,
+                    .row = @intCast(row),
+                    .column = @intCast(col),
+                    .columnAlign = aligns[col] orelse .none,
+                    .runs = text.runs,
+                };
+            }
+            if (row > 0) continue;
+            try w.put(w.eol);
+            try w.put(lead);
+            try w.put("|");
+            for (aligns) |alignment| {
+                try w.put(switch (alignment orelse .none) {
+                    .none => " --- |",
+                    .left => " :--- |",
+                    .center => " :---: |",
+                    .right => " ---: |",
+                });
+            }
+        }
+        return expected;
     }
 };
 
-fn one(arena: Allocator, run: Run) Allocator.Error![]const Run {
-    const out = try arena.alloc(Run, 1);
-    out[0] = run;
+fn one(comptime T: type, arena: Allocator, item: T) Allocator.Error![]const T {
+    const out = try arena.alloc(T, 1);
+    out[0] = item;
     return out;
 }
+
+/// The places a table's cells name, each row's and each column's in order, without those no
+/// cell names, but for the header's row.
+const Grid = struct {
+    rows: []const u32,
+    columns: []const u32,
+
+    fn of(arena: Allocator, cells: []const Block) Allocator.Error!Grid {
+        var rows: std.ArrayList(u32) = .empty;
+        var columns: std.ArrayList(u32) = .empty;
+        try rows.append(arena, 0);
+        for (cells) |cell| {
+            if (std.mem.findScalar(u32, rows.items, cell.row) == null) try rows.append(arena, cell.row);
+            if (std.mem.findScalar(u32, columns.items, cell.column) == null) try columns.append(arena, cell.column);
+        }
+        std.mem.sort(u32, rows.items, {}, std.sort.asc(u32));
+        std.mem.sort(u32, columns.items, {}, std.sort.asc(u32));
+        return .{ .rows = rows.items, .columns = columns.items };
+    }
+
+    fn place(grid: Grid, cell: Block) usize {
+        const row = std.mem.findScalar(u32, grid.rows, cell.row).?;
+        return row * grid.columns.len + std.mem.findScalar(u32, grid.columns, cell.column).?;
+    }
+};
 
 /// A code block's text as it reads: its runs' text, each line ending a line feed, and no NUL.
 fn codeText(arena: Allocator, runs: []const Run) Allocator.Error![]const u8 {
@@ -466,6 +622,8 @@ fn longestRun(text: []const u8, c: u8) usize {
 /// Whether two blocks are joined by a line break alone: an item after another block of a list,
 /// where it starts a line no paragraph before it takes in.
 fn tight(a: Block, b: Block) bool {
+    // A table's rows go on to a line that starts no block after a paragraph.
+    if (a.kind == .tableCell) return false;
     if (b.kind != .listItem or a.listDepth == 0 or a.quoteDepth != b.quoteDepth) return false;
     if (b.listDepth <= a.listDepth) return true;
     if (a.kind != .listItem or b.listDepth != a.listDepth + 1) return false;
@@ -559,13 +717,17 @@ fn delimiterFor(pieces: []const Piece, stack: []const Open) u8 {
     return '*';
 }
 
+/// What a text written anew is of: a paragraph or an item, a heading, which is one line, or a
+/// table's cell, one line within pipes.
+pub const Spelling = enum { text, heading, cell };
+
 /// Writes runs as the text of a block anew: with `*` for bold and italic where that reads back
 /// as written, else with `_` for those beside or within a `*`.
-pub fn writeInline(arena: Allocator, runs_in: []const Run, heading: bool) Allocator.Error!Inline {
+pub fn writeInline(arena: Allocator, runs_in: []const Run, spelling: Spelling) Allocator.Error!Inline {
     const runs = try forWriting(arena, runs_in);
-    const plain = try spellInline(arena, runs, heading, false);
-    const read_as = inlines.runs(arena, plain.text, false) catch |err| switch (err) {
-        error.Opaque => return spellInline(arena, runs, heading, true),
+    const plain = try spellInline(arena, runs, spelling, false);
+    const read_as = readInline(arena, plain.text, spelling) catch |err| switch (err) {
+        error.Opaque => return spellInline(arena, runs, spelling, true),
         error.OutOfMemory => return error.OutOfMemory,
     };
     const got = try merged(arena, read_as);
@@ -573,10 +735,14 @@ pub fn writeInline(arena: Allocator, runs_in: []const Run, heading: bool) Alloca
     if (same_runs) for (got, plain.runs) |a, b| {
         same_runs = same_runs and sameStyle(a, b) and std.mem.eql(u8, a.text, b.text);
     };
-    return if (same_runs) plain else spellInline(arena, runs, heading, true);
+    return if (same_runs) plain else spellInline(arena, runs, spelling, true);
 }
 
-fn spellInline(arena: Allocator, runs: []const Run, heading: bool, alternate: bool) Allocator.Error!Inline {
+fn readInline(arena: Allocator, text: []const u8, spelling: Spelling) inlines.Error![]const Run {
+    return inlines.runs(arena, if (spelling == .cell) try tables.cellInline(arena, text) else text, false);
+}
+
+fn spellInline(arena: Allocator, runs: []const Run, spelling: Spelling, alternate: bool) Allocator.Error!Inline {
     var pieces: std.ArrayList(Piece) = .empty;
     var expected: std.ArrayList(Run) = .empty;
     var stack: std.ArrayList(Open) = .empty;
@@ -642,7 +808,8 @@ fn spellInline(arena: Allocator, runs: []const Run, heading: bool, alternate: bo
         try pieces.append(arena, .{ .text = .{ .raw = trailing } });
         try appendRun(arena, &expected, .{ .text = trailing });
     }
-    return .{ .text = try render(arena, pieces.items, heading), .runs = expected.items };
+    const text = try render(arena, pieces.items, spelling);
+    return .{ .text = if (spelling == .cell) try tables.escapePipes(arena, text) else text, .runs = expected.items };
 }
 
 /// Runs as they are written: no empty one, a NUL as U+FFFD, a line break in code as a space, no
@@ -764,7 +931,7 @@ fn charLength(text: []const u8, at: usize) usize {
 }
 
 /// The pieces as text, with the references a delimiter needs beside it to open or close.
-fn render(arena: Allocator, pieces: []Piece, heading: bool) Allocator.Error![]const u8 {
+fn render(arena: Allocator, pieces: []Piece, spelling: Spelling) Allocator.Error![]const u8 {
     const written = try arena.alloc([]const u8, pieces.len);
     while (true) {
         var line_start = true;
@@ -775,7 +942,8 @@ fn render(arena: Allocator, pieces: []Piece, heading: bool) Allocator.Error![]co
                 .blockEnd = i + 1 == pieces.len,
                 .beforeLink = i + 1 < pieces.len and pieces[i + 1] == .open and pieces[i + 1].open.mark == .link,
                 .afterLink = i > 0 and pieces[i - 1] == .open and pieces[i - 1].open.mark == .link,
-                .heading = heading,
+                .heading = spelling == .heading,
+                .cell = spelling == .cell,
             });
             if (out.len > 0) line_start = out.*[out.len - 1] == '\n';
         }
@@ -846,6 +1014,8 @@ const Context = struct {
     /// The text starts a link's: an item's `[\t]` would be a task's marker GitHub may not take.
     afterLink: bool,
     heading: bool,
+    /// The text is a table's cell's, where a line break is `<br>`.
+    cell: bool,
 };
 
 fn renderPiece(arena: Allocator, piece: Piece, context: Context) Allocator.Error![]const u8 {
@@ -917,13 +1087,15 @@ fn renderText(arena: Allocator, out: *std.ArrayList(u8), text: Piece.Text, conte
         const c = raw[i];
         const at = i;
         i += len;
-        defer line_start = c == '\n' and !context.heading;
+        defer line_start = c == '\n' and !context.heading and !context.cell;
         if ((at == 0 and text.encodeFirst) or (last and text.encodeLast)) {
             try reference(arena, out, raw[at .. at + len]);
             continue;
         }
         switch (c) {
-            '\n' => if (context.heading or (at == 0 and context.blockStart) or (last and context.blockEnd)) {
+            '\n' => if (context.cell) {
+                try out.appendSlice(arena, "<br>");
+            } else if (context.heading or (at == 0 and context.blockStart) or (last and context.blockEnd)) {
                 try out.appendSlice(arena, "&#10;");
             } else try out.appendSlice(arena, "\\\n"),
             '\r' => try out.appendSlice(arena, "&#13;"),

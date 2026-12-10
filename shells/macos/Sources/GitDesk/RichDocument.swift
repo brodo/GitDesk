@@ -35,6 +35,11 @@ struct RichBlock: Equatable {
     var marker: gd_ListMarker = GD_ListMarker_bullet
     var number: UInt32 = 0
     var language = ""
+    /// A table's cell's row, column and its column's alignment
+    /// (docs/adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md).
+    var row: UInt32 = 0
+    var column: UInt32 = 0
+    var columnAlign: gd_ColumnAlign = GD_ColumnAlign_none
     /// The block of the text as read that this one is, as the core named it; nil for a block the
     /// person made.
     var readFrom: UInt32?
@@ -45,6 +50,7 @@ struct RichBlock: Equatable {
         list(document.blocks, document.blocks_len).map { block in
             RichBlock(kind: block.kind, level: block.level, listDepth: block.listDepth, quoteDepth: block.quoteDepth,
                       marker: block.marker, number: block.number, language: text(block.language),
+                      row: block.row, column: block.column, columnAlign: block.columnAlign,
                       readFrom: optional(block.has_readFrom, block.readFrom),
                       runs: joined(list(block.runs, block.runs_len).map {
                           RichRun(text: text($0.text), bold: $0.bold != 0, italic: $0.italic != 0,
@@ -102,6 +108,10 @@ final class BlockStyle: NSObject {
     /// know, which are edited as plain text.
     var multiline: Bool { kind == GD_BlockKind_codeBlock || kind == GD_BlockKind_opaque }
 
+    /// A cell of a table's header row. Until a table is drawn as a grid, each cell is a paragraph
+    /// of its own, those of a row without space between them and the header's bold.
+    var headerCell: Bool { kind == GD_BlockKind_tableCell && shape.row == 0 }
+
     /// This block changed by `change`, read from the same block.
     func with(_ change: (inout RichBlock) -> Void) -> BlockStyle {
         var shape = shape
@@ -118,7 +128,7 @@ final class BlockStyle: NSObject {
             case GD_BlockKind_listItem:
                 if shape.marker == GD_ListMarker_taskDone { shape.marker = GD_ListMarker_task }
                 if shape.marker == GD_ListMarker_number { shape.number += 1 }
-            case GD_BlockKind_heading, GD_BlockKind_rule:
+            case GD_BlockKind_heading, GD_BlockKind_rule, GD_BlockKind_tableCell:
                 shape = RichBlock(kind: GD_BlockKind_paragraph, listDepth: shape.listDepth,
                                   quoteDepth: shape.quoteDepth)
             default: break
@@ -345,7 +355,7 @@ enum RichText {
     static func font(_ style: BlockStyle, bold: Bool, italic: Bool, code: Bool) -> NSFont {
         let heading = style.kind == GD_BlockKind_heading
         let size = heading ? headingSize(style.shape.level) : style.multiline ? bodySize - 1 : bodySize
-        let weight: NSFont.Weight = heading || bold ? .bold : .regular
+        let weight: NSFont.Weight = heading || bold || style.headerCell ? .bold : .regular
         var font = style.multiline || code ? NSFont.monospacedSystemFont(ofSize: style.multiline ? size : size - 1,
                                                                          weight: weight == .bold ? .semibold : weight)
             : NSFont.systemFont(ofSize: size, weight: weight)
@@ -364,7 +374,8 @@ enum RichText {
         paragraph.headIndent = indent
         if style.kind == GD_BlockKind_codeBlock { paragraph.tailIndent = -codeInset }
         let listed = { (block: BlockStyle) in block.shape.listDepth > 0 }
-        if let next, next === style {
+        if let next, next === style || style.kind == GD_BlockKind_tableCell && next.kind == GD_BlockKind_tableCell
+            && next.shape.row == style.shape.row && next.shape.column > 0 {
             paragraph.paragraphSpacing = 0
         } else if let next, listed(style), listed(next) {
             paragraph.paragraphSpacing = 3

@@ -561,10 +561,11 @@ from the calls the simulator hands it.
   name of who the user is, the name of a branch or a tag the user makes and the description of a
   new repository are now and then of one character. The document of an issue's text, its
   description, its comment and New Issue's description, is of one to three blocks of any kind,
-  opaque ones among them, at most two lists or quotes deep, some naming a block read, of runs of
-  plain words, of marks, of a trigger of the completion, of a table's row or of none, now and
-  then with a link
-  ([ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md)).
+  opaque ones and a table's cells among them, at most two lists or quotes deep, some naming a
+  block read, a cell in the header's row and column, the next or one further, of runs of plain
+  words, of marks, of a trigger of the completion, of a table's row or of none, now and then with
+  a link ([ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md),
+  [ADR 0304](adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)).
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: a file is included in the next commit only while it is a change, a diff is
   expanded only while the diff of a file is shown, conflicted files exist only while the status

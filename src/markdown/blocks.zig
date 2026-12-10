@@ -25,6 +25,8 @@ pub const Line = struct {
     text: []const u8,
     /// Its place among the text's lines.
     index: u32,
+    /// Whether it continues a paragraph without the marks of the containers the paragraph is in.
+    lazy: bool = false,
 };
 
 pub const Node = struct {
@@ -384,6 +386,8 @@ const Parser = struct {
             p.n(p.tip).kind == .paragraph)
         {
             try p.addLine(p.tip);
+            const lines = p.n(p.tip).lines.items;
+            lines[lines.len - 1].lazy = true;
             return;
         }
         p.closeBelow(container);
