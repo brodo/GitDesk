@@ -243,6 +243,17 @@ func optional<T>(_ has: UInt8, _ value: T) -> T? {
     has != 0 ? value : nil
 }
 
+/// The Markdown a plain text view shows of a document a form holds: the text of the one opaque
+/// block the view reported (`Core.edit(_:document:_:)`), or empty for no block; nil for a document
+/// the core read from Markdown, whose text is the model's
+/// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+func plainText(_ document: gd_Document) -> String? {
+    let blocks = list(document.blocks, document.blocks_len)
+    guard let block = blocks.first else { return "" }
+    guard blocks.count == 1, block.kind == GD_BlockKind_opaque, block.has_readFrom == 0 else { return nil }
+    return list(block.runs, block.runs_len).map { text($0.text) }.joined()
+}
+
 /// The items of a C array; the pointer is not read when the count is 0.
 func list<T>(_ pointer: UnsafePointer<T>?, _ count: Int) -> UnsafeBufferPointer<T> {
     guard count != 0, let pointer else { return UnsafeBufferPointer(start: nil, count: 0) }

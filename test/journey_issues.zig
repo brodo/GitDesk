@@ -593,7 +593,14 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
     // A new label has no comma; a milestone is an open one; a parent is no closed issue.
     j.edit(.{ .NewIssueDialog = .{
         .title = "  Rows show their labels ",
-        .description = "As tokens.",
+        .description = .{ .blocks = &.{
+            .{ .kind = .heading, .level = 2, .runs = &.{.{ .text = "How" }} },
+            .{ .kind = .paragraph, .runs = &.{
+                .{ .text = "As " },
+                .{ .text = "tokens", .bold = true },
+                .{ .text = "." },
+            } },
+        } },
         .newLabels = &.{"a,b"},
         .milestone = old_id,
         .parent = closed_id,
@@ -620,7 +627,8 @@ test "New Issue opens a sheet whose title is needed, and the issue it writes is 
     j.send(.@"dialog.submit", {});
     const request = (try j.request(.@"Op.CreateIssue")).request.@"Op.CreateIssue";
     try expectEqualStrings("Rows show their labels", request.title);
-    try expectEqualStrings("As tokens.", request.description);
+    // The description is written as Markdown, in the editor's spelling.
+    try expectEqualStrings("## How\n\nAs **tokens**.", request.description);
     try expectEqualDeep(@as([]const []const u8, &.{ "design", "ui" }), request.labels);
     try expectEqualStrings(next_id, request.milestone.?);
     try expectEqualStrings(parent_id, request.parent.?);
@@ -843,8 +851,12 @@ test "the title and the description are edited in place, and the title is needed
 
     // The description, which Cancel ends unwritten; another issue selected ends an edit too.
     j.send(.@"issue.text.edit", .{ .issueText = .description });
-    try expectEqualStrings("Each row is an issue.", (try j.form(.IssueForm)).fields.description.?);
-    j.edit(.{ .IssueForm = .{ .description = "Rows." } });
+    const read = (try j.form(.IssueForm)).fields.description.?.blocks;
+    try expectEqual(1, read.len);
+    try expectEqual(.paragraph, read[0].kind);
+    try expectEqual(0, read[0].readFrom.?);
+    try expectEqualStrings("Each row is an issue.", read[0].runs[0].text);
+    j.edit(.{ .IssueForm = .{ .description = j.plain("Rows.") } });
     j.send(.@"issue.text.cancel", .{ .issueText = .description });
     try expect(!(try issues(j)).issue.?.editingDescription);
     try expectEqual(null, (try j.form(.IssueForm)).fields.description);
@@ -857,7 +869,7 @@ test "the title and the description are edited in place, and the title is needed
     j.send(.@"issue.text.save", .{ .issueText = .description });
     try expectEqual(0, j.unresolved());
     j.send(.@"issue.text.edit", .{ .issueText = .description });
-    j.edit(.{ .IssueForm = .{ .description = "Under its parent." } });
+    j.edit(.{ .IssueForm = .{ .description = j.plain("Under its parent.") } });
     j.send(.@"issue.text.save", .{ .issueText = .description });
     try expectEqualStrings("Under its parent.", (try change(j)).description.text);
 }
@@ -941,7 +953,7 @@ test "a description another edited since it was read is not written over, and th
     j.send(.@"app.activated", {});
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = theirs });
-    j.edit(.{ .IssueForm = .{ .description = "Mine." } });
+    j.edit(.{ .IssueForm = .{ .description = j.plain("Mine.") } });
     j.send(.@"issue.text.save", .{ .issueText = .description });
     try expectEqual(1, (try change(j)).description.edits);
     try j.fail(.@"Op.EditIssue", .{ .name = .@"Issue.Changed", .cause = "the issue changed since it was read" });
@@ -956,7 +968,7 @@ test "a description another edited since it was read is not written over, and th
     try expect(detail.editingDescription);
     try expectEqualStrings("Theirs.", detail.description);
     try expectEqualStrings(gitdesk_texts.description_changed, detail.descriptionChanged.?);
-    try expectEqualStrings("Mine.", (try j.form(.IssueForm)).fields.description.?);
+    try expectEqualStrings("Mine.", (try j.form(.IssueForm)).fields.description.?.blocks[0].runs[0].text);
     // Saved again, it writes mine over theirs, which the person has seen.
     j.send(.@"issue.text.save", .{ .issueText = .description });
     try expectEqual(2, (try change(j)).description.edits);
@@ -972,16 +984,114 @@ test "a description another edited since it was read is not written over, and th
     try expectEqualDeep(@as([]const []const u8, &.{"bug"}), (try change(j)).labels.add);
 }
 
+/// The issues of `example`, the parent's description `text`, edited `edits` times.
+fn describedAs(issues_of: *[example.issues.len]t.Issue, text: []const u8, edits: u32) t.Issues {
+    issues_of.* = example.issues[0..].*;
+    issues_of[0].description = text;
+    issues_of[0].descriptionEdits = edits;
+    return .{
+        .issues = issues_of,
+        .milestones = example.milestones,
+        .labels = example.labels,
+        .workflowStates = example.workflowStates,
+    };
+}
+
+test "a description is edited as a document: a block edited is written anew, the others as they were" {
+    const as_read = "First _one_.\n\n* a\n* b\n\nLast _one_.\n";
+    var issues_of: [example.issues.len]t.Issue = undefined;
+    const j = try shownWith(describedAs(&issues_of, as_read, 0));
+    defer j.destroy();
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    // The model has the Markdown and its document.
+    const detail = (try issues(j)).issue.?;
+    try expectEqualStrings(as_read, detail.description);
+    try expectEqual(4, detail.document.blocks.len);
+    try expectEqual(.listItem, detail.document.blocks[1].kind);
+
+    // Begun, the form holds the document read, each block naming its place.
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    const read = (try j.form(.IssueForm)).fields.description.?.blocks;
+    try expectEqual(4, read.len);
+    for (read, 0..) |block, i| try expectEqual(i, block.readFrom.?);
+    // Cancelled, nothing is written, and the form holds nothing.
+    j.edit(.{ .IssueForm = .{ .description = j.plain("Gone.") } });
+    j.send(.@"issue.text.cancel", .{ .issueText = .description });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.form(.IssueForm)).fields.description);
+
+    // The first paragraph edited: it alone is written anew, in the editor's spelling.
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    const a = j.arena.allocator();
+    const blocks = try a.dupe(t.Block, (try j.form(.IssueForm)).fields.description.?.blocks);
+    blocks[0].runs = &.{ .{ .text = "First " }, .{ .text = "two", .italic = true }, .{ .text = "." } };
+    j.edit(.{ .IssueForm = .{ .description = .{ .blocks = blocks } } });
+    j.send(.@"issue.text.save", .{ .issueText = .description });
+    try expectEqualStrings("First *two*.\n\n* a\n* b\n\nLast _one_.\n", (try change(j)).description.text);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = example });
+    try expectEqual(0, j.unresolved());
+}
+
+test "a description begun and not edited takes the text another wrote since" {
+    var once: [example.issues.len]t.Issue = undefined;
+    const j = try shownWith(describedAs(&once, "Mine.", 1));
+    defer j.destroy();
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    // Another writes it meanwhile; a save of the document as read fails, as it expects the text
+    // as it was begun.
+    var twice: [example.issues.len]t.Issue = undefined;
+    const theirs = describedAs(&twice, "Theirs.", 2);
+    j.send(.@"issue.text.save", .{ .issueText = .description });
+    try expectEqualStrings("Mine.", (try change(j)).description.text);
+    try j.fail(.@"Op.EditIssue", .{ .name = .@"Issue.Changed", .cause = "the issue changed since it was read" });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = theirs });
+    j.send(.@"dialog.cancel", {});
+    // Nothing was typed: the field takes theirs, which a save writes as it is.
+    try expectEqualStrings(gitdesk_texts.description_changed, (try issues(j)).issue.?.descriptionChanged.?);
+    const now = (try j.form(.IssueForm)).fields.description.?.blocks;
+    try expectEqualStrings("Theirs.", now[0].runs[0].text);
+    j.send(.@"issue.text.save", .{ .issueText = .description });
+    try expectEqual(2, (try change(j)).description.edits);
+    try expectEqualStrings("Theirs.", (try change(j)).description.text);
+}
+
+test "a comment of known blocks is written as Markdown in the editor's spelling" {
+    const j = try selected(blocker_id);
+    defer j.destroy();
+    j.edit(.{ .IssueForm = .{ .comment = .{ .blocks = &.{
+        .{ .kind = .paragraph, .runs = &.{
+            .{ .text = "Seen " },
+            .{ .text = "here", .bold = true },
+            .{ .text = ":" },
+        } },
+        .{ .kind = .listItem, .listDepth = 1, .runs = &.{.{ .text = "one" }} },
+        .{ .kind = .listItem, .listDepth = 1, .runs = &.{.{ .text = "two", .code = true }} },
+    } } } });
+    try expect(try j.can(.@"issue.comment"));
+    j.send(.@"issue.comment", {});
+    try expectEqualStrings("Seen **here**:\n\n- one\n- `two`", (try changeOf(j, .@"Op.CommentOnIssue")).comment);
+}
+
 test "Comment writes the comment typed, which is needed, and the field is empty again" {
     const j = try selected(blocker_id);
     defer j.destroy();
     // An empty field says nothing, and Comment is not offered.
     try expect(!(try j.can(.@"issue.comment")));
     try expectEqual(null, (try j.form(.IssueForm)).fields.comment);
-    j.edit(.{ .IssueForm = .{ .comment = "  " } });
+    j.edit(.{ .IssueForm = .{ .comment = j.plain("  ") } });
     try expectEqualStrings("Required", (try j.form(.IssueForm)).errors.comment.?);
     try expect(!(try j.can(.@"issue.comment")));
-    j.edit(.{ .IssueForm = .{ .comment = " Seen here too.\n" } });
+    // A document of no block, and of an empty paragraph, is as empty.
+    j.edit(.{ .IssueForm = .{ .comment = .{} } });
+    try expectEqualStrings("Required", (try j.form(.IssueForm)).errors.comment.?);
+    j.edit(.{ .IssueForm = .{ .comment = .{ .blocks = &.{.{ .kind = .paragraph }} } } });
+    try expectEqualStrings("Required", (try j.form(.IssueForm)).errors.comment.?);
+    try expect(!(try j.can(.@"issue.comment")));
+    j.edit(.{ .IssueForm = .{ .comment = j.plain(" Seen here too.\n") } });
     try expect(try j.can(.@"issue.comment"));
     j.send(.@"issue.comment", {});
     try expectEqualStrings("Seen here too.", (try changeOf(j, .@"Op.CommentOnIssue")).comment);
@@ -1003,13 +1113,13 @@ test "Comment writes the comment typed, which is needed, and the field is empty 
     try expect(!(try j.can(.@"issue.comment")));
 
     // A comment that fails stays in its field; one typed for another issue goes with it.
-    j.edit(.{ .IssueForm = .{ .comment = "Again." } });
+    j.edit(.{ .IssueForm = .{ .comment = j.plain("Again.") } });
     j.send(.@"issue.comment", {});
     try j.fail(.@"Op.CommentOnIssue", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
     try j.answer(.@"Op.CommentOnIssue", .{ .@"Git.Issues" = example });
     try expectEqualStrings("Couldn't Comment", (try j.modelOf(.ErrorDialog)).title);
     j.send(.@"dialog.cancel", {});
-    try expectEqualStrings("Again.", (try j.form(.IssueForm)).fields.comment.?);
+    try expectEqualStrings("Again.", (try j.form(.IssueForm)).fields.comment.?.blocks[0].runs[0].text);
     j.send(.@"issue.select", .{ .issue = parent_id });
     try expectEqual(null, (try j.form(.IssueForm)).fields.comment);
 }

@@ -560,6 +560,27 @@ extension Core {
         CText.lend { text in _ = edit(core, window, revision, text(value)) }
     }
 
+    /// An edit of a field of `form` that is a document, an issue's text, from a plain text view
+    /// with `edit`: the Markdown typed as one opaque block, which the core writes as its text, or
+    /// no block where nothing is typed (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+    func edit(_ form: gd_form_id, document value: String,
+              _ edit: (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Document>?) -> UInt64) {
+        guard case let (window, revision)? = shown else { return }
+        edits[form.rawValue, default: 0] += 1
+        CText.lend { text in
+            var run = gd_Run(text: text(value), bold: 0, italic: 0, strike: 0, code: 0, link: text(""))
+            withUnsafePointer(to: &run) { runs in
+                var block = gd_Block(kind: GD_BlockKind_opaque, level: 0, listDepth: 0, quoteDepth: 0,
+                                     marker: GD_ListMarker_bullet, number: 0, language: text(""), has_readFrom: 0,
+                                     readFrom: 0, runs: runs, runs_len: 1)
+                withUnsafePointer(to: &block) { blocks in
+                    var document = gd_Document(blocks: blocks, blocks_len: value.isEmpty ? 0 : 1)
+                    _ = edit(core, window, revision, &document)
+                }
+            }
+        }
+    }
+
     /// An edit of a secret field of `form`, a password or a passphrase, with `edit`. The core is
     /// handed a C copy of the field's text, which is overwritten once the core has taken it: the
     /// shell keeps the secret nowhere but in the field (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).

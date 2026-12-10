@@ -12,6 +12,7 @@ const texts = @import("texts.zig");
 const forms = @import("forms.zig");
 const fuzzy = @import("fuzzy.zig");
 const links = @import("links.zig");
+const markdown = @import("gitdesk_markdown");
 const Held = @import("held.zig").Held;
 const M = core.M;
 const t = core.t;
@@ -43,6 +44,10 @@ pub const IssuesArea = struct {
     /// which the detail shows it as it is now and this counts its edits then.
     description_edits: u32 = 0,
     description_changed: bool = false,
+    /// While the description is edited: its text as the form's document was read from, which
+    /// the blocks of the document name by `readFrom` and a write of it compares with
+    /// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+    description_read: Held([]const u8) = .{},
     /// The commits read as related to the issue selected, as it was selected or the area was
     /// shown last; those of another issue are shown of none.
     commits: Held(Related) = .{},
@@ -55,6 +60,7 @@ pub const IssuesArea = struct {
         area.selected.clear();
         area.editing = .empty;
         area.description_changed = false;
+        area.description_read.clear();
         area.commits.clear();
     }
 };
@@ -270,32 +276,41 @@ pub fn textEditable(app: *const Window, _: Rt.Call(.@"Op.EditIssueText")) Rt.Pre
 }
 
 /// The title or the description of the issue selected is edited, the form holding it as it is,
-/// or the edit ends unwritten, as `action` says.
+/// the description as the document read from it, or the edit ends unwritten, as `action` says.
 pub fn editIssueText(app: *Window, action: M.CallAction(.@"Op.EditIssueText")) void {
     switch (action) {
         .@"issue.text.edit" => |choice| {
             // `prepare` refused a call with no issue selected, in the same message.
             const issue = selectedIssue(app).?;
             app.issues_area.editing.insert(choice.issueText);
-            var fields: t.IssueFields = .{};
             switch (choice.issueText) {
-                .title => fields.title = issue.title,
+                .title => app.forms.edit(.IssueForm, .{ .title = issue.title }),
                 .description => {
-                    fields.description = issue.description;
                     app.issues_area.description_edits = issue.descriptionEdits;
                     app.issues_area.description_changed = false;
+                    readDescription(app, issue.description);
                 },
             }
-            app.forms.edit(.IssueForm, fields);
         },
         .@"issue.text.cancel" => |choice| endIssueEdit(app, choice.issueText),
     }
 }
 
+/// The form's description is the document read from `text`, which a write compares with.
+fn readDescription(app: *Window, text: []const u8) void {
+    app.issues_area.description_read.set(app.gpa, text);
+    const document = must(markdown.read(app.gpa, text));
+    defer markdown.free(app.gpa, document);
+    app.forms.edit(.IssueForm, .{ .description = document });
+}
+
 /// The edit of `text` ends: its field of the form holds nothing again.
 pub fn endIssueEdit(app: *Window, text: t.IssueText) void {
     app.issues_area.editing.remove(text);
-    if (text == .description) app.issues_area.description_changed = false;
+    if (text == .description) {
+        app.issues_area.description_changed = false;
+        app.issues_area.description_read.clear();
+    }
     var values = app.forms.get(.IssueForm) orelse return;
     switch (text) {
         .title => values.title = null,
@@ -338,7 +353,7 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
                     break :title .{ .title = forms.trimmed(values.title) };
                 },
                 .description => .{ .description = .{
-                    .text = values.description orelse "",
+                    .text = written(a, values.description, app.issues_area.description_read.get() orelse ""),
                     .edits = app.issues_area.description_edits,
                 } },
             };
@@ -385,14 +400,21 @@ pub fn issueEdit(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.EditIssue
     return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = change }) };
 }
 
-/// The request of `Op.CommentOnIssue`: the comment the form holds, without the white space around
-/// it, on the issue selected. The form needs a comment to be valid, which `prepare` checked.
+/// The request of `Op.CommentOnIssue`: the comment the form holds, written as Markdown, without the
+/// white space around it, on the issue selected. The form needs a comment to be valid, which
+/// `prepare` checked.
 pub fn commentRequest(a: Allocator, app: *const Window) Rt.Prepared(.@"Op.CommentOnIssue") {
     const op = .@"Op.CommentOnIssue";
     const issue = selectedIssue(app) orelse return invalid(op, "no issue is selected");
     const values = app.forms.get(.IssueForm) orelse t.IssueFields{};
-    const text = forms.trimmed(values.comment);
+    const text = forms.trimmed(written(a, values.comment, ""));
     return .{ .request = uim.typed.clone(a, t.IssueEdit{ .issue = issue.id, .change = .{ .comment = text } }) };
+}
+
+/// `document` written as Markdown, in `a`: each block as `as_read` has it where it is as it was
+/// read from there, the others anew (`markdown.write`); empty for none.
+fn written(a: Allocator, document: ?t.Document, as_read: []const u8) []const u8 {
+    return must(markdown.write(a, document orelse return "", as_read));
 }
 
 /// The request of `Op.CloseIssue` and `Op.ReopenIssue`: the issue selected, in the state `to`,
@@ -467,13 +489,19 @@ fn additions(a: Allocator, had: []const []const u8, wanted: []const []const u8) 
 }
 
 /// A write of the description failed as it was edited since it was read, and the issues were read
-/// again: the detail shows it as it is now, the field keeps the text typed, and a write of it
-/// expects it as it is now.
+/// again: the detail shows it as it is now, the field keeps the document edited, and a write of it
+/// expects it as it is now. A document with nothing edited, which writes as the text it was read
+/// from, is read again from the description as it is now: there is nothing typed to keep.
 pub fn descriptionReread(app: *Window) void {
     if (!app.issues_area.editing.contains(.description)) return;
     const issue = selectedIssue(app) orelse return;
     app.issues_area.description_edits = issue.descriptionEdits;
     app.issues_area.description_changed = true;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const was = app.issues_area.description_read.get() orelse "";
+    const values = app.forms.get(.IssueForm) orelse return;
+    if (eql(written(arena.allocator(), values.description, was), was)) readDescription(app, issue.description);
 }
 
 /// A call of `Op.EditIssue` is done: the text it wrote is edited no more.
@@ -529,7 +557,7 @@ pub fn newIssue(a: Allocator, app: *const Window) t.NewIssue {
     for (v.blockedBy orelse &.{}) |id| must(blockers.put(a, forms.trimmed(id), {}));
     return uim.typed.clone(a, t.NewIssue{
         .title = forms.trimmed(v.title),
-        .description = v.description orelse "",
+        .description = written(a, v.description, ""),
         .labels = labels.keys(),
         .milestone = forms.idOf(v.milestone),
         .parent = forms.idOf(v.parent),
@@ -894,6 +922,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .author = comment.author.name,
         .date = texts.when(a, comment.author, app.shared.now),
         .text = comment.text,
+        .document = must(markdown.read(a, comment.text)),
     };
     const milestone: ?[]const u8 = if (issue.milestone) |id| for (read.milestones) |m| {
         if (eql(m.id, id)) break m.name;
@@ -913,6 +942,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .blockedBy = blocked_by.items,
         .blocks = blocks.items,
         .description = issue.description,
+        .document = must(markdown.read(a, issue.description)),
         .comments = comments,
         .commits = relatedCommits(a, app, issue),
         .editingTitle = app.issues_area.editing.contains(.title),

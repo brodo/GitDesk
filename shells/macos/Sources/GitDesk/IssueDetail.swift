@@ -112,7 +112,7 @@ final class IssueDetailView {
                              spacing: 6)
 
         descriptionText = FormTextView(placeholder: "", identifier: "issue.description.field", bezeled: true) {
-            core.edit(form, $0, gd_edit_IssueForm_description)
+            core.edit(form, document: $0, gd_edit_IssueForm_description)
         }
         descriptionText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_description)))
         saveDescription = ActionButton(GD_TEXT_save, identifier: "issue.description.save",
@@ -148,7 +148,7 @@ final class IssueDetailView {
 
         commentText = FormTextView(placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_comment)),
                                    identifier: "issue.comment.field", bezeled: true) {
-            core.edit(form, $0, gd_edit_IssueForm_comment)
+            core.edit(form, document: $0, gd_edit_IssueForm_comment)
         }
         commentText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_comment)))
         comment = ActionButton(GD_TEXT_comment, identifier: "issue.comment", stands: GD_ACTION_issue_comment) {
@@ -343,8 +343,10 @@ final class IssueDetailView {
         if let form = shown.form, let fields = gd_form_IssueForm(shown.window)?.pointee {
             let current = core.includesEdits(form)
             titleField.show(optional(fields.has_title, fields.title) ?? "", current: current)
-            descriptionText.show(optional(fields.has_description, fields.description) ?? "", current: current)
-            commentText.show(optional(fields.has_comment, fields.comment) ?? "", current: current)
+            // The description as the core read it is the model's Markdown.
+            let description = optional(fields.has_description, fields.description).map { plainText($0) }
+            descriptionText.show((description ?? "") ?? details.description, current: current)
+            commentText.show(optional(fields.has_comment, fields.comment).flatMap(plainText) ?? "", current: current)
         }
         let error = text(gd_IssueForm_error(shown.formEntry, GD_IssueForm_title))
         titleError.stringValue = error

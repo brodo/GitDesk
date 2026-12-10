@@ -7,7 +7,8 @@
 //! person is mentioned in an issue's text, whose `@login` git-native-issuez mirrors, and not in a
 //! commit's message, where GitHub Desktop's commit form lists people too. The commit form lists
 //! the closing words Tower completes, "Closes #", before the issues after a `#` that starts one. The
-//! shell reports the text of the field before its caret; the core lists what completes the word at
+//! shell reports the text of the field before its caret, of an issue's text, a document, the text
+//! before it within its block; the core lists what completes the word at
 //! its end, the closest first, as `fuzzy` ranks it, and what each row inserts in place of the word,
 //! its trigger with it. The functions of the window are the window's (`core.Window`), which names
 //! each.
@@ -101,13 +102,13 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
     if (completing.form != form) return null;
     const at = completing.at;
     const values = app.forms.get(form) orelse return null;
-    const held: ?[]const u8 = switch (at.completionField) {
+    const holds = switch (at.completionField) {
         inline else => |field| if (@hasField(M.FieldsOf(form), @tagName(field)))
-            @field(values, @tagName(field))
+            holdsBefore(@field(values, @tagName(field)), at.beforeCaret)
         else
             return null,
     };
-    if (!std.mem.startsWith(u8, held orelse "", at.beforeCaret)) return null;
+    if (!holds) return null;
     const word = wordAt(at.beforeCaret) orelse return null;
     if (!takes(form, word.kind)) return null;
     const items = switch (word.kind) {
@@ -124,6 +125,29 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
     };
     if (items.len == 0) return null;
     return .{ .completionField = at.completionField, .word = word.whole, .items = items };
+}
+
+/// Whether a field still holds what the shell reported before the caret: a text starts with it,
+/// and of a document, whose shell reports the text before the caret within its block, a block's
+/// text does (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+fn holdsBefore(field: anytype, before: []const u8) bool {
+    if (@TypeOf(field) == ?[]const u8) return std.mem.startsWith(u8, field orelse "", before);
+    const document: t.Document = field orelse .{};
+    if (document.blocks.len == 0) return before.len == 0;
+    for (document.blocks) |block| if (startsWith(block.runs, before)) return true;
+    return false;
+}
+
+/// Whether the text of `runs`, one after another, starts with `before`.
+fn startsWith(runs: []const t.Run, before: []const u8) bool {
+    var rest = before;
+    for (runs) |run| {
+        const n = @min(run.text.len, rest.len);
+        if (!std.mem.eql(u8, run.text[0..n], rest[0..n])) return false;
+        rest = rest[n..];
+        if (rest.len == 0) return true;
+    }
+    return rest.len == 0;
 }
 
 /// A row and how close it is to what was typed.

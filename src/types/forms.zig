@@ -5,6 +5,7 @@ const std = @import("std");
 const uim = @import("uim");
 const settings = @import("settings.zig");
 const ProgramChoice = settings.ProgramChoice;
+const Document = @import("documents.zig").Document;
 
 // The fields of the forms. A form opens with the `initial` of its type, or with every field
 // null (`uim.FormStore`). The fields type of a dialog's form labels each field (ADR 0076), and
@@ -247,10 +248,11 @@ pub const AliasFields = struct {
 /// label; a new one is its name. The milestone, the parent and the issues that block it are their
 /// ids; an empty milestone or parent is none. `parentSearch` and `blockedBySearch` are what is
 /// typed in the search fields that find a parent and a blocker (`NewIssueModel.parentPicker`,
-/// `blockerPicker`).
+/// `blockerPicker`). The description is a document, which Create Issue writes as Markdown
+/// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
 pub const NewIssueFields = struct {
     title: ?[]const u8 = null,
-    description: ?[]const u8 = null,
+    description: ?Document = null,
     labels: ?[]const u32 = null,
     newLabels: ?[]const []const u8 = null,
     milestone: ?[]const u8 = null,
@@ -261,7 +263,7 @@ pub const NewIssueFields = struct {
 
     pub const initial: NewIssueFields = .{
         .title = "",
-        .description = "",
+        .description = .{},
         .labels = &.{},
         .newLabels = &.{},
         .milestone = "",
@@ -302,10 +304,17 @@ const search_issue_placeholder = "Search by title or ID";
 /// (docs/adr/0286-issues-are-an-area-of-the-window.md). `parentSearch` and `blockedBySearch` are
 /// what is typed in the search fields that find its parent and its blockers
 /// (`IssueDetails.parentPicker`, `blockerPicker`); another issue selected empties them.
+///
+/// The description and the comment are documents
+/// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md): the description as it is
+/// read when its edit begins, each block naming the block it was read from (`Block.readFrom`),
+/// which a shell gives back with the block it reports; Save and Comment write what the form holds
+/// as Markdown, a block as read as its source. A shell that edits Markdown as plain text reports a
+/// document of one opaque block, written as its text.
 pub const IssueFields = struct {
     title: ?[]const u8 = null,
-    description: ?[]const u8 = null,
-    comment: ?[]const u8 = null,
+    description: ?Document = null,
+    comment: ?Document = null,
     parentSearch: ?[]const u8 = null,
     blockedBySearch: ?[]const u8 = null,
 

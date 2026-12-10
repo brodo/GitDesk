@@ -200,8 +200,8 @@ fn listedInDetail(j: *Journey) !?t.Completion {
 /// A field of the detail edited to `text`, and the caret reported after `before`.
 fn typeInDetail(j: *Journey, field: t.CompletionField, text: []const u8, before: []const u8) void {
     switch (field) {
-        .comment => j.edit(.{ .IssueForm = .{ .comment = text } }),
-        .description => j.edit(.{ .IssueForm = .{ .description = text } }),
+        .comment => j.edit(.{ .IssueForm = .{ .comment = j.plain(text) } }),
+        .description => j.edit(.{ .IssueForm = .{ .description = j.plain(text) } }),
         .summary => unreachable,
     }
     j.send(.@"issue.complete", .{ .completionField = field, .beforeCaret = before });
@@ -236,7 +236,7 @@ test "an issue's comment completes an issue after `#` and a commit after `c:`, a
     typeInDetail(j, .comment, "See \\", "See \\");
     try expectEqual(null, try listedInDetail(j));
     // A field the detail has not completes nothing.
-    j.edit(.{ .IssueForm = .{ .comment = "See #" } });
+    j.edit(.{ .IssueForm = .{ .comment = j.plain("See #") } });
     j.send(.@"issue.complete", .{ .completionField = .summary, .beforeCaret = "See #" });
     try expectEqual(null, try listedInDetail(j));
     // Closed, it stays closed until the next report.
@@ -263,6 +263,15 @@ test "the description edited in an issue's detail completes an issue and a commi
     // No file.
     typeInDetail(j, .description, "See \\no", "See \\no");
     try expectEqual(null, try listedInDetail(j));
+    // Of a document, the text before the caret within its block: an item of a list, in runs.
+    j.edit(.{ .IssueForm = .{ .description = .{ .blocks = &.{
+        .{ .kind = .paragraph, .runs = &.{.{ .text = "Why" }} },
+        .{ .kind = .listItem, .listDepth = 1, .runs = &.{ .{ .text = "Fixes", .bold = true }, .{ .text = " #4" } } },
+    } } } });
+    j.send(.@"issue.complete", .{ .completionField = .description, .beforeCaret = "Fixes #4" });
+    try expectEqualStrings("#40", (try listedInDetail(j)).?.items[0].insert);
+    j.send(.@"issue.complete", .{ .completionField = .description, .beforeCaret = "Why\nFixes #4" });
+    try expectEqual(null, try listedInDetail(j));
     // The edit ended, the field holds nothing: no list.
     typeInDetail(j, .description, "Fixes #", "Fixes #");
     try expectEqual(3, (try listedInDetail(j)).?.items.len);
@@ -278,7 +287,7 @@ fn listedInSheet(j: *Journey) !?t.Completion {
 
 /// The description of New Issue typed up to its caret.
 fn typeInSheet(j: *Journey, text: []const u8) void {
-    j.edit(.{ .NewIssueDialog = .{ .description = text } });
+    j.edit(.{ .NewIssueDialog = .{ .description = j.plain(text) } });
     j.send(.@"issue.new.complete", .{ .completionField = .description, .beforeCaret = text });
 }
 

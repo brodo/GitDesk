@@ -453,7 +453,7 @@ fn check(
         // A comment is needed of Comment, which the field is for alone.
         .IssueForm => {
             if (v.title != null) errors.title = titleError(v.title);
-            errors.comment = required(v.comment);
+            errors.comment = requiredDocument(v.comment);
         },
         .AddWorktreeDialog => {
             errors.name = required(v.name);
@@ -810,6 +810,21 @@ fn emailError(text: ?[]const u8) ?[]const u8 {
 
 /// A secret is required: one of white space is one, as a password may be. A replay hands the
 /// core `"•"` for a secret, so nothing but whether it is empty is read of it (ADR 0249).
+/// A document is blank as a text is: it writes as nothing but white space. Its blocks are each a
+/// paragraph or an opaque block of white space, or it has none: a heading, an item of a list, a
+/// code block and a rule write their marks.
+pub fn blankDocument(document: ?t.Document) bool {
+    for ((document orelse return true).blocks) |block| {
+        if (block.kind != .paragraph and block.kind != .@"opaque") return false;
+        for (block.runs) |run| if (trimmed(run.text).len != 0) return false;
+    }
+    return true;
+}
+
+fn requiredDocument(document: ?t.Document) ?[]const u8 {
+    return if (blankDocument(document)) "Required" else null;
+}
+
 fn requiredSecret(secret: ?uim.Secret) ?[]const u8 {
     const typed = secret orelse return "Required";
     return if (typed.text.len == 0) "Required" else null;

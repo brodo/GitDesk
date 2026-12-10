@@ -213,14 +213,37 @@ enum FormFields {
         func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                    value: KeyPath<Fields, UnsafePointer<CChar>?>, monospaced: Bool = true, height: CGFloat = 112,
                    editable: ((Shown) -> Bool)? = nil, applies: gd_SettingsField? = nil,
-                   completes: (fields: CompletingFields, completionField: gd_CompletionField,
-                               completion: (Shown) -> gd_Completion?, help: (Shown) -> gd_CompletionHelp?)? = nil,
+                   completes: Completes? = nil,
                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
+            return lines(name, field, read: { optional($0[keyPath: has], $0[keyPath: value]) }, monospaced: monospaced,
+                         height: height, editable: editable, applies: applies, completes: completes,
+                         send: { core.edit(id, $0, edit) })
+        }
+
+        /// A text of several lines that is a document, an issue's text, edited as its Markdown in a
+        /// plain text view: it shows the text of the one opaque block it reports, and sends what is
+        /// typed as one (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+        func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>, document: KeyPath<Fields, gd_Document>,
+                   completes: Completes? = nil,
+                   edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<gd_Document>?) -> UInt64) -> Row {
+            let (id, core) = (self.id, self.core)
+            return lines(name, field, read: { optional($0[keyPath: has], $0[keyPath: document]).flatMap(plainText) },
+                         monospaced: false, completes: completes, send: { core.edit(id, document: $0, edit) })
+        }
+
+        /// What a text of several lines completes: its field of `CompletingFields`, the model's
+        /// `completion` under its caret and its `help` of the prefixes it takes.
+        typealias Completes = (fields: CompletingFields, completionField: gd_CompletionField,
+                               completion: (Shown) -> gd_Completion?, help: (Shown) -> gd_CompletionHelp?)
+
+        private func lines(_ name: String, _ field: Field, read: @escaping (Fields) -> String?, monospaced: Bool,
+                           height: CGFloat = 112, editable: ((Shown) -> Bool)? = nil,
+                           applies: gd_SettingsField? = nil, completes: Completes?,
+                           send: @escaping (String) -> Void) -> Row {
+            let core = self.core
             // Drawn as the text fields of the form are, which stand over and under it.
-            let input = FormTextView(placeholder: "", identifier: "field:\(name)", bezeled: true) {
-                core.edit(id, $0, edit)
-            }
+            let input = FormTextView(placeholder: "", identifier: "field:\(name)", bezeled: true, edited: send)
             // A text of the settings applies once it is left (ADR 0260).
             if let setting = applies {
                 input.ended = { core.send(gd_SettingsApply(field: setting), gd_send_settings_apply) }
@@ -232,7 +255,7 @@ enum FormFields {
             if let completes { completes.fields.attach(input, as: completes.completionField) }
             let made = row(name, field, control: input.view, named: input.text, show: { shown, current in
                 let fields = self.fields(shown.window)?.pointee
-                input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
+                input.show(fields.flatMap(read) ?? "", current: current)
                 input.text.isEditable = editable?(shown) ?? true
                 if let completes {
                     completes.fields.show(completes.completion(shown))
@@ -756,8 +779,7 @@ enum FormFields {
             return [
                 f.text("title", GD_NewIssueDialog_title, has: \.has_title, value: \.title,
                        edit: gd_edit_NewIssueDialog_title),
-                f.lines("description", GD_NewIssueDialog_description, has: \.has_description, value: \.description,
-                        monospaced: false,
+                f.lines("description", GD_NewIssueDialog_description, has: \.has_description, document: \.description,
                         completes: (CompletingFields(core: core, complete: gd_send_issue_new_complete,
                                                      close: gd_send_issue_new_completion_close),
                                     GD_CompletionField_description,

@@ -578,6 +578,16 @@ pub const Journey = struct {
         j.collect();
     }
 
+    /// An issue's text as a shell that edits its Markdown as plain text reports it: one opaque
+    /// block of `text`, or no block where it is empty
+    /// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+    pub fn plain(j: *Journey, text: []const u8) t.Document {
+        if (text.len == 0) return .{};
+        const a = j.arena.allocator();
+        const runs = must(a.dupe(t.Run, &.{.{ .text = must(a.dupe(u8, text)) }}));
+        return .{ .blocks = must(a.dupe(t.Block, &.{.{ .kind = .@"opaque", .runs = runs }})) };
+    }
+
     /// Picks a branch in the merge or the rebase dialog: the edit of its field, and the read of
     /// what a merge of it would do that the edit starts, where it starts one, which git can't
     /// say, so that the dialog words what the counts say (`Op.PreviewMerge`, ADR 0298). The read

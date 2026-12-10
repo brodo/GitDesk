@@ -8,6 +8,7 @@ const settings = @import("settings.zig");
 const state = @import("state.zig");
 const issues = @import("issues.zig");
 const IssueState = issues.IssueState;
+const Document = @import("documents.zig").Document;
 const CommitInfo = status.CommitInfo;
 const CommitOrder = status.CommitOrder;
 const ChangeKind = status.ChangeKind;
@@ -846,8 +847,11 @@ pub const IssueCommentItem = struct {
     /// When it was written, as the history words a commit's time as of the model's time: "3 hours
     /// ago", and from seven days on the date in the author's time zone: "2026-11-17 14:03".
     date: []const u8,
-    /// As it was written: Markdown is shown as text.
+    /// As it was written, in Markdown, for a shell that draws it as text.
     text: []const u8,
+    /// `text` read as a document, for a shell that draws it styled
+    /// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+    document: Document = .{},
 };
 
 /// A commit related to the issue selected, as the detail lists it.
@@ -890,8 +894,11 @@ pub const IssueDetails = struct {
     /// The issues that block it, and those it blocks, in the list's order.
     blockedBy: []const IssueLink = &.{},
     blocks: []const IssueLink = &.{},
-    /// The text under its title, as it was written; empty for none.
+    /// The text under its title, as it was written, in Markdown; empty for none.
     description: []const u8 = "",
+    /// `description` read as a document, for a shell that draws it styled
+    /// (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+    document: Document = .{},
     comments: []const IssueCommentItem = &.{},
     /// The commits of the history of the branch checked out related to it: first the one its
     /// `Fixed-By` names, then, newest first, those whose message names it as a link of a commit's
@@ -899,14 +906,16 @@ pub const IssueDetails = struct {
     /// titled `issue_commits`, which it leaves out where there are none; a click on one sends
     /// `issue.commit.select` with its sha, which selects it in the history.
     commits: []const IssueCommitItem = &.{},
-    /// The title and the description are edited in place: the form `IssueForm` holds the text
-    /// typed, `issue.text.save` writes it and `issue.text.cancel` ends the edit.
+    /// The title and the description are edited in place: the form `IssueForm` holds the title
+    /// typed and the description's document, `issue.text.save` writes it and `issue.text.cancel`
+    /// ends the edit.
     editingTitle: bool = false,
     editingDescription: bool = false,
     /// While the description is edited, after a write of it failed as another edited it since it
     /// was read: what the detail says over it, "The description changed since you began…".
-    /// `description` is the text as it is now, and the field keeps the text typed; a save writes
-    /// that over the text shown.
+    /// `description` is the text as it is now, and the field keeps the document edited; a save
+    /// writes that over the text shown. A field whose document is as it was read, nothing in it
+    /// edited, takes the description as it is now.
     descriptionChanged: ?[]const u8 = null,
     /// What its fields offer, each of which writes as it is picked: the open milestones, its own
     /// checked (`issue.milestone`); the issues it can be a sub-issue of, none under it, and none

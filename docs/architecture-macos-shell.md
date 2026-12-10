@@ -223,7 +223,12 @@ Why: [ADR 0045](adr/index.md#0045).
   text is a field with Cancel and Save (`GD_TEXT_save`), `issue.text.cancel` and
   `issue.text.save`, Return saving the title and ⌘Return the description, Escape cancelling, the
   title's error under it, which dims Save, and `descriptionChanged` over the description's field
-  after a warning symbol; the field takes the focus as its edit begins. Labels and Milestone end
+  after a warning symbol; the field takes the focus as its edit begins. The description's field,
+  the comment's and New Issue's description edit the Markdown as plain text: a field shows the
+  text of the one opaque block it reported (`plainText`), the model's `description` while the form
+  holds the document the core read, and sends what is typed as a document of one opaque block,
+  none where it is empty (`Core.edit(_:document:_:)`,
+  [ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md)). Labels and Milestone end
   in a pull-down button of their picks (`PickButton`), the labels of the list's `labels` and the
   detail's `milestones`, those in effect checked, after None (`GD_TEXT_none`) for Milestone; a
   pick sends `issue.labels` with those then checked, `issue.milestone` with the one picked or

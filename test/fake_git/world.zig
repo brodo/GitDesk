@@ -88,6 +88,9 @@ pub const installed_keys = [_]t.SigningKey{
     },
     .{ .key = .{ .format = .ssh, .id = "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAda" }, .name = "ada@laptop" },
 };
+/// The texts of the runs of an issue's text a user could type: none, plain words, marks, a
+/// trigger of the completion, and a table's row, which is opaque.
+const document_texts = [_][]const u8{ "", "Plain words", "*marks* and `code`", "See #a0", "| a |" };
 /// The ids of the programs and of the keys a user could pick, of any kind.
 const program_ids = [_][]const u8{
     gone_editor.id,
@@ -1231,6 +1234,17 @@ pub const World = struct {
         // The description of a new repository: none, one of one character, or more.
         if (place == .form and eql(field, "description") and place.form == .CreateRepositoryDialog)
             return .{ .bytes = &.{ "", "A", "sample" } };
+        // The document of an issue's text (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md):
+        // its blocks of every kind, opaque ones among them, at most two lists or quotes deep, some
+        // naming a block read and some none; its runs of plain text, of marks, of a trigger of the
+        // completion or of what is opaque, with a link now and then.
+        if (place == .form and (place.form == .IssueForm or place.form == .NewIssueDialog)) {
+            if (eql(field, "text")) return .{ .bytes = &document_texts };
+            if (eql(field, "link") or eql(field, "language")) return .{ .bytes = &.{ "", "", "https://example.com" } };
+            if (eql(field, "listDepth") or eql(field, "quoteDepth")) return .{ .int = &.{ 0, 0, 1, 2 } };
+            if (eql(field, "level") or eql(field, "number") or eql(field, "readFrom"))
+                return .{ .int = &.{ 0, 1, 2, 7 } };
+        }
         // The editor or the terminal of the settings: those installed, and one that is gone (ADR 0207).
         if (place == .form and eql(field, "program")) return .{ .bytes = &program_ids };
         // The text of the filter of the changed files: none, a text no path holds, and the start of

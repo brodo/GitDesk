@@ -181,6 +181,22 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   ([ADR 0294](adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md)). The shell sends
   what the tool, the Dock or `open` hands the app as the app's actions `app.openRequest`, the
   tool's URL, and `app.openFolder`, a folder, which the core offers once its start is done.
+- **An issue's text as a document**
+  ([ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md)) crosses as a list of
+  structs with lists does: `gd_Document` with `blocks` and `blocks_len`; `gd_Block` with `kind`
+  (`gd_BlockKind`), `level`, `listDepth`, `quoteDepth`, `marker` (`gd_ListMarker`), `number`,
+  `language`, `has_readFrom` and `readFrom`, `runs` and `runs_len`; and `gd_Run` with `text`,
+  `bold`, `italic`, `strike`, `code` and `link`. A model has it beside the Markdown it was read
+  from: `gd_IssueDetails.document` beside `description`, `gd_IssueCommentItem.document` beside
+  `text`. The form's field is one too: `gd_IssueFields.description` and `comment`,
+  `gd_NewIssueFields.description`, which a shell reads from `gd_form_IssueForm` and
+  `gd_form_NewIssueDialog`, and sends whole with each change, as
+  `gd_edit_IssueForm_description(core, window, revision, const gd_Document *)`; the core copies
+  it. A block the shell got from the form's document keeps its `readFrom`, which the shell sends
+  back with it, edited or not; one the person made has none. A shell that edits the Markdown as
+  plain text sends one block of the kind `GD_BlockKind_opaque` with one run of its text, and none
+  for an empty one. The completion of an issue's text takes `beforeCaret` as the text before the
+  caret within the block it is in.
 - **How a shell's build finds the core.** `zig build` installs the core in its prefix,
   `zig-out` or the folder `-p` names: the static library in its `lib` folder, the header in
   `include` and the askpass helper and the command line tool in `bin`. A shell's build is a step

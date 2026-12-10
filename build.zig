@@ -784,6 +784,7 @@ fn addModules(
         .imports = &.{
             .{ .name = "uim", .module = uim },
             .{ .name = "gitdesk_machine", .module = machine },
+            .{ .name = "gitdesk_markdown", .module = markdown },
             .{ .name = "gitdesk_layers", .module = layers },
         },
     });
