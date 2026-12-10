@@ -29,7 +29,8 @@ extension FormTextView: TextOfLines {
 }
 
 extension RichTextEditor: TextOfLines {
-    var textView: NSTextView { text }
+    /// The text, or the cell of a table of it that has the focus.
+    var textView: NSTextView { focusedCell ?? text }
 }
 
 /// The fields of a view's form that complete a word, by one `CompletionList`: each keystroke in one

@@ -261,6 +261,8 @@ final class UIScript {
     private var closing: (menu: NSMenu?, view: gd_view_id?)?
     /// The drag `dragover` or `cardover` holds over a table or a column, until `dragend` ends it.
     private var held: (() -> Void)?
+    /// The widths and heights of tables, kept by `gridmark` under a name.
+    private var grids: [String: ([CGFloat], [CGFloat])] = [:]
 
     /// The file of the script, which `GITDESK_UI_SCRIPT` names; nil where none drives the app.
     private static let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"]
@@ -352,16 +354,31 @@ final class UIScript {
         commands = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
             .filter { !$0.isEmpty && !$0[0].hasPrefix("#") }
         self.windows = windows
+        // A context menu a view of the shell makes itself, as a cell of a table in a text does.
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { note in
+            // The queue is the main one, where the menu tracks.
+            nonisolated(unsafe) let menu = note.object as? NSMenu
+            MainActor.assumeIsolated {
+                if let menu, menu.supermenu == nil, menu !== NSApp.mainMenu { self.contextMenu = menu }
+            }
+        }
+        center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { note in
+            nonisolated(unsafe) let menu = note.object as? NSMenu
+            MainActor.assumeIsolated { if self.contextMenu === menu { self.contextMenu = nil } }
+        }
     }
 
     /// A menu of the menu bar `menubarmenu` opened in the window, while it is open.
     private var menuBarMenu: NSMenu?
     /// The menu of a pop-up or pull-down button `popupmenu` opened, while it is open.
     private var popupMenu: NSMenu?
+    /// A context menu that is open, which a view made itself.
+    private var contextMenu: NSMenu?
 
     /// The menu that is open, if one is.
     private func menu() -> NSMenu? {
-        menuBarMenu ?? popupMenu ?? CardMenu.opened ?? shell?.openedMenu
+        menuBarMenu ?? popupMenu ?? CardMenu.opened ?? shell?.openedMenu ?? contextMenu
     }
 
     /// The item of `menu` or of a menu under it with the identifier `id`.
@@ -975,6 +992,21 @@ final class UIScript {
             if view.frame.height <= clip.bounds.height {
                 return retry("\(argument) is \(view.frame.height) tall, no taller than \(clip.bounds.height)")
             }
+        case "gridmark", "gridsame":
+            // The widths of a table's columns and the heights of its rows, kept, or the same as kept
+            // under the name `rest`: a table read and then edited doesn't move.
+            guard let grid = find(argument) as? TableGrid, !grid.widths.isEmpty else {
+                return retry("no table \(argument) laid out")
+            }
+            let shown = (grid.widths, grid.heights)
+            if command[0] == "gridmark" {
+                grids[rest] = shown
+            } else if let kept = grids[rest], kept != shown {
+                return retry("\(argument) is \(shown), not \(kept)")
+            }
+        case "tableselected":
+            guard let grid = find(argument) as? TableGrid else { return retry("no table \(argument)") }
+            if !grid.selectedInText { return retry("\(argument) is not selected in its text") }
         case "scrolled":
             // The nearest scroll view around the view that is scrolled along the axis.
             guard let view = find(argument) else { return retry("no view \(argument)") }
@@ -1456,11 +1488,12 @@ final class UIScript {
                      at: points, in: window)
             }
         case "textline":
-            // The line of a text view whose number, from 1, starts `rest`, is the words after it.
+            // The line of a text view whose number, from 1, starts `rest`, is the words after it; a
+            // line broken within a paragraph or a cell is a line.
             let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
             guard let number = parts.first.flatMap({ Int($0) }) else { fail("textline needs a line's number") }
             guard let view = find(argument) as? NSTextView else { return retry("no text \(argument)") }
-            let shownLines = view.string.components(separatedBy: "\n")
+            let shownLines = view.string.components(separatedBy: CharacterSet(charactersIn: "\n\u{2028}"))
             let wanted = parts.count > 1 ? parts[1] : ""
             let line = number >= 1 && number <= shownLines.count ? shownLines[number - 1] : nil
             if line != wanted {
@@ -1469,15 +1502,18 @@ final class UIScript {
         case "textfind", "textafter", "typeat":
             // The first place of a text in a text view, selected or with the caret after it; or a
             // text typed at the caret, as the keyboard types it.
-            guard let view = find(argument) as? NSTextView else { return retry("no text \(argument)") }
+            guard let text = find(argument) as? NSTextView else { return retry("no text \(argument)") }
             let wanted = rest.replacingOccurrences(of: "\\n", with: "\n")
             if command[0] == "typeat" {
-                view.window?.makeFirstResponder(view)
-                view.insertText(wanted, replacementRange: view.selectedRange())
+                text.window?.makeFirstResponder(text)
+                text.insertText(wanted, replacementRange: text.selectedRange())
                 break
             }
-            let found = (view.string as NSString).range(of: wanted)
-            if found.location == NSNotFound { return retry("\(argument) shows no \"\(wanted)\"") }
+            // In the text, else in a cell of a table drawn in it.
+            guard let (view, found) = ([text] + UIScript.cells(of: text)).lazy.compactMap({ view in
+                let found = (view.string as NSString).range(of: wanted)
+                return found.location == NSNotFound ? nil : (view, found)
+            }).first else { return retry("\(argument) shows no \"\(wanted)\"") }
             view.window?.makeFirstResponder(view)
             view.setSelectedRange(command[0] == "textfind" ? found : NSRange(location: NSMaxRange(found), length: 0))
         case "richstyle":
@@ -1727,6 +1763,11 @@ final class UIScript {
             let wanted = words.replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t")
             let copied = NSPasteboard.general.string(forType: .string) ?? ""
             if !copied.contains(wanted) { return retry("the clipboard holds \"\(copied.prefix(80))\"") }
+        case "copytext":
+            // Plain text put on the clipboard, as another app copies it.
+            let words = (rest.isEmpty ? argument : argument + " " + rest).replacingOccurrences(of: "\\n", with: "\n")
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(words, forType: .string)
         case "activate":
             shell?.activated()
         case "handed":

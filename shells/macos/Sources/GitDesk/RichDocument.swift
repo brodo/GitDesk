@@ -108,9 +108,7 @@ final class BlockStyle: NSObject {
     /// know, which are edited as plain text.
     var multiline: Bool { kind == GD_BlockKind_codeBlock || kind == GD_BlockKind_opaque }
 
-    /// A cell of a table's header row. Where the editor shows a table, each cell is a paragraph of
-    /// its own, those of a row without space between them and the header's bold; read, a table is
-    /// a grid (RichTable.swift), whose header's cells are bold too.
+    /// A cell of a table's header row, whose text is bold in its grid (RichTable.swift).
     var headerCell: Bool { kind == GD_BlockKind_tableCell && shape.row == 0 }
 
     /// This block changed by `change`, read from the same block.
@@ -188,34 +186,32 @@ enum RichText {
     }
 
     /// The text of `blocks`, each a paragraph or, a code block's and what the editor doesn't know,
-    /// as many as it has lines, drawn as `restyle` draws it. With `tables`, the cells of each table
-    /// are one paragraph of a `TableAttachment`, which carries the block of its first cell;
-    /// without, each cell is a paragraph of its own.
+    /// as many as it has lines, drawn as `restyle` draws it; the cells of each table one paragraph
+    /// of a `TableAttachment`, which carries the block the table shares.
     @MainActor
-    static func attributed(_ blocks: [RichBlock], tables: Bool = false) -> NSTextStorage {
+    static func attributed(_ blocks: [RichBlock]) -> NSTextStorage {
         let out = NSTextStorage()
-        let pieces = tables ? RichPiece.pieces(blocks) : blocks.map { .block($0) }
+        let pieces = RichPiece.pieces(blocks)
         for (place, shown) in pieces.enumerated() {
-            let block: RichBlock
-            var cells: [RichBlock] = []
-            switch shown {
-            case .block(let one): block = one
-            case .table(let all):
-                block = all[0]
-                cells = all
-            }
-            let style = BlockStyle(block)
+            let style: BlockStyle
             let piece = NSMutableAttributedString()
-            if !cells.isEmpty {
-                piece.append(NSAttributedString(attachment: TableAttachment(RichTableModel(cells))))
-            } else if style.multiline {
-                piece.append(NSAttributedString(string: block.runs.map(\.text).joined()))
-            } else if block.kind == GD_BlockKind_rule {
-                piece.append(NSAttributedString(attachment: RuleAttachment.made()))
-            } else {
-                for run in block.runs {
-                    piece.append(NSAttributedString(string: run.text.replacingOccurrences(of: "\n", with: lineBreak),
-                                                    attributes: styles(of: run)))
+            switch shown {
+            case .table(let cells):
+                let table = TableAttachment(RichTableModel(cells))
+                style = table.style
+                piece.append(NSAttributedString(attachment: table))
+            case .block(let block):
+                style = BlockStyle(block)
+                if style.multiline {
+                    piece.append(NSAttributedString(string: block.runs.map(\.text).joined()))
+                } else if block.kind == GD_BlockKind_rule {
+                    piece.append(NSAttributedString(attachment: RuleAttachment.made()))
+                } else {
+                    for run in block.runs {
+                        piece.append(NSAttributedString(
+                            string: run.text.replacingOccurrences(of: "\n", with: lineBreak),
+                            attributes: styles(of: run)))
+                    }
                 }
             }
             if place < pieces.count - 1 { piece.append(NSAttributedString(string: "\n")) }
@@ -237,8 +233,20 @@ enum RichText {
         return styles
     }
 
+    /// The tables whose characters are within `range` of `text`.
+    @MainActor
+    static func tables(in text: NSAttributedString, _ range: NSRange) -> [TableAttachment] {
+        var out: [TableAttachment] = []
+        text.enumerateAttribute(.attachment, in: range) { value, _, _ in
+            if let table = value as? TableAttachment { out.append(table) }
+        }
+        return out
+    }
+
     /// The blocks `text` holds, with `trailing`, the block of the typing, for its last paragraph
-    /// where that has no character: an item of a list just begun.
+    /// where that has no character: an item of a list just begun. A table is its cells, read from
+    /// its grid; text in its line, as an edit may leave it there, a paragraph after it.
+    @MainActor
     static func blocks(of text: NSAttributedString, trailing: BlockStyle?) -> [RichBlock] {
         let string = text.string as NSString
         var out: [RichBlock] = []
@@ -247,7 +255,17 @@ enum RichText {
             let style = text.attribute(.richBlock, at: whole.location, effectiveRange: nil) as? BlockStyle
                 ?? .paragraph()
             let line = string.substring(with: content)
-            if style.multiline {
+            let tables = tables(in: text, content)
+            if !tables.isEmpty {
+                for table in tables { out += table.grid.blocks() }
+                var rest = tables[0].style.next.shape
+                rest.runs = runs(of: text, in: content)
+                if !rest.runs.isEmpty { out.append(rest) }
+            } else if style.kind == GD_BlockKind_tableCell {
+                var block = style.next.shape
+                block.runs = runs(of: text, in: content)
+                out.append(block)
+            } else if style.multiline {
                 if let previous = last, previous === style {
                     let runs = out[out.count - 1].runs
                     out[out.count - 1].runs = [RichRun(text: (runs.first?.text ?? "") + "\n" + line)]
@@ -263,7 +281,8 @@ enum RichText {
             }
             last = style
         }
-        if string.length == 0 || string.hasSuffix("\n"), let trailing {
+        if string.length == 0 || string.hasSuffix("\n"), var trailing {
+            if trailing.kind == GD_BlockKind_tableCell { trailing = trailing.next }
             if trailing.multiline, let previous = last, previous === trailing {
                 out[out.count - 1].runs = [RichRun(text: (out[out.count - 1].runs.first?.text ?? "") + "\n")]
             } else {
@@ -289,7 +308,9 @@ enum RichText {
     /// Makes each paragraph of `storage` hold one block, after an edit: a paragraph with none takes
     /// a paragraph's, one that shares the block of a paragraph before it the block after it,
     /// unless both are lines of one code block; a line that divides with text is a paragraph, and a
-    /// code block holds no styles. A numbered item is numbered after the item before it.
+    /// code block holds no styles. A numbered item is numbered after the item before it. The line of
+    /// a table holds the table's block, and no other paragraph a cell's.
+    @MainActor
     static func normalize(_ storage: NSTextStorage) {
         let string = storage.string as NSString
         var seen = Set<ObjectIdentifier>()
@@ -304,7 +325,13 @@ enum RichText {
                 }
             }
             var made = style ?? .paragraph()
-            if seen.contains(ObjectIdentifier(made)), !(made.multiline && previous === made) { made = made.next }
+            if let table = tables(in: storage, content).first {
+                made = table.style
+            } else if made.kind == GD_BlockKind_tableCell {
+                made = made.next
+            } else if seen.contains(ObjectIdentifier(made)), !(made.multiline && previous === made) {
+                made = made.next
+            }
             if made.kind == GD_BlockKind_rule, string.substring(with: content) != attachment {
                 made = made.with { $0 = RichBlock(kind: GD_BlockKind_paragraph, listDepth: $0.listDepth,
                                                   quoteDepth: $0.quoteDepth, readFrom: $0.readFrom) }
@@ -388,8 +415,7 @@ enum RichText {
         paragraph.headIndent = indent
         if style.kind == GD_BlockKind_codeBlock { paragraph.tailIndent = -codeInset }
         let listed = { (block: BlockStyle) in block.shape.listDepth > 0 }
-        if let next, next === style || style.kind == GD_BlockKind_tableCell && next.kind == GD_BlockKind_tableCell
-            && next.shape.row == style.shape.row && next.shape.column > 0 {
+        if let next, next === style {
             paragraph.paragraphSpacing = 0
         } else if let next, listed(style), listed(next) {
             paragraph.paragraphSpacing = 3
@@ -421,7 +447,7 @@ enum RichText {
     }
 
     /// The keys `looks` sets, which `restyle` takes away where it doesn't.
-    private static let drawn: [NSAttributedString.Key] = [.strikethroughStyle, .backgroundColor, .underlineStyle,
+    static let drawn: [NSAttributedString.Key] = [.strikethroughStyle, .backgroundColor, .underlineStyle,
                                                           .toolTip, .link, .shadow, .obliqueness, .expansion,
                                                           .kern, .baselineOffset, .superscript, .strokeWidth]
 

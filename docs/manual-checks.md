@@ -216,6 +216,14 @@ keyboard.
   ⌘C pastes into TextEdit and Numbers as rows of tab-separated cells, a double click in a cell
   selects a word there alone; and with VoiceOver on (⌘F5) it reads as a table of its rows and
   columns, the header's cells as column headers, VO-arrows moving cell by cell
+- [ ] A table of an issue's text edited, by hand: real keys through it, the arrows from the line
+  over it, under it and beside it into its cells and out, ↑ and ↓ between the lines of a cell
+  that wraps, Tab and Return, ⌃Return in a cell; a click in a cell and beside the table; the
+  context menu's commands and their undo and redo mixed with typing in the text and in cells; a
+  word completed in a cell, its list under the cell's caret; text pasted from Safari and TextEdit
+  into a cell, put on one line; a table copied with the text around it and pasted into another
+  issue's description as a table; an input method typing in a cell; and the widths of a column
+  that grows while typing, which fit their content again once the focus leaves the table
 - [ ] An input method in the rich text editor, such as Japanese or the accent menu of a held
   key: the marked text, which the editor leaves alone until it is committed
 - [ ] With VoiceOver on: the rich text editor reads its text, the comment field its label

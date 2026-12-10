@@ -71,7 +71,7 @@ final class RichTextReader: NSTextView, NSTextViewDelegate {
     func show(_ blocks: [RichBlock]) {
         guard blocks != self.blocks, let storage = textStorage else { return }
         self.blocks = blocks
-        let shown = RichText.attributed(blocks, tables: true)
+        let shown = RichText.attributed(blocks)
         var place: UInt32 = 0
         func number(_ text: NSMutableAttributedString, in range: NSRange) {
             text.enumerateAttribute(.richLink, in: range) { value, range, _ in

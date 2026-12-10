@@ -1118,6 +1118,8 @@ enum MainMenu {
         fontItem.identifier = NSUserInterfaceItemIdentifier("menubar.format.font")
         format.addItem(formatItem(GD_TEXT_add_link_ellipsis, #selector(RichTextView.formatLink(_:)), tag: 0,
                                   id: "link", key: "k"))
+        format.addItem(.separator())
+        format.addItem(TableCommand.submenu(prefix: "menubar.format.table."))
 
         let view = NSMenu(title: "View")
         // Showing and hiding the toolbar is the window's, which words the item as the toolbar is,
@@ -1422,7 +1424,10 @@ enum MainMenu {
         italicTakesKey(false)
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil,
                                                queue: .main) { _ in
-            MainActor.assumeIsolated { italicTakesKey(NSApp.keyWindow?.firstResponder is RichTextView) }
+            MainActor.assumeIsolated {
+                let focus = NSApp.keyWindow?.firstResponder
+                italicTakesKey(focus is RichTextView || (focus as? TableCellView)?.isEditable == true)
+            }
         }
         NSApp.windowsMenu = window
         NSApp.helpMenu = help

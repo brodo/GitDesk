@@ -3,7 +3,8 @@
 // editor that has the focus (docs/ux/macos-conventions.md, "A text edited in place";
 // docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md). Typing, the selection, undo and
 // input methods are the text view's; after each change the editor reads the document back from
-// its text (`RichText`) and reports it whole.
+// its text (`RichText`) and reports it whole. A table is its grid, whose cells are edited too
+// (RichTable.swift, RichTableEdit.swift).
 
 import AppKit
 import CGitDesk
@@ -19,6 +20,8 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
     let box = FormTextView.FieldBox()
     let scroll = NSScrollView()
     let text: RichTextView
+    /// The tables of the text, each a grid over its character.
+    let tables: TableHost
     private let bar: FormatBar
     private let edited: ([RichBlock]) -> Void
     /// The document the core held at the last event that included every edit sent.
@@ -47,6 +50,7 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         container.widthTracksTextView = true
         layout.addTextContainer(container)
         text = RichTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100), textContainer: container)
+        tables = TableHost(identifier: identifier, editable: true)
         bar = FormatBar(identifier: identifier)
         self.edited = edited
         view = column([bar.view, box], spacing: 6)
@@ -72,6 +76,13 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         text.delegate = self
         text.changed = { [unowned self] in changed() }
         layout.trailing = { [unowned self] in trailing() }
+        tables.text = text
+        layout.delegate = tables
+        text.tables = tables
+        tables.changed = { [unowned self] in changed() }
+        tables.moved = { [unowned self] in bar.refresh() }
+        tables.ended = { [unowned self] in ended() }
+        tables.commands = { [unowned self] selector in command(selector) }
         scroll.documentView = text
         scroll.borderType = .noBorder
         scroll.drawsBackground = false
@@ -127,6 +138,7 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
             showPlaceholder()
         }
         guard blocks != held, blocks != self.blocks, let storage = text.textStorage else { return }
+        if tables.focused != nil { text.window?.makeFirstResponder(text) }
         storage.setAttributedString(RichText.attributed(blocks))
         RichText.normalize(storage)
         RichText.restyle(storage)
@@ -139,9 +151,15 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         bar.refresh()
     }
 
+    /// The cell of a table of the text that has the focus.
+    var focusedCell: TableCellView? {
+        tables.focused
+    }
+
     /// What the text holds before its caret, within its block: from the start of its paragraph, or
-    /// of its code block, a line broken within it a line feed.
+    /// of its code block, a line broken within it a line feed; in a cell, from the cell's start.
     func beforeCaret() -> String {
+        if let cell = focusedCell { return cell.beforeCaret() }
         let string = text.string as NSString
         let caret = min(text.selectedRange().location, string.length)
         var start = string.paragraphRange(for: NSRange(location: caret, length: 0)).location
@@ -189,12 +207,18 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         ended()
     }
 
-    func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {
+    /// Whether `commands` takes `selector`, of the text or of a cell, with whether Command is held.
+    private func command(_ selector: Selector) -> Bool {
         let event = NSApp.currentEvent
         let command = event?.modifierFlags.contains(.command) == true
         // The text system binds ⌘Return to no command, and sends it as `noop:`.
         let commandReturn = command && event?.type == .keyDown && event?.charactersIgnoringModifiers == "\r"
-        if commands(commandReturn ? #selector(NSResponder.insertNewline(_:)) : selector, command) { return true }
+        return commands(commandReturn ? #selector(NSResponder.insertNewline(_:)) : selector, command)
+    }
+
+    func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {
+        let event = NSApp.currentEvent
+        if command(selector) || text.tableCommand(selector) { return true }
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
             return text.newline(breaking: event?.modifierFlags.contains(.shift) == true)
@@ -212,6 +236,8 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
 final class RichTextView: NSTextView {
     /// What a command that changes blocks does after the change, as the delegate does after typing.
     var changed: () -> Void = {}
+    /// The tables of the text, which the editor holds.
+    weak var tables: TableHost?
 
     private var storage: NSTextStorage { textStorage ?? NSTextStorage() }
 
@@ -273,6 +299,8 @@ final class RichTextView: NSTextView {
            self.style(at: length - 1) === style {
             style = style.next
         }
+        // Beside a table, what is typed is a paragraph of its own.
+        if style.kind == GD_BlockKind_tableCell { style = style.next }
         typingAttributes = RichText.typing(style, typingAttributes, first: caret == 0)
     }
 
@@ -305,7 +333,9 @@ final class RichTextView: NSTextView {
     /// code block on an empty last line. Otherwise the text view's, after which the paragraph
     /// made takes the block after its own.
     func newline(breaking: Bool) -> Bool {
-        guard let (range, style) = selectedParagraphs().first, selectedRange().length == 0 else { return false }
+        guard let (range, style) = selectedParagraphs().first, selectedRange().length == 0, !besideTable else {
+            return false
+        }
         let empty = string16.substring(with: range).trimmingCharacters(in: .newlines).isEmpty
         if breaking, !style.multiline {
             insertText(RichText.lineBreak, replacementRange: selectedRange())
@@ -489,10 +519,10 @@ final class RichTextView: NSTextView {
         didChangeText()
     }
 
-    /// Whether a style of text can be set where the selection is: not in a code block nor in what
-    /// the editor doesn't know.
+    /// Whether a style of text can be set where the selection is: not in a code block, in what the
+    /// editor doesn't know nor beside a table.
     var takesStyles: Bool {
-        isEditable && !selectedParagraphs().contains { $0.style.multiline }
+        isEditable && !selectedParagraphs().contains { $0.style.multiline || $0.style.kind == GD_BlockKind_tableCell }
     }
 
     @objc func formatKind(_ sender: Any?) {
@@ -515,59 +545,19 @@ final class RichTextView: NSTextView {
         case #selector(formatKind(_:)):
             let kind = Kind(rawValue: item.tag)
             item.state = kind.map(holds) == true ? .on : .off
-            return isEditable && !selectedParagraphs().contains { $0.style.kind == GD_BlockKind_opaque }
+            return isEditable && !selectedParagraphs().contains {
+                $0.style.kind == GD_BlockKind_opaque || $0.style.kind == GD_BlockKind_tableCell
+            }
         case #selector(formatStyle(_:)):
             item.state = Style(rawValue: item.tag).map(holds) == true && takesStyles ? .on : .off
             return takesStyles
         case #selector(formatLink(_:)):
             return takesStyles
+        case #selector(insertTable(_:)):
+            return canInsertTable
         default:
             return super.validateMenuItem(item)
         }
-    }
-
-    // ---- a link ----
-
-    /// The range a link set now applies to: the selection, or the link the caret is in.
-    func linkRange() -> NSRange {
-        let selection = selectedRange()
-        guard selection.length == 0, selection.location > 0, selection.location <= string16.length else {
-            return selection
-        }
-        var range = NSRange()
-        let at = selection.location < string16.length ? selection.location : selection.location - 1
-        guard storage.attribute(.richLink, at: at, longestEffectiveRange: &range,
-                                in: NSRange(location: 0, length: string16.length)) != nil
-        else { return selection }
-        return range
-    }
-
-    /// The address of the link the selection is in, if any.
-    func linkAddress() -> String {
-        let range = linkRange()
-        guard range.location < string16.length else { return "" }
-        return storage.attribute(.richLink, at: range.location, effectiveRange: nil) as? String ?? ""
-    }
-
-    /// Links `range` to `address`, or takes its link away where the address is empty; with nothing
-    /// selected, the address is typed as its own link.
-    func link(_ range: NSRange, to address: String) {
-        if range.length == 0 {
-            guard !address.isEmpty, shouldChangeText(in: range, replacementString: address) else { return }
-            var attributes = typingAttributes
-            attributes[.richLink] = address
-            storage.replaceCharacters(in: range, with: NSAttributedString(string: address, attributes: attributes))
-            didChangeText()
-            setSelectedRange(NSRange(location: range.location + (address as NSString).length, length: 0))
-            return
-        }
-        guard shouldChangeText(in: range, replacementString: nil) else { return }
-        storage.beginEditing()
-        if address.isEmpty { storage.removeAttribute(.richLink, range: range) } else {
-            storage.addAttribute(.richLink, value: address, range: range)
-        }
-        storage.endEditing()
-        didChangeText()
     }
 
     // ---- the mouse, the context menu and paste ----
@@ -595,18 +585,36 @@ final class RichTextView: NSTextView {
     /// keep: the Format menu's commands are the editor's.
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let menu = super.menu(for: event) else { return nil }
+        RichTextView.withoutFonts(menu)
+        return menu
+    }
+
+    /// `menu` without the submenu of fonts a text view's context menu has.
+    static func withoutFonts(_ menu: NSMenu) {
         let fonts: Set<Selector> = [#selector(NSFontManager.addFontTrait(_:)), #selector(NSText.underline(_:)),
                                     #selector(NSFontManager.orderFrontFontPanel(_:))]
         for item in menu.items where item.submenu?.items.contains(where: { $0.action.map(fonts.contains) == true })
             == true {
             menu.removeItem(item)
         }
-        return menu
     }
 
-    /// Rich text pasted or dropped keeps what the editor knows, `RichText.reduced`, and takes the
-    /// block of the paragraph it lands in; plain text is the text view's.
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        isEditable ? [.richBlocks] + super.readablePasteboardTypes : super.readablePasteboardTypes
+    }
+
+    /// The blocks of an editor's text that hold a table are pasted as they were, the table a table
+    /// of its own on its line. Rich text pasted or dropped keeps what the editor knows,
+    /// `RichText.reduced`, and takes the block of the paragraph it lands in; plain text is the text
+    /// view's.
     override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        if type == .richBlocks {
+            if let blocks = RichBlocks.read(board), blocks.contains(where: { $0.kind == GD_BlockKind_tableCell }) {
+                return paste(blocks)
+            }
+            let rich = (board.types ?? []).first { [.rtf, .rtfd, .html].contains($0) }
+            return readSelection(from: board, type: rich ?? .string)
+        }
         let rich: [NSPasteboard.PasteboardType] = [.rtf, .rtfd, .html, .init("com.apple.flat-rtfd")]
         guard rich.contains(type),
               let pasted = board.readObjects(forClasses: [NSAttributedString.self])?.first as? NSAttributedString
@@ -831,6 +839,15 @@ final class FormatBar: NSObject {
 
     @objc private func acted(_ sender: NSControl) {
         guard let editor, editor.isEditable else { return }
+        // In a cell, which keeps the focus: its styles and its link, which the bar alone enables.
+        if let cell = editor.tables?.focused {
+            if sender === styles, let style = RichTextView.Style(rawValue: styles.selectedSegment) {
+                cell.toggle(style)
+            } else if sender === link {
+                cell.formatLink(nil)
+            }
+            return refresh()
+        }
         editor.window?.makeFirstResponder(editor)
         switch sender {
         case kind: editor.format(RichTextView.Kind(rawValue: kind.indexOfSelectedItem) ?? .body)
@@ -847,9 +864,25 @@ final class FormatBar: NSObject {
         refresh()
     }
 
-    /// Shows what is in effect where the editor's selection is.
+    /// Shows what is in effect where the editor's selection is, or the selection of its cell that
+    /// has the focus: there, the styles of a text and its link, and no kind of a paragraph.
     func refresh() {
         guard let editor else { return }
+        let cell = editor.tables?.focused
+        kind.isEnabled = cell == nil
+        for place in 0 ..< lists.segmentCount { lists.setEnabled(cell == nil, forSegment: place) }
+        for place in 0 ..< blocks.segmentCount { blocks.setEnabled(cell == nil, forSegment: place) }
+        if let cell {
+            kind.select(nil)
+            for place in 0 ..< styles.segmentCount {
+                styles.setSelected(RichTextView.Style(rawValue: place).map(cell.holds) == true, forSegment: place)
+                styles.setEnabled(true, forSegment: place)
+            }
+            link.setEnabled(true, forSegment: 0)
+            for place in 0 ..< lists.segmentCount { lists.setSelected(false, forSegment: place) }
+            for place in 0 ..< blocks.segmentCount { blocks.setSelected(false, forSegment: place) }
+            return
+        }
         let kinds: [RichTextView.Kind] = [.body, .heading1, .heading2, .heading3]
         if let shown = kinds.firstIndex(where: editor.holds) {
             kind.selectItem(at: shown)
@@ -871,6 +904,52 @@ final class FormatBar: NSObject {
     }
 }
 
+/// The links of the editor's text and of its cells.
+extension NSTextView {
+    /// The range a link set now applies to: the selection, or the link the caret is in.
+    func linkRange() -> NSRange {
+        let selection = selectedRange()
+        let length = (string as NSString).length
+        guard selection.length == 0, selection.location > 0, selection.location <= length, let storage = textStorage
+        else { return selection }
+        var range = NSRange()
+        let at = selection.location < length ? selection.location : selection.location - 1
+        guard storage.attribute(.richLink, at: at, longestEffectiveRange: &range,
+                                in: NSRange(location: 0, length: length)) != nil
+        else { return selection }
+        return range
+    }
+
+    /// The address of the link the selection is in, if any.
+    func linkAddress() -> String {
+        let range = linkRange()
+        guard range.location < (string as NSString).length else { return "" }
+        return textStorage?.attribute(.richLink, at: range.location, effectiveRange: nil) as? String ?? ""
+    }
+
+    /// Links `range` to `address`, or takes its link away where the address is empty; with nothing
+    /// selected, the address is typed as its own link.
+    func link(_ range: NSRange, to address: String) {
+        guard let storage = textStorage else { return }
+        if range.length == 0 {
+            guard !address.isEmpty, shouldChangeText(in: range, replacementString: address) else { return }
+            var attributes = typingAttributes
+            attributes[.richLink] = address
+            storage.replaceCharacters(in: range, with: NSAttributedString(string: address, attributes: attributes))
+            didChangeText()
+            setSelectedRange(NSRange(location: range.location + (address as NSString).length, length: 0))
+            return
+        }
+        guard shouldChangeText(in: range, replacementString: nil) else { return }
+        storage.beginEditing()
+        if address.isEmpty { storage.removeAttribute(.richLink, range: range) } else {
+            storage.addAttribute(.richLink, value: address, range: range)
+        }
+        storage.endEditing()
+        didChangeText()
+    }
+}
+
 /// The popover of Add Link…: a field of the address under the selection, which Return applies and
 /// Escape closes without applying.
 @MainActor
@@ -878,10 +957,10 @@ final class LinkPopover: NSObject, NSTextFieldDelegate {
     private static var open: LinkPopover?
     private let popover = NSPopover()
     private let field = NSTextField()
-    private weak var editor: RichTextView?
+    private weak var editor: NSTextView?
     private let range: NSRange
 
-    private init(editor: RichTextView) {
+    private init(editor: NSTextView) {
         self.editor = editor
         range = editor.linkRange()
         super.init()
@@ -903,8 +982,8 @@ final class LinkPopover: NSObject, NSTextFieldDelegate {
         popover.behavior = .transient
     }
 
-    /// Opens the popover under the selection of `editor`.
-    static func open(over editor: RichTextView) {
+    /// Opens the popover under the selection of `editor`, the text or a cell.
+    static func open(over editor: NSTextView) {
         guard let layout = editor.layoutManager, let container = editor.textContainer else { return }
         let shown = LinkPopover(editor: editor)
         open = shown

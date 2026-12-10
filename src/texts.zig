@@ -191,6 +191,19 @@ pub const add_link = "Add Link";
 pub const link_address = "Address";
 pub const paragraph_style = "Paragraph Style";
 pub const format_bar = "Format";
+// The commands of a table of an issue's text edited as rich text, in the Format menu's Table and in
+// a cell's context menu (docs/adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md).
+pub const table = "Table";
+pub const insert_table = "Insert Table";
+pub const add_row_above = "Add Row Above";
+pub const add_row_below = "Add Row Below";
+pub const add_column_before = "Add Column Before";
+pub const add_column_after = "Add Column After";
+pub const delete_row = "Delete Row";
+pub const delete_column = "Delete Column";
+pub const align_column_left = "Align Column Left";
+pub const align_column_center = "Align Column Center";
+pub const align_column_right = "Align Column Right";
 // The titles of the sidebar's sections of the local branches (`Sidebar.branches`) and of the
 // remotes' (`Sidebar.remoteBranches`)
 // (docs/adr/index.md#0215).

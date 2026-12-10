@@ -71,8 +71,9 @@ Why: [ADR 0045](adr/index.md#0045).
     `IssuesScreen.swift` with `IssueDetail.swift` and `IssuesBoard.swift`, the area Issues as a
     list or a board, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
-    document to an attributed string, `RichTextReader.swift`, the same text read, and
-    `RichTable.swift`, a table of it drawn as a grid, and
+    document to an attributed string, `RichTextReader.swift`, the same text read,
+    `RichTable.swift`, a table of it drawn as a grid, and `RichTableEdit.swift`, the grid edited,
+    and
     `FilesScreen.swift`, the
     area Files: the tree of a commit's files and the lines of one beside their commits, with
     `FileLines.swift`, the lines' text view, a line to a row (`RowLayout`), which selects, copies
@@ -250,8 +251,8 @@ Why: [ADR 0045](adr/index.md#0045).
   place, none for the description, as `issue.link.open`. Each table is one character of the text,
   a `TableAttachment` on a line of its own (`RichTable.swift`,
   [ADR 0304](adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)): `RichPiece` gathers
-  the cells that follow a cell at row 0 and column 0, and `RichText.attributed(_:tables:)` makes
-  them one paragraph of the attachment, which carries the first cell's block. Its cell reserves the
+  the cells that follow a cell at row 0 and column 0, and `RichText.attributed` makes them one
+  paragraph of the attachment, which carries the block the cells share. Its cell reserves the
   table's size at the width the line leaves, and `TableHost`, the layout manager's delegate, puts
   the table's view, a `TableScroll` of a `TableGrid`, over the rect TextKit 1 gave that glyph after
   each layout, named `<text>.table:<n>`, and takes it away when the text no longer holds it. The
@@ -263,7 +264,21 @@ Why: [ADR 0045](adr/index.md#0045).
   plain text, each table as its rows of cells separated by tabs (`TableLooks.copied`), as no call
   of the core writes Markdown of blocks. To accessibility the grid is an AXTable of AXRows of
   AXCells, each holding its cell's text view, the header's cells its column headers, and a child of
-  the reader; the editor shows a table's cells as paragraphs. The detail draws the
+  the reader. The editor's `TableHost` makes the cells editable (`RichTableEdit.swift`), each named
+  `<text>.table:<n>.cell:<row>.<column>`: `RichText.blocks(of:trailing:)` reads a table's line
+  back as its grid's cells, each a `tableCell` block with the block the table was read from, so
+  the core writes a table nobody changed as it was read; `normalize` keeps the table's block on its
+  line and no other. The grid takes a cell's keys before its text view (Tab, Return, the arrows at
+  a cell's edges), and the editor's `commands` before it, so the completion list and ⌘Return work
+  in a cell, whose text before its caret is the block the core completes and whose text view the
+  list stands under. The text's keys beside a table (`RichTextView.tableCommand`) move the caret
+  into it and select it before Delete deletes it. Each command of a table (`TableCommand`, Format ›
+  Table and the cell's context menu) remakes the grid's rows and columns of the same cells' views
+  as one step of the window's undo manager, which the text and the cells' typing share. The
+  format bar and the Format menu act on the cell with the focus, which the host tracks. While a
+  cell has the focus its table's columns keep at least the widths they had (`TableGrid.floors`).
+  Copy in the editor writes the selection's blocks too (`RichBlocks`, a private pasteboard type),
+  which a paste into an editor makes a table again, and into a cell one line. The detail draws the
   model's `placeholder` while none is selected, with New Issue… (`GD_TEXT_new_issue_ellipsis`)
   under it where the repository has none: the model has read rows, none of them, and no `empty`.
   The detail writes in the form `IssueForm`, whose fields are made once and kept as the page is

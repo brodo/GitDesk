@@ -243,10 +243,12 @@ core, a library with a C ABI that a shell links, is further along than the shell
   again; the detail's title and description are edited in place, the description, like New
   Issue's and a comment, as rich text that shows its headings, emphasis, lists, tasks, quotes,
   links and code as they look, set by a bar of format controls, the Format menu, ⌘B and ⌘I, and
-  written back as Markdown with each paragraph not edited as it was, a table read into its cells,
-  each a paragraph of the editor, and written back as it was where no cell changed, and read as a
-  grid, its columns fitted to their content and aligned as written, a wide one scrolled sideways
-  in place, and copied as rows of cells separated by tabs, and what
+  written back as Markdown with each paragraph not edited as it was, a table read into its cells
+  and written back as it was where no cell, row or column changed, read and edited as a grid, its
+  columns fitted to their content and aligned as written, a wide one scrolled sideways in place,
+  its cells edited in place, Tab and Return moving through them, rows and columns added, deleted
+  and aligned from the Format menu and a cell's context menu, a table inserted, and copied as rows
+  of cells separated by tabs, and what
   else it doesn't know as its source, its labels, milestone, parent and blockers changed as they are
   picked, a parent and a blocker found by typing some characters of a title or an id, the
   closest first, a comment written and the issue closed or reopened, where git-native-issuez

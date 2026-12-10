@@ -774,10 +774,8 @@ address its help, which a click doesn't follow, as the text is being written: th
 the caret; a list's items indented by their depth, each after its marker drawn in the indent,
 a bullet, its number, or for a task a checkbox that a click checks and unchecks; a quote after a
 bar in the separator's color, indented by its depth; a code block in the monospaced font on a
-rounded fill as wide as the field; a line that divides as a hairline across it; a table's cells
-([ADR 0304](../adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)) each a
-paragraph of its own, in the order of the text, the header row's bold and the cells of a row
-without space between them, where the text read draws the table as a grid
+rounded fill as wide as the field; a line that divides as a hairline across it; a table as the
+grid the text read draws, its cells edited in place
 ([A table in a text](#a-table-in-a-text)); and what the editor doesn't know,
 an image, HTML, as its Markdown source in the monospaced font in secondary text, edited as plain
 text. Blocks stand apart by a little more than a line's
@@ -860,6 +858,13 @@ alone.
   the table whole, drawn as an object selected, and within a cell a selection is the cell's text.
   Pages stresses a table's header row with a fill. GitHub's page of an issue draws a table's
   header row bold, each column aligned as its delimiter row says, the rows between thin rules.
+- The pages don't say how a table in a text is edited. Notes edits a cell in place: Tab and
+  ⇧Tab move to the next and the previous cell with its text selected, Tab in the last cell adds a
+  row, the arrows move between the cells and out of the table at its edges, and Format › Table
+  and the context menu of a cell add a row above or below and a column before or after, and
+  delete them; Delete after a table selects it, and deletes it once it is selected. Numbers and
+  Pages move down a row at Return, and break a line within a cell at ⌥Return. A cell holds one
+  paragraph: Notes pastes text into it as one line.
 
 GitDesk: a table of a text that is read
 ([ADR 0304](../adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)) stands on a line
@@ -883,6 +888,31 @@ double click within a cell selects its text alone, which Copy copies. VoiceOver 
 a table of rows and cells, its header row as the column headers, each cell's text as a text, and
 says its number of rows and columns in its own words. The read view has no find bar, and a table
 adds none.
+
+Where the text is edited ([A text edited in place](#a-text-edited-in-place)), a table is the same
+grid at the same widths and heights, so Edit moves nothing, and each cell is edited in place,
+with the styles of a text, Bold, Italic, Strikethrough, Code and Add Link…, from the bar and the
+Format menu, which follow the cell with the focus and offer no kind of a paragraph there; a word
+is completed in a cell as in the text. Tab and ⇧Tab move to the next and the previous cell, its
+text selected, and Tab in the last cell adds a row; Return moves down a row, and from the last
+row to the paragraph after the table, made where there is none; ⇧Return and ⌃Return break a line
+within the cell; the arrows move between the cells at their edges, and into and out of the table
+from the line over it, under it and beside it; Delete at the start of a cell does nothing. Delete
+at the start of the paragraph after a table, and forward Delete at the end of the one before it,
+select the table, drawn as selected, and delete it at the second press. What is typed beside a
+table, on its line, is a paragraph of its own. Format › Table holds Insert Table, which puts a
+table of two columns, a header row and one row, on a line of its own at the caret, the focus in
+its first cell; then Add Row Above and Below, Add Column Before and After, Delete Row, Delete
+Column, and Align Column Left, Center and Right, each checked where the column is so and taking
+the alignment away when chosen again; the context menu of a cell holds the same after the text's
+own items. The header row is neither deleted nor has a row added above it, and a table keeps one
+column. While a cell has the focus, no column of its table is made narrower than it was when the
+focus came into the table, so the grid doesn't move under the caret as text is taken away, and a
+column grows with what is typed; the table fits its columns to their content again once the focus
+leaves it. Each command and each edit of a cell is a step of the window's undo, with the text's.
+Text pasted into a cell is put on one line, its styles the editor knows kept; a table copied and
+pasted into the text is a table of its own. A table nobody changed is saved as it was read, byte
+for byte, and one whose cell, row or column changed is written anew by the core.
 
 ## Picking the values of a field
 
@@ -1719,8 +1749,9 @@ Redo, Cut, Copy, Paste, Delete, Select All, and Find with Find… ⌘F, Find Nex
 ⇧⌘G, Use Selection for Find ⌘E and Jump to Selection ⌘J, and after a separator Search Issues
 ⌥⌘F), Format (Body, Heading 1, Heading 2, Heading 3; Bulleted List, Numbered List, Checklist;
 Quote, Code Block; Font with Bold ⌘B, Italic ⌘I, Strikethrough and Code; Add Link… ⌘K, as Mail,
-Notes and Pages key it), whose items act on the issue's text edited as rich text while it has
-the focus, are checked where in effect and are disabled elsewhere
+Notes and Pages key it; Table with Insert Table and the commands of a table's rows and columns,
+as Notes has it, [A table in a text](#a-table-in-a-text)), whose items act on the issue's text
+edited as rich text while it has the focus, are checked where in effect and are disabled elsewhere
 ([A text edited in place](#a-text-edited-in-place)), View (Show Toolbar or Hide Toolbar
 ⌥⌘T and Show Sidebar or Hide Sidebar ⌃⌘S, as each is; Changes ⌘1, History ⌘2, Issues ⌘3,
 Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, in the order of the sidebar's rows, each its place as

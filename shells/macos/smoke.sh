@@ -213,7 +213,15 @@
 #                        to the page, a selection through a table copied as rows of cells separated
 #                        by tabs, a narrow window, and no table view left after an edit takes the
 #                        tables away
-#   patches        a `git am` stopped at patches that are not applied, skipped, and given
+#   issue-table-edit     a table of an issue's description edited in its grid, light and dark: a
+#                        table nobody touched saved byte for byte after a paragraph was edited, and
+#                        read and edited at the same widths; a cell edited, Tab through the cells
+#                        and a row added after the last, a column added from a cell's context menu
+#                        and deleted there, a column centred from the Format menu, one line pasted into a
+#                        cell, undo across the text and a cell, Delete that selects a table and
+#                        deletes it, and Insert Table with Return and ⇧Return in its cells; the
+#                        tables written anew as the core writes an edited table
+#   patches       a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped and given up, at a white
@@ -354,7 +362,7 @@ parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues issue-board
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion
-issue-completion issue-rich-text issue-table
+issue-completion issue-rich-text issue-table issue-table-edit
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
@@ -5297,7 +5305,7 @@ open_repo
 # The editor shows each block as it looks, the marks gone: the heading large and bold, italic and
 # the link in their paragraph, the list's items at their depths with a task, the code block and the
 # HTML's source in the monospaced font, and the table's cells, the header's bold, a grid where the
-# text is read and a paragraph each where it is edited. ⌘B makes the word
+# text is read and where it is edited. ⌘B makes the word
 # selected bold, which Save writes as `**word**` in its paragraph alone: every other block, the
 # table too, stays as it was read, byte for byte. An edit
 # cancelled after ⌘I writes nothing, and `#` completes an issue within an item of the list.
@@ -5554,6 +5562,165 @@ gone issue.description.table:1
 quit
 SCRIPT
 session
+}
+
+# ---- a table of an issue's text, edited in its grid ----
+part_issue_table_edit() {
+begin issue-table-edit
+numbers_repo
+# A description of two tables, the second's pipes lined up as no writer of the core lines them.
+description='Before the tables.
+
+| Fruit | Count |
+|:------|------:|
+| apples | 12 |
+| pears | 7 |
+
+Between the tables.
+
+| Kept   | As   |
+|--------|------|
+| it     | was  |
+
+After the tables.'
+issue="$(git issue create -l todo -m "$description" "Edit the fruit" | sed -n 's/^Created issue //p')"
+open_repo
+# A paragraph edited and saved leaves both tables as they were read, byte for byte.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+select issue:$issue
+expect issue.title Edit the fruit
+wait issue.description.table:1
+click issue.description.edit
+focused issue.description.field
+wait issue.description.field.table:1.cell:1.1
+textafter issue.description.field Before the tables
+typeat issue.description.field , counted
+textline issue.description.field 1 Before the tables, counted.
+click issue.description.save
+gone issue.description.field
+expect issue.description Before the tables, counted.
+quit
+SCRIPT
+session
+raw="$(git issue show "$issue" --raw)"
+want="$(printf '%s' "$description" | sed 's/^Before the tables\.$/Before the tables, counted./')"
+case "$raw" in *"$want"*) ;; *) echo "the tables were not kept byte for byte:"; echo "$raw"; false ;; esac
+# The table is read and edited at the same widths and heights. A cell is edited; Tab goes through
+# the cells, each selected, and adds a row after the last; a column added from a cell's context
+# menu, then deleted there; the first column centred from the Format menu; a text of two lines pasted
+# into a cell as one. One undo goes back through the text and a cell, and a table's command;
+# redo does it again. Delete at the start of the paragraph after a table selects it, and again
+# deletes it, which undo takes back. Insert Table at the end puts a table whose first cell has the
+# focus: Tab to the next cell, Return down a row, ⇧Tab back, ⇧Return a line broken within the cell,
+# and Return out of the last row to a paragraph after it. Each key's effect is waited for before
+# the next key.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+select issue:$issue
+expect issue.title Edit the fruit
+wait issue.description.table:0.cell:2.1
+gridmark issue.description.table:0 fruit
+click issue.description.edit
+focused issue.description.field
+wait issue.description.field.table:0.cell:2.1
+gridsame issue.description.field.table:0 fruit
+textfind issue.description.field apples
+focused issue.description.field.table:0.cell:1.0
+typeat issue.description.field.table:0.cell:1.0 apples and plums
+is issue.description.field.table:0.cell:1.0 apples and plums
+richstyle issue.description.field cell,intable,plain apples and plums
+$(light_and_dark $out/issue-table-edit-1-cell $out/issue-table-edit-1-cell-dark)
+key tab
+focused issue.description.field.table:0.cell:1.1
+key tab
+focused issue.description.field.table:0.cell:2.0
+key tab
+focused issue.description.field.table:0.cell:2.1
+key tab
+focused issue.description.field.table:0.cell:3.0
+typeat issue.description.field.table:0.cell:3.0 figs
+key tab
+focused issue.description.field.table:0.cell:3.1
+typeat issue.description.field.table:0.cell:3.1 3
+rightclick issue.description.field.table:0.cell:3.1
+item menu.table.addRowAbove Add Row Above
+item menu.table.addColumnAfter Add Column After
+item menu.table.deleteColumn Delete Column
+snapshot $out/issue-table-edit-2-menu
+pick menu.table.addColumnAfter
+focused issue.description.field.table:0.cell:3.2
+typeat issue.description.field.table:0.cell:3.2 ripe
+textfind issue.description.field and plums
+menubarkey menubar.format.bold cmd+b
+key cmd+b
+richstyle issue.description.field intable,bold,boldfont and plums
+menubar menubar.format.table.alignCenter
+richstyle issue.description.field intable,bold,boldfont and plums
+$(light_and_dark $out/issue-table-edit-3-added $out/issue-table-edit-3-added-dark)
+textafter issue.description.field.table:0.cell:3.2 ripe
+rightclick issue.description.field.table:0.cell:3.2
+pick menu.table.deleteColumn
+gone issue.description.field.table:0.cell:0.2
+focused issue.description.field.table:0.cell:3.1
+copytext from\nthe orchard
+textafter issue.description.field.table:0.cell:2.0 pears
+key cmd+v
+is issue.description.field.table:0.cell:2.0 pearsfrom the orchard
+textafter issue.description.field Between the tables
+typeat issue.description.field , still
+textline issue.description.field 3 Between the tables, still.
+key cmd+z
+textline issue.description.field 3 Between the tables.
+key cmd+z
+is issue.description.field.table:0.cell:2.0 pears
+key cmd+z
+wait issue.description.field.table:0.cell:0.2
+key cmd+shift+z
+gone issue.description.field.table:0.cell:0.2
+textfind issue.description.field After the tables
+key left
+key delete
+tableselected issue.description.field.table:1
+key delete
+gone issue.description.field.table:1
+key cmd+z
+wait issue.description.field.table:1
+textafter issue.description.field After the tables.
+menubar menubar.format.table.insert
+focused issue.description.field.table:2.cell:0.0
+typeat issue.description.field.table:2.cell:0.0 Name
+key tab
+focused issue.description.field.table:2.cell:0.1
+typeat issue.description.field.table:2.cell:0.1 Value
+key return
+focused issue.description.field.table:2.cell:1.1
+typeat issue.description.field.table:2.cell:1.1 42
+key shift+tab
+focused issue.description.field.table:2.cell:1.0
+typeat issue.description.field.table:2.cell:1.0 a
+key shift+return
+textline issue.description.field.table:2.cell:1.0 2
+typeat issue.description.field.table:2.cell:1.0 b
+key return
+focused issue.description.field
+typeat issue.description.field The end.
+$(light_and_dark $out/issue-table-edit-4-inserted $out/issue-table-edit-4-inserted-dark)
+key cmd+return
+gone issue.description.field
+expect issue.description The end.
+wait issue.description.table:2
+quit
+SCRIPT
+session
+raw="$(git issue show "$issue" --raw)"
+want="$(printf '%s\n' 'Before the tables, counted.' '' '| Fruit | Count |' '| :---: | ---: |' \
+    '| apples **and plums** | 12 |' '| pears | 7 |' '| figs | 3 |' '' 'Between the tables.' '' \
+    '| Kept   | As   |' '|--------|------|' '| it     | was  |' '' 'After the tables.' '' '| Name | Value |' \
+    '| --- | --- |' '| a<br>b | 42 |' '' 'The end.')"
+case "$raw" in *"$want"*) ;; *) echo "the description is not as expected:"; echo "$raw"; false ;; esac
 }
 
 # ---- a patch that is not applied, and an edit stop ----

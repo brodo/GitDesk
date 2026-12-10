@@ -5,7 +5,7 @@
 // text's layout manager, puts the table's view over the rect TextKit 1 gave that glyph after each
 // layout, and takes it away when its character is gone. The table is a `TableGrid` of text views,
 // one per cell, each on TextKit 1 with its cell's runs, in a `TableScroll` that scrolls it sideways
-// where it is wider than the text.
+// where it is wider than the text. Where the text is edited, so are the cells (RichTableEdit.swift).
 
 import AppKit
 import CGitDesk
@@ -15,10 +15,18 @@ struct RichTableModel {
     /// The cells, a row of them each, as many in each row as the header has.
     var rows: [[RichBlock]]
     var aligns: [gd_ColumnAlign]
+    /// What every cell of the table shares: the block it was read from and its depths, the first
+    /// cell's block without its runs.
+    var base: RichBlock
 
     /// The table of `cells`, the blocks of one table in the order of the text: a row or a column no
     /// cell names is left out but the header's, and a place no cell takes is an empty cell.
     init(_ cells: [RichBlock]) {
+        base = cells.first ?? RichBlock(kind: GD_BlockKind_tableCell)
+        base.runs = []
+        base.row = 0
+        base.column = 0
+        base.columnAlign = GD_ColumnAlign_none
         let columns = Int(cells.filter { $0.row == 0 }.map(\.column).max().map { $0 + 1 } ?? 0)
         var byRow: [UInt32: [RichBlock]] = [:]
         for cell in cells where Int(cell.column) < columns { byRow[cell.row, default: []].append(cell) }
@@ -71,24 +79,45 @@ enum TableLooks {
     /// How far a table's bottom stands under its line's baseline.
     static let drop: CGFloat = 4
 
-    /// The text of a cell: its runs drawn as the text around draws them, without its block's
-    /// indent and spacing, aligned as its column; the header's bold.
+    /// The attributes a text of a cell of `style` with `styles` is drawn with: as the text around
+    /// draws it, without its block's indent and spacing, aligned as its column; the header's bold.
+    @MainActor
+    static func looks(_ style: BlockStyle, _ styles: [NSAttributedString.Key: Any],
+                      align: gd_ColumnAlign) -> [NSAttributedString.Key: Any] {
+        var looks = RichText.looks(style, styles, next: nil, first: true)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = align == GD_ColumnAlign_right ? .right
+            : align == GD_ColumnAlign_center ? .center : align == GD_ColumnAlign_left ? .left : .natural
+        looks[.paragraphStyle] = paragraph
+        return looks
+    }
+
+    /// The text of a cell: its runs drawn as `looks` draws them.
     @MainActor
     static func text(of cell: RichBlock, align: gd_ColumnAlign) -> NSMutableAttributedString {
         let style = BlockStyle(cell)
         let out = NSMutableAttributedString()
         for run in cell.runs {
             let styles = RichText.styles(of: run)
-            var looks = RichText.looks(style, styles, next: nil, first: true)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = align == GD_ColumnAlign_right ? .right
-                : align == GD_ColumnAlign_center ? .center : align == GD_ColumnAlign_left ? .left : .natural
-            looks[.paragraphStyle] = paragraph
             out.append(NSAttributedString(string: run.text.replacingOccurrences(of: "\n", with: RichText.lineBreak),
-                                          attributes: styles.merging(looks) { $1 }))
+                                          attributes: styles.merging(looks(style, styles, align: align)) { $1 }))
         }
         out.addAttribute(.richBlock, value: style, range: NSRange(location: 0, length: out.length))
         return out
+    }
+
+    /// Draws each text of a cell's `storage` as its styles, the cell's block `style`, after an edit
+    /// or a move of the cell to another row or column.
+    @MainActor
+    static func restyle(_ storage: NSTextStorage, _ style: BlockStyle, align: gd_ColumnAlign) {
+        let whole = NSRange(location: 0, length: storage.length)
+        storage.beginEditing()
+        for key in RichText.drawn { storage.removeAttribute(key, range: whole) }
+        storage.enumerateAttributes(in: whole) { attributes, part, _ in
+            storage.addAttributes(looks(style, attributes, align: align), range: part)
+        }
+        storage.addAttribute(.richBlock, value: style, range: whole)
+        storage.endEditing()
     }
 
     /// `text` as it is copied: each table in it as its rows, a line each, its cells separated by
@@ -120,7 +149,7 @@ enum TableLooks {
     }
 }
 
-/// The text view of one cell, which is selected and not edited.
+/// The text view of one cell, which is selected, and edited where the text around is.
 final class TableCellView: NSTextView {
     weak var grid: TableGrid?
     var row = 0
@@ -146,6 +175,9 @@ final class TableCellView: NSTextView {
         cell.isVerticallyResizable = false
         cell.isHorizontallyResizable = false
         cell.isAutomaticLinkDetectionEnabled = false
+        cell.usesFontPanel = false
+        cell.usesRuler = false
+        cell.allowsUndo = true
         return cell
     }
 
@@ -157,13 +189,21 @@ final class TableCellView: NSTextView {
     /// loses it lets its own go.
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
-        if became { grid?.attachment?.host?.cellFocused() }
+        if became { grid?.attachment?.host?.cellFocused(self) }
         return became
     }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned { setSelectedRange(NSRange(location: 0, length: 0)) }
+        if resigned {
+            // Once the window names another first responder, or the cell draws a caret at the start.
+            DispatchQueue.main.async { [weak self] in
+                // A cell taken from its table, by a row or a column deleted, is left as it is.
+                guard let self, let window, window.firstResponder !== self else { return }
+                setSelectedRange(NSRange(location: 0, length: 0))
+            }
+            grid?.attachment?.host?.cellLeft(self)
+        }
         return resigned
     }
 
@@ -179,11 +219,20 @@ final class TableCellView: NSTextView {
 
 /// The grid: the cells' text views in their columns and rows, the header's fill and the rules.
 final class TableGrid: NSView, NSTextViewDelegate {
-    let aligns: [gd_ColumnAlign]
-    private(set) var cells: [[TableCellView]] = []
+    /// Each column's alignment, and the cells by row; changed as the table is edited
+    /// (RichTableEdit.swift).
+    var aligns: [gd_ColumnAlign]
+    var cells: [[TableCellView]] = []
+    /// What every cell shares: the block the table was read from and its depths.
+    let base: RichBlock
     private(set) var widths: [CGFloat] = []
     private(set) var heights: [CGFloat] = []
-    private var measured: (width: CGFloat, size: NSSize)?
+    var measured: (width: CGFloat, size: NSSize)?
+    /// The widths no column is made narrower than while a cell of the table has the focus, so that
+    /// the grid doesn't move under the caret as a cell's text is taken away; nil otherwise.
+    var floors: [CGFloat]?
+    /// Whether its cells are edited.
+    private(set) var editable = false
     weak var attachment: TableAttachment?
     /// The rows to accessibility, AXRows of their cells' elements.
     private(set) var rowElements: [NSAccessibilityElement] = []
@@ -198,20 +247,61 @@ final class TableGrid: NSView, NSTextViewDelegate {
 
     init(_ model: RichTableModel) {
         aligns = model.aligns
+        base = model.base
         super.init(frame: .zero)
         cells = model.rows.enumerated().map { row, blocks in
             blocks.enumerated().map { column, block in
-                let cell = TableCellView.made(TableLooks.text(of: block, align: aligns[column]))
-                cell.grid = self
+                let cell = made(TableLooks.text(of: block, align: aligns[column]))
                 cell.row = row
                 cell.column = column
-                cell.delegate = self
-                addSubview(cell)
                 return cell
             }
         }
-        // A table of rows of cells, each element told its parent, its children and its place; its
-        // frame is set as the grid is laid out.
+        renumbered()
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// A cell of this grid that shows `text`.
+    func made(_ text: NSAttributedString) -> TableCellView {
+        let cell = TableCellView.made(text)
+        cell.grid = self
+        cell.delegate = self
+        cell.isEditable = editable
+        addSubview(cell)
+        return cell
+    }
+
+    /// The cells edited, or only selected.
+    func setEditable(_ edited: Bool) {
+        guard edited != editable else { return }
+        editable = edited
+        for cell in cells.joined() { cell.isEditable = edited }
+    }
+
+    /// The block of the cell at `row` and `column`, without its runs.
+    func style(row: Int, column: Int) -> BlockStyle {
+        var shape = base
+        shape.row = UInt32(row)
+        shape.column = UInt32(column)
+        shape.columnAlign = column < aligns.count ? aligns[column] : GD_ColumnAlign_none
+        return BlockStyle(shape)
+    }
+
+    /// Each cell told its place, and the rows to accessibility made again: a table of rows of
+    /// cells, each element told its parent, its children and its place; its frame is set as the
+    /// grid is laid out.
+    func renumbered() {
+        for (row, line) in cells.enumerated() {
+            for (column, cell) in line.enumerated() {
+                cell.row = row
+                cell.column = column
+                if cell.superview !== self { addSubview(cell) }
+            }
+        }
         rowElements = cells.enumerated().map { index, line in
             let row = NSAccessibilityElement()
             row.setAccessibilityRole(.row)
@@ -227,11 +317,6 @@ final class TableGrid: NSView, NSTextViewDelegate {
             }
             return row
         }
-    }
-
-    @available(*, unavailable)
-    required init?(coder _: NSCoder) {
-        fatalError("not used")
     }
 
     // ---- layout ----
@@ -305,6 +390,7 @@ final class TableGrid: NSView, NSTextViewDelegate {
                 shown = fit(low).map { floor($0) }
             }
         }
+        if let floors, floors.count == shown.count { shown = zip(shown, floors).map { max($0, $1) } }
         heights = cells.map { row in
             row.enumerated().map { column, cell in textSize(cell, width: shown[column] - pad).height }
                 .max().map { $0 + 2 * TableLooks.padY } ?? 0
@@ -434,6 +520,8 @@ final class TableScroll: NSScrollView {
 final class TableAttachment: NSTextAttachment {
     let grid: TableGrid
     let scroll: TableScroll
+    /// The block of the table's paragraph in the text, the same object while it is there.
+    let style: BlockStyle
     weak var host: TableHost?
     /// The width of the text the table was last measured in.
     fileprivate(set) var width: CGFloat = 0
@@ -441,6 +529,7 @@ final class TableAttachment: NSTextAttachment {
     @MainActor
     init(_ model: RichTableModel) {
         grid = TableGrid(model)
+        style = BlockStyle(model.base)
         scroll = TableScroll()
         super.init(data: nil, ofType: nil)
         grid.attachment = self
@@ -500,10 +589,28 @@ final class TableHost: NSObject, NSLayoutManagerDelegate {
     let identifier: String
     /// A link of a cell clicked, by its place among the links of the text.
     var clicked: (UInt32) -> Void = { _ in }
+    /// Whether the cells are edited, as the text is.
+    let editable: Bool
+    /// What the text does after a cell or the table changed, and after the focus or the selection
+    /// of a cell moved.
+    var changed: () -> Void = {}
+    var moved: () -> Void = {}
+    /// Takes a command of a cell before the table does, as the text's delegate takes the text's.
+    var commands: (Selector) -> Bool = { _ in false }
+    /// What the text does once a cell is left for a view that is neither the text nor a cell.
+    var ended: () -> Void = {}
+    /// The cell that took the focus last.
+    private weak var entered: TableCellView?
+    /// The cell that has the focus: a cell hidden or taken from the window with the focus loses it
+    /// without being told.
+    var focused: TableCellView? {
+        entered.flatMap { $0.window?.firstResponder === $0 ? $0 : nil }
+    }
     private var placing = false
 
-    init(identifier: String) {
+    init(identifier: String, editable: Bool = false) {
         self.identifier = identifier
+        self.editable = editable
     }
 
     /// TextKit 1 lays out on the main thread, as the text view it serves.
@@ -526,7 +633,7 @@ final class TableHost: NSObject, NSLayoutManagerDelegate {
     }
 
     /// The rect the glyph of the table at `location` was given, in the text view.
-    private func rect(at location: Int, in text: NSTextView) -> NSRect {
+    func rect(at location: Int, in text: NSTextView) -> NSRect {
         guard let manager = text.layoutManager else { return .zero }
         let glyph = manager.glyphIndexForCharacter(at: location)
         let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
@@ -546,8 +653,13 @@ final class TableHost: NSObject, NSLayoutManagerDelegate {
         for (place, (table, at)) in tables().enumerated() {
             table.host = self
             present.insert(ObjectIdentifier(table.scroll))
+            table.grid.setEditable(editable)
             table.grid.apply(width: table.width)
-            table.grid.setAccessibilityIdentifier("\(identifier).table:\(place)")
+            let named = "\(identifier).table:\(place)"
+            table.grid.setAccessibilityIdentifier(named)
+            for cell in table.grid.cells.joined() {
+                cell.setAccessibilityIdentifier("\(named).cell:\(cell.row).\(cell.column)")
+            }
             let frame = rect(at: at, in: text)
             if table.scroll.superview !== text { text.addSubview(table.scroll) }
             if table.scroll.frame != frame { table.scroll.frame = frame }
@@ -566,10 +678,49 @@ final class TableHost: NSObject, NSLayoutManagerDelegate {
         }
     }
 
-    /// A cell took the focus: the text's selection is let go.
-    func cellFocused() {
-        guard let text else { return }
-        text.setSelectedRange(NSRange(location: text.selectedRange().location, length: 0))
+    /// A cell took the focus: the text's selection is let go, and an edited table keeps its
+    /// columns' widths while one of its cells has the focus.
+    func cellFocused(_ cell: TableCellView) {
+        entered = cell
+        if editable, let grid = cell.grid, grid.floors == nil { grid.floors = grid.widths }
+        if let text { text.setSelectedRange(NSRange(location: text.selectedRange().location, length: 0)) }
+        if editable { MainMenu.italicTakesKey(true) }
+        // Once the window names the cell its first responder.
+        DispatchQueue.main.async { [weak self] in self?.moved() }
+    }
+
+    /// A cell lost the focus: where it went to no cell of its table, the table fits its columns to
+    /// their content again; where it went to neither the text nor a cell, the text was left.
+    func cellLeft(_ cell: TableCellView) {
+        if entered === cell { entered = nil }
+        guard editable else { return }
+        MainMenu.italicTakesKey(false)
+        // The window names the responder that takes the focus once this one let it go.
+        DispatchQueue.main.async { [weak self, weak cell] in
+            guard let self, let cell, let grid = cell.grid else { return }
+            let now = cell.window?.firstResponder
+            if (now as? TableCellView)?.grid !== grid, grid.floors != nil {
+                grid.floors = nil
+                grid.relaid()
+            }
+            if now !== text, !(now is TableCellView && (now as? TableCellView)?.grid?.attachment?.host === self) {
+                ended()
+            }
+            moved()
+        }
+    }
+
+    /// The table of `attachment` changed its size: its line is laid out again, and the views
+    /// placed over their glyphs.
+    func resized(_ attachment: TableAttachment) {
+        guard let text, let manager = text.layoutManager, let container = text.textContainer,
+              let at = tables().first(where: { $0.attachment === attachment })?.at else { return }
+        let length = text.textStorage?.length ?? 0
+        manager.invalidateLayout(forCharacterRange: NSRange(location: at, length: 1), actualCharacterRange: nil)
+        manager.invalidateDisplay(forCharacterRange: NSRange(location: at, length: length - at))
+        manager.ensureLayout(for: container)
+        text.sizeToFit()
+        place()
     }
 
     /// The tables' views, as accessibility children of the text.

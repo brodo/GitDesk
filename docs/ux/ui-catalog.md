@@ -1021,7 +1021,10 @@ is, the board fills the window beside the sidebar.
   - Notes: The cells of a table of the document
     ([ADR 0304](../adr/0304-a-table-of-an-issues-text-is-cells-of-the-document.md)), its header
     row the column headers, each cell's text with its runs and links; a link of a cell is counted
-    among the text's links in the order of the blocks and sends `issue.link.open` as the text's do
+    among the text's links in the order of the blocks and sends `issue.link.open` as the text's do.
+    Where the text is edited, its cells are edited in place, and Format › Table and a cell's
+    context menu insert a table, add and delete its rows and columns and align a column; each
+    edit is sent with the document, the cells its blocks
   - Actions: `issue.link.open`
 - `IssueCommentField`, `IssueCommentButton`, `IssueStateButton`
   - Kind: text view, push buttons
