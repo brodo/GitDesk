@@ -162,6 +162,7 @@ pub const IssueParent = params.IssueParent;
 pub const IssueBlockers = params.IssueBlockers;
 pub const IssueSearch = params.IssueSearch;
 pub const HistorySearch = params.HistorySearch;
+pub const AuthorChoice = params.AuthorChoice;
 pub const IssueStateChoice = params.IssueStateChoice;
 pub const IssuesLayoutChoice = params.IssuesLayoutChoice;
 pub const IssueMoveChoice = params.IssueMoveChoice;

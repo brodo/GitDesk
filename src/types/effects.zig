@@ -573,7 +573,11 @@ pub const CommitsBefore = struct {
 /// `from` has it, its renames followed as `git log --follow` follows them; with `search` too, of
 /// those of them it finds, the commit its sha names first.
 ///
-/// Without either, the commits are in the order `order`, the history's
+/// With `author`, an e-mail address, the page is of the commits of that history whose author has
+/// it, whatever the case of its letters, as `git log --author` matches the author alone; with
+/// `search` or `file` too, of those of them each finds.
+///
+/// Without any, the commits are in the order `order`, the history's
 /// (`HistoryOptions.order`); those of a search are in git's own, by date.
 pub const HistoryPage = struct {
     from: []const u8,
@@ -581,7 +585,13 @@ pub const HistoryPage = struct {
     limit: u32,
     search: ?[]const u8 = null,
     file: ?[]const u8 = null,
+    author: ?[]const u8 = null,
     order: status.CommitOrder = .date,
+
+    /// The page is of the commits a search finds: by a text, of a file or by an author.
+    pub fn searches(page: HistoryPage) bool {
+        return page.search != null or page.file != null or page.author != null;
+    }
 };
 
 /// A commit related to the issue selected, which the history shows selected

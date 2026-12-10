@@ -352,18 +352,18 @@ pub fn emptyTree(r: *git.Run) ![]const u8 {
 // ---- history ----
 
 /// A page of the history of the commit `request.from`, whatever HEAD is now, or of the commits of
-/// it a search finds: by a text, or those that changed a file, with the file's path in each.
+/// it a search finds: by a text, those that changed a file, with the file's path in each, or those
+/// of one author.
 pub fn log(work: *Work, request: t.HistoryPage) !t.HistoryResult {
     try work.inSubject();
     const r = &work.run;
     const remote_refs = try r.out(&.{ "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes" });
     const has_remote_refs = std.mem.trim(u8, remote_refs, " \r\n").len != 0;
-    if (request.search != null or request.file != null) {
+    if (request.searches()) {
         const found = try history_of.Search.read(
             r,
             request.from,
-            request.search,
-            request.file,
+            .{ .text = request.search, .file = request.file, .author = request.author },
             has_remote_refs,
             request.offset,
             request.limit,

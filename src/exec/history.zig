@@ -198,10 +198,10 @@ fn movedAt(selector: []const u8) ?t.Author {
     return authorOf("", "", selector[open + 1 .. selector.len - 1]);
 }
 
-/// The commits of the history of a commit a search finds, as `HistoryPage.search` and
-/// `HistoryPage.file` list them: of a file, those that changed it, its renames followed; of a
-/// text, the commit whose sha starts with the text first, then those whose message holds it;
-/// newest first.
+/// The commits of the history of a commit a search finds, as `HistoryPage.search`,
+/// `HistoryPage.file` and `HistoryPage.author` list them: of a file, those that changed it, its
+/// renames followed; of a text, the commit whose sha starts with the text first, then those whose
+/// message holds it; of an author, those they wrote; newest first.
 pub const Search = struct {
     /// A page of the commits found, how many there are, and of a file its path in each commit of
     /// the page.
@@ -211,25 +211,32 @@ pub const Search = struct {
         paths: []const []const u8 = &.{},
     };
 
-    /// `limit` of the commits of the history of `from` found by `text` and of `file`, after the
-    /// first `offset`, and how many there are. git lists the shas of those that changed the file,
-    /// and of those whose message holds the text, the whole history walked, and writes the page of
-    /// them in that order.
+    /// What a search finds commits by: some of them, at least one.
+    pub const By = struct {
+        text: ?[]const u8 = null,
+        file: ?[]const u8 = null,
+        /// An e-mail address, which the author of each commit found has.
+        author: ?[]const u8 = null,
+    };
+
+    /// `limit` of the commits of the history of `from` found `by`, after the first `offset`, and
+    /// how many there are. git lists the shas of those that changed the file, of those whose
+    /// message holds the text, and of those of the author, the whole history walked, and writes
+    /// the page of them in that order.
     pub fn read(
         r: *Run,
         from: []const u8,
-        text: ?[]const u8,
-        file: ?[]const u8,
+        by: By,
         has_remote_refs: bool,
         offset: u32,
         limit: u32,
     ) git.Error!Page {
-        const found = try foundBy(r, from, text, file);
+        const found = try foundBy(r, from, by);
         const start = @min(offset, found.shas.len);
         const end = @min(found.shas.len, start +| limit);
         const shas = found.shas[start..end];
         const total: u32 = @intCast(found.shas.len);
-        const paths = if (file != null) found.paths[start..end] else &.{};
+        const paths = if (by.file != null) found.paths[start..end] else &.{};
         if (shas.len == 0) return .{ .total = total, .commits = &.{} };
         const page = try parseLog(r.arena, try r.out(try pageArgs(r.arena, shas)));
         if (has_remote_refs) {
@@ -240,15 +247,24 @@ pub const Search = struct {
     }
 
     /// The shas of the commits found, in their order, and of a file its path in each.
-    fn foundBy(r: *Run, from: []const u8, text: ?[]const u8, file: ?[]const u8) git.Error!Followed {
+    fn foundBy(r: *Run, from: []const u8, by: By) git.Error!Followed {
+        const written = if (by.author) |email| try r.out(try authorArgs(r.arena, from, email)) else null;
+        const found = try foundByText(r, from, by.text, by.file) orelse
+            return .{ .shas = try listed(r.arena, null, written.?) };
+        return if (written) |shas| keptOf(r.arena, found, shas) else found;
+    }
+
+    /// The shas of the commits found by a text and of a file, and of a file its path in each;
+    /// null where neither is asked for.
+    fn foundByText(r: *Run, from: []const u8, text: ?[]const u8, file: ?[]const u8) git.Error!?Followed {
         const followed: ?Followed = if (file) |path|
             try parseFollowed(r.arena, path, try r.out(try followArgs(r.arena, from, path)))
         else
             null;
-        const searched = text orelse return followed.?;
+        const searched = text orelse return followed;
         const named = try namedBy(r, from, searched);
         const grep = try r.out(try grepArgs(r.arena, from, searched));
-        if (followed) |changed| return narrowed(r.arena, changed, named, grep);
+        if (followed) |changed| return try narrowed(r.arena, changed, named, grep);
         return .{ .shas = try listed(r.arena, named, grep) };
     }
 
@@ -319,6 +335,34 @@ pub fn grepArgs(a: Allocator, from: []const u8, text: []const u8) Allocator.Erro
         "--end-of-options", from,                   "--",
     };
     return a.dupe([]const u8, &args);
+}
+
+/// The arguments that list the shas of the commits of the history of `from` whose author has the
+/// e-mail address `email`, whatever the case of its letters. `--author` matches the line
+/// `Name <email> time zone`: the address in its angle brackets, as a fixed string, is matched
+/// whole, and no part of a longer one, nor of a name.
+pub fn authorArgs(a: Allocator, from: []const u8, email: []const u8) Allocator.Error![]const []const u8 {
+    const args = [_][]const u8{
+        "rev-list",         "--regexp-ignore-case", "--fixed-strings", try a.print("--author=<{s}>", .{email}),
+        "--end-of-options", from,                   "--",
+    };
+    return a.dupe([]const u8, &args);
+}
+
+/// The commits `found` that are among the shas `written` printed, in their order, each with its
+/// path where they have paths.
+pub fn keptOf(a: Allocator, found: Followed, written: []const u8) Allocator.Error!Followed {
+    var by: std.StringHashMapUnmanaged(void) = .empty;
+    var lines = std.mem.tokenizeAny(u8, written, "\r\n");
+    while (lines.next()) |sha| try by.put(a, sha, {});
+    var shas: std.ArrayList([]const u8) = .empty;
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (found.shas, 0..) |sha, i| {
+        if (!by.contains(sha)) continue;
+        try shas.append(a, sha);
+        if (found.paths.len != 0) try paths.append(a, found.paths[i]);
+    }
+    return .{ .shas = shas.items, .paths = paths.items };
 }
 
 /// The commits a search lists, of the shas `grep` printed: `named` first, then the others.
@@ -639,6 +683,26 @@ test "a search of a file's history keeps its commits the text finds, the one its
     try expectEqualStrings("aaa", found.shas[1]);
     // A sha named that the file's history lacks is not found.
     try expectEqual(1, (try narrowed(a, followed, "ddd", "bbb\n")).shas.len);
+}
+
+test "an author's commits keep those found in their order, with their paths, and match the address whole" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const followed: Followed = .{ .shas = &.{ "aaa", "bbb", "ccc" }, .paths = &.{ "new", "new", "old" } };
+    const kept = try keptOf(a, followed, "ccc\naaa\nddd\n");
+    try expectEqual(2, kept.shas.len);
+    try expectEqualStrings("aaa", kept.shas[0]);
+    try expectEqualStrings("new", kept.paths[0]);
+    try expectEqualStrings("ccc", kept.shas[1]);
+    try expectEqualStrings("old", kept.paths[1]);
+    // A search by a text alone has no paths.
+    const texts = try keptOf(a, .{ .shas = &.{ "aaa", "bbb" } }, "bbb\n");
+    try expectEqual(0, texts.paths.len);
+    try expectEqualStrings("bbb", texts.shas[0]);
+    const args = try authorArgs(a, "abc123", "ada@example.com");
+    try expectEqualStrings("--fixed-strings", args[2]);
+    try expectEqualStrings("--author=<ada@example.com>", args[3]);
 }
 
 test "a date that is not raw has no author" {

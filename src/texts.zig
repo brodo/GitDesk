@@ -566,6 +566,9 @@ pub const search_history = "Search by message or SHA";
 // button over that list that lists every commit again (`fileHistory.end`).
 pub const show_file_history = "Show File History";
 pub const show_all_commits = "Show All Commits";
+// What ends the list of one person's commits (`history.author.clear`): the help and the label of
+// the button of its filter.
+pub const show_everyones_commits = "Show Everyone's Commits";
 // The item of a commit's menu that shows the files as they were at it (`commit.viewFiles`), and
 // the button over them that shows HEAD's again (`files.end`).
 pub const view_repository_at_commit = "View Repository at Commit";

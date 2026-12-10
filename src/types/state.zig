@@ -190,6 +190,7 @@ pub const ReorderWithheld = enum {
     otherBranch,
     comparing,
     fileHistory,
+    byAuthor,
     searching,
     noneSelected,
     notRewritable,
@@ -203,6 +204,7 @@ pub const EditMessageWithheld = enum {
     otherBranch,
     comparing,
     fileHistory,
+    byAuthor,
     searching,
     notOne,
     afterMerge,
@@ -460,6 +462,9 @@ pub const History = struct {
     /// The history lists the commits that changed a file, which its button Show All Commits ends;
     /// a search of them is `searching` too.
     ofFile: bool = false,
+    /// The history lists the commits of one person, which `history.author.clear` ends; it is
+    /// `searching` too.
+    byAuthor: bool = false,
     /// The history shows a branch the sidebar selected that is not checked out: its commits are
     /// offered what leaves the current branch as it is
     /// (docs/adr/index.md#0215).

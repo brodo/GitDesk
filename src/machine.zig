@@ -383,6 +383,7 @@ pub const machine: uim.Machine = .{
             .window(.@"history.comparing"),
             .window(.@"history.searching"),
             .window(.@"history.ofFile"),
+            .window(.@"history.byAuthor"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
             .window(.@"repo.operation"),
@@ -415,6 +416,7 @@ pub const machine: uim.Machine = .{
             .window(.@"history.comparing"),
             .window(.@"history.searching"),
             .window(.@"history.ofFile"),
+            .window(.@"history.byAuthor"),
             .window(.@"history.showsOther"),
             .window(.@"history.moving"),
             .window(.@"repo.operation"),
@@ -587,6 +589,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .canSearchHistory, .reads = &.{ .window(.@"history.comparing"), .window(.@"history.moving") } },
         // The history lists the commits that changed a file: Show All Commits ends it.
         .{ .name = .showsFileHistory, .reads = &.{.window(.@"history.ofFile")} },
+        // The history lists the commits of one person: Show Everyone's Commits ends it.
+        .{ .name = .showsAuthorHistory, .reads = &.{.window(.@"history.byAuthor")} },
         // The description of the commit the history shows, and its button.
         .{ .name = .descriptionShown, .reads = &.{.window(.@"selection.descriptionShown")} },
         .{ .name = .descriptionToggles, .reads = &.{.window(.@"selection.descriptionToggles")} },

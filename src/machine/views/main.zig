@@ -248,6 +248,14 @@ pub const views: []const uim.def.View = &.{
             // All Commits lists every commit again (docs/decisions.md).
             .{ .name = .@"file.history", .do = .to(.@"Op.ShowFileHistory"), .when = .hasPath, .given = file },
             .{ .name = .@"fileHistory.end", .do = .to(.@"Op.ShowFileHistory"), .when = .showsFileHistory },
+            // The commits of one person, by their e-mail address, with the search and a file's
+            // history; Show Everyone's Commits ends it (docs/decisions.md).
+            .{ .name = .@"history.author", .do = .to(.@"Op.ShowAuthorHistory"), .payload = t.AuthorChoice },
+            .{
+                .name = .@"history.author.clear",
+                .do = .to(.@"Op.ShowAuthorHistory"),
+                .when = .showsAuthorHistory,
+            },
             // The items of the menu of a commit, in the menu bar: they are given the one commit
             // selected, with the conditions of the menu; Reorder acts on the commits selected
             // (docs/adr/0259-the-menu-bar-acts-on-what-is-selected.md, ADR 0267).
@@ -580,6 +588,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.reopen", .do = .to(.@"Op.ReopenIssue"), .when = .canReopenIssue },
             // A commit the detail lists as related to the issue: the history shows it selected.
             .{ .name = .@"issue.commit.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
+            // A person the issue names: the history of HEAD shows their commits.
+            .{ .name = .@"history.author", .do = .to(.@"Op.ShowAuthorHistory"), .payload = t.AuthorChoice },
             // A link of the description or of a comment as read: its address opens in the browser.
             .{ .name = .@"issue.link.open", .do = .to(.@"Op.OpenLink"), .payload = t.IssueLinkChoice },
         },

@@ -349,7 +349,7 @@ pub fn wanted(app: *const Window, comptime op: M.Operation, request: M.OpRequest
     return switch (op) {
         .@"Op.LoadHistory" => continues(app, request),
         .@"Op.ShowBranch" => branchAsked(app, request),
-        .@"Op.SearchHistory", .@"Op.ShowFileHistory" => searchAsked(app, request),
+        .@"Op.SearchHistory", .@"Op.ShowFileHistory", .@"Op.ShowAuthorHistory" => searchAsked(app, request),
         .@"Op.LoadCompare" => if (request.branch) |branch|
             eql(app.history.compare_asked.get() orelse return false, branch)
         else
@@ -376,31 +376,36 @@ fn continues(app: *const Window, asked: t.HistoryPage) bool {
     return app.searching() or eql(loaded[0].sha, asked.from);
 }
 
-/// Whether the page `asked` is of the search the history shows, by its text and of its file, from
-/// where it started, or of no search while none is.
+/// Whether the page `asked` is of the search the history shows, by its text, of its file and by
+/// its author, from where it started, or of no search while none is.
 fn sameSearch(app: *const Window, asked: t.HistoryPage) bool {
-    if (!app.searching()) return asked.search == null and asked.file == null;
+    if (!app.searching()) return !asked.searches();
     const from = app.history.search.from.get() orelse return false;
+    return searchedBySame(app, asked) and eql(asked.from, from);
+}
+
+/// Whether the page `asked` searches by the text, of the file and by the author the history's
+/// search does.
+fn searchedBySame(app: *const Window, asked: t.HistoryPage) bool {
     return core.optionalEql(asked.search, app.searchText()) and core.optionalEql(asked.file, app.fileHistory()) and
-        eql(asked.from, from);
+        core.optionalEql(asked.author, app.authorHistory());
 }
 
 /// Whether the page `asked` is the first of the search the history shows, whose first page has
-/// not arrived: one asked for before another text was typed, or of another file, is not shown.
+/// not arrived: one asked for before another text was typed, of another file or by another
+/// author, is not shown.
 fn searchAsked(app: *const Window, asked: t.HistoryPage) bool {
-    return (asked.search != null or asked.file != null) and asked.offset == 0 and sameSearch(app, asked) and
+    return asked.searches() and asked.offset == 0 and sameSearch(app, asked) and
         app.history.search.found.get() == null;
 }
 
-/// Whether the page `asked` is the first of the search the history shows, by its text and of its
-/// file, read again from the newest commit of the history listed, which it started from no more
-/// (`searchAgain` of steps.zig).
+/// Whether the page `asked` is the first of the search the history shows, by its text, of its
+/// file and by its author, read again from the newest commit of the history listed, which it
+/// started from no more (`searchAgain` of steps.zig).
 fn searchedAgain(app: *const Window, asked: t.HistoryPage) bool {
-    if (asked.search == null and asked.file == null) return false;
+    if (!asked.searches()) return false;
     if (asked.offset != 0 or !app.searching()) return false;
-    if (!core.optionalEql(asked.search, app.searchText()) or !core.optionalEql(asked.file, app.fileHistory())) {
-        return false;
-    }
+    if (!searchedBySame(app, asked)) return false;
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
     const tip = app.searchFrom(arena.allocator()) orelse return false;
@@ -476,7 +481,7 @@ fn historyLoaded(app: *Window, asked: t.HistoryPage, page: t.HistoryResult) void
         return;
     }
     // A page of a branch read again after a call is of its history, whatever a search shows.
-    if (asked.search == null and asked.file == null and branchAsked(app, asked)) {
+    if (!asked.searches() and branchAsked(app, asked)) {
         const loaded = h.branch_commits.get() orelse &.{};
         if (asked.order == h.branch_order and core.startsWith(loaded, page.commits)) {
             const merged = commit_list.joined(app.gpa, page.commits, loaded[page.commits.len..]);

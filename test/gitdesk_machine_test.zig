@@ -77,6 +77,7 @@ const needs_no_reason = [_]struct { Name, []const u8 }{
     .{ .shellChoosesProgram, "the shell can't choose a program: no control of it is drawn" },
     .{ .shipsCommandLineTool, "a shell ships the tool in its bundle: only a run outside one has none" },
     .{ .showsFileHistory, "Show All Commits shows only over the history of a file" },
+    .{ .showsAuthorHistory, "Show Everyone's Commits shows only over one person's commits" },
     .{ .showsFilesAtCommit, "Show Current Files shows only over the files of a commit" },
     .{ .statusUnread, "the error dialog hides Read Again" },
     .{ .submoduleInitialized, "the menu of a submodule leaves Open in New Window out" },
@@ -309,7 +310,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(117, with_subject);
+    try std.testing.expectEqual(118, with_subject);
     _ = g.actionConstants(.global, 0);
 }
 

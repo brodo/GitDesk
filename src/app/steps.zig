@@ -140,6 +140,8 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
         if (op == .@"Op.SearchHistory" and app.history.search.from.get() == null) return .done;
         // Nor does a file's history, nor Show All Commits without a text.
         if (op == .@"Op.ShowFileHistory" and app.history.search.from.get() == null) return .done;
+        // Nor one person's commits, nor Show Everyone's Commits without a text or a file.
+        if (op == .@"Op.ShowAuthorHistory" and app.history.search.from.get() == null) return .done;
         // The window of no repository reads nothing, nor one handed what a call read for it.
         if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
         // Nor does it read issues; showing the area reads them only where none were read
@@ -231,8 +233,8 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         // Of a file's history, of its commits, or all of them as the text is emptied.
         .@"Op.SearchHistory" => {
             const r = call.request;
-            const searches = r.search != null or r.file != null;
-            app.startSearch(r.search, r.file, if (searches and r.from.len != 0) r.from else null);
+            const searches = r.searches();
+            app.startSearch(r, if (searches and r.from.len != 0) r.from else null);
             if (searches) app.clearComparison();
         },
         // A file's history, asked for in the changes, is of HEAD's: History is selected. It takes
@@ -254,8 +256,23 @@ fn started(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op)) void {
                     app.selection.description = .{};
                 },
             }
-            const searches = r.search != null or r.file != null;
-            app.startSearch(r.search, r.file, if (searches and r.from.len != 0) r.from else null);
+            const searches = r.searches();
+            app.startSearch(r, if (searches and r.from.len != 0) r.from else null);
+            app.history.consistent();
+        },
+        // One person's commits, asked for in another area, are of HEAD's: History is selected. They
+        // take the place of a comparison and a move, as a file's history does. Show Everyone's
+        // Commits lists the commits of the search's text and of the file, or every commit; the
+        // commits selected stay, as they are every author's commits too.
+        .@"Op.ShowAuthorHistory" => {
+            const r = call.request;
+            if (call.action == .@"history.author") {
+                if (!core.Window.madeInHistory(call.stack)) app.showHistory();
+                app.clearComparison();
+                app.endMove();
+            }
+            const searches = r.searches();
+            app.startSearch(r, if (searches and r.from.len != 0) r.from else null);
             app.history.consistent();
         },
         // The dialog checks for conflicts until the read of the branch picked last arrives.
@@ -881,7 +898,7 @@ fn readEnded(comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.
         // A page of the search names what it searches; one of the branch shown, nothing.
         .@"Git.Log" => {
             const page = call.step.?.@"Git.Log";
-            return if (page.search != null or page.file != null) .search else .branch;
+            return if (page.searches()) .search else .branch;
         },
         .@"Git.Reflog" => .reflog,
         .@"Git.Files" => .tree,
@@ -1023,15 +1040,16 @@ fn searchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const Wind
         .limit = @max(t.page_size, @as(u32, @intCast(found.len))),
         .search = if (app.searchText()) |text| keep(op, call, text) else null,
         .file = if (app.fileHistory()) |path| keep(op, call, path) else null,
+        .author = if (app.authorHistory()) |email| keep(op, call, email) else null,
     } };
 }
 
 /// Whether a call of `op` reads the first page of the branch the history shows, and the search of
 /// the history listed, again after its status: the operations that list `Git.Log` among their
-/// effects. Loading a page reads its own, and so do a search and a file's history.
+/// effects. Loading a page reads its own, and so do a search, a file's history and one person's.
 fn readsBranchAgain(comptime op: M.Operation) bool {
     return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and op != .@"Op.SearchHistory" and
-        op != .@"Op.ShowFileHistory" and @hasField(M.Next(op), "Git.Log");
+        op != .@"Op.ShowFileHistory" and op != .@"Op.ShowAuthorHistory" and @hasField(M.Next(op), "Git.Log");
 }
 
 /// The comparison asked for, read again after the status of a call that can have changed the

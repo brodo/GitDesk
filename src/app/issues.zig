@@ -230,7 +230,7 @@ pub fn showCommit(app: *Window, sha: []const u8, shown: t.IssueCommitShown) void
     app.clearComparison();
     // History is shown of every file: a file's history ends, as another branch shown ends it.
     app.showHistory();
-    if (shown.page) |page| app.startSearch(page.search, null, page.from);
+    if (shown.page) |page| app.startSearch(page, page.from);
     app.clearFileSelection();
     const selection = &app.selection;
     const same = if (selection.commits.get()) |before| before.len == 1 and eql(before[0], sha) else false;

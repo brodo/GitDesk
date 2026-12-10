@@ -114,6 +114,17 @@ The library's rule, applied to GitDesk:
     and the model's time, by which an author's time is worded. The sidebar's is a hash of its
     rows, all but which area is selected. The journeys hold both after every event: where a
     window's history or sidebar keeps its key, every row, read whole, is the same
+- The search of the history: the text of its field, the file whose history is shown and the
+  person whose commits are, by their e-mail address
+  - Owner: core, one per window (`HistoryModel.search`, `src/app/history.zig`), with the commits
+    found so far, read by git a page at a time from the history listed as the search started
+  - Why: The three hold together, and git finds the commits of each over the whole history,
+    which the pages loaded don't hold (`HistoryPage.search`, `file`, `author`). One person's
+    commits are asked for from any area (`history.author`, `Op.ShowAuthorHistory`), which shows
+    HEAD's history from another; it ends a comparison, as a file's history does. The model names
+    who over the list (`HistoryModel.authorFilter`) and counts their commits, and
+    `history.author.clear` ends it, reading the text and the file's history again over every
+    author's commits ([decisions](decisions.md))
 - The graph of the history: the lane, the colour and the lines of each commit's row
   - Owner: core, laid out with each list the app core holds, when the list is set
     (`CommitList.graph`, `src/app/graph.zig`), from the commits' parents, which git's log reads

@@ -58,13 +58,13 @@ pub const HistoryModel = struct {
     branch_total: u32 = 0,
     /// The order `branch_commits` are in, that of their first page, as `order` is of `commits`.
     branch_order: t.CommitOrder = .date,
-    /// The search of the history listed, while its field holds a text or a file's history is
-    /// shown.
+    /// The search of the history listed, while its field holds a text, a file's history is shown
+    /// or one person's commits are.
     search: Search = .{},
 
     /// A search of the history: the text asked for last, the file whose history is shown, the
-    /// history it searches, and the commits it found so far, a page at a time, as
-    /// `HistoryPage.search` and `HistoryPage.file` list them.
+    /// person whose commits are, the history it searches, and the commits it found so far, a page
+    /// at a time, as `HistoryPage.search`, `HistoryPage.file` and `HistoryPage.author` list them.
     pub const Search = struct {
         /// The text of the search field, without the white space around it; none while no
         /// search by a text is.
@@ -72,6 +72,8 @@ pub const HistoryModel = struct {
         /// The file whose history is shown, by its path in the history listed; none while the
         /// history of every file is.
         file: Held([]const u8) = .{},
+        /// The e-mail address of the author whose commits are shown; none while everyone's are.
+        author: Held([]const u8) = .{},
         /// What the pages are read of: the sha of the newest commit of the history listed as the
         /// search started, or the full ref of a branch whose first page had not arrived; null for
         /// a history without a commit, which has nothing to find.
@@ -90,7 +92,7 @@ pub const HistoryModel = struct {
     /// has no history it searches nor commits found, and none is shown with a comparison; a file's
     /// history has a path for each commit found, and no other search has paths.
     pub fn consistent(h: *const HistoryModel) void {
-        if (h.search.text.get() == null and h.search.file.get() == null) {
+        if (h.search.text.get() == null and h.search.file.get() == null and h.search.author.get() == null) {
             Always.at(.search_with_its_text, h.search.from.get() == null and h.search.found.get() == null);
             Always.at(.search_with_its_text, h.search.total == 0);
         } else Always.at(.search_not_beside_a_comparison, !h.comparing);
@@ -219,15 +221,50 @@ pub fn searchText(app: *const Window) ?[]const u8 {
     return app.history.search.text.get();
 }
 
-/// The history lists the commits a search found: by a text, or those that changed a file.
+/// The history lists the commits a search found: by a text, those that changed a file, or those of
+/// one person.
 pub fn searching(app: *const Window) bool {
-    return app.searchText() != null or app.fileHistory() != null;
+    return app.searchText() != null or app.fileHistory() != null or app.authorHistory() != null;
 }
 
 /// The file whose history is shown, by its path in the history listed; null while the history of
 /// every file is.
 pub fn fileHistory(app: *const Window) ?[]const u8 {
     return app.history.search.file.get();
+}
+
+/// The e-mail address of the person whose commits the history lists; null while it lists
+/// everyone's.
+pub fn authorHistory(app: *const Window) ?[]const u8 {
+    return app.history.search.author.get();
+}
+
+/// Who the history lists the commits of, by name: that of the author of the first commit found
+/// whose address is the one asked for, whatever the case of its letters, or where none was found of
+/// the first such commit of the history listed; else the address itself. Null while it lists
+/// everyone's.
+pub fn authorShown(app: *const Window) ?[]const u8 {
+    const email = app.authorHistory() orelse return null;
+    return nameIn(app.history.search.found.get() orelse &.{}, email) orelse
+        nameIn(historyList(app).get() orelse &.{}, email) orelse email;
+}
+
+/// The name of the author of the first of `commits` whose address is `email`, whatever the case of
+/// its letters; null where none has a name.
+fn nameIn(commits: []const t.CommitInfo, email: []const u8) ?[]const u8 {
+    for (commits) |commit| {
+        const by = commit.author orelse continue;
+        if (by.name.len != 0 and std.ascii.eqlIgnoreCase(by.email, email)) return by.name;
+    }
+    return null;
+}
+
+/// The e-mail address `typed` names a person by, without the white space around it; null for one
+/// that is empty or spans lines, which names nobody.
+pub fn authorAsked(typed: []const u8) ?[]const u8 {
+    const email = std.mem.trim(u8, typed, " \t\r\n");
+    if (email.len == 0 or std.mem.findAny(u8, email, "\r\n<>") != null) return null;
+    return email;
 }
 
 /// Whether a call whose views were `stack` was made in the history, whose list it acts on: a
@@ -260,14 +297,16 @@ pub fn searchedBy(typed: []const u8) ?[]const u8 {
     return if (text.len == 0) null else text;
 }
 
-/// The history is searched by `text` and of `file`, from `from`: the commits found so far are
-/// none, and those of a history without a commit, `from` null, are all there are. Neither a text
-/// nor a file ends the search.
-pub fn startSearch(app: *Window, text: ?[]const u8, file: ?[]const u8, from: ?[]const u8) void {
-    if (text == null and file == null) return app.clearSearch();
+/// The history is searched as `page` asks, by its text, of its file and by its author, from
+/// `from`: the commits found so far are none, and those of a history without a commit, `from`
+/// null, are all there are. None of them ends the search.
+pub fn startSearch(app: *Window, page: t.HistoryPage, from: ?[]const u8) void {
+    if (!page.searches()) return app.clearSearch();
+    const file = page.file;
     const search = &app.history.search;
-    search.text.setMaybe(app.gpa, text);
+    search.text.setMaybe(app.gpa, page.search);
     search.file.setMaybe(app.gpa, file);
+    search.author.setMaybe(app.gpa, page.author);
     search.from.setMaybe(app.gpa, from);
     search.found.clear();
     search.paths.clear();
@@ -278,11 +317,12 @@ pub fn startSearch(app: *Window, text: ?[]const u8, file: ?[]const u8, from: ?[]
     }
 }
 
-/// No search is, nor a file's history: the history lists its commits again.
+/// No search is, nor a file's history, nor one person's: the history lists its commits again.
 pub fn clearSearch(app: *Window) void {
     const search = &app.history.search;
     search.text.clear();
     search.file.clear();
+    search.author.clear();
     search.from.clear();
     search.found.clear();
     search.paths.clear();

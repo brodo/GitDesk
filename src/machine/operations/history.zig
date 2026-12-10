@@ -309,6 +309,22 @@ pub const operations: []const uim.def.Operation = &.{
         .reads = true,
         .effects = &.{.@"Git.Log"},
     },
+    // Show the commits of one person, as Tower's search by author lists them: of the history listed,
+    // the first page of its commits whose author has the e-mail address asked for, whose next pages
+    // `Op.LoadHistory` loads, with the search's text and of a file's history where one is; from
+    // another area, of HEAD's history, which History shows. It ends a comparison, as a file's
+    // history does. Show Everyone's Commits ends it, and reads the search's text and the file's
+    // history again over every author's commits, or nothing without them (docs/decisions.md).
+    .{
+        .name = .@"Op.ShowAuthorHistory",
+        .then = .to(.HistoryView),
+        .mode = .concurrent,
+        .request = t.HistoryPage,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Log"},
+    },
     // Show the history of the branch checked out: no branch is shown, and the list is HEAD's,
     // which the app core holds
     // (docs/adr/index.md#0222).

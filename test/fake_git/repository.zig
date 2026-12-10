@@ -1523,7 +1523,25 @@ pub fn walkIn(
 /// Of a file, `file`, the commits of that history that changed it are those searched, and
 /// without a text all of them: those that are no merge whose change against their parent names
 /// the file. The fake renames no file, so it has one path in each.
+/// Of an author, `by`, an e-mail address, those found whose author has it, whatever the case of
+/// its letters, and without a text or a file all of that history's.
 pub fn searched(
+    world: *const World,
+    a: Allocator,
+    from: *const Commit,
+    text: ?[]const u8,
+    file: ?[]const u8,
+    by: ?[]const u8,
+) ![]const *Commit {
+    const found = try searchedBy(world, a, from, text, file);
+    const email = by orelse return found;
+    var out: std.ArrayList(*Commit) = .empty;
+    for (found) |c| if (std.ascii.eqlIgnoreCase(c.author.email, email)) try out.append(a, c);
+    return out.items;
+}
+
+/// The commits of `searched` found by a text and of a file, whoever wrote them.
+fn searchedBy(
     world: *const World,
     a: Allocator,
     from: *const Commit,

@@ -270,6 +270,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.ShowBranch",
         .@"Op.SearchHistory",
         .@"Op.ShowFileHistory",
+        .@"Op.ShowAuthorHistory",
         => &.{.{ .@"Git.Log" = r }},
         // The index is set back to the last commit, the files are added to it, and the lines of
         // those included in part; while the status names an operation, the index holds its result

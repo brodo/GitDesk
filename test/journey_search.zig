@@ -1,6 +1,7 @@
 //! Journeys: the search of the history. A text typed lists the commits of the whole history
 //! listed that it finds, in pages; the last text typed is the one shown, and no text ends it. A
-//! file's history lists the commits that changed it, which a text searches too. The filter of
+//! file's history lists the commits that changed it, which a text searches too, and so does one
+//! person's commits, which hold with a text. The filter of
 //! the list of repositories, which keeps those whose name matches its text.
 
 const std = @import("std");
@@ -288,6 +289,136 @@ test "a search is read again from the branch's new tip after a pull moves it, an
     try expectEqual(3, (try j.modelOf(.HistoryView)).commits.?.loaded);
     try j.finishWith(.@"Op.RefreshStatus", j.status(.{ .commits = moved, .totalCommits = 71 }));
     try j.expectRunning(&.{});
+}
+
+const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
+
+/// The commits of Ada a search found, `first` on, each with the sha "a<number>".
+fn byAda(j: *Journey, first: u32, count: u32) []const t.CommitInfo {
+    const a = j.arena.allocator();
+    const commits = a.dupe(t.CommitInfo, named(j, "a", first, count)) catch @panic("out of memory");
+    for (commits) |*commit| commit.author = ada;
+    return commits;
+}
+
+test "one person's commits, asked for in the Issues, are HEAD's, in pages, until Show Everyone's Commits" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    // From the Issues, while the history shows another branch: HEAD's history, in History.
+    j.send(.@"branch.show", .{ .branch = "feature-x" });
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = named(j, "x", 1, 2), .total = 2 } });
+    j.send(.@"area.select", .{ .area = .issues });
+    try expect(!try j.can(.@"history.author.clear"));
+    j.send(.@"history.author", .{ .author = " ada@example.com " });
+    const asked = try j.step(.@"Op.ShowAuthorHistory", .@"Git.Log");
+    try j.expectStack(&.{.HistoryView});
+    try expectEqualStrings("c70", asked.from);
+    try expectEqualStrings("ada@example.com", asked.author.?);
+    try expectEqual(null, asked.search);
+    try expectEqual(null, asked.file);
+    try expectEqual(null, j.app.shownBranch());
+    var model = try j.modelOf(.HistoryView);
+    // Until their commits arrive, they are named by their address.
+    try expectEqualStrings("Commits by ada@example.com", model.authorFilter.?);
+    try expectEqualStrings("Loading\u{2026}", model.commitsLabel);
+
+    try j.answer(.@"Op.ShowAuthorHistory", .{ .@"Git.Log" = .{ .commits = byAda(j, 1, 50), .total = 55 } });
+    model = try j.modelOf(.HistoryView);
+    try expectEqual(50, model.commits.?.loaded);
+    try expectEqualStrings("Commits by Ada Lovelace", model.authorFilter.?);
+    try expectEqualStrings("55 commits by Ada Lovelace", model.commitsLabel);
+    try expect(j.state().history.byAuthor and j.state().history.searching and j.state().history.hasMore);
+    j.send(.@"commit.select", .{ .shas = &.{"a3"} });
+    try expectEqualStrings(
+        "Show everyone's commits to change the history's commits",
+        (try j.withheld(.@"commit.editMessage")).?.why,
+    );
+
+    // The next page is of the same person, from where it started.
+    j.send(.@"history.loadMore", {});
+    const more = try j.step(.@"Op.LoadHistory", .@"Git.Log");
+    try expectEqualStrings("c70", more.from);
+    try expectEqualStrings("ada@example.com", more.author.?);
+    try expectEqual(50, more.offset);
+    const rest: t.HistoryResult = .{ .commits = byAda(j, 51, 5), .total = 55 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = rest }, longStatus(j));
+    try expectEqual(55, (try j.modelOf(.HistoryView)).commits.?.loaded);
+
+    // Show Everyone's Commits reads nothing without a text: the history lists its commits again, and
+    // the commit selected stays, its diff still read.
+    j.send(.@"history.author.clear", {});
+    try j.expectRunning(&.{.@"Op.LoadDiff"});
+    model = try j.modelOf(.HistoryView);
+    try expectEqual(null, model.authorFilter);
+    try expectEqual(50, model.commits.?.loaded);
+    try expectEqualStrings("70 commits", model.commitsLabel);
+    try expect(!j.state().history.searching);
+    try expectEqualStrings("a3", j.app.selection.commits.get().?[0]);
+}
+
+test "one person's commits hold with a search by a text, and Show Everyone's Commits keeps the text" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.send(.@"history.search", .{ .search = "fix" });
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 3), .total = 3 } });
+    // In the history, the person's commits the text finds.
+    j.send(.@"history.author", .{ .author = "ada@example.com" });
+    const asked = try j.step(.@"Op.ShowAuthorHistory", .@"Git.Log");
+    try expectEqualStrings("fix", asked.search.?);
+    try expectEqualStrings("ada@example.com", asked.author.?);
+    try j.answer(.@"Op.ShowAuthorHistory", .{ .@"Git.Log" = .{ .commits = byAda(j, 1, 2), .total = 2 } });
+    var model = try j.modelOf(.HistoryView);
+    try expectEqualStrings("fix", model.search);
+    try expectEqualStrings("2 commits by Ada Lovelace", model.commitsLabel);
+
+    // Another text keeps the person; with none of their commits found or loaded, their address
+    // names them.
+    j.send(.@"history.search", .{ .search = "typo" });
+    const typed = try j.step(.@"Op.SearchHistory", .@"Git.Log");
+    try expectEqualStrings("typo", typed.search.?);
+    try expectEqualStrings("ada@example.com", typed.author.?);
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } });
+    model = try j.modelOf(.HistoryView);
+    try expectEqualStrings("No commits by ada@example.com", model.commitsLabel);
+
+    // An empty text keeps the person's commits, all of them.
+    j.send(.@"history.search", .{ .search = "" });
+    const all = try j.step(.@"Op.SearchHistory", .@"Git.Log");
+    try expectEqual(null, all.search);
+    try expectEqualStrings("ada@example.com", all.author.?);
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = byAda(j, 1, 4), .total = 4 } });
+    try expectEqualStrings("4 commits by Ada Lovelace", (try j.modelOf(.HistoryView)).commitsLabel);
+
+    // Show Everyone's Commits with a text searches every author's commits by it.
+    j.send(.@"history.search", .{ .search = "fix" });
+    try j.answer(.@"Op.SearchHistory", .{ .@"Git.Log" = .{ .commits = byAda(j, 1, 1), .total = 1 } });
+    j.send(.@"history.author.clear", {});
+    const everyone = try j.step(.@"Op.ShowAuthorHistory", .@"Git.Log");
+    try expectEqualStrings("fix", everyone.search.?);
+    try expectEqual(null, everyone.author);
+    try j.answer(.@"Op.ShowAuthorHistory", .{ .@"Git.Log" = .{ .commits = found(j, 1, 3), .total = 3 } });
+    model = try j.modelOf(.HistoryView);
+    try expectEqual(null, model.authorFilter);
+    try expectEqualStrings("3 commits found", model.commitsLabel);
+    try expect(!j.state().history.byAuthor and j.state().history.searching);
+}
+
+test "one person's commits end a comparison, and name nobody where no address is given" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x" } }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    try j.answer(.@"Op.LoadCompare", .{ .@"Git.Compare" = .{ .ahead = &.{}, .behind = found(j, 1, 1) } });
+    try expect(j.app.history.comparing);
+    j.send(.@"history.author", .{ .author = "grace@example.com" });
+    try expect(!j.app.history.comparing);
+    try j.answer(.@"Op.ShowAuthorHistory", .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } });
+    try expectEqualStrings("No commits by grace@example.com", (try j.modelOf(.HistoryView)).commitsLabel);
+    // An address of white space names nobody: it is refused, and the history stays as it is.
+    j.send(.@"history.author", .{ .author = "  " });
+    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("Commits by grace@example.com", (try j.modelOf(.HistoryView)).authorFilter.?);
 }
 
 /// That the list of repositories, which no group divides, shows `expected`, by their paths, in its

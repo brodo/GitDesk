@@ -518,7 +518,8 @@ pub const HistoryModel = struct {
     /// How many commits the list shows, in words: "70 commits" of the history, or of the tab of the
     /// comparison shown (docs/adr/index.md#0144);
     /// "Loading…" while the first page of the branch selected loads; of a search, how many commits
-    /// it found, "2 commits found", or "No commits found".
+    /// it found, "2 commits found", or "No commits found"; while the list shows one person's
+    /// commits, "2 commits by Ada Lovelace", or "No commits by Ada Lovelace".
     commitsLabel: []const u8,
     /// The text of the search field, which `history.search` sets: while it holds one, the list
     /// shows the commits the search found, of the whole history listed; empty for none.
@@ -528,6 +529,11 @@ pub const HistoryModel = struct {
     /// (`fileHistory.end`); null while it shows every commit. One commit selected shows the diff of
     /// that file alone, and no list of its files.
     fileHistory: ?[]const u8 = null,
+    /// While the list shows the commits of one person, their author (`history.author`), who it
+    /// names: "Commits by Ada Lovelace", by the name of their commits found or loaded, else by the
+    /// e-mail address asked for, which `history.author.clear` ends; null while it shows everyone's. It
+    /// holds with the search's text and a file's history, and lists the commits each finds.
+    authorFilter: ?[]const u8 = null,
     compare: ?Compare = null,
     /// The commit selected, when it is one and the list shows it.
     commit: ?CommitDetails = null,

@@ -973,6 +973,69 @@ test "a file's history lists the commits that changed it, its renames followed, 
     try expectEqual(0, none.total);
 }
 
+test "an author's commits are those whose author has the address whole, with a text and of a file" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const grace = "--author=Grace Hopper <grace@example.com>";
+    try s.commitFile("work", "a.txt", "1\n", "Add a");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--allow-empty", "-m", "Fix the login", grace });
+    const login = try revParse(s, "work", "HEAD");
+    // An address that holds hers, and a name that does, are another person's.
+    _ = try s.git("work", &.{
+        "commit", "--quiet", "--allow-empty", "-m", "Fix elsewhere", "--author=Bob <xgrace@example.com>",
+    });
+    _ = try s.git("work", &.{
+        "commit", "--quiet", "--allow-empty", "-m", "Fix it", "--author=grace@example.com <bob@example.com>",
+    });
+    // She committed this one, and Ada wrote it.
+    _ = try s.git("work", &.{
+        "-c",           "user.name=Grace Hopper",         "-c",            "user.email=grace@example.com",
+        "commit",       "--quiet",                        "--allow-empty", "-m",
+        "Fix the docs", "--author=Ada <ada@example.com>",
+    });
+    try s.commitFile("work", "a.txt", "2\n", "Change a");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--amend", "--no-edit", "--author=Grace <GRACE@Example.com>" });
+    const changed = try revParse(s, "work", "HEAD");
+    const head = changed;
+
+    // Hers, whatever the case of its letters, newest first, in pages.
+    const page: t.HistoryPage = .{ .from = head, .offset = 0, .limit = 50, .author = "grace@example.com" };
+    const hers = try s.call(.@"Git.Log", repo, page);
+    try expectEqual(2, hers.total);
+    try expectEqualStrings(changed, hers.commits[0].sha);
+    try expectEqualStrings(login, hers.commits[1].sha);
+    try expectEqualStrings("Grace Hopper", hers.commits[1].author.?.name);
+    const second = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 1, .limit = 1, .author = page.author });
+    try expectEqual(2, second.total);
+    try expectEqualStrings(login, second.commits[0].sha);
+
+    // With a text, hers it finds; of a file, hers that changed it, with its path.
+    const fixes = try s.call(.@"Git.Log", repo, .{
+        .from = head,
+        .offset = 0,
+        .limit = 50,
+        .search = "fix",
+        .author = page.author,
+    });
+    try expectEqual(1, fixes.total);
+    try expectEqualStrings(login, fixes.commits[0].sha);
+    const of_file = try s.call(.@"Git.Log", repo, .{
+        .from = head,
+        .offset = 0,
+        .limit = 50,
+        .file = "a.txt",
+        .author = page.author,
+    });
+    try expectEqual(1, of_file.total);
+    try expectEqualStrings(changed, of_file.commits[0].sha);
+    try expectEqualStrings("a.txt", of_file.paths[0]);
+
+    // Nobody's commits are none.
+    const none = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50, .author = "x@y.z" });
+    try expectEqual(0, none.total);
+}
+
 test "the commits related to an issue: its Fixed-By first, then those whose message may name it" {
     const s = try Sandbox.create();
     defer s.destroy();

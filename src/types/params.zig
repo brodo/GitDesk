@@ -282,6 +282,12 @@ pub const HistorySearch = struct {
     search: []const u8,
 };
 
+/// The person whose commits the history lists (`history.author`), by their e-mail address, as a
+/// commit's author has it (docs/decisions.md).
+pub const AuthorChoice = struct {
+    author: []const u8,
+};
+
 /// What the list of issues shows: the open ones or the closed ones (`issues.state`).
 pub const IssueStateChoice = struct {
     state: IssueState,

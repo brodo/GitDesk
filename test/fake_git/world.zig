@@ -1420,6 +1420,11 @@ pub const World = struct {
             return .{ .bytes = tags.items };
         }
         if (eql(field, "email")) return .{ .bytes = &.{ "ada@example.com", "not an email", "" } };
+        // The person whose commits the history shows: the authors of the world's commits, one in
+        // other letters, one who wrote none, and none.
+        if (eql(field, "author")) return .{ .bytes = &.{
+            author.email, other_author.email, "GRACE@example.com", "nobody@example.com", "",
+        } };
         return null;
     }
 
@@ -1503,7 +1508,7 @@ pub const World = struct {
         const tree = (subject orelse return).repository orelse return;
         if (effect == .@"Git.Diff") return world.heardDiff(tree, request, result);
         const asked: Asked, const answer: ?Answer = switch (effect) {
-            .@"Git.Log" => if (request.offset == 0 and request.search == null and request.file == null and
+            .@"Git.Log" => if (request.offset == 0 and !request.searches() and
                 std.mem.startsWith(u8, request.from, "refs/")) .{
                 .{ .log = request.from },
                 if (result) |page| .{
@@ -2749,9 +2754,13 @@ fn checkSearch(
     const file = search.file.get();
     if ((model.fileHistory != null) != (file != null))
         try problems.add("the history names a file's history while it shows none, or none while it does", .{});
+    // One person's commits name who they are over the list.
+    const by = search.author.get();
+    if ((model.authorFilter != null) != (by != null))
+        try problems.add("the history names one person's commits while it shows everyone's, or not while not", .{});
     const list = model.commits orelse return;
     const from = world.commitOf(search.from.get() orelse return) orelse return;
-    const found = try world.searched(a, from, text, file);
+    const found = try world.searched(a, from, text, file, by);
     if (search.total != found.len)
         try problems.add("the search counts {d} commits, and git finds {d}", .{ search.total, found.len });
     const items = rt.slice(a, window, .commits, 0, list.loaded, null) orelse return;

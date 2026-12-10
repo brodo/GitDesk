@@ -582,6 +582,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .limit = t.page_size,
                 .search = if (search.text.get()) |searched| dupe(a, searched) else null,
                 .file = if (search.file.get()) |path| dupe(a, path) else null,
+                .author = if (search.author.get()) |email| dupe(a, email) else null,
                 .order = app.pagedOrder(),
             };
             // The page asked for is one the model takes, should nothing change before it arrives.
@@ -607,7 +608,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         // The first page of the commits found by the text typed, of the history listed: from the
         // newest commit loaded of it, or the full ref of a branch whose first page loads; from
         // nothing for a history without a commit, or without a text, which read nothing. Of the
-        // file whose history is shown, its commits the text finds, or all of them without one.
+        // file whose history is shown, its commits the text finds, or all of them without one; so
+        // of the person whose commits are shown.
         .@"Op.SearchHistory" => .{
             .from = if (app.searchFrom(a)) |from| dupe(a, from) else "",
             .offset = 0,
@@ -617,8 +619,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             else
                 null,
             .file = if (app.fileHistory()) |path| dupe(a, path) else null,
+            .author = if (app.authorHistory()) |email| dupe(a, email) else null,
         },
         .@"Op.ShowFileHistory" => return fileHistoryPage(a, app, call),
+        .@"Op.ShowAuthorHistory" => return authorHistoryPage(a, app, call),
         // The app core builds it of every window (`App.prepare`).
         .@"Op.SaveWindows" => comptime unreachable,
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
@@ -640,12 +644,14 @@ fn fileHistoryPage(
     switch (call.action) {
         .@"fileHistory.end" => {
             const typed = app.searchText();
-            const from = if (typed != null) app.searchFrom(a) else null;
+            const author = app.authorHistory();
+            const from = if (typed != null or author != null) app.searchFrom(a) else null;
             return .{ .request = .{
                 .from = if (from) |sha| dupe(a, sha) else "",
                 .offset = 0,
                 .limit = t.page_size,
                 .search = if (typed) |searched| dupe(a, searched) else null,
+                .author = if (author) |email| dupe(a, email) else null,
             } };
         },
         .@"file.history" => {},
@@ -659,7 +665,49 @@ fn fileHistoryPage(
         .offset = 0,
         .limit = t.page_size,
         .file = dupe(a, path),
+        .author = if (in_history) if (app.authorHistory()) |email| dupe(a, email) else null else null,
     } };
+}
+
+/// The first page of one person's commits: of the history listed, with the search's text and of
+/// the file whose history is shown, where the history asks; of HEAD's from another area; from
+/// nothing for a history without a commit, which reads nothing. Show Everyone's Commits asks for
+/// the search's text and the file's history over every author's commits again, or for nothing
+/// without them: the history lists its commits.
+fn authorHistoryPage(
+    a: Allocator,
+    app: *const Window,
+    call: Rt.Call(.@"Op.ShowAuthorHistory"),
+) Rt.Prepared(.@"Op.ShowAuthorHistory") {
+    const op = .@"Op.ShowAuthorHistory";
+    const typed = app.searchText();
+    const file = app.fileHistory();
+    switch (call.action) {
+        .@"history.author.clear" => {
+            const from = if (typed != null or file != null) app.searchFrom(a) else null;
+            return .{ .request = .{
+                .from = if (from) |sha| dupe(a, sha) else "",
+                .offset = 0,
+                .limit = t.page_size,
+                .search = if (typed) |searched| dupe(a, searched) else null,
+                .file = if (file) |path| dupe(a, path) else null,
+            } };
+        },
+        .@"history.author" => |chosen| {
+            const email = core.Window.authorAsked(chosen.author) orelse return invalid(op, "no person is named");
+            const head = app.loadedCommits();
+            const in_history = core.Window.madeInHistory(call.stack);
+            const from = if (in_history) app.searchFrom(a) else if (head.len != 0) head[0].sha else null;
+            return .{ .request = .{
+                .from = if (from) |sha| dupe(a, sha) else "",
+                .offset = 0,
+                .limit = t.page_size,
+                .search = if (in_history) if (typed) |searched| dupe(a, searched) else null else null,
+                .file = if (in_history) if (file) |path| dupe(a, path) else null else null,
+                .author = dupe(a, email),
+            } };
+        },
+    }
 }
 
 /// The call can't be made into a request: what it names is not there.

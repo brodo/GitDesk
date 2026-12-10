@@ -59,6 +59,18 @@ pub fn fileHistory(a: Allocator, path: []const u8) []const u8 {
     return must(a.print("History of {s}", .{path}));
 }
 
+/// Who the history lists the commits of: "Commits by Ada Lovelace".
+pub fn authorFilter(a: Allocator, who: []const u8) []const u8 {
+    return must(a.print("Commits by {s}", .{who}));
+}
+
+/// How many commits of one person the history lists: "No commits by Ada Lovelace", "1 commit by
+/// Ada Lovelace", "12 commits by Ada Lovelace".
+pub fn commitsBy(a: Allocator, count: usize, who: []const u8) []const u8 {
+    if (count == 0) return must(a.print("No commits by {s}", .{who}));
+    return must(a.print("{d} {s} by {s}", .{ count, plural(count, "commit", "commits"), who }));
+}
+
 /// How many commits a search of the history found: "No commits found", "1 commit found",
 /// "12 commits found".
 pub fn commitsFound(a: Allocator, count: usize) []const u8 {

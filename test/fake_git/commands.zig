@@ -1970,8 +1970,8 @@ fn perform(
             const from = world.commitOf(fullRefIn(git, request.from) orelse request.from) orelse
                 return world.fail("fatal: bad revision '{s}'", .{request.from});
             const pushed = try world.reach(a, try world.trackingTips(a, git));
-            if (request.search != null or request.file != null) {
-                const found = try world.searched(a, from, request.search, request.file);
+            if (request.searches()) {
+                const found = try world.searched(a, from, request.search, request.file, request.author);
                 const start = @min(request.offset, found.len);
                 const page = found[start..@min(found.len, start +| request.limit)];
                 const commits = try a.alloc(t.CommitInfo, page.len);

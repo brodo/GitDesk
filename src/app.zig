@@ -421,6 +421,7 @@ pub const Window = struct {
         app.history.branch_commits.deinit(app.gpa);
         app.history.search.text.clear();
         app.history.search.file.clear();
+        app.history.search.author.clear();
         app.history.search.from.clear();
         app.history.search.found.deinit(app.gpa);
         app.history.search.paths.clear();
@@ -473,6 +474,9 @@ pub const Window = struct {
     pub const searchText = commit_history.searchText;
     pub const searching = commit_history.searching;
     pub const fileHistory = commit_history.fileHistory;
+    pub const authorHistory = commit_history.authorHistory;
+    pub const authorShown = commit_history.authorShown;
+    pub const authorAsked = commit_history.authorAsked;
     pub const fileAt = commit_history.fileAt;
     pub const madeInHistory = commit_history.madeInHistory;
     pub const searchFrom = commit_history.searchFrom;
@@ -886,6 +890,7 @@ pub const Window = struct {
                     app.pagedList().get().?.len < app.pagedTotal(),
                 .searching = app.searching(),
                 .ofFile = app.fileHistory() != null,
+                .byAuthor = app.authorHistory() != null,
                 .showsOther = app.showsOther(),
                 .hasOtherBranch = for (s.branches) |name| {
                     if (!eql(name, s.branch)) break true;

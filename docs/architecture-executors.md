@@ -378,6 +378,12 @@ Why: [ADR 0042](adr/index.md#0042).
   no path has that of the commit before it. With `search` too, the commits of it the grep of a
   search lists are kept in their order, the one a sha's prefix names first where the file's
   history has it. The page is written as a search's is.
+- **One person's commits** are a `Git.Log` with `author`, an e-mail address (`Search.read` of
+  `src/exec/history.zig`): `git rev-list --regexp-ignore-case --fixed-strings --author=<<email>>`
+  lists the shas of the commits of the history of `from` whose author has it, the address in its
+  angle brackets matching it whole and no longer one, newest first. With `search` or `file`
+  too, the commits those find are kept in their order where the author's list has them. The page
+  is written as a search's is.
 - **git's config** is the person's, but for the keys that change what a command the executors
   read prints (`test/user_config_test.zig`). Every command runs with `Git.fixed` of
   `src/exec/git.zig`, which hands git config through `GIT_CONFIG_COUNT`, as a `-c` would, over
