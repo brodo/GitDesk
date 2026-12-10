@@ -1465,10 +1465,9 @@ pub fn leaveWork(
         // The repository's own name set, and not its email: git sets one at a time.
         .@"Git.SetLocalConfig" => if (repo) |r| if (request.identity) |who| if (random.boolean()) {
             const main = mainOf(r);
-            main.local_identity = .{
-                .name = try world.keep(who.name),
-                .email = if (main.local_identity) |was| was.email else "",
-            };
+            // The email is read before the identity is set, which a literal assigned to it sets first.
+            const email = if (main.local_identity) |was| was.email else "";
+            main.local_identity = .{ .name = try world.keep(who.name), .email = email };
         },
         // Whether commits are signed set, and not the rest: git sets one key at a time.
         .@"Git.SetLocalSigning" => if (repo) |r| if (request.signing) |signing| if (random.boolean()) {

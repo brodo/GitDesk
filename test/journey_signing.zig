@@ -134,6 +134,39 @@ test "the settings sign commits and tags with a key picked among those found, in
     try expectEqual(null, j.app.shared.signing.get().?.key);
 }
 
+test "a key picked where git's config named none is GPG's, written whole by a call that replaced another" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // git's global config signs commits, with no key named. What the key would hold is undefined,
+    // as a copy that set none leaves it where the target doesn't zero it: its bytes have every bit
+    // set here, all but the flag after them that says it is none. Read as a key, its kind is SSH
+    // or none at all.
+    j.app.shared.signing.set(j.app.gpa, .{ .commits = true });
+    const none = &j.app.shared.signing.value.?.key;
+    @memset(std.mem.asBytes(none)[0..@sizeOf(t.SigningKeyId)], 0xff);
+    try expectEqual(null, none.*);
+    try j.openSettingsKeys(keys, .{}, .{});
+    // A key none of those found: the config names it, of GPG's kind until its kind is written.
+    applySetting(j, .{ .signingKey = .{ .program = "DEADBEEF" } }, .signingKey);
+    var value = try written(j);
+    try expectEqual(.userSigningKey, value.key);
+    try expectEqual(.openpgp, j.app.shared.signing.get().?.key.?.format);
+    // A group added while the key's kind is written: the newer call writes the key and its kind
+    // again, once the effect of the one it replaced ended, then the groups.
+    const replaced = try j.idOf(.@"Op.SaveSettings");
+    j.send(.@"settings.group.add", {});
+    j.resolve(replaced, .{ .result = .{ .@"Git.SetGlobalConfig" = {} } });
+    value = try written(j);
+    try expectEqual(.userSigningKey, value.key);
+    try expectEqualStrings("DEADBEEF", value.value);
+    value = try written(j);
+    try expectEqual(.gpgFormat, value.key);
+    try expectEqualStrings("openpgp", value.value);
+    try j.finishEmpty(.@"Op.SaveSettings");
+    try expectEqual(.openpgp, j.app.shared.signing.get().?.key.?.format);
+    try expectEqual(1, j.app.shared.groups.get().?.len);
+}
+
 test "a key git's global config names that is not found is listed by its id, and marked so" {
     const j = try Journey.start(.{});
     defer j.destroy();

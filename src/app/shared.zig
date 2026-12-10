@@ -568,13 +568,15 @@ pub const Shared = struct {
             .initDefaultBranch => return shared.default_branch.set(shared.gpa, written.value),
             .commitGpgSign => signing.commits = eql(written.value, "true"),
             .tagGpgSign => signing.tags = eql(written.value, "true"),
-            .userSigningKey => signing.key = if (written.value.len == 0) null else .{
-                .format = if (signing.key) |key| key.format else .openpgp,
-                .id = written.value,
+            // The kind is read before the key is set: a literal assigned to an optional marks it
+            // set before its fields are made, so a key that was none, read within the literal,
+            // would lend the undefined kind of no key.
+            .userSigningKey => {
+                const format: t.SigningFormat = if (signing.key) |key| key.format else .openpgp;
+                signing.key = if (written.value.len == 0) null else .{ .format = format, .id = written.value };
             },
-            .gpgFormat => if (signing.key) |key| {
-                const format = std.meta.stringToEnum(t.SigningFormat, written.value) orelse .openpgp;
-                signing.key = .{ .format = format, .id = key.id };
+            .gpgFormat => if (signing.key) |*key| {
+                key.format = std.meta.stringToEnum(t.SigningFormat, written.value) orelse .openpgp;
             },
             .gpgSshAllowedSignersFile => signing.allowedSigners = if (written.value.len == 0) null else written.value,
         }
