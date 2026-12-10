@@ -132,8 +132,8 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/exec_test.zig`, which calls an executor the way a host does, without one, and
     the effects of a commit one after the other as the app core asks for them
     (`test/sandbox.zig`), with the git on the `PATH` of the test process: Apple's on the
-    project's Mac, Homebrew's on the runner of CI (`.github/workflows/full-suite.yml`), which may be
-    newer. Where two gits differ in what a test reads, such as an exit code, the test says what
+    project's Mac, and on the rented server git's release of the same version
+    (`tools/cloud-run.sh`). Where two gits differ in what a test reads, such as an exit code, the test says what
     holds for both. They run under a global config that sets every key that changes what git
     prints for the executors, which read the same as without it (`test/user_config_test.zig`).
     The parsers of git's output have unit tests beside them in `src/exec/`, which need no git
@@ -403,7 +403,7 @@ test thread waits for what it looks for there until 60 seconds have passed since
 however often it is woken. The records of what was shown keep the first 1024; a wait that reads
 past them fails with `error.TestRecordsPastCapacityDropped`.
 
-## The runs of CI: the daily simulation, the full suite and the smoke test
+## The full runs: the daily simulation, the full suite and the smoke test
 
 `zig build test-sim-daily` runs the exploration of `test/simulation_test.zig` with seeds of the
 day in place of the fixed seeds 2 to 5 of `zig build test`, which stay so that the suite repeats.
@@ -434,20 +434,21 @@ and its artifact `histories`, unpacked at a checkout's root, holds `zig-out/hist
 history of the round that failed, and the run's log. The day is run again in a checkout of the
 commit the summary names, with `-Dseeds`. The job files no issue.
 
-The job `.github/workflows/full-suite.yml` runs `zig build test` on each push to `main`, and by
-hand from the Actions page, on a macOS runner GitHub hosts, on Apple silicon: the tests against
-git run the runner's git, and those of what ssh asks its `sshd`. A newer push cancels the run of
-the same branch that is still going. It runs no slot: a hosted runner runs the job alone on a
-machine of its own. The failed job's summary names the seeds of the simulation that failed,
-with what each said, and `tools/slot.sh test zig build test-sim`, which runs them again, as
-they are fixed; where no seed failed, it points to the log. Its artifact `histories` holds
-`zig-out/histories/` and the run's log, as the daily job's does. uim's repository runs its
-suite so too, in its own job; uim takes no package. These jobs and the smoke test's below are
-where the full runs happen: a milestone ends when they pass for its commit of `main`, and a
-Mac runs a step's checks alone (`CLAUDE.md`, "Commands").
+The full suite, `zig build test`, runs at a milestone's end on a server rented at Hetzner
+Cloud, started from a Mac: `tools/cloud-run.sh -t ccx53 zig build test`, some 80 minutes on its
+32 cores, of which the exploration in Debug takes most. It runs no slot: the server runs the
+command alone. The run's log names the seeds of the simulation that failed, with what each
+said, and `tools/slot.sh test zig build test-sim` runs them again, as they are fixed. The
+script fetches `zig-out/histories/`, the histories of the rounds that failed, into
+`histories/` of its folder of output. The server is Linux on x86-64, so the suite runs there
+on another system and another processor than a step's checks on the Mac: undefined memory a
+Mac reads as zero is Debug's marker there. uim's repository runs its suite in a job of GitHub
+Actions; uim takes no package. The full suite and the smoke test's job below are where the full
+runs happen: a milestone ends when they pass for its commit of `main`, and a Mac runs a step's
+checks alone (`CLAUDE.md`, "Commands").
 
-`tools/cloud-run.sh` runs a command on a server rented at Hetzner Cloud, such as
-`zig build test` or `zig build test-git`: Debian 13, with git of the version this Mac's tests
+`tools/cloud-run.sh` runs a command on such a server, `zig build test` or
+`zig build test-git`: Debian 13, with git of the version this Mac's tests
 pass with, built from its release and pinned in the script, Debian's git-lfs and `sshd`, so
 that the tests of Git LFS and of ssh run there too. The command runs as a user that is not
 root, so that the disk refuses a test what it refuses a person. A test against git gives each
@@ -473,7 +474,7 @@ job's summary says each part's outcome and time, and of each part that failed th
 UI script and of `smoke.sh` that say why, and `tools/slot.sh smoke zig build smoke -- <part>`,
 which runs it alone on a Mac.
 
-The daily job, the full suite's and the smoke test's fetch through `.github/actions/zig-packages`, which keeps
+The daily job and the smoke test's fetch through `.github/actions/zig-packages`, which keeps
 Zig's packages between runs in a cache of GitHub Actions: the archives of Zig's global cache,
 `p/`, from which Zig unpacks a package into `zig-pkg/` without a server. Its key is the
 runner's platform, Zig's version and the hash of `build.zig.zon` and

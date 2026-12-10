@@ -740,8 +740,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   real git, and what git and ssh ask a program for credentials, and the executors asking
   through the askpass helper
 - `build.zig`: Builds and tests GitDesk's Zig side
-- `.github/workflows/`: The jobs of GitHub Actions: the daily simulation, and the full suite and
-  the smoke test on each push to `main`; `.github/actions/zig-packages` fetches Zig's packages for
+- `.github/workflows/`: The jobs of GitHub Actions: the daily simulation, and the smoke test on
+  each push to `main`; `.github/actions/zig-packages` fetches Zig's packages for
   them, through a cache kept between runs
 
 ## Building and testing
@@ -756,10 +756,10 @@ use no agent, and are skipped where there is no `sshd`.
 zig build test
 ```
 
-A job of GitHub Actions runs it on each push to `main` (`.github/workflows/full-suite.yml`), on
-a Mac GitHub hosts. The library's suite is run in its own checkout, a job of its repository runs
-it on each push to its `main`, and a change to it is tried against GitDesk
-before it is pushed, with the checkout in place of the fetched commit:
+At a milestone's end it is run on a server rented at Hetzner Cloud, from a Mac
+(`tools/cloud-run.sh`), where it takes some 80 minutes. The library's suite is run in its own
+checkout, a job of its repository runs it on each push to its `main`, and a change to it is
+tried against GitDesk before it is pushed, with the checkout in place of the fetched commit:
 
 ```bash
 zig build test-fast --fork=../uim

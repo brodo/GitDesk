@@ -119,7 +119,7 @@ together reach with it in 600000 messages each what they reach in 900000 at rand
 the run takes about a fifth less time. The machine has some 5200 points, 36 of them in the
 maker's `never`. In `ReleaseSafe`, the suite's seeds and budget reach 4573 to 4751 points a seed,
 4968 together, the others held by journeys, in 397 s and 1108 s of CPU; built in Debug, as the
-suite builds it, the exploration takes some 140 minutes on the runner of CI. A seed comes to a
+suite builds it, the exploration takes some 70 minutes on the rented server. A seed comes to a
 merge, a rebase or a pick stopped at a
 conflict only from two branches whose commits conflict, which a session's start and a change from
 outside make only with the command that stops at them; the script of the two branches that

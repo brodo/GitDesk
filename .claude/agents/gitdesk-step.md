@@ -24,7 +24,7 @@ hold for you; what follows is what a brief would otherwise repeat.
 - Run `zig build test-fast` as often as you like: the machine, the app core, its journeys, the
   executors' parsers, the layers and a brief exploration, in half a minute, with no slot.
 - Run no full suite (`zig build test`) and not the whole smoke test (`zig build smoke`): they
-  are the runs of CI at the milestone's end. Where the step changes what the shell
+  are the main session's runs at the milestone's end. Where the step changes what the shell
   draws or reports, run an end-to-end test of that feature alone, its parts of
   `shells/macos/smoke.sh`, in a slot, in the background:
   `tools/slot.sh smoke zig build smoke -- <part> …`. `shells/macos/smoke.sh --list` names the

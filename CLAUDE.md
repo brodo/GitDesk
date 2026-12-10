@@ -28,7 +28,8 @@ Load the skill before the work it names: each holds rules that are not repeated 
 - `uim-change`: before a change to the UI machine library, uim, a repository of its own
   checked out at `~/repos/uim`, which GitDesk depends on as `uim` in `build.zig.zon`, or to
   dvui, checked out at `~/repos/dvui`, which draws the shell of Windows and Linux
-- `milestone`: when a milestone starts or ends, before a push, and for the runs of CI
+- `milestone`: when a milestone starts or ends, before a push, and for the full suite on the
+  rented server and the runs of CI
 - `adr`: before a proposal or an ADR is written, accepted or superseded
 - `git-issue`: before an issue is read, created or changed
 
@@ -91,8 +92,9 @@ area is in sections, which a Grep for `^## ` names with their lines.
 
 ## Commands
 
-Zig 0.17.1. A step is done when its checks pass on this Mac, and a milestone when the runs of
-CI for its commit of `main` do (skill `milestone`).
+Zig 0.17.1. A step is done when its checks pass on this Mac, and a milestone when the full
+runs for its commit of `main` do: the full suite on the rented server and the smoke test of CI
+(skill `milestone`).
 
 **A step** runs `zig build test-fast`: the tests of the machine, the app core, its journeys,
 the layers, the executors' parsers and a brief exploration in half a minute, with no slot and

@@ -7,7 +7,8 @@
 #   -t  the server type (cx23: 2 shared cores; ccx63: 48 dedicated ones). `hcloud server-type list`
 #   -l  the location (fsn1)
 #   -d  the folder that is copied to the server, without .git, .zig-cache and zig-out (.)
-#   -o  the local folder that gets what the command left in `out/` on the server (cloud-out)
+#   -o  the local folder that gets what the command left in `out/` on the server, and in
+#       `histories/` what it left in `zig-out/histories/` (cloud-out)
 #   -m  the most minutes the command may run before it is ended (180)
 #   -k  keep the server under this name, and use the one kept under it where there is one
 #   -x  delete the server kept under this name
@@ -241,4 +242,9 @@ ssh "${ssh_options[@]}" "gitdesk@$ip" "$remote" 2>&1 | tee "$out/run.log"
 status=${PIPESTATUS[0]}
 
 rsync -az -e "$rsh" "gitdesk@$ip:$work/out/" "$out/" || echo "cloud-run: nothing fetched" >&2
+# The histories of the rounds of a simulation that failed, where the command kept any.
+if ssh "${ssh_options[@]}" "gitdesk@$ip" test -d "$work/zig-out/histories"; then
+    rsync -az -e "$rsh" "gitdesk@$ip:$work/zig-out/histories/" "$out/histories/" ||
+        echo "cloud-run: no histories fetched" >&2
+fi
 exit "$status"
