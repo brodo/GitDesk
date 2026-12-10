@@ -67,11 +67,15 @@ the list of repositories is (see
 [A search field and a filter over a list](#a-search-field-and-a-filter-over-a-list)): the filter at
 its top, then a row per branch with the core's counts against the current branch as the item's
 badge ("2↓ 1↑"), as GitHub Desktop's rows have them, the branch compared checked, and End
-Comparison after a separator while a comparison is shown. As the window narrows the button goes to
+Comparison after a separator while a comparison is shown. Branch › Compare to Branch ⇧⌘B, over the
+History, opens the list as a click on the button does, the focus in its filter, as GitHub Desktop's
+command shows its list of branches with its filter focused; from another area it shows the History,
+where it is given again to open the list. As the window narrows the button goes to
 the system's overflow menu first, as a control of the center does, then the diff settings, then
 the repository; the remote's button stays. An item in the overflow menu is an entry there that
 does what its control does: the comparison's is Compare to Branch with a submenu of the same
-branches, badges and End Comparison, without the filter. The window's title is not shown in the
+branches, badges and End Comparison, without the filter; while it is there, Branch › Compare to
+Branch shows the History alone. The window's title is not shown in the
 toolbar, as
 the repository's button names it. A main view of no repository shows none of the items. Each
 button has the toolbar's height and one line: the repository's button is a pull-down button
@@ -2019,7 +2023,8 @@ the rest (`CommitDetails.swift`).
 GitDesk: the field of the branch of a worktree added, in the sheet Add Worktree, is a combo box
 (`FormCombo`, `Forms.swift`) under its form's label, whose list offers the branches no worktree
 has checked out: a name typed and one picked are edits of the form alike. The branch to compare
-with is picked from a list a button opens, not a combo box (see [Toolbars](#toolbars)).
+with is picked from a list a button opens, not a combo box, which Compare to Branch opens with
+the focus in its filter (see [Toolbars](#toolbars)).
 
 ## Dialogs that ask for a password
 

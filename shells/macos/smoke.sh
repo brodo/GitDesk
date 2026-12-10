@@ -139,9 +139,12 @@
 #                        list of the toolbar's button shown with the History alone, at the
 #                        window's least width too, the list's filter, Escape and Return, the
 #                        counts of the branches to compare with, its tabs, the strategies of the
-#                        merge, the merge, and the comparison ended from the list
+#                        merge, the merge, and the comparison ended from the list; Branch ›
+#                        Compare to Branch showing the History, and over it opening the list with
+#                        the focus in its filter
 #   compare-overflow     the toolbar's button of the comparison given way to the overflow menu
-#                        beside a long repository's name in a narrow window, and back as it widens
+#                        beside a long repository's name in a narrow window, and back as it widens;
+#                        Compare to Branch there leaving the list closed
 #   merge-preview        what the merge and the rebase dialogs and the comparison foresee before a
 #                        merge: the files that would conflict, a clean merge, and unrelated
 #                        histories, whose merge is not offered
@@ -3669,6 +3672,16 @@ gone sidebar.worktrees
 # area; the search field alone heads the history's list.
 gone toolbar.compare
 snapshot $out/9d-compare-toolbar-changes
+# Branch › Compare to Branch shows the History; over it, it opens the list, its filter focused.
+menubar menubar.branch.compare
+wait toolbar.compare
+menu -1
+menubar menubar.branch.compare
+focused compareList.filter
+menu 3
+snapshot $out/9d-compare-list-command
+key escape
+menu -1
 select sidebar.history
 wait toolbar.compare
 is toolbar.compare Compare
@@ -3816,6 +3829,13 @@ snapshot $out/9d-compare-toolbar-narrow
 gone toolbar.compare
 wait toolbar.repository
 wait toolbar.remote
+# There Compare to Branch leaves the list closed, and is offered again: the History stays as it is,
+# with its comparison.
+menubar menubar.branch.compare
+menubar menubar.branch.compare
+menu -1
+wait compare.behind
+snapshot $out/9d-compare-command-overflow
 width 1100
 wait toolbar.compare
 help toolbar.compare Compare: $branch

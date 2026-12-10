@@ -272,6 +272,15 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
             menuItems?.refresh?(shown)
             return
         }
+        // The list of the branches to compare with opens under its button alone: while the button
+        // is in the toolbar's overflow menu, whose item offers the branches as its submenu, Compare
+        // to Branch shows the History and leaves the list closed.
+        if shown.view == GD_VIEW_CompareListFoldout, toolbar.anchor(for: shown.view) == nil {
+            RunLoop.performOnMain {
+                if self.shown?.view == GD_VIEW_CompareListFoldout { self.core.send(gd_send_dismiss) }
+            }
+            return
+        }
         let menu = Menus.make(shown, core: core)
         menuView = shown.view
         menuItems = menu

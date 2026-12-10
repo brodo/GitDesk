@@ -325,6 +325,11 @@ pub const machine: uim.Machine = .{
             .reads = &.{ .window(.@"history.showsOther"), .window(.@"history.hasOtherBranch") },
             .why = t.CompareWithheld,
         },
+        // The history is on top and offers the comparison: Compare to Branch opens its list.
+        .{
+            .name = .historyComparable,
+            .reads = &.{ .view, .window(.@"history.showsOther"), .window(.@"history.hasOtherBranch") },
+        },
         .{ .name = .droppedInOtherBranch, .reads = &.{ .payload, .window(.@"history.showsOther") } },
         .{ .name = .hasChanges, .reads = &.{ .window(.@"repo.hasChanges"), .window(.repositoryOpen) } },
         .{ .name = .operationInProgress, .reads = &.{ .window(.@"repo.operation"), .window(.repositoryOpen) } },
@@ -903,8 +908,10 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"sidebar.issues.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .repositoryOpen },
         .{ .name = .@"sidebar.milestones.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .issuesShown },
         .{ .name = .@"sidebar.reflog.toggle", .do = .to(.@"Op.ToggleSidebarSection"), .when = .repositoryOpen },
-        // The comparison is of the history of the branch checked out, which it shows (ADR 0222).
-        .{ .name = .@"branch.compare", .do = .to(.@"Op.ShowHistory"), .when = .repositoryOpen },
+        // Branch › Compare to Branch: the comparison is of the history of the branch checked out,
+        // which it shows (ADR 0222), and over that history it opens the list of the branches to
+        // compare with, as GitHub Desktop's `showHistory(false, true)` does (docs/decisions.md).
+        .{ .name = .@"branch.compare", .do = .to(.@"CompareToBranch.Route"), .when = .repositoryOpen },
         // A row of the sidebar's branches: a click shows its history, and touches nothing of the
         // working tree; a double click checks it out, and a right click opens its menu. The row's
         // menu and Branch › Check Out check out the branch of the menu, else the one the history
@@ -1138,6 +1145,13 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Submodule.Route", .cases = &.{
             .{ .when = .submoduleInitialized, .do = .open(.Repository) },
         }, .otherwise = .stay },
+        // Compare to Branch: over the history of the branch checked out, while it offers a
+        // comparison, the list of the branches to compare with opens; elsewhere the history shows.
+        // A target of uim shows a main view or opens a view over the one shown, not both
+        // (issue 4041d7b).
+        .{ .name = .@"CompareToBranch.Route", .cases = &.{
+            .{ .when = .historyComparable, .do = .to(.CompareListFoldout) },
+        }, .otherwise = .to(.@"Op.ShowHistory") },
         // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
         // stash, and shows the changes without one
         // (docs/adr/index.md#0213).

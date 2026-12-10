@@ -535,6 +535,30 @@ test "the list of the branches to compare with filters them, and a pick from it 
     try j.expectStack(&.{.HistoryView});
 }
 
+test "Compare to Branch shows the history, and over it opens the list of the branches to compare with" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x" } }) });
+    try j.expectStack(&.{.ChangesView});
+    // From another area it shows the history.
+    j.send(.@"branch.compare", {});
+    try j.expectStack(&.{.HistoryView});
+    // Over the history it opens the list, whose filter the shell focuses.
+    j.send(.@"branch.compare", {});
+    try j.expectStack(&.{ .HistoryView, .CompareListFoldout });
+    try expectEqual(1, (try j.modelOf(.CompareListFoldout)).branches.len);
+    // The list's toggle closes it, as its button does.
+    j.send(.@"compareList.toggle", {});
+    try j.expectStack(&.{.HistoryView});
+    // Over a branch the sidebar shows, which offers no comparison, it shows the history of the
+    // branch checked out.
+    try showFeature(j);
+    try expect(j.app.showsOther());
+    j.send(.@"branch.compare", {});
+    try j.expectStack(&.{.HistoryView});
+    try expect(!j.app.showsOther());
+}
+
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();

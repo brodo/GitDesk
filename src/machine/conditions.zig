@@ -344,6 +344,10 @@ pub fn Of(comptime M: type) type {
             return .yes;
         }
 
+        pub fn historyComparable(view: ?View, showsOther: bool, hasOtherBranch: bool) bool {
+            return view == .HistoryView and canCompareBranch(showsOther, hasOtherBranch).holds();
+        }
+
         /// Commits of a branch not checked out were dropped into the list or on a commit: a reorder or
         /// a squash would write the current branch, which is not the one they are on (ADR 0215).
         pub fn droppedInOtherBranch(payload: Payload, showsOther: bool) bool {
