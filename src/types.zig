@@ -506,6 +506,7 @@ pub const Completion = models.Completion;
 pub const CompletionKind = models.CompletionKind;
 pub const CompletionItem = models.CompletionItem;
 pub const CompletionHelp = models.CompletionHelp;
+pub const CompletionPrefix = models.CompletionPrefix;
 pub const CommitList = models.CommitList;
 pub const CompareTab = models.CompareTab;
 pub const Compare = models.Compare;

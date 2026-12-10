@@ -240,8 +240,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         // The button of the templates at the leading edge under the description, as a toolbar of
         // the field, and in the room it leaves, at the trailing end, the prefixes the fields complete.
-        let help = completing.helpLine(identifier: "commit.completionHelp")
-        help.alignment = .right
+        let help = completing.helpLine(identifier: "commit.completionHelp", trailing: true)
         let templatesRow = row([templates, help], spacing: 8)
         templatesRow.alignment = .centerY
         let formBox = column([amendRow, summaryBox, descriptionBox, templatesRow, commitRow, lastRow], spacing: 8)

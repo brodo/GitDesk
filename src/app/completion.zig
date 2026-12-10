@@ -186,9 +186,15 @@ fn files(a: Allocator, app: *const Window, typed: []const u8) []const t.Completi
 
 test "the commit form names every prefix, an issue's text no file" {
     const expectEqualStrings = std.testing.expectEqualStrings;
-    try expectEqualStrings("# issue · c: commit · \\ file", help(.CommitMessageForm).legend);
+    const commit = help(.CommitMessageForm).legend;
+    try std.testing.expectEqual(3, commit.len);
+    try expectEqualStrings("\\", commit[2].prefix);
+    try expectEqualStrings("file", commit[2].word);
     for ([_]t.CompletionHelp{ help(.IssueForm), help(.NewIssueDialog) }) |issue| {
-        try expectEqualStrings("# issue · c: commit", issue.legend);
+        try std.testing.expectEqual(2, issue.legend.len);
+        try expectEqualStrings("#", issue.legend[0].prefix);
+        try expectEqualStrings("c:", issue.legend[1].prefix);
+        try expectEqualStrings("commit", issue.legend[1].word);
         try expectEqualStrings("Type # to complete an issue or c: a commit", issue.sentence);
     }
 }

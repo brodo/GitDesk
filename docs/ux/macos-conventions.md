@@ -743,14 +743,21 @@ and writes the comment, does so while the list shows too, as the list takes no k
 
 Each field says the prefixes it takes in a line of help by it, always in sight, as a placeholder
 would vanish as the prefix is typed and a help button is for the app's help: the core's legend,
-each prefix with what it completes, "# issue · c: commit · \ file" in the commit form and "# issue
-· c: commit" by an issue's text, in small secondary text, cut at its end where the room is short.
-It stands in the row under the field, in the room its controls leave: in the commit form after
-Templates, at the trailing end, under the summary and the description it is of; by the
-description edited and the comment field at the leading end, before their buttons; in New Issue
-under the description, as a form's field has its hint. The core's sentence, "Type # to complete
-an issue, c: a commit or \ a changed file", is the line's tooltip and the help VoiceOver reads of
-the line and of each field.
+each prefix with what it completes, `#` issue, `c:` commit and `\` file in the commit form, `#`
+issue and `c:` commit by an issue's text, as many entries as the core gives. The pages show keys
+only as the symbols of a menu's shortcut, and say nothing of a key drawn in a text; the line
+draws each prefix as a key, as keys are shown in help text: the prefix in the small monospaced
+system font, in a rounded box of the system's quaternary fill with a hairline border of the
+separator's colour, at least as wide as it is tall, its word after it in small secondary text,
+the entries ten points apart, which the boxes keep apart with no mark between them. Both colours
+are the system's, so the keys follow light and dark. Where the room is short, entries are hidden
+from the end, each whole, never a key cut. It stands in the row under the field, in the room its
+controls leave: in the commit form after Templates, at the trailing end, under the summary and
+the description it is of; by the description edited and the comment field at the leading end,
+before their buttons; in New Issue under the description, as a form's field has its hint. The
+core's sentence, "Type # to complete an issue, c: a commit or \ a changed file", is the line's
+tooltip, its label for VoiceOver, which reads the line as one element, and the help VoiceOver
+reads of each field.
 
 ## A comment field under a text
 

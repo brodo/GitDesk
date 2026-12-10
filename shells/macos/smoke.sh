@@ -4621,10 +4621,13 @@ open_repo
 # A line under the description names the three prefixes, its tooltip and its label in a sentence.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-is commit.completionHelp # issue · c: commit · \\ file
+is commit.completionHelp.key:0 #
+is commit.completionHelp.word:1 commit
+is commit.completionHelp.key:2 \\
+is commit.completionHelp.word:2 file
 help commit.completionHelp Type # to complete an issue, c: a commit or \\ a changed file
 label commit.completionHelp Type # to complete an issue, c: a commit or \\ a changed file
-snapshot $out/14q-completion-help
+$(light_and_dark $out/14q-completion-help $out/14q-completion-help-dark)
 click commit.summary
 type commit.summary Count #spell
 rows completion.list 1
@@ -4681,9 +4684,12 @@ select sidebar.issues
 rows issues.list 1
 select issue:$issue
 expect issue.title Spell every number
-is issue.comment.completionHelp # issue · c: commit
+is issue.comment.completionHelp.key:1 c:
+is issue.comment.completionHelp.word:1 commit
+gone issue.comment.completionHelp.key:2
+label issue.comment.completionHelp Type # to complete an issue or c: a commit
 help issue.comment.completionHelp Type # to complete an issue or c: a commit
-snapshot $out/issue-completion-0-comment-help
+$(light_and_dark $out/issue-completion-0-comment-help $out/issue-completion-0-comment-help-dark)
 click issue.comment.field
 type issue.comment.field See #spell
 rows completion.list 1
@@ -4707,7 +4713,8 @@ expect issue.comment:0.text See #$short after $older
 is issue.comment.field
 click issue.description.edit
 focused issue.description.field
-is issue.description.completionHelp # issue · c: commit
+is issue.description.completionHelp.key:1 c:
+gone issue.description.completionHelp.key:2
 snapshot $out/issue-completion-2-description-help
 type issue.description.field Words #spell
 rows completion.list 1
@@ -4736,7 +4743,8 @@ gone issue.description.field
 expect issue.description Words #$short after $older
 click toolbar.newIssue
 expect dialog.title New Issue
-is field:description.completionHelp # issue · c: commit
+is field:description.completionHelp.key:1 c:
+gone field:description.completionHelp.key:2
 snapshot $out/issue-completion-3-new-help
 type field:title Say the numbers
 click field:description

@@ -241,7 +241,8 @@ enum FormFields {
             })
             // The prefixes it completes under the field, last, as the row's line of help.
             if let completes, let stack = made.view as? NSStackView {
-                let help = completes.fields.helpLine(identifier: "field:\(name).completionHelp")
+                let help = completes.fields.helpLine(identifier: "field:\(name).completionHelp",
+                                                        trailing: false)
                 stack.addArrangedSubview(help)
                 help.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             }

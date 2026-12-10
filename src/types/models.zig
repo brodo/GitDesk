@@ -362,13 +362,21 @@ pub const ChangesModel = struct {
 pub const CompletionKind = enum { issue, commit, file };
 
 /// What the fields of a view that complete a word say of the prefixes they take, each prefix of
-/// the field's and no other: a line the shell shows by the fields, and a sentence, its tooltip and
-/// the fields' help for VoiceOver.
+/// the field's and no other: a legend the shell shows by the fields, and a sentence, its tooltip
+/// and the fields' help for VoiceOver.
 pub const CompletionHelp = struct {
-    /// "# issue · c: commit · \ file".
-    legend: []const u8,
+    /// Each prefix with its word, in the order the fields take them: `#` issue, `c:` commit.
+    legend: []const CompletionPrefix,
     /// "Type # to complete an issue, c: a commit or \ a changed file".
     sentence: []const u8,
+};
+
+/// A prefix of the legend of `CompletionHelp`, which the shell draws as a key, and its word.
+pub const CompletionPrefix = struct {
+    /// "#", "c:", "\".
+    prefix: []const u8,
+    /// What it completes: "issue".
+    word: []const u8,
 };
 
 /// What completes the word at the caret of a field of a view's form, as the shell reported it last

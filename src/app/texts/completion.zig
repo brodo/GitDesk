@@ -6,36 +6,41 @@ const core = @import("../../app.zig");
 const t = core.t;
 
 /// What a field says of the prefixes it takes, `prefixes`, each completing the kind of `kinds` at
-/// its place, in their order: "# issue · c: commit · \ file", and "Type # to complete an issue,
-/// c: a commit or \ a changed file".
+/// its place, in their order: each prefix with its word, `#` "issue", and the sentence "Type # to
+/// complete an issue, c: a commit or \ a changed file".
 pub fn completionHelp(
     comptime prefixes: []const []const u8,
     comptime kinds: []const t.CompletionKind,
 ) t.CompletionHelp {
     return comptime said: {
-        var legend: []const u8 = "";
+        var legend: [prefixes.len]t.CompletionPrefix = undefined;
         var sentence: []const u8 = "Type";
-        for (prefixes, kinds, 0..) |prefix, kind, i| {
+        for (prefixes, kinds, &legend, 0..) |prefix, kind, *entry, i| {
             const short, const long = switch (kind) {
                 .issue => .{ "issue", "an issue" },
                 .commit => .{ "commit", "a commit" },
                 .file => .{ "file", "a changed file" },
             };
-            legend = legend ++ (if (i == 0) "" else " · ") ++ prefix ++ " " ++ short;
+            entry.* = .{ .prefix = prefix, .word = short };
             sentence = sentence ++ (if (i == 0) " " else if (i + 1 == prefixes.len) " or " else ", ") ++
                 prefix ++ (if (i == 0) " to complete " else " ") ++ long;
         }
-        const legend_out = legend[0..legend.len].*;
+        const legend_out = legend;
         const sentence_out = sentence[0..sentence.len].*;
         break :said .{ .legend = &legend_out, .sentence = &sentence_out };
     };
 }
 
 test "the help names each prefix of a field, in its order" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
     const all = comptime completionHelp(&.{ "#", "c:", "\\" }, &.{ .issue, .commit, .file });
-    try std.testing.expectEqualStrings("# issue · c: commit · \\ file", all.legend);
-    try std.testing.expectEqualStrings("Type # to complete an issue, c: a commit or \\ a changed file", all.sentence);
+    try std.testing.expectEqual(3, all.legend.len);
+    for (all.legend, [_][]const u8{ "#", "c:", "\\" }, [_][]const u8{ "issue", "commit", "file" }) |entry, p, w| {
+        try expectEqualStrings(p, entry.prefix);
+        try expectEqualStrings(w, entry.word);
+    }
+    try expectEqualStrings("Type # to complete an issue, c: a commit or \\ a changed file", all.sentence);
     const two = comptime completionHelp(&.{ "#", "c:" }, &.{ .issue, .commit });
-    try std.testing.expectEqualStrings("# issue · c: commit", two.legend);
-    try std.testing.expectEqualStrings("Type # to complete an issue or c: a commit", two.sentence);
+    try std.testing.expectEqual(2, two.legend.len);
+    try expectEqualStrings("Type # to complete an issue or c: a commit", two.sentence);
 }

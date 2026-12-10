@@ -134,7 +134,7 @@ final class IssueDetailView {
         let completing = CompletingFields(core: core, complete: gd_send_issue_complete,
                                           close: gd_send_issue_completion_close)
         self.completing = completing
-        let descriptionHelp = completing.helpLine(identifier: "issue.description.completionHelp")
+        let descriptionHelp = completing.helpLine(identifier: "issue.description.completionHelp", trailing: false)
         descriptionEditor = column([descriptionNote, descriptionText.view,
                                     IssueDetailView.buttons([cancelDescription, saveDescription],
                                                             after: descriptionHelp)], spacing: 6)
@@ -155,7 +155,7 @@ final class IssueDetailView {
             core.send(gd_send_issue_comment)
         }
         closeIssue = ActionButton(GD_TEXT_close_issue, identifier: "issue.close", stands: GD_ACTION_issue_close) {}
-        let commentHelp = completing.helpLine(identifier: "issue.comment.completionHelp")
+        let commentHelp = completing.helpLine(identifier: "issue.comment.completionHelp", trailing: false)
         commentArea = column([commentText.view, IssueDetailView.buttons([closeIssue, comment], after: commentHelp)],
                              spacing: 8)
 
@@ -269,7 +269,7 @@ final class IssueDetailView {
     }
 
     /// `buttons` at the trailing end of a row, and `help` in the room they leave, at its leading end.
-    private static func buttons(_ buttons: [NSButton], after help: NSTextField? = nil) -> NSStackView {
+    private static func buttons(_ buttons: [NSButton], after help: NSView? = nil) -> NSStackView {
         let rest: NSView = help ?? NSView()
         rest.setContentHuggingPriority(.init(1), for: .horizontal)
         let buttons = row([rest] + buttons, spacing: 8)

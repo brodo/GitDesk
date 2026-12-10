@@ -22,7 +22,7 @@ final class CompletingFields {
     private var editors: [(field: gd_CompletionField, editor: () -> NSTextView?)] = []
     /// The views of the fields, which take the help for VoiceOver, and the lines of help by them.
     private var fields: [NSView] = []
-    private var helpLines: [NSTextField] = []
+    private var helpLines: [KeyLegend] = []
 
     init(core: Core, complete: @escaping SendWith<gd_CompletionAt>, close: @escaping Send) {
         self.core = core
@@ -60,25 +60,21 @@ final class CompletingFields {
         }
     }
 
-    /// A line of help by the fields, in small secondary text, which takes the room its row leaves it
-    /// and is cut at its end; `showHelp` fills it.
-    func helpLine(identifier: String) -> NSTextField {
-        let line = hintLabel(identifier: identifier)
-        line.lineBreakMode = .byTruncatingTail
-        line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        line.setContentHuggingPriority(.init(1), for: .horizontal)
+    /// A line of help by the fields, which takes the room its row leaves it, its entries at its
+    /// `trailing` end or at its leading one; `showHelp` fills it.
+    func helpLine(identifier: String, trailing: Bool) -> KeyLegend {
+        let line = KeyLegend(identifier: identifier, trailing: trailing)
         helpLines.append(line)
         return line
     }
 
     /// The prefixes the fields take, as `help` words them.
     func showHelp(_ help: gd_CompletionHelp) {
-        let (legend, sentence) = (text(help.legend), text(help.sentence))
-        for line in helpLines where line.stringValue != legend {
-            line.stringValue = legend
-            line.toolTip = sentence
-            line.setAccessibilityLabel(sentence)
+        let legend = GitDesk.list(help.legend, help.legend_len).map {
+            KeyLegend.Entry(key: text($0.prefix), word: text($0.word))
         }
+        let sentence = text(help.sentence)
+        for line in helpLines { line.show(legend, saying: sentence) }
         for field in fields where field.accessibilityHelp() != sentence { field.setAccessibilityHelp(sentence) }
     }
 
@@ -371,6 +367,129 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
                 detail.textColor = selected ? .alternateSelectedControlTextColor : .secondaryLabelColor
                 symbol.contentTintColor = selected ? .alternateSelectedControlTextColor : .secondaryLabelColor
             }
+        }
+    }
+}
+
+/// A line of help of the prefixes a field takes, each drawn as a key, a small rounded box with a
+/// hairline border, and its word after it: [#] issue  [c:] commit. It is one element for VoiceOver,
+/// labelled by the core's sentence, which is also its tooltip. Where its room is short, it hides
+/// entries from its end, each whole, so no key is cut.
+@MainActor
+final class KeyLegend: NSView {
+    struct Entry: Equatable {
+        let key: String
+        let word: String
+    }
+
+    private let stack = NSStackView()
+    /// The accessibility identifier, which those of its keys and words start with.
+    private let name: String
+    private var entries: [Entry] = []
+    private var entryViews: [NSView] = []
+
+    init(identifier: String, trailing: Bool) {
+        name = identifier
+        super.init(frame: .zero)
+        setAccessibilityIdentifier(identifier)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 10
+        stack.detachesHiddenViews = true
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            trailing ? stack.trailingAnchor.constraint(equalTo: trailingAnchor)
+                : stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+        ])
+        setContentHuggingPriority(.init(1), for: .horizontal)
+        setContentCompressionResistancePriority(.init(1), for: .horizontal)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The entries of `legend`, and `sentence` as the tooltip and the label for VoiceOver.
+    func show(_ legend: [Entry], saying sentence: String) {
+        if toolTip != sentence {
+            toolTip = sentence
+            setAccessibilityLabel(sentence)
+        }
+        guard legend != entries else { return }
+        entries = legend
+        for view in entryViews { view.removeFromSuperview() }
+        entryViews = legend.enumerated().map { place, entry in
+            let word = NSTextField(labelWithString: entry.word)
+            word.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            word.textColor = .secondaryLabelColor
+            word.setAccessibilityIdentifier("\(name).word:\(place)")
+            word.setAccessibilityElement(false)
+            let key = KeyCap(entry.key, identifier: "\(name).key:\(place)")
+            let view = row([key, word], spacing: 4)
+            view.alignment = .centerY
+            view.setAccessibilityElement(false)
+            return view
+        }
+        for view in entryViews { stack.addArrangedSubview(view) }
+        needsLayout = true
+    }
+
+    /// The entries that fit its width, from the first; the rest hidden.
+    override func layout() {
+        super.layout()
+        var room = bounds.width
+        var fits = true
+        for (place, view) in entryViews.enumerated() {
+            let width = view.fittingSize.width + (place == 0 ? 0 : stack.spacing)
+            fits = fits && width <= room
+            if fits { room -= width }
+            if view.isHidden == fits { view.isHidden = !fits }
+        }
+    }
+
+    /// The line takes the pointer as a whole, so its tooltip shows over its keys and words too.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    /// A key: the prefix in the small monospaced system font, in a rounded box of the system's fill
+    /// with a hairline border of the separator's colour, at least as wide as it is tall.
+    private final class KeyCap: NSView {
+        init(_ key: String, identifier: String) {
+            super.init(frame: .zero)
+            let label = NSTextField(labelWithString: key)
+            label.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+            label.textColor = .secondaryLabelColor
+            label.alignment = .center
+            label.setAccessibilityIdentifier(identifier)
+            label.setAccessibilityElement(false)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+                label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+                label.topAnchor.constraint(equalTo: topAnchor, constant: 1),
+                label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
+                widthAnchor.constraint(greaterThanOrEqualTo: heightAnchor),
+            ])
+            setAccessibilityElement(false)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func draw(_ dirtyRect: NSRect) {
+            let line = 1 / (window?.backingScaleFactor ?? 2)
+            let box = NSBezierPath(roundedRect: bounds.insetBy(dx: line / 2, dy: line / 2), xRadius: 4, yRadius: 4)
+            NSColor.quaternarySystemFill.setFill()
+            box.fill()
+            box.lineWidth = line
+            NSColor.separatorColor.setStroke()
+            box.stroke()
         }
     }
 }

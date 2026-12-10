@@ -317,8 +317,9 @@ Why: [ADR 0045](adr/index.md#0045).
   `issue.new.completion.close` and that of `NewIssueModel`; `CompletingFields` ties each view's
   fields to its list, and a command with ⌘ held, such as ⌘Return, stays the field's while the
   list shows. The shell ranks nothing. Each model's `completionHelp` says the prefixes its fields
-  take: `CompletingFields` shows its `legend` in the lines of help it made by the fields, and its
-  `sentence` as their tooltip and as the accessibility help of the lines and of the fields.
+  take: `CompletingFields` shows its `legend`, each prefix and its word, in the lines of help it
+  made by the fields (`KeyLegend`, which draws each prefix as a key), and its `sentence` as their
+  tooltip and as the accessibility label of the lines and the help of the fields.
   By the commit button, a button sends `commitOptions.open`, with `GD_TEXT_commit_options_help`
   as its help and the `label` of the model's `commitOptions` beside its symbol while an option is
   on; `CommitOptionsMenu` is an
