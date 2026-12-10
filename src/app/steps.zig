@@ -26,9 +26,9 @@
 //!   asks for it (`shownAgain`, docs/adr/index.md#0082), the comparison asked for
 //!   (`comparedAgain`, ADR 0149), the first page of the branch the history shows
 //!   (`branchAgain`, ADR 0215), the search of the history listed from its newest commit
-//!   (`searchAgain`), the reflog where the window read it (`reflogAgain`), the tree of the area
-//!   Files and its file selected where HEAD moved from the commit it read (`treeAgain` of
-//!   files.zig) and, last,
+//!   (`searchAgain`), the reflog where the window read it (`reflogAgain`), HEAD's tree, of the
+//!   area Files with its file selected and the window's files of HEAD, where HEAD moved from the
+//!   commit it read (`treeAgain` of files.zig) and, last,
 //!   the issues (`issuesAgain`,
 //!   docs/adr/0286-issues-are-an-area-of-the-window.md). A call that only reads the repository
 //!   runs beside one that changes it, and what it read may be a state between two commands of
@@ -145,9 +145,9 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
         // The window of no repository reads nothing, nor one handed what a call read for it.
         if (comptime op == .@"Op.OpenWindow") if (call.kept.candidates.len == 0) return .done;
         // Nor does it read issues; showing the area reads them only where none were read
-        // (docs/adr/0286-issues-are-an-area-of-the-window.md).
+        // (docs/adr/0286-issues-are-an-area-of-the-window.md), and HEAD's files where it needs them.
         if (op == .@"Op.ReadIssues") if ((call.subject orelse t.Subject{}).repository == null) return .done;
-        if (op == .@"Op.ShowIssues" and app.issues.get() != null) return .done;
+        if (comptime op == .@"Op.ShowIssues") if (app.issues.get() != null) return issuesTree(app) orelse .done;
         // A start that failed loaded no windows, nor one that has not read the saved state yet,
         // which a quit runs beside: the quit saves none over those saved.
         if (op == .@"Op.SaveWindows" and (app.shared.start_failed or !app.shared.loaded)) return .done;
@@ -196,6 +196,9 @@ fn ordered(app: *Window, comptime op: M.Operation, call: Rt.StepCall(op), last: 
                     // A read of the issues as the window opens that fails says nothing: the area
                     // says why once it is shown (`Op.ShowIssues`).
                     if (op == .@"Op.ReadIssues" or op == .@"Op.ReadArrivedIssues") return .done;
+                    // Nor does a read of HEAD's files as the area Issues shows: an issue's text
+                    // completes and refers to the changed files alone until another read brings them.
+                    if (op == .@"Op.ShowIssues" and effect == .@"Git.Files") return .done;
                     return stepFailed(app, op, call, effect, err);
                 },
             }
@@ -661,6 +664,11 @@ fn succeeded(
     // says so again, and the notice that the issues were not synced goes.
     if (!dropped and syncStep(op, call, effect)) app.issuesSynced();
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(app, op, call) orelse .done;
+    // The issues read as the area Issues shows, HEAD's files follow where the window needs them.
+    if (comptime op == .@"Op.ShowIssues") {
+        if (effect == .@"Git.Issues" and !dropped) return issuesTree(app) orelse .done;
+        return .done;
+    }
     // A command given up did not end: a stash pushed before it is restored as after one that failed
     // (`restoresAfter`).
     if (effect != .@"Git.GiveUp") kept.taken += 1;
@@ -931,7 +939,8 @@ fn readAgain(
         .reflog => reflogAgain(op, app),
         .tree => .{ .@"Git.Files" = app.treeAgain() orelse return null },
         .content => {
-            if (ended != .tree) return null;
+            // A tree of HEAD read for the window's files alone leaves the area's commit as it is.
+            if (ended != .tree or app.files.at.get() != null) return null;
             return .{ .@"Git.FileContent" = Window.treeFileAgain(call.keep, app) orelse return null };
         },
         .blame => {
@@ -944,9 +953,19 @@ fn readAgain(
 
 /// Whether a call of `op` reads the tree of the area Files, and its file selected, again after its
 /// status: the operations that list `Git.Files` among their effects, as `head_moves.effects` of the
-/// machine lists it. Showing the area reads its own, and so does a file selected.
+/// machine lists it. Showing the area reads its own, and so does a file selected; showing the area
+/// Issues reads HEAD's files as it starts (`issuesTree`).
 fn readsTreeAgain(comptime op: M.Operation) bool {
-    return op != .@"Op.ShowFiles" and op != .@"Op.ShowFile" and @hasField(M.Next(op), "Git.Files");
+    return op != .@"Op.ShowFiles" and op != .@"Op.ShowFile" and op != .@"Op.ShowIssues" and
+        @hasField(M.Next(op), "Git.Files");
+}
+
+/// The step of `Op.ShowIssues` that reads HEAD's files, which an issue's text completes and refers
+/// to, after the issues where it reads them: where the window holds none of HEAD as it is now
+/// (`Window.headTreeWanted`). The area is shown as the call starts, and its list without them.
+fn issuesTree(app: *const Window) ?M.Next(.@"Op.ShowIssues") {
+    if (!app.headTreeWanted()) return null;
+    return .{ .@"Git.Files" = .{ .rev = "HEAD" } };
 }
 
 /// HEAD's reflog read again after the status of a call that can have moved HEAD, or of a refresh,

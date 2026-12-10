@@ -53,16 +53,22 @@ const issues: t.Issues = .{
     .logins = &.{.{ .email = "grace@users.noreply.github.com", .login = "grace" }},
 };
 
-/// A session whose status lists `commits`, showing the area Issues with the issue that refers
-/// selected.
-fn referring() !*Journey {
+/// A session whose status lists `commits`, showing the area Issues, which read HEAD's files as
+/// `entries`, with the issue that refers selected.
+fn referringIn(entries: []const t.TreeEntry) !*Journey {
     const j = try Journey.start(.{ .issues = issues });
     errdefer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = &commits }) });
     j.send(.@"area.select", .{ .area = .issues });
+    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = head_sha, .entries = entries } });
     j.send(.@"issue.select", .{ .issue = refers_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     return j;
+}
+
+/// The same, HEAD's file `app.js` alone.
+fn referring() !*Journey {
+    return referringIn(&.{.{ .path = "app.js" }});
 }
 
 /// The runs of the block `place` of `document` that refer to something, each its text, kind and
@@ -99,13 +105,53 @@ test "an issue's description and comment name the issues, people, files and comm
     for (detail.document.blocks[0].runs) |run| try text.appendSlice(j.arena.allocator(), run.text);
     try expectEqualStrings("After #40, @grace changed app.js in b2c3d4e.", text.items);
 
-    // A comment, a reference in bold as bold; a file of HEAD's tree the area Files hasn't read is
-    // not known.
+    // A comment, a reference in bold as bold; a file HEAD's tree as read lacks is not known.
     const comment = referencesOf(j, detail.comments[0].document, 0);
     try expectEqual(2, comment.len);
     try expectReference(comment[0], "a1b2c3d4e5", .commit, old_sha);
     try expect(comment[0].bold);
     try expectReference(comment[1], "gh#40", .issue, words_id);
+}
+
+test "the path of a file the status doesn't list is known as the area Issues read HEAD's tree" {
+    const j = try referringIn(&.{ .{ .path = "app.js" }, .{ .path = "src/lib/util.js" } });
+    defer j.destroy();
+    // The area Files was never shown.
+    try expectEqual(null, j.app.files.tree.get());
+    const comment = referencesOf(j, (try j.modelOf(.IssuesView)).issue.?.comments[0].document, 0);
+    try expectEqual(3, comment.len);
+    try expectReference(comment[2], "src/lib/util.js", .path, "src/lib/util.js");
+    // Shown again with HEAD as it was, the area reads its files no more.
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"area.select", .{ .area = .issues });
+    for (j.rt.calls(j.arena.allocator())) |call| try expect(call.request.call.op != .@"Op.ShowIssues");
+}
+
+test "HEAD's files are read again as HEAD moved, and a read that fails says nothing" {
+    const j = try referring();
+    defer j.destroy();
+    const moved = "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2";
+    j.notify(.{ .status = j.status(.{ .commits = &.{
+        .{ .sha = moved, .summary = "Add util.js", .pushed = false, .tags = &.{}, .author = ada },
+        commits[0],
+        commits[1],
+    } }) });
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"area.select", .{ .area = .issues });
+    try expectEqualStrings("HEAD", (try j.step(.@"Op.ShowIssues", .@"Git.Files")).rev);
+    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = moved, .entries = &.{
+        .{ .path = "app.js" },
+        .{ .path = "src/lib/util.js" },
+    } } });
+    try expectEqualStrings(moved, j.app.files.head.get().?.commit.?);
+    // HEAD moves again: a read that fails keeps what was read, and the area says nothing.
+    j.notify(.{ .status = j.status(.{ .commits = &commits }) });
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"area.select", .{ .area = .issues });
+    const id = try j.idOf(.@"Op.ShowIssues");
+    j.resolve(id, .{ .failure = .{ .name = .@"Git.Failed", .cause = "fatal: bad tree" } });
+    try expectEqualStrings(moved, j.app.files.head.get().?.commit.?);
+    try expectEqual(null, (try j.modelOf(.IssuesView)).notice);
 }
 
 test "a file of HEAD's tree is known once the area Files read it" {

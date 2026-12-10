@@ -309,7 +309,11 @@ none crosses as JSON text.
   which `area.select` of Issues and `milestone.select` start beside the window's other calls,
   shows the area Issues at once, of every milestone or of the one selected; it reads the issues
   only where none were read in the working tree open, so that a read that fails is said in the
-  area's notice. A milestone the issues read hold none of fails it in `prepare` with
+  area's notice. After them, where the window holds no files of HEAD as it is now, it reads
+  HEAD's tree (`Git.Files` of `HEAD`), which an issue's text completes after `\` and refers to
+  as paths: the list is drawn without it, the commits related to the issue selected follow it, and
+  a read that fails ends the call quietly. On a repository of some 20,000 files it takes some
+  20 ms and keeps some 1.5 MB. A milestone the issues read hold none of fails it in `prepare` with
   `Input.Invalid`, whose route is quiet.
   `Op.SelectIssue` and `Op.FilterIssues` read nothing: they select an issue, or set the search,
   Open or Closed, or the label of the list (`Window.issues_area`), and refuse an issue or a label
@@ -403,7 +407,8 @@ none crosses as JSON text.
   window holds what it reads: the search of the history listed, from the newest commit of the
   history where the search started from another, as many commits as it found, its commits shown
   until the page arrives; HEAD's reflog where the window read it; and the tree of HEAD the area
-  Files read, where HEAD is another commit now, then the content and the blame of its file
+  Files read, or the window's files of HEAD the area Issues read, where HEAD is another commit
+  now, one read for both, then, where the area shows HEAD, the content and the blame of its file
   selected, of the new commit, each shown as read before until it arrives. One that fails leaves
   what was read as it is.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation

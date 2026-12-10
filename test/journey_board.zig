@@ -123,6 +123,7 @@ fn boardOf(read: t.Issues) !*Journey {
     const j = try Journey.start(.{ .issues = read });
     errdefer j.destroy();
     j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
     j.send(.@"issues.layout", .{ .issuesLayout = .board });
     return j;
 }

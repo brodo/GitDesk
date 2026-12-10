@@ -792,6 +792,14 @@ pub const Journey = struct {
         j.collect();
     }
 
+    /// The area Issues shown reads HEAD's files, which an issue's text completes and refers to: the
+    /// newest call of `Op.ShowIssues` reads `entries` as the files of HEAD as the status names it.
+    pub fn readHeadFiles(j: *Journey, entries: []const t.TreeEntry) !void {
+        const commits = j.app.st().commits;
+        const commit: ?[]const u8 = if (commits.len != 0) commits[0].sha else null;
+        try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = commit, .entries = entries } });
+    }
+
     /// The step the newest call of `op` waits for ends with `result`.
     /// `result` is of the effect the step waits for: a result of another is refused.
     pub fn answer(j: *Journey, op: M.Operation, result: M.Result) !void {

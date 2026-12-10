@@ -37,8 +37,14 @@ pub const FilesArea = struct {
     /// What was read of the file selected: its content, and its blame; none until they arrive.
     content: Held(t.FileContent) = .{},
     blame: Held(t.Blame) = .{},
+    /// The files of HEAD's tree as a read of it last brought them, the area's or the one of
+    /// `Op.ShowIssues`, whatever commit the area shows: what an issue's text completes after `\`
+    /// and refers to as a path (`src/app/completion.zig`, `src/app/references.zig`). None until one
+    /// was read in the working tree open.
+    head: Held(t.FileTree) = .{},
 
     pub fn clear(area: *FilesArea) void {
+        area.head.clear();
         area.at.clear();
         area.at_title.clear();
         area.tree.clear();
@@ -195,15 +201,32 @@ fn readOfSelected(app: *const Window, path: []const u8, rev: []const u8) bool {
 }
 
 /// The tree of HEAD to read again after the status of a call that can have moved HEAD: where the
-/// area read HEAD's, and the commit it read is HEAD no more. Null where the area read none, shows a
-/// commit a commit's menu named, which no call moves, or read HEAD's as it is.
+/// area read HEAD's, or the window holds HEAD's files (`FilesArea.head`), and the commit read is
+/// HEAD no more. Null where neither was read, or each is of HEAD as it is; the area showing a
+/// commit a commit's menu named, which no call moves, reads none of its own.
 pub fn treeAgain(app: *const Window) ?t.FilesRequest {
-    if (app.files.at.get() != null) return null;
-    const read = app.files.tree.get() orelse return null;
+    const area = &app.files;
+    const shown = area.at.get() == null and moved(app, area.tree.get());
+    return if (shown or moved(app, area.head.get())) .{ .rev = head } else null;
+}
+
+/// Whether `read`, a tree of HEAD, is of another commit than HEAD is now; false where none was read.
+fn moved(app: *const Window, read: ?t.FileTree) bool {
     const commits = app.st().commits;
     const now: ?[]const u8 = if (commits.len != 0) commits[0].sha else null;
-    if (core.optionalEql(read.commit, now)) return null;
-    return .{ .rev = head };
+    return !core.optionalEql((read orelse return false).commit, now);
+}
+
+/// Whether `Op.ShowIssues` reads HEAD's files: the window holds none, or those of another commit
+/// than HEAD is now.
+pub fn headTreeWanted(app: *const Window) bool {
+    const read = app.files.head.get() orelse return true;
+    return moved(app, read);
+}
+
+/// A tree of HEAD read, by whichever call: the window's files of HEAD.
+pub fn takeHeadTree(app: *Window, read: t.FileTree) void {
+    if (eql(read.rev, head)) app.files.head.set(app.gpa, read);
 }
 
 /// The file selected, of the commit of the tree read, to read again once that tree was read again;
@@ -215,10 +238,9 @@ pub fn fileAgain(a: Allocator, app: *const Window) ?t.FileAt {
     return .{ .rev = must(a.dupe(u8, commit)), .path = must(a.dupe(u8, path)) };
 }
 
-/// The files of HEAD's tree as the area read it last; none where it read none, or another commit's.
+/// The files of HEAD's tree as the window read them last; none where it read none.
 pub fn headTree(app: *const Window) []const t.TreeEntry {
-    if (app.files.at.get() != null) return &.{};
-    return (app.files.tree.get() orelse return &.{}).entries;
+    return (app.files.head.get() orelse return &.{}).entries;
 }
 
 /// Whether the tree read holds a file at `path`.

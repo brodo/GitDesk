@@ -107,11 +107,14 @@ fn expectRows(j: *Journey, ids: []const []const u8) !void {
     try expectEqualDeep(ids, try rowIds(j));
 }
 
-/// A session whose window opened `demo`, which keeps `read`, with the area Issues shown.
+/// A session whose window opened `demo`, which keeps `read`, with the area Issues shown, which read
+/// HEAD's files.
 fn shownWith(read: t.Issues) !*Journey {
     const j = try Journey.start(.{ .issues = read });
     errdefer j.destroy();
     j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
+    j.asked.clearRetainingCapacity();
     return j;
 }
 
@@ -159,9 +162,10 @@ test "a window reads the issues after its status, and the row Issues counts them
     try expectEqualStrings("1.0", sidebar.milestones[0].name);
     try expectEqualStrings("2/4", sidebar.milestones[0].progress);
     try expect(!sidebar.milestones[0].selected);
-    // A milestone shows its issues without reading them again.
+    // A milestone shows its issues without reading them again; HEAD's files are read.
     j.send(.@"milestone.select", .{ .milestone = next_id });
     try j.expectView(.IssuesView);
+    try j.readHeadFiles(&.{});
     try expectEqual(0, j.unresolved());
     try expectRows(j, &.{ parent_id, sub_id });
 }
@@ -172,6 +176,14 @@ test "Issues shows the issues read at once, and reads none again" {
     j.asked.clearRetainingCapacity();
     j.send(.@"area.select", .{ .area = .issues });
     try j.expectView(.IssuesView);
+    // HEAD's files alone are read, the list shown without them.
+    try j.expectSteps(&.{.@"Git.Files"});
+    try expect((try issues(j)).rows != null);
+    try j.readHeadFiles(&.{});
+    try expectEqual(0, j.unresolved());
+    // Shown again with HEAD as it was, the area reads nothing.
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"area.select", .{ .area = .issues });
     try expectEqual(0, j.unresolved());
     try j.expectSteps(&.{});
 
@@ -526,6 +538,9 @@ test "another repository forgets the issues read, the filter and the issue selec
     try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = own });
     try expectEqualStrings("1", issuesRow((try j.modelOf(.ChangesView)).chrome.sidebar).badge.?);
     j.send(.@"area.select", .{ .area = .issues });
+    // It forgot HEAD's files of the other, and reads its own.
+    try expectEqualStrings("/r/other", (try j.request(.@"Op.ShowIssues")).subject.?.repository.?);
+    try j.readHeadFiles(&.{});
     try expectEqual(0, j.unresolved());
     const model = try issues(j);
     try expectEqualStrings("Issues", model.title);

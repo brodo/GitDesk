@@ -206,7 +206,7 @@
 #                        then the issue, which the commit closes
 #   issue-completion    the list under the caret of an issue's comment, its description edited
 #                        and New Issue's description, of the issues after `#`, the commits after
-#                        `c:` and the changed files after `\`, a path inserted in the description
+#                        `c:` and the files after `\`, changed or not, a path inserted in the description
 #                        as a code span and saved so, and of a person after `@`, by name or by the
 #                        login a `[person]` of `.gitissuez` gives, and the line by each that names
 #                        the four, `@` a person's
@@ -5339,8 +5339,9 @@ older="$(git rev-parse --short=7 HEAD~1)"
 open_repo
 # The comment field, the description edited in the detail and New Issue's description each list
 # the issues after `#`, which Return inserts by `#` and the short id, and the commits after `c:`,
-# the newest first, ↓ selects the older and Tab inserts it, and the changed files after `\`, which
-# Return inserts in the description as a code span, saved byte for byte. Escape closes the list,
+# the newest first, ↓ selects the older and Tab inserts it, and the files after `\`, changed or of
+# HEAD's tree, as numbers.txt, which Return inserts as a code span, in the description saved byte
+# for byte. Escape closes the list,
 # not the edit or the sheet, and ⌘Return writes the comment and saves the description while no list
 # shows. A line by each field names the four prefixes, `@` a person's last. `@` lists the people by
 # name, Return inserting `@` and the login where the mirror's forge knows one, else the name; an
@@ -5358,8 +5359,8 @@ is issue.comment.completionHelp.word:2 file
 is issue.comment.completionHelp.key:3 @
 is issue.comment.completionHelp.word:3 person
 gone issue.comment.completionHelp.key:4
-label issue.comment.completionHelp Type # to complete an issue, c: a commit, \\ a changed file or @ a person
-help issue.comment.completionHelp Type # to complete an issue, c: a commit, \\ a changed file or @ a person
+label issue.comment.completionHelp Type # to complete an issue, c: a commit, \\ a file or @ a person
+help issue.comment.completionHelp Type # to complete an issue, c: a commit, \\ a file or @ a person
 $(light_and_dark $out/issue-completion-0-comment-help $out/issue-completion-0-comment-help-dark)
 click issue.comment.field
 type issue.comment.field See #spell
@@ -5380,6 +5381,12 @@ type issue.comment.field See \\w
 rows completion.list 1
 key escape
 gone completion.list
+type issue.comment.field See \\umb
+rows completion.list 1
+key return
+gone completion.list
+richstyle issue.comment.field code numbers.txt
+expect issue.comment.field See numbers.txt
 type issue.comment.field See #$short after $older, @bob
 rows completion.list 1
 snapshot $out/issue-completion-1-comment-person

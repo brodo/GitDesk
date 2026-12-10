@@ -1,6 +1,7 @@
 //! What the commit form and the fields of an issue's text complete as they are typed in: after a
 //! `#` an issue of the area Issues, after `c:` a commit of the current branch, after `\` a changed
-//! file, and in an issue's text after `@` a person, each where a word starts, as GitHub Desktop
+//! file, in an issue's text any file of HEAD's tree or changed, and in an issue's text after `@` a
+//! person, each where a word starts, as GitHub Desktop
 //! takes `#` and `@` (`issues-autocompletion-provider.tsx` and `user-autocompletion-provider.tsx`
 //! of `desktop/desktop`) and Tower `c:` and `\` (docs/decisions.md). A path is inserted in an
 //! issue's text as a code span, which its Markdown keeps byte for byte, whatever spaces, `_` or
@@ -68,8 +69,14 @@ pub fn help(comptime form: M.Form) t.CompletionHelp {
             prefixes = prefixes ++ .{trigger[0]};
             kinds = kinds ++ .{trigger[1]};
         };
-        break :said texts.completionHelp(prefixes, kinds, takes(form, .keyword));
+        break :said texts.completionHelp(prefixes, kinds, takes(form, .keyword), if (anyFile(form)) .any else .changed);
     };
+}
+
+/// Whether a field of `form` completes any file of the repository after `\`, as an issue's text
+/// may name one, and not the changed files alone, which the commit form completes.
+fn anyFile(form: M.Form) bool {
+    return form != .CommitMessageForm;
 }
 
 /// The word at the end of a text, which starts with a trigger.
@@ -120,7 +127,8 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
             issues(a, app, word.typed),
         ) else issues(a, app, word.typed),
         .commit => commits(a, app, word.typed),
-        .file => files(a, app, word.typed, form != .CommitMessageForm),
+        // A path is inserted in an issue's text as code; a commit's message is no Markdown.
+        .file => files(a, app.st().changes, if (anyFile(form)) app.headTree() else &.{}, word.typed, anyFile(form)),
         .person => people(a, app, word.typed),
         .keyword => unreachable,
     };
@@ -243,13 +251,29 @@ fn commits(a: Allocator, app: *const Window, typed: []const u8) []const t.Comple
     return closest(a, ranked.items);
 }
 
-/// The changed files of the working tree, in the list's order, by what is typed: the path as
-/// `fuzzy` ranks it. Each inserts its path, as code where `code`.
-fn files(a: Allocator, app: *const Window, typed: []const u8, code: bool) []const t.CompletionItem {
+/// The changed files of the working tree, in the list's order, then the files of `tree` none of
+/// them is, in theirs, by what is typed: the path as `fuzzy` ranks it, a changed file first of
+/// those as close. Each inserts its path, as code where `code`.
+fn files(
+    a: Allocator,
+    changes: []const t.Change,
+    tree: []const t.TreeEntry,
+    typed: []const u8,
+    code: bool,
+) []const t.CompletionItem {
+    var changed: std.StringHashMapUnmanaged(void) = .empty;
     var ranked: std.ArrayList(Ranked) = .empty;
-    for (app.st().changes) |change| {
+    for (changes) |change| {
+        must(changed.put(a, change.path, {}));
         const score = fuzzy.score(change.path, typed) orelse continue;
         const item: t.CompletionItem = .{ .kind = .file, .insert = change.path, .detail = "", .code = code };
+        must(ranked.append(a, .{ .score = score, .item = item }));
+    }
+    for (tree) |entry| {
+        // A submodule is no file an issue's text refers to (`references.knowsPath`).
+        if (entry.kind == .submodule or changed.contains(entry.path)) continue;
+        const score = fuzzy.score(entry.path, typed) orelse continue;
+        const item: t.CompletionItem = .{ .kind = .file, .insert = entry.path, .detail = "", .code = code };
         must(ranked.append(a, .{ .score = score, .item = item }));
     }
     return closest(a, ranked.items);
@@ -323,7 +347,7 @@ fn add(a: Allocator, by_email: *std.StringArrayHashMapUnmanaged(Person), name: [
     if (entry.value_ptr.name.len == 0) entry.value_ptr.name = name;
 }
 
-test "the commit form names every prefix but a person's, an issue's text every one" {
+test "the commit form names every prefix but a person's and a changed file, an issue's text every one and a file" {
     const expectEqualStrings = std.testing.expectEqualStrings;
     const commit = help(.CommitMessageForm);
     try std.testing.expectEqual(3, commit.legend.len);
@@ -343,10 +367,48 @@ test "the commit form names every prefix but a person's, an issue's text every o
         try expectEqualStrings("@", issue.legend[3].prefix);
         try expectEqualStrings("person", issue.legend[3].word);
         try expectEqualStrings(
-            "Type # to complete an issue, c: a commit, \\ a changed file or @ a person",
+            "Type # to complete an issue, c: a commit, \\ a file or @ a person",
             issue.sentence,
         );
     }
+}
+
+test "a file is ranked as `fuzzy` ranks its path, a changed one first of those as close" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const changes: []const t.Change = &.{
+        .{ .path = "src/b.zig", .kind = .modified },
+        .{ .path = "docs/a.md", .kind = .untracked },
+    };
+    const tree: []const t.TreeEntry = &.{
+        .{ .path = "src/a.zig" },
+        .{ .path = "src/b.zig" },
+        .{ .path = "README.md" },
+    };
+    // Every file once, the changed ones first, each as code.
+    const all = files(a, changes, tree, "", true);
+    try std.testing.expectEqual(4, all.len);
+    for (all, [_][]const u8{ "src/b.zig", "docs/a.md", "src/a.zig", "README.md" }) |item, path| {
+        try expectEqualStrings(path, item.insert);
+        try std.testing.expect(item.code);
+    }
+    // The closest first, whether changed or not; a changed one before an unchanged one as close.
+    const src = files(a, changes, tree, "src", true);
+    try std.testing.expectEqual(2, src.len);
+    try expectEqualStrings("src/b.zig", src[0].insert);
+    try expectEqualStrings("src/a.zig", src[1].insert);
+    const read = files(a, changes, tree, "rea", true);
+    try expectEqualStrings("README.md", read[0].insert);
+    // Of no tree, the changed files alone, as they are.
+    const changed = files(a, changes, &.{}, "", false);
+    try std.testing.expectEqual(2, changed.len);
+    try std.testing.expect(!changed[0].code);
+    // No more rows than `most`.
+    var many: [most + 5]t.TreeEntry = undefined;
+    for (&many, 0..) |*entry, i| entry.* = .{ .path = must(a.print("f{d}", .{i})) };
+    try std.testing.expectEqual(most, files(a, &.{}, &many, "f", true).len);
 }
 
 test "the word at the caret starts with a trigger where a word starts" {

@@ -25,8 +25,8 @@ pub const Known = struct {
     logins: []const t.Login = &.{},
     /// Lists of the commits the window read, which a sha names by its first 7 characters or more.
     commits: []const []const t.CommitInfo = &.{},
-    /// The files of HEAD's tree, as the area Files read it last; none where it read none, or the
-    /// tree of another commit.
+    /// The files of HEAD's tree, as the window read it last (`FilesArea.head`); none where it read
+    /// none.
     tree: []const t.TreeEntry = &.{},
     /// The changes the status lists, those of a file HEAD has (modified or deleted) among them.
     changes: []const t.Change = &.{},
@@ -171,8 +171,9 @@ fn goesOn(text: []const u8, end: usize) bool {
     return (c == '.' or c == '/') and next_is_word;
 }
 
-/// Whether `path` is a file of the repository the window knows: of HEAD's tree as the area Files
-/// read it, or a change of the status of a file HEAD has.
+/// Whether `path` is a file of the repository the window knows: of HEAD's tree as the window read
+/// it last, as the area Issues or the area Files showed (`FilesArea.head`), or a change of the
+/// status of a file HEAD has.
 pub fn knowsPath(k: Known, path: []const u8) bool {
     if (path.len == 0) return false;
     for (k.tree) |entry| if (std.mem.eql(u8, entry.path, path)) return entry.kind != .submodule;

@@ -1149,7 +1149,8 @@ GitDesk: the commit form's summary and description complete an issue after `#`, 
 `c:` and a changed file after `\`, each at the start of the text, a line or after a space, as
 GitHub Desktop and Tower take them (docs/decisions.md). An issue's text, New Issue's description,
 the description edited in an issue's detail and its comment field, completes an issue, a commit
-and a changed file the same way, the file as a code span, and a person after `@`. In the commit
+and any file of the repository the same way, of HEAD's tree or changed, the changed ones first of
+those as close, the file as a code span, and a person after `@`. In the commit
 form, a `#` and two letters or more of a closing word list the word first,
 `Closes #`, `Fixes #` or `Resolves #`, before the issues; a word typed without the `#` lists
 nothing, so a summary that starts "Fix the build" keeps Return and Tab. The core reports what to
@@ -1193,7 +1194,7 @@ the description it is of; by the description edited and the comment field at the
 before their buttons; in New Issue under the description, as a form's field has its hint. The
 core's sentence, "Type # to complete an issue, #cl, #fi or #re a closing word, c: a commit or \ a
 changed file" in the commit form, which alone names the closing words as the legend has no room
-for them, is the line's
+for them, and "… \ a file or @ a person" by an issue's text, is the line's
 tooltip, its label for VoiceOver, which reads the line as one element, and the help VoiceOver
 reads of each field.
 

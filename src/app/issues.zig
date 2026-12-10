@@ -220,7 +220,7 @@ pub fn commitShown(
 
 /// What the window knows that the references of an issue's text name (`references.zig`): the
 /// issues and logins read, the commits of the history loaded, those the status read and those
-/// related to the issue selected, HEAD's tree as the area Files read it last and the changes of the
+/// related to the issue selected, HEAD's tree as the window read it last and the changes of the
 /// status. Allocated in `a`.
 fn referencesKnown(a: Allocator, app: *const Window) references.Known {
     const read = app.issues.get();

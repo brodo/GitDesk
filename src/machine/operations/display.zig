@@ -60,9 +60,10 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{.@"Git.Issues"},
     },
     // Show the area Issues, of every milestone or of the one the sidebar selected; where no issues
-    // were read in the working tree open, read them, and say why where that fails; then the
-    // commits related to the issue selected. A milestone the issues read hold none of shows
-    // nothing, and says nothing
+    // were read in the working tree open, read them, and say why where that fails; where the
+    // window holds no files of HEAD as it is now, read them, which an issue's text completes and
+    // refers to, quietly; then the commits related to the issue selected. A milestone the issues
+    // read hold none of shows nothing, and says nothing
     // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.ShowIssues",
@@ -72,7 +73,7 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
-        .effects = &.{.@"Git.Issues"},
+        .effects = &.{ .@"Git.Issues", .@"Git.Files" },
     },
     // Select an issue, of the list or one the detail names; one the issues read hold none of
     // selects nothing, and says nothing.

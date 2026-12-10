@@ -422,8 +422,13 @@ The library's rule, applied to GitDesk:
     id), a person by a login of `Issues.logins` (`@grace`), by their e-mail address, a commit by 7
     to 40 characters of its sha that start one commit alone of the history loaded, the status's
     commits and those related to the issue selected, and a path as code whose whole text is a file
-    of HEAD's tree as the area Files read it last, or a change of the status of a file HEAD has.
-    What it knows none of is text. A click sends `issue.select`, `history.author`,
+    of HEAD's tree as the window read it last, or a change of the status of a file HEAD has.
+    What it knows none of is text. HEAD's files are the window's (`FilesArea.head`): a read of
+    HEAD's tree by any call keeps them, the area Files' own, and `Op.ShowIssues` reads them, quietly,
+    after the issues where it reads those, where the window holds none of HEAD as it is now; a call
+    that moves HEAD reads them again after its status as it reads the area's tree. Completion in an
+    issue's text lists them after `\`, with the changed files (`src/app/completion.zig`); the
+    commit form lists the changed files alone. A click sends `issue.select`, `history.author`,
     `issue.path.show` (`Op.ShowFiles` of HEAD with the file selected) or `issue.commit.select`,
     whose request checks the text still refers to it. The document the form holds names
     nothing, and what is written back is the text as read. The two fields of `Run` are beside

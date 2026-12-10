@@ -308,6 +308,7 @@ test "one person's commits, asked for in the Issues, are HEAD's, in pages, until
     j.send(.@"branch.show", .{ .branch = "feature-x" });
     try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = named(j, "x", 1, 2), .total = 2 } });
     j.send(.@"area.select", .{ .area = .issues });
+    try j.readHeadFiles(&.{});
     try expect(!try j.can(.@"history.author.clear"));
     j.send(.@"history.author", .{ .author = " ada@example.com " });
     const asked = try j.step(.@"Op.ShowAuthorHistory", .@"Git.Log");

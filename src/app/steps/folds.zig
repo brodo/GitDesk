@@ -122,7 +122,12 @@ pub fn fold(
             if (kept.failure) |failure| if (failure.name == .@"Issue.Changed") app.descriptionReread();
         },
         .@"Git.Reflog" => app.takeReflog(result),
-        .@"Git.Files" => app.takeTree(result),
+        // A tree of HEAD is the window's files of HEAD, whichever call read it; the area takes the
+        // trees of its own calls, and one read again where it holds one.
+        .@"Git.Files" => {
+            app.takeHeadTree(result);
+            if (op == .@"Op.ShowFiles" or app.files.tree.get() != null) app.takeTree(result);
+        },
         .@"Git.FileContent" => app.takeFileContent(result),
         .@"Git.Blame" => app.takeBlame(result),
         .@"Git.IssueCommits" => app.takeIssueCommits(call.step.?.@"Git.IssueCommits".issue, result),
