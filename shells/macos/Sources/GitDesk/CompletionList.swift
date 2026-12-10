@@ -292,6 +292,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         let symbol = switch shown.kind {
         case GD_CompletionKind_issue: "number"
         case GD_CompletionKind_commit: "smallcircle.filled.circle"
+        case GD_CompletionKind_person: "person"
         default: "doc"
         }
         let image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())

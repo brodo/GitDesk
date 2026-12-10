@@ -26,6 +26,7 @@ pub fn read(comptime B: type, arena: Allocator, backend: *B, remote: ?[]const u8
     const config = issuez.repo_config.load(B, arena, backend) catch null;
     const mirrors = if (config) |c| c.mirrors else &.{};
     var out = try issuesOf(arena, &projection, milestones, mirrors);
+    out.logins = if (config) |c| try loginsOf(arena, c, out.issues) else &.{};
     // Those a merge left in conflict, and, of the remote, those it refused.
     var unmerged: Names = .empty;
     for (projection.issues) |issue| {
@@ -147,6 +148,7 @@ fn issuesOf(
             .blockedBy = blockers.items,
             .workflow = if (projection.workflow(i)) |state| @intCast(states.getIndex(state).?) else null,
             .author = authorOf(issue.author),
+            .assignees = try assigneesOf(arena, issue),
             .description = issue.description,
             .descriptionEdits = editsOf(issue.description_history),
             .comments = try commentsOf(arena, issue),
@@ -242,6 +244,37 @@ fn editsOf(revisions: []const issuez.model.issue.Revision) u32 {
 
 fn authorOf(who: issuez.Signature) t.Author {
     return .{ .name = who.name, .email = who.email, .time = who.time, .offset = who.tz_offset_minutes };
+}
+
+/// The e-mail addresses of the people `issue` is assigned to, in their order.
+fn assigneesOf(arena: Allocator, issue: LibraryIssue) ![]const []const u8 {
+    const out = try arena.alloc([]const u8, issue.assignees.len);
+    for (out, issue.assignees) |*email, assignee| email.* = assignee.email;
+    return out;
+}
+
+/// The logins on the default mirror's forge of `config` of the people `issues` name, each e-mail
+/// once whatever its case, as git-native-issuez's mirror finds a person's login there: their
+/// `[person]`'s, else the one the forge's noreply address names. None without a default mirror.
+fn loginsOf(arena: Allocator, config: issuez.repo_config.RepoConfig, issues: []const t.Issue) ![]const t.Login {
+    const default = config.defaultMirror() orelse return &.{};
+    const forge = default.repository() catch null;
+    var emails: std.ArrayList([]const u8) = .empty;
+    for (issues) |issue| {
+        try emails.append(arena, issue.author.email);
+        for (issue.comments) |comment| try emails.append(arena, comment.author.email);
+        try emails.appendSlice(arena, issue.assignees);
+    }
+    var seen: Names = .empty;
+    var out: std.ArrayList(t.Login) = .empty;
+    for (emails.items) |email| {
+        if ((try seen.getOrPut(arena, try std.ascii.allocLowerString(arena, email))).found_existing) continue;
+        const by_person = if (config.personByEmail(email)) |person| person.loginOn(default.name) else null;
+        const login = by_person orelse
+            if (forge) |r| issuez.mirror.exporter.noreplyLogin(r, email) else null;
+        if (login) |l| try out.append(arena, .{ .email = email, .login = l });
+    }
+    return out.items;
 }
 
 /// What was written on `issue`, oldest first: no change of a field or of the state alone, no merge

@@ -359,7 +359,7 @@ pub const ChangesModel = struct {
 };
 
 /// What a row of a completion list stands for.
-pub const CompletionKind = enum { issue, commit, file };
+pub const CompletionKind = enum { issue, commit, file, person };
 
 /// What the fields of a view that complete a word say of the prefixes they take, each prefix of
 /// the field's and no other: a legend the shell shows by the fields, and a sentence, its tooltip
@@ -381,8 +381,8 @@ pub const CompletionPrefix = struct {
 
 /// What completes the word at the caret of a field of a view's form, as the shell reported it last
 /// (`commit.complete`, `issue.complete`, `issue.new.complete`): after `#` an issue, after `c:` a
-/// commit of the current branch, and in the commit form after `\` a changed file, the word
-/// starting the text, a line, or after a space or a tab.
+/// commit of the current branch, in the commit form after `\` a changed file, and in an issue's
+/// text after `@` a person, the word starting the text, a line, or after a space or a tab.
 pub const Completion = struct {
     /// The field the caret is in.
     completionField: CompletionField,
@@ -397,9 +397,11 @@ pub const Completion = struct {
 pub const CompletionItem = struct {
     kind: CompletionKind,
     /// What the row inserts in place of the word: an issue as a commit's message links it ("#40",
-    /// "gh#40", "#2c41cac"), a commit's short sha, a file's path.
+    /// "gh#40", "#2c41cac"), a commit's short sha, a file's path, a person's login on the default
+    /// mirror's forge ("@ada"), else their name.
     insert: []const u8,
-    /// What the row says after it: an issue's title, a commit's summary; empty for a file.
+    /// What the row says after it: an issue's title, a commit's summary, a person's name and
+    /// e-mail address ("Ada Lovelace <ada@example.com>"); empty for a file.
     detail: []const u8,
 };
 
@@ -776,7 +778,7 @@ pub const IssuesModel = struct {
     /// what completes the word being typed there; null while none shows (docs/decisions.md).
     completion: ?Completion = null,
     /// What the description edited and the comment field say of the prefixes they complete: an
-    /// issue and a commit, no file.
+    /// issue, a commit and a person, no file.
     completionHelp: CompletionHelp,
     /// What the detail says while no issue is selected: "No issues yet" (`texts.no_issues_yet`)
     /// where the repository has none, else "No issue selected" (`texts.no_issue_selected`); null
@@ -973,8 +975,8 @@ pub const NewIssueModel = struct {
     /// The list under the caret of the field `description`, of what completes the word being typed
     /// there; null while none shows (docs/decisions.md).
     completion: ?Completion = null,
-    /// What the field `description` says of the prefixes it completes: an issue and a commit, no
-    /// file.
+    /// What the field `description` says of the prefixes it completes: an issue, a commit and a
+    /// person, no file.
     completionHelp: CompletionHelp,
 };
 

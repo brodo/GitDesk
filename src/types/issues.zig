@@ -29,6 +29,19 @@ pub const Issues = struct {
     /// those a merge left with changes in conflict, and those of the remote a fetch of the current
     /// branch uses that it refused to merge (quarantined), unless one kept its own over them.
     unmerged: u32 = 0,
+    /// The logins on the default mirror's forge of the people the issues name, their authors, the
+    /// authors of their comments and their assignees, each e-mail once, as git-native-issuez
+    /// mentions them in an issue's text (`@ada`): the login their `[person]` of `.gitissuez` has on
+    /// that mirror, else the one the forge's noreply address names (`ada@users.noreply.github.com`).
+    /// None without a default mirror, and none for a person neither gives one.
+    logins: []const Login = &.{},
+};
+
+/// A person's login on the default mirror's forge.
+pub const Login = struct {
+    /// Their e-mail address, as an issue names them.
+    email: []const u8,
+    login: []const u8,
 };
 
 /// An issue is open work, or done: closed, or in a state git's config counts as done
@@ -88,6 +101,9 @@ pub const Issue = struct {
     workflow: ?u32 = null,
     /// Who wrote it, and when.
     author: Author,
+    /// The e-mail addresses of the people it is assigned to, in their order, as git-native-issuez
+    /// names them (`X-Assignees`).
+    assignees: []const []const u8 = &.{},
     /// The text under the title; empty for none.
     description: []const u8 = "",
     /// How many times its description was edited after it was written, as git-native-issuez

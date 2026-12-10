@@ -395,6 +395,7 @@ pub const IssueState = issues.IssueState;
 pub const Issue = issues.Issue;
 pub const IssueComment = issues.IssueComment;
 pub const ForgeId = issues.ForgeId;
+pub const Login = issues.Login;
 pub const NewIssue = issues.NewIssue;
 pub const CreatedIssue = issues.CreatedIssue;
 pub const IssueEdit = issues.IssueEdit;

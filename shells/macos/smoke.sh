@@ -179,7 +179,7 @@
 #   issue-completion     the list under the caret of an issue's comment, its description edited
 #                        and New Issue's description, of the issues after `#` and the commits after
 #                        `c:`, and of no changed file after `\`, and the line by each that names
-#                        the two
+#                        the three, `@` a person's
 #   patches           a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
@@ -4625,6 +4625,7 @@ is commit.completionHelp.key:0 #
 is commit.completionHelp.word:1 commit
 is commit.completionHelp.key:2 \\
 is commit.completionHelp.word:2 file
+gone commit.completionHelp.key:3
 help commit.completionHelp Type # to complete an issue, c: a commit or \\ a changed file
 label commit.completionHelp Type # to complete an issue, c: a commit or \\ a changed file
 $(light_and_dark $out/14q-completion-help $out/14q-completion-help-dark)
@@ -4677,7 +4678,7 @@ open_repo
 # the newest first, ↓ selects the older and Tab inserts it; a changed file after `\` is listed in
 # none, the list showing for `#` closing. Escape closes the list, not the edit or the sheet, and
 # ⌘Return writes the comment and saves the description while no list shows. A line by each field
-# names the two prefixes, and no file.
+# names the three prefixes, `@` a person's, and no file.
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 select sidebar.issues
@@ -4686,9 +4687,11 @@ select issue:$issue
 expect issue.title Spell every number
 is issue.comment.completionHelp.key:1 c:
 is issue.comment.completionHelp.word:1 commit
-gone issue.comment.completionHelp.key:2
-label issue.comment.completionHelp Type # to complete an issue or c: a commit
-help issue.comment.completionHelp Type # to complete an issue or c: a commit
+is issue.comment.completionHelp.key:2 @
+is issue.comment.completionHelp.word:2 person
+gone issue.comment.completionHelp.key:3
+label issue.comment.completionHelp Type # to complete an issue, c: a commit or @ a person
+help issue.comment.completionHelp Type # to complete an issue, c: a commit or @ a person
 $(light_and_dark $out/issue-completion-0-comment-help $out/issue-completion-0-comment-help-dark)
 click issue.comment.field
 type issue.comment.field See #spell
@@ -4714,7 +4717,8 @@ is issue.comment.field
 click issue.description.edit
 focused issue.description.field
 is issue.description.completionHelp.key:1 c:
-gone issue.description.completionHelp.key:2
+is issue.description.completionHelp.key:2 @
+gone issue.description.completionHelp.key:3
 snapshot $out/issue-completion-2-description-help
 type issue.description.field Words #spell
 rows completion.list 1
@@ -4744,7 +4748,8 @@ expect issue.description Words #$short after $older
 click toolbar.newIssue
 expect dialog.title New Issue
 is field:description.completionHelp.key:1 c:
-gone field:description.completionHelp.key:2
+is field:description.completionHelp.key:2 @
+gone field:description.completionHelp.key:3
 snapshot $out/issue-completion-3-new-help
 type field:title Say the numbers
 click field:description

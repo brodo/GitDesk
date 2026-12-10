@@ -20,6 +20,7 @@ pub fn completionHelp(
                 .issue => .{ "issue", "an issue" },
                 .commit => .{ "commit", "a commit" },
                 .file => .{ "file", "a changed file" },
+                .person => .{ "person", "a person" },
             };
             entry.* = .{ .prefix = prefix, .word = short };
             sentence = sentence ++ (if (i == 0) " " else if (i + 1 == prefixes.len) " or " else ", ") ++
@@ -40,6 +41,9 @@ test "the help names each prefix of a field, in its order" {
         try expectEqualStrings(w, entry.word);
     }
     try expectEqualStrings("Type # to complete an issue, c: a commit or \\ a changed file", all.sentence);
+    const people = comptime completionHelp(&.{ "#", "c:", "@" }, &.{ .issue, .commit, .person });
+    try expectEqualStrings("person", people.legend[2].word);
+    try expectEqualStrings("Type # to complete an issue, c: a commit or @ a person", people.sentence);
     const two = comptime completionHelp(&.{ "#", "c:" }, &.{ .issue, .commit });
     try std.testing.expectEqual(2, two.legend.len);
     try expectEqualStrings("Type # to complete an issue or c: a commit", two.sentence);

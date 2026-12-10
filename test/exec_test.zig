@@ -6920,6 +6920,46 @@ test "the issues are read with their forge ids, by the mirrors of the work tree'
     try expectEqual(40, issue.number.?);
 }
 
+test "the issues are read with their assignees, and the logins of their people on the default mirror" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const made = try s.call(.@"Git.CreateIssue", repo, .{ .title = "Assigned to two" });
+    // As git-native-issuez writes an assignment: the first assignee, and every one of them.
+    const ref = try s.arena().print("refs/issues/{s}", .{made.id});
+    const tree = try s.revParse("work", try s.arena().print("{s}^{{tree}}", .{ref}));
+    const tip = try s.revParse("work", ref);
+    const assign = "Assign\n\nAssignee: ada@example.com\n" ++
+        "X-Assignees: ada@example.com, grace@users.noreply.github.com, bob@example.com\n";
+    const assigned = std.mem.trimEnd(u8, try s.git("work", &.{ "commit-tree", tree, "-p", tip, "-m", assign }), "\n");
+    _ = try s.git("work", &.{ "update-ref", ref, assigned });
+
+    // Without `.gitissuez` no one has a login.
+    var read = try s.call(.@"Git.Issues", repo, {});
+    const assignees = [_][]const u8{ "ada@example.com", "grace@users.noreply.github.com", "bob@example.com" };
+    try expectStrings(&assignees, read.issues[0].assignees);
+    try expectEqual(0, read.logins.len);
+
+    // Ada, the author and an assignee, by her `[person]`'s login on the default mirror, once; Grace
+    // by GitHub's noreply address; Bob by none.
+    try s.write("work/.gitissuez",
+        \\[mirror "github"]
+        \\    url = github:ada/engine
+        \\[person "ada"]
+        \\    name = Ada Lovelace
+        \\    email = ada@example.com
+        \\    github = ada-l
+        \\
+    );
+    read = try s.call(.@"Git.Issues", repo, {});
+    try expectEqual(2, read.logins.len);
+    try expectEqualStrings("ada@example.com", read.logins[0].email);
+    try expectEqualStrings("ada-l", read.logins[0].login);
+    try expectEqualStrings("grace@users.noreply.github.com", read.logins[1].email);
+    try expectEqualStrings("grace", read.logins[1].login);
+}
+
 test "a sync of the issues pushes them to the remote, and merges what another clone changed" {
     const s = try Sandbox.create();
     defer s.destroy();

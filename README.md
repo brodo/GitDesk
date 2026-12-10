@@ -235,8 +235,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   characters of a title or an id, the closest first, a comment written and the issue closed or
   reopened, where git-native-issuez would, each written and read again; New Issue's
   description, the description edited and the comment complete an issue after `#` and a commit
-  after `c:` as the commit form does, and no changed file, a line by each naming those two
-  prefixes; a description another
+  after `c:` as the commit form does, and a person after `@`, whom the issues and the history
+  name, by their login on the default mirror's forge where `.gitissuez` or a noreply address
+  gives one, else by name, and no changed file, a line by each naming those three prefixes; a
+  description another
   edited since the edit began is not written over, and the detail shows it as it is now while
   the field keeps the text typed; a fetch, the background's too, a pull and a push sync the
   issues with their remote after them, and where that fails the fetch, the pull or the push is

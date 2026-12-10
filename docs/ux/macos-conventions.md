@@ -721,15 +721,17 @@ GitDesk: the commit form's summary and description complete an issue after `#`, 
 `c:` and a changed file after `\`, each at the start of the text, a line or after a space, as
 GitHub Desktop and Tower take them (docs/decisions.md). An issue's text, New Issue's description,
 the description edited in an issue's detail and its comment field, completes an issue and a
-commit the same way, and no changed file, as it is not about the working copy. The core reports what to list as people
+commit the same way, and a person after `@`, and no changed file, as it is not about the working
+copy. The core reports what to list as people
 type: AppKit's completion list can't show the second column a row needs, an issue's title or a
 commit's summary, so the list is GitDesk's own, as Xcode's is: a borderless panel of the
 system's menu material under the caret's line, its leading edge at the start of the word being
 completed, a child window of the form's window that never becomes key, so the field keeps the
 focus. It is 360 points wide, and as tall as its rows up to eight, after which it scrolls; it
 moves above the line where the screen has no room below. A row shows the symbol of its kind
-(`number` for an issue, `smallcircle.filled.circle` for a commit, `doc` for a file), what is
-inserted in monospaced text and, after it, the title or summary in secondary text, cut at its
+(`number` for an issue, `smallcircle.filled.circle` for a commit, `doc` for a file, `person` for
+a person), what is inserted in monospaced text and, after it, the title or summary, or a person's
+name and e-mail address, in secondary text, cut at its
 end. The first row is selected, drawn in the accent colour as a list of the window with the focus
 draws its selection, though the panel is never key, its corners rounded inside the panel's as a
 menu's item under the pointer; ↓ and ↑ move the selection from the field, Return and Tab insert
@@ -744,7 +746,7 @@ and writes the comment, does so while the list shows too, as the list takes no k
 Each field says the prefixes it takes in a line of help by it, always in sight, as a placeholder
 would vanish as the prefix is typed and a help button is for the app's help: the core's legend,
 each prefix with what it completes, `#` issue, `c:` commit and `\` file in the commit form, `#`
-issue and `c:` commit by an issue's text, as many entries as the core gives. The pages show keys
+issue, `c:` commit and `@` person by an issue's text, as many entries as the core gives. The pages show keys
 only as the symbols of a menu's shortcut, and say nothing of a key drawn in a text; the line
 draws each prefix as a key, as keys are shown in help text: the prefix in the small monospaced
 system font, in a rounded box of the system's quaternary fill with a hairline border of the

@@ -1,6 +1,7 @@
 //! Journeys: the commit form completes a word as it is typed: an issue after `#`, a commit after
-//! `c:`, a changed file after `\`. The shell reports the text before the caret, and the changes
-//! view's model lists what completes the word, the closest first (docs/decisions.md).
+//! `c:`, a changed file after `\`; an issue's text an issue, a commit and, after `@`, a person. The
+//! shell reports the text before the caret, and the view's model lists what completes the word, the
+//! closest first (docs/decisions.md).
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -12,34 +13,42 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794839400, .offset = 60 };
 
+const grace: t.Author = .{ .name = "Grace Hopper", .email = "grace@users.noreply.github.com", .time = 1794839500 };
+
 /// An issue on the default mirror's forge as 40, one on a mirror that is not the default as 7, and
-/// one on no forge.
-const issues: t.Issues = .{ .issues = &.{
-    .{
-        .id = "f0400000-0000-4000-8000-000000000040",
-        .shortId = "f040000",
-        .forgeIds = &.{.{ .mirror = "github", .label = "gh", .number = 40 }},
-        .number = 40,
-        .title = "The diff compares by words",
-        .state = .open,
-        .author = ada,
+/// one on no forge. The first is Ada's, assigned to Bob, known by his e-mail alone, and to Ada by
+/// hers in other letters; Grace commented on the second, and has a login on the default mirror.
+const issues: t.Issues = .{
+    .issues = &.{
+        .{
+            .id = "f0400000-0000-4000-8000-000000000040",
+            .shortId = "f040000",
+            .forgeIds = &.{.{ .mirror = "github", .label = "gh", .number = 40 }},
+            .number = 40,
+            .title = "The diff compares by words",
+            .state = .open,
+            .author = ada,
+            .assignees = &.{ "bob@example.com", "ADA@example.com" },
+        },
+        .{
+            .id = "a7000000-0000-4000-8000-000000000007",
+            .shortId = "a700000",
+            .forgeIds = &.{.{ .mirror = "gitlab", .label = "gl", .number = 7 }},
+            .title = "Words wrap in the diff",
+            .state = .open,
+            .author = ada,
+            .comments = &.{.{ .author = grace, .text = "Seen here too." }},
+        },
+        .{
+            .id = "c1000000-0000-4000-8000-000000000001",
+            .shortId = "c100000",
+            .title = "Completion in the commit form",
+            .state = .closed,
+            .author = ada,
+        },
     },
-    .{
-        .id = "a7000000-0000-4000-8000-000000000007",
-        .shortId = "a700000",
-        .forgeIds = &.{.{ .mirror = "gitlab", .label = "gl", .number = 7 }},
-        .title = "Words wrap in the diff",
-        .state = .open,
-        .author = ada,
-    },
-    .{
-        .id = "c1000000-0000-4000-8000-000000000001",
-        .shortId = "c100000",
-        .title = "Completion in the commit form",
-        .state = .closed,
-        .author = ada,
-    },
-} };
+    .logins = &.{.{ .email = "grace@users.noreply.github.com", .login = "grace" }},
+};
 
 /// What the list of the commit form holds, or null while none shows.
 fn listed(j: *Journey) !?t.Completion {
@@ -257,4 +266,95 @@ test "the description of New Issue completes an issue and a commit, and no file"
     try j.expectStack(&.{.IssuesView});
     try expectEqual(null, (try j.modelOf(.IssuesView)).completion);
     try expectEqual(0, j.unresolved());
+}
+
+/// The commits of the branch, by Linus, and by Ada as her issues name her.
+const authored: []const t.CommitInfo = &.{
+    .{
+        .sha = "b2",
+        .summary = "Add app.js",
+        .pushed = true,
+        .tags = &.{},
+        .author = .{ .name = "Linus Torvalds", .email = "linus@example.com", .time = 1794839600 },
+    },
+    .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{}, .author = ada },
+};
+
+/// Every person the issues and the history name, each once, by name, else by e-mail: what each
+/// inserts, and its detail.
+fn expectEveryone(completion: t.Completion) !void {
+    try expectEqualStrings("@", completion.word);
+    const inserts = [_][]const u8{ "Ada Lovelace", "bob@example.com", "@grace", "Linus Torvalds" };
+    const details = [_][]const u8{
+        "Ada Lovelace <ada@example.com>",
+        "bob@example.com",
+        "Grace Hopper <grace@users.noreply.github.com>",
+        "Linus Torvalds <linus@example.com>",
+    };
+    try expectEqual(inserts.len, completion.items.len);
+    for (completion.items, inserts, details) |item, insert, detail| {
+        try expectEqual(t.CompletionKind.person, item.kind);
+        try expectEqualStrings(insert, item.insert);
+        try expectEqualStrings(detail, item.detail);
+    }
+}
+
+test "an issue's comment and its description complete a person after `@`, each once" {
+    const j = try issueSelected();
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = authored }) });
+    // Ada, the author, an assignee in other letters and a commit's author, is listed once; Bob by
+    // his e-mail, as only an assignment names him; Grace by her login; Linus by his commit.
+    typeInDetail(j, .comment, "Thanks @", "Thanks @");
+    const everyone = (try listedInDetail(j)).?;
+    try expectEqual(t.CompletionField.comment, everyone.completionField);
+    try expectEveryone(everyone);
+    // By the name, the e-mail address and the login.
+    typeInDetail(j, .comment, "Thanks @hop", "Thanks @hop");
+    try expectEqualStrings("@grace", (try listedInDetail(j)).?.items[0].insert);
+    typeInDetail(j, .comment, "Thanks @bob", "Thanks @bob");
+    try expectEqualStrings("bob@example.com", (try listedInDetail(j)).?.items[0].insert);
+    typeInDetail(j, .comment, "Thanks @grace", "Thanks @grace");
+    try expectEqualStrings("@grace", (try listedInDetail(j)).?.items[0].insert);
+    // An e-mail address in the text is no word that starts with `@`.
+    typeInDetail(j, .comment, "Mail ada@ex", "Mail ada@ex");
+    try expectEqual(null, try listedInDetail(j));
+    typeInDetail(j, .comment, "Mail a@b.c", "Mail a@b.c");
+    try expectEqual(null, try listedInDetail(j));
+    typeInDetail(j, .comment, "Thanks @zzz", "Thanks @zzz");
+    try expectEqual(null, try listedInDetail(j));
+
+    j.send(.@"issue.text.edit", .{ .issueText = .description });
+    typeInDetail(j, .description, "Fixes #40\nAsk @lin", "Fixes #40\nAsk @lin");
+    const linus = (try listedInDetail(j)).?;
+    try expectEqual(t.CompletionField.description, linus.completionField);
+    try expectEqual(1, linus.items.len);
+    try expectEqualStrings("Linus Torvalds", linus.items[0].insert);
+    try expectEqual(0, j.unresolved());
+}
+
+test "New Issue's description completes a person after `@`, and the commit form none" {
+    const j = try Journey.start(.{ .issues = issues });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = authored }) });
+    // The commit form names no person, and lists none after `@`.
+    const commit_help = (try j.modelOf(.ChangesView)).completionHelp;
+    for (commit_help.legend) |entry| try expect(!std.mem.eql(u8, entry.prefix, "@"));
+    typeSummary(j, "Thanks @");
+    try expectEqual(null, try listed(j));
+    typeDescription(j, "Thanks @gra", "Thanks @gra");
+    try expectEqual(null, try listed(j));
+
+    j.send(.@"area.select", .{ .area = .issues });
+    // The fields of an issue's text name `@` last.
+    const detail_help = (try j.modelOf(.IssuesView)).completionHelp;
+    try expectEqualStrings("@", detail_help.legend[detail_help.legend.len - 1].prefix);
+    try expectEqualStrings("person", detail_help.legend[detail_help.legend.len - 1].word);
+    j.send(.@"issue.new.open", {});
+    const sheet_help = (try j.modelOf(.NewIssueDialog)).completionHelp;
+    try expectEqualStrings("Type # to complete an issue, c: a commit or @ a person", sheet_help.sentence);
+    typeInSheet(j, "Asks @");
+    try expectEveryone((try listedInSheet(j)).?);
+    typeInSheet(j, "Asks @ada");
+    try expectEqualStrings("Ada Lovelace", (try listedInSheet(j)).?.items[0].insert);
 }

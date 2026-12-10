@@ -1,8 +1,11 @@
 //! What the commit form and the fields of an issue's text complete as they are typed in: after a
-//! `#` an issue of the area Issues, after `c:` a commit of the current branch, and in the commit
-//! form after `\` a changed file, each where a word starts, as GitHub Desktop takes `#`
-//! (`issues-autocompletion-provider.tsx` of `desktop/desktop`) and Tower `c:` and `\`
-//! (docs/decisions.md). An issue's text is not about the working copy: it completes no file. The
+//! `#` an issue of the area Issues, after `c:` a commit of the current branch, in the commit form
+//! after `\` a changed file, and in an issue's text after `@` a person, each where a word starts,
+//! as GitHub Desktop takes `#` and `@` (`issues-autocompletion-provider.tsx` and
+//! `user-autocompletion-provider.tsx` of `desktop/desktop`) and Tower `c:` and `\`
+//! (docs/decisions.md). An issue's text is not about the working copy: it completes no file; a
+//! person is mentioned in an issue's text, whose `@login` git-native-issuez mirrors, and not in a
+//! commit's message, where GitHub Desktop's commit form lists people too. The
 //! shell reports the text of the field before its caret; the core lists what completes the word at
 //! its end, the closest first, as `fuzzy` ranks it, and what each row inserts in place of the word,
 //! its trigger with it. The functions of the window are the window's (`core.Window`), which names
@@ -34,12 +37,17 @@ const triggers = [_]struct { []const u8, t.CompletionKind }{
     .{ "#", .issue },
     .{ "c:", .commit },
     .{ "\\", .file },
+    .{ "@", .person },
 };
 
-/// Whether a field of `form` completes a word of `kind`: the commit form every kind, the fields of
-/// an issue's text no file.
+/// Whether a field of `form` completes a word of `kind`: the commit form no person, the fields of an
+/// issue's text no file.
 fn takes(form: M.Form, kind: t.CompletionKind) bool {
-    return kind != .file or form == .CommitMessageForm;
+    return switch (kind) {
+        .issue, .commit => true,
+        .file => form == .CommitMessageForm,
+        .person => form != .CommitMessageForm,
+    };
 }
 
 /// What the fields of `form` say of the prefixes they complete: the triggers they take, in their
@@ -100,6 +108,7 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
         .issue => issues(a, app, word.typed),
         .commit => commits(a, app, word.typed),
         .file => files(a, app, word.typed),
+        .person => people(a, app, word.typed),
     };
     if (items.len == 0) return null;
     return .{ .completionField = at.completionField, .word = word.whole, .items = items };
@@ -184,18 +193,85 @@ fn files(a: Allocator, app: *const Window, typed: []const u8) []const t.Completi
     return closest(a, ranked.items);
 }
 
-test "the commit form names every prefix, an issue's text no file" {
+/// A person an issue or a commit names.
+const Person = struct {
+    /// Empty where only an assignment names them, by e-mail alone.
+    name: []const u8,
+    email: []const u8,
+
+    /// By name, else by e-mail, whatever the case.
+    fn before(_: void, x: Person, y: Person) bool {
+        return std.ascii.lessThanIgnoreCase(x.sortKey(), y.sortKey());
+    }
+
+    fn sortKey(p: Person) []const u8 {
+        return if (p.name.len != 0) p.name else p.email;
+    }
+};
+
+/// The people the issues and the history name: the issues' authors, assignees and the authors of
+/// their comments, then the authors of the commits of the current branch the status read, each
+/// e-mail once whatever its case, with the first name given for it; by what is typed, their name,
+/// e-mail or login as `fuzzy` ranks them, those as close as each other by name, as GitHub Desktop
+/// orders those by login. Each inserts what git-native-issuez mentions them by, their login on the
+/// default mirror's forge after a `@` (`@ada`), else, as the mirror writes a person who has none
+/// there, their name, else their e-mail address: a `@` and a word of GitDesk's making would mention
+/// another on the forge.
+fn people(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
+    var by_email: std.StringArrayHashMapUnmanaged(Person) = .empty;
+    const read = app.issues.get();
+    if (read) |all| for (all.issues) |issue| {
+        add(a, &by_email, issue.author.name, issue.author.email);
+        for (issue.assignees) |email| add(a, &by_email, "", email);
+        for (issue.comments) |comment| add(a, &by_email, comment.author.name, comment.author.email);
+    };
+    for (app.st().commits) |commit| if (commit.author) |author| add(a, &by_email, author.name, author.email);
+    const found = by_email.values();
+    std.mem.sort(Person, found, {}, Person.before);
+
+    var ranked: std.ArrayList(Ranked) = .empty;
+    for (found) |person| {
+        const login: ?[]const u8 = if (read) |all| for (all.logins) |l| {
+            if (std.ascii.eqlIgnoreCase(l.email, person.email)) break l.login;
+        } else null else null;
+        const score = closer(
+            closer(fuzzy.score(person.name, typed), fuzzy.score(person.email, typed)),
+            if (login) |l| fuzzy.score(l, typed) else null,
+        ) orelse continue;
+        const insert = if (login) |l| must(a.print("@{s}", .{l})) else person.sortKey();
+        const detail = if (person.name.len != 0)
+            must(a.print("{s} <{s}>", .{ person.name, person.email }))
+        else
+            person.email;
+        must(ranked.append(a, .{ .score = score, .item = .{ .kind = .person, .insert = insert, .detail = detail } }));
+    }
+    return closest(a, ranked.items);
+}
+
+/// The person of `email` among `by_email`, by it whatever its case, with `name` where they have none
+/// yet.
+fn add(a: Allocator, by_email: *std.StringArrayHashMapUnmanaged(Person), name: []const u8, email: []const u8) void {
+    if (email.len == 0) return;
+    const entry = must(by_email.getOrPut(a, must(std.ascii.allocLowerString(a, email))));
+    if (!entry.found_existing) entry.value_ptr.* = .{ .name = name, .email = email };
+    if (entry.value_ptr.name.len == 0) entry.value_ptr.name = name;
+}
+
+test "the commit form names every prefix but a person's, an issue's text every one but a file's" {
     const expectEqualStrings = std.testing.expectEqualStrings;
-    const commit = help(.CommitMessageForm).legend;
-    try std.testing.expectEqual(3, commit.len);
-    try expectEqualStrings("\\", commit[2].prefix);
-    try expectEqualStrings("file", commit[2].word);
+    const commit = help(.CommitMessageForm);
+    try std.testing.expectEqual(3, commit.legend.len);
+    try expectEqualStrings("\\", commit.legend[2].prefix);
+    try expectEqualStrings("file", commit.legend[2].word);
+    try expectEqualStrings("Type # to complete an issue, c: a commit or \\ a changed file", commit.sentence);
     for ([_]t.CompletionHelp{ help(.IssueForm), help(.NewIssueDialog) }) |issue| {
-        try std.testing.expectEqual(2, issue.legend.len);
+        try std.testing.expectEqual(3, issue.legend.len);
         try expectEqualStrings("#", issue.legend[0].prefix);
         try expectEqualStrings("c:", issue.legend[1].prefix);
         try expectEqualStrings("commit", issue.legend[1].word);
-        try expectEqualStrings("Type # to complete an issue or c: a commit", issue.sentence);
+        try expectEqualStrings("@", issue.legend[2].prefix);
+        try expectEqualStrings("person", issue.legend[2].word);
+        try expectEqualStrings("Type # to complete an issue, c: a commit or @ a person", issue.sentence);
     }
 }
 
@@ -210,4 +286,8 @@ test "the word at the caret starts with a trigger where a word starts" {
     try expectEqual(null, wordAt("Fix#4"));
     try expectEqual(null, wordAt("Fix 4"));
     try expectEqual(null, wordAt("Fix #4 "));
+    try expectEqual(t.CompletionKind.person, wordAt("Thanks @ad").?.kind);
+    try expectEqualStrings("ad", wordAt("Thanks @ad").?.typed);
+    // An e-mail address holds an `@` within its word.
+    try expectEqual(null, wordAt("Mail a@b.c"));
 }
