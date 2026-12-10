@@ -382,6 +382,11 @@ final class UIScript {
     /// A context menu that is open, which a view made itself.
     private var contextMenu: NSMenu?
 
+    /// The text a text view shows, each chip of a reference as its words.
+    private static func words(_ text: NSTextView) -> String {
+        text.textStorage.map(ReferenceChip.spoken) ?? text.string
+    }
+
     /// The menu that is open, if one is.
     private func menu() -> NSMenu? {
         menuBarMenu ?? popupMenu ?? CardMenu.opened ?? shell?.openedMenu ?? contextMenu
@@ -1026,7 +1031,7 @@ final class UIScript {
             if scroll == nil { return retry("no scroll view around \(argument) is scrolled along \(rest)") }
         case "expect":
             let view = find(argument)
-            let shown = (view as? NSControl)?.stringValue ?? (view as? NSTextView)?.string ?? ""
+            let shown = (view as? NSControl)?.stringValue ?? (view as? NSTextView).map(Self.words) ?? ""
             let title = (view as? NSButton)?.title ?? ""
             if !shown.contains(rest), !title.contains(rest) {
                 return retry("\(argument) shows \"\(shown)\(title)\", not \"\(rest)\"")
@@ -1034,7 +1039,7 @@ final class UIScript {
         case "is":
             let view = find(argument)
             let shown = (view as? NSButton)?.title ?? (view as? NSControl)?.stringValue
-                ?? (view as? NSTextView)?.string
+                ?? (view as? NSTextView).map(Self.words)
             if shown != rest { return retry("\(argument) shows \"\(shown ?? "nothing")\", not \"\(rest)\"") }
         case "link":
             guard let text = find(argument) as? NSTextView else { return retry("no text view \(argument)") }
