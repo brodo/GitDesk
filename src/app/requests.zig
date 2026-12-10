@@ -167,10 +167,17 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
         .@"Op.OpenConflictExternally" => return external(a, op, app, openedBy(op, call.action), .{ .path = p.path }),
         .@"Op.OpenHelp" => return helpRequest(p),
         .@"Op.OpenInDiffTool" => return diffTool(a, app, call),
-        // The address of the link clicked of the commit the history shows.
-        .@"Op.OpenLink" => switch (Window.linkOf(a, app, p) orelse return invalid(op, "the message has no such link")) {
-            .web => |url| .{ .web = dupe(a, url) },
-            .issue => return invalid(op, "the link is of an issue"),
+        // The address of the link clicked of the commit the history shows, or of the text of the
+        // issue selected.
+        .@"Op.OpenLink" => switch (call.action) {
+            .@"commit.link.open" => |choice| switch (Window.linkOf(a, app, choice) orelse
+                return invalid(op, "the message has no such link")) {
+                .web => |url| .{ .web = dupe(a, url) },
+                .issue => return invalid(op, "the link is of an issue"),
+            },
+            .@"issue.link.open" => |choice| .{
+                .web = Window.issueLinkOf(a, app, choice) orelse return invalid(op, "the text has no such link"),
+            },
         },
         // A request from outside GitDesk, as the app core reads it; one it can't read is the app's
         // error (docs/adr/0294-a-command-line-tool-opens-a-repository-in-gitdesk.md).

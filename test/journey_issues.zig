@@ -1034,6 +1034,58 @@ test "a description is edited as a document: a block edited is written anew, the
     try expectEqual(0, j.unresolved());
 }
 
+test "a link of the description or of a comment as read opens its page, and one of no page opens nothing" {
+    // The links of the description, in their order: one whose runs differ in style but not in
+    // address, one of mail, a bare address, one relative and one of a program's scheme. A link of
+    // no page of the web opens nothing, as GitHub Desktop opens one of its Markdown.
+    const description =
+        \\Read [the **guide**](https://example.com/guide) or <mailto:ada@example.com>.
+        \\
+        \\- See https://example.com/list and [here](docs/notes.md).
+        \\
+        \\```
+        \\[not](https://example.com/code)
+        \\```
+        \\
+        \\[Run](file:///Applications/Calculator.app)
+    ;
+    var issues_of: [example.issues.len]t.Issue = undefined;
+    var read = describedAs(&issues_of, description, 0);
+    issues_of[0].comments = &.{
+        .{ .author = grace, .text = "No link." },
+        .{ .author = ada, .text = "[One](https://example.com/one) and [two](https://example.com/two)" },
+    };
+    read.issues = &issues_of;
+    const j = try shownWith(read);
+    defer j.destroy();
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    const opened = [_]struct { comment: ?u32, link: u32, web: []const u8 }{
+        .{ .comment = null, .link = 0, .web = "https://example.com/guide" },
+        .{ .comment = null, .link = 2, .web = "https://example.com/list" },
+        .{ .comment = 1, .link = 1, .web = "https://example.com/two" },
+    };
+    for (opened) |link| {
+        j.send(.@"issue.link.open", .{ .comment = link.comment, .link = link.link });
+        try expectEqualStrings(link.web, (try j.request(.@"Op.OpenLink")).request.@"Op.OpenLink".web);
+        try j.finishEmpty(.@"Op.OpenLink");
+        try j.expectStack(&.{.IssuesView});
+    }
+
+    // A link of no page of the web, a place past the links, a comment with none, and a comment
+    // past the thread open nothing, and say nothing.
+    const calls = j.unresolved();
+    j.send(.@"issue.link.open", .{ .link = 1 });
+    j.send(.@"issue.link.open", .{ .link = 3 });
+    j.send(.@"issue.link.open", .{ .link = 4 });
+    j.send(.@"issue.link.open", .{ .link = 5 });
+    j.send(.@"issue.link.open", .{ .comment = 0, .link = 0 });
+    j.send(.@"issue.link.open", .{ .comment = 2, .link = 0 });
+    try j.expectStack(&.{.IssuesView});
+    try expectEqual(calls, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
 test "a description begun and not edited takes the text another wrote since" {
     var once: [example.issues.len]t.Issue = undefined;
     const j = try shownWith(describedAs(&once, "Mine.", 1));

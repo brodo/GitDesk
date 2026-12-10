@@ -535,6 +535,7 @@ pub const Window = struct {
     pub const commitShown = area_issues.commitShown;
     pub const showCommit = area_issues.showCommit;
     pub const commitShownBy = area_issues.shownBy;
+    pub const issueLinkOf = area_issues.textLink;
 
     // ---- the links of a commit's message (app/links.zig) ----
 

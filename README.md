@@ -227,7 +227,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   sub-issue under its parent with how many of a parent's sub-issues are done, marks an issue
   an open one blocks, and says under it how many issues are not pushed to the remote; and its
   detail shows
-  the issue selected, its fields, description and comments, each issue it names a link that
+  the issue selected, its fields, and its description and comments read as they were written,
+  each link of them opening its page in the browser, each issue it names a link that
   selects it, and the commits related to it: the one its Fixed-By names and those whose message
   names it, each a link that selects it in the History. New Issue opens a sheet of a title, a
   description, labels, a milestone, a parent and the issues that block it, which the core
@@ -541,7 +542,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   sub-issue under its
   parent, whose row opens and closes as a folder does and counts its sub-issues done; and the
   issue selected, its fields, the issues it names as links that select them, its description
-  and its comments, as text that can be selected; New Issue in the toolbar, Repository › New
+  and its comments, drawn from their Markdown as the rich text editor draws them, with headings,
+  emphasis, lists, tasks, quotes, code and links that open in the browser, as text that can be
+  selected; New Issue in the toolbar, Repository › New
   Issue… ⌘I and under "No issues yet" open the sheet New Issue, its labels and milestone picked from
   menus, its parent and blockers found by typing in a popover of a search field over the closest
   matches, and new labels typed as tokens; the detail's title and description are edited in place

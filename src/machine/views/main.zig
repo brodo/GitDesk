@@ -571,6 +571,8 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.reopen", .do = .to(.@"Op.ReopenIssue"), .when = .canReopenIssue },
             // A commit the detail lists as related to the issue: the history shows it selected.
             .{ .name = .@"issue.commit.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
+            // A link of the description or of a comment as read: its address opens in the browser.
+            .{ .name = .@"issue.link.open", .do = .to(.@"Op.OpenLink"), .payload = t.IssueLinkChoice },
         },
     },
 };

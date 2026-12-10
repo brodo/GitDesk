@@ -543,8 +543,9 @@ the issue, a commit to a line: its short sha in monospaced secondary text, "Fixe
 before the one its Fixed-By names, its summary as such a link, which sends `issue.commit.select`
 and shows it in the History, then its author and its date in secondary text; it is left out where
 there are none. Under a separator the description, then
-each comment under its author and date, after a separator, all in labels that wrap and can be
-selected, the text as it was written. The title and the description are edited in place
+each comment under its author and date, after a separator, each a text view that is selected and
+not edited, drawn as the editor draws it ([below](#a-text-read-as-it-was-written)). The title and
+the description are edited in place
 ([below](#a-text-edited-in-place)), and the comment field closes the page
 ([below](#a-comment-field-under-a-text)). While no issue is selected, the pane shows a symbol and
 the core's sentence in the middle, as the diff does where it has no rows: "No issues yet" or "No
@@ -659,6 +660,42 @@ it. Marks typed stay text, as Markdown typed is written as text: `**a**` and `- 
 into their styles. A text pasted keeps the styles the editor knows and loses the others, its
 fonts, colors and images; a plain text is pasted plain. Typing, the selection, undo, the
 spelling and input methods are the text view's own.
+
+## A text read as it was written
+
+[Text views](https://developer.apple.com/design/human-interface-guidelines/text-views),
+[Typography](https://developer.apple.com/design/human-interface-guidelines/typography),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **A text view shows styled text, which may be edited or not;** text that is only read can be
+  selected without being editable, so people can copy it.
+- **Styles keep a text legible and its hierarchy clear:** a heading is told from the body by its
+  size and weight, as the text that is edited shows it.
+- **A link is drawn as a link** ([A link in text](#a-link-in-text)), and a control that does
+  nothing at a click doesn't look as if it does.
+- The pages don't say whether a text written with styles is read as it was written or as its
+  source. Notes and Mail show a note and a message read as they were written, the same as while
+  they are edited; a checklist's circle in Notes checks at a click, as the note is always
+  edited there. GitHub's page of an issue shows its description and each comment rendered from
+  their Markdown, and the source only in the Write tab.
+
+GitDesk: the description that is read and each comment of the thread are drawn from the model's
+document ([ADR 0303](../adr/0303-an-issues-text-is-a-document-read-from-markdown.md)) with the
+editor's styles ([A text edited in place](#a-text-edited-in-place)): a heading larger by its
+level and bold, bold, italic and struck-through text, code on its fill, a list's items with their
+markers at their depths, a quote after its bar, a code block on its fill, a line that divides,
+and a table, an image or HTML as its Markdown source in the monospaced font in secondary text.
+Its text stands where the editor's does, three points and the line's padding in from the page's
+edge, in the same fonts, so the text doesn't move sideways as Edit begins; the view is as tall as
+its text at the page's width and doesn't scroll, the page does. The text is selected by a drag
+and copied as any text, a task's checkbox is drawn, checked or not, and a click doesn't change
+it, as a change of a task is an edit. A link is drawn as AppKit draws one, in the link color,
+underlined, the pointing hand over it, its address as its help; a click sends it
+(`issue.link.open`) with its place among the links of the text, and the core opens the address in
+the browser where it is one of the web, `http:` or `https:`, as GitHub Desktop opens a link of the
+Markdown it draws, and nothing for another. VoiceOver reads each
+as a static text whose value is its text. An issue with no description shows the heading and Edit
+alone.
 
 ## Picking the values of a field
 

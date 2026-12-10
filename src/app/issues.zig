@@ -330,6 +330,39 @@ fn selectedIssue(app: *const Window) ?t.Issue {
     return issueOf(app, app.issues_area.selected.get() orelse return null);
 }
 
+/// The address of the link `choice` names of the text of the issue selected, as its document reads
+/// it, in `a`: a link is the runs of a block, one after another, that link to the same address. Null
+/// where there is no such link, or its address is no page of the web, as GitHub Desktop opens a link
+/// of Markdown it draws only where it is one (`sandboxed-markdown.tsx`, docs/decisions.md): a
+/// relative address, which no page of the issue resolves, or another scheme's, which starts a
+/// program a text should not start at a click.
+pub fn textLink(a: Allocator, app: *const Window, choice: t.IssueLinkChoice) ?[]const u8 {
+    const issue = selectedIssue(app) orelse return null;
+    const text = if (choice.comment) |place|
+        if (place < issue.comments.len) issue.comments[place].text else return null
+    else
+        issue.description;
+    const document = must(markdown.read(a, text));
+    var place: u32 = 0;
+    for (document.blocks) |block| {
+        var previous: []const u8 = "";
+        for (block.runs) |run| {
+            if (run.text.len == 0) continue;
+            const begins = run.link.len != 0 and !eql(run.link, previous);
+            previous = run.link;
+            if (!begins) continue;
+            if (place == choice.link) return if (ofTheWeb(run.link)) must(a.dupe(u8, run.link)) else null;
+            place += 1;
+        }
+    }
+    return null;
+}
+
+/// Whether `address` is a page of the web.
+fn ofTheWeb(address: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(address, "https:") or std.ascii.startsWithIgnoreCase(address, "http:");
+}
+
 // ---- the detail's changes ----
 
 /// The request of `Op.EditIssue`: the change of the issue selected that `call` asks for, checked

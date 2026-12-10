@@ -182,12 +182,13 @@
 #                        `c:`, and of a person after `@`, by name or by the login a `[person]` of
 #                        `.gitissuez` gives, and of no changed file after `\`, and the line by
 #                        each that names the three, `@` a person's
-#   issue-rich-text      an issue's description edited as rich text, light and dark: each block it
-#                        knows drawn as it looks and a table as its source, a word made bold by ⌘B
-#                        and saved, its paragraph alone written anew; an edit after ⌘I cancelled,
-#                        and `#` completed within an item of a list; a comment with a bold word and
-#                        a list, its field's placeholder and Tab in it, and New Issue's description
-#                        with a heading and a task, reached by Tab and created by ⌘Return
+#   issue-rich-text      an issue's description read and edited as rich text, light and dark: each
+#                        block it knows drawn as it looks and a table as its source, a link read
+#                        opened, a word made bold by ⌘B and saved, its paragraph alone written anew
+#                        and read bold; an edit after ⌘I cancelled, and `#` completed within an item
+#                        of a list; a comment with a bold word and a list, read so under another,
+#                        its field's placeholder and Tab in it, and New Issue's description with a
+#                        heading and a task, reached by Tab and created by ⌘Return
 #   patches         a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
@@ -3153,13 +3154,15 @@ part_issues() {
 begin issues
 numbers_repo
 # Issues written by `git issue`: two milestones; in the first a parent in progress with a
-# description, a comment and three sub-issues, one closed and one blocked by another; in the
-# second an issue of its own. The newest is listed first.
+# description of a paragraph, a heading and a list, a comment and three sub-issues, one closed and
+# one blocked by another; in the second an issue of its own. The newest is listed first.
 git issue milestone create "1 Reading" > /dev/null
 git issue milestone create "2 Writing" > /dev/null
 created() { sed -n 's/^Created issue //p'; }
 parent="$(git issue create -l todo -l core --milestone-id "1 Reading" --workflow in-progress \
-    -m "The area Issues reads what the repository keeps." -m "It writes nothing yet." \
+    -m "The area Issues reads what the repository keeps." -m "## Done when" \
+    -m "- the list shows every issue
+- the detail shows the one selected" \
     "Read the issues" | created)"
 git issue comment "$parent" -m "The list comes first." > /dev/null
 sidebar="$(git issue create -l todo --parent "$parent" "Draw the sidebar's milestones" | created)"
@@ -3215,7 +3218,8 @@ click issue.blockedBy:$list
 rowselected issue:$list
 expect issue.title Draw the list
 expect issue.blocks:$detail Draw the detail
-# The parent: its fields, its description and its comment.
+# The parent: its fields, its description, read as it was written, the heading's marks gone and
+# the list's items after their bullets, and its comment.
 click issue.parent:$parent
 rowselected issue:$parent
 expect issue.title Read the issues
@@ -3223,9 +3227,14 @@ expect issue.workflow in-progress
 expect issue.milestone 1 Reading
 expect issue.label:todo todo
 expect issue.description The area Issues reads what the repository keeps.
+richstyle issue.description paragraph,plain The area Issues
+richstyle issue.description heading2,boldfont Done when
+richstyle issue.description item,bullet,depth1 the list shows every issue
+richstyle issue.description item,bullet,depth1 the detail shows the one selected
+textline issue.description 2 Done when
 expect issue.comment:0.author Ada Lovelace
 expect issue.comment:0.text The list comes first.
-snapshot $out/issues-2-parent-open
+$(light_and_dark $out/issues-2-parent-open $out/issues-2-parent-open-dark)
 disclose issue:$parent
 rows issues.list 2
 snapshot $out/issues-3-parent-closed
@@ -4765,8 +4774,9 @@ expect issue.comment.field See #$short after $older, Bob Builder and @ada-l
 type issue.comment.field See #$short after $older, Bob Builder and @ada-l or a@b.c
 gone completion.list
 key cmd+return
-# Written from rich text, as the description below, the address typed as text is escaped.
-expect issue.comment:0.text See #$short after $older, Bob Builder and @ada-l or a\@b.c
+# Written from rich text, as the description below, the address typed as text is escaped in the
+# Markdown stored, and read as it was typed.
+expect issue.comment:0.text See #$short after $older, Bob Builder and @ada-l or a@b.c
 is issue.comment.field
 click issue.description.edit
 focused issue.description.field
@@ -4809,8 +4819,9 @@ type issue.description.field Words #$short after $older by Bob Builder, @ada-l o
 gone completion.list
 key cmd+return
 gone issue.description.field
-# Written from rich text, the address typed as text is escaped, so no forge links it.
-expect issue.description Words #$short after $older by Bob Builder, @ada-l or a\@b.c
+# Written from rich text, the address typed as text is escaped in the Markdown stored, so no forge
+# links it, and read as it was typed.
+expect issue.description Words #$short after $older by Bob Builder, @ada-l or a@b.c
 click toolbar.newIssue
 expect dialog.title New Issue
 is field:description.completionHelp.key:1 c:
@@ -4892,6 +4903,13 @@ const x = 1;
 | 1 | 2 |'
 after="$(printf '%s' "$before" | sed 's/^Make this word strong\.$/Make this **word** strong./')"
 issue="$(git issue create -l todo -m "$before" "Write the plan" | sed -n 's/^Created issue //p')"
+# The other issue's thread starts with a comment of a list and a quote.
+git issue comment "$other" -m 'A *first* look:
+
+1. count
+2. spell
+
+> Then `done`.' > /dev/null
 open_repo
 # The editor shows each block as it looks, the marks gone: the heading large and bold, italic and
 # the link in their paragraph, the list's items at their depths with a task, the code block and the
@@ -4904,7 +4922,18 @@ select sidebar.issues
 select issue:$issue
 expect issue.title Write the plan
 expect issue.description Make this word strong.
-snapshot $out/issue-rich-text-1-read
+textline issue.description 1 Plan
+richstyle issue.description heading1,boldfont Plan
+richstyle issue.description paragraph,italic,italicfont italic
+richstyle issue.description paragraph,link a link
+richstyle issue.description item,bullet,depth2 Nested point
+richstyle issue.description item,task,depth2 A task to do
+richstyle issue.description codeblock,mono const x = 1;
+richstyle issue.description opaque,mono | a | b |
+$(light_and_dark $out/issue-rich-text-1-read $out/issue-rich-text-1-read-dark)
+# A link read opens its page in the browser, which the script answers in place of one.
+link issue.description a link
+browser https://example.com/a
 click issue.description.edit
 focused issue.description.field
 textline issue.description.field 1 Plan
@@ -4933,6 +4962,11 @@ snapshot $out/issue-rich-text-5-opaque
 click issue.description.save
 gone issue.description.field
 expect issue.description Make this
+# Read after Save as it was written: the word bold, the table its source.
+richstyle issue.description bold,boldfont word
+richstyle issue.description plain strong.
+richstyle issue.description opaque,mono | 1 | 2 |
+$(light_and_dark $out/issue-rich-text-5b-saved $out/issue-rich-text-5b-saved-dark)
 holds git -C $tmp/repo issue show $issue --raw | grep -qF 'Make this **word** strong.'
 click issue.description.edit
 focused issue.description.field
@@ -4995,6 +5029,7 @@ key return
 menubar menubar.format.bulletedList
 typeat issue.comment.field one
 key return
+textline issue.comment.field 3
 typeat issue.comment.field two
 richstyle issue.comment.field item,bullet,depth1 two
 key tab
@@ -5005,7 +5040,16 @@ richstyle issue.comment.field item,bullet,depth1 two
 wait issue.comment
 $(light_and_dark $out/issue-rich-text-8-comment-written $out/issue-rich-text-8-comment-written-dark)
 key cmd+return
-expect issue.comment:0.text Some **bold**.
+# The comment is read as it was written, under the one before it: the word bold, the list's items
+# after their bullets.
+expect issue.comment:1.text Some bold.
+richstyle issue.comment:1.text bold,boldfont bold
+richstyle issue.comment:1.text item,bullet,depth1 one
+richstyle issue.comment:1.text item,bullet,depth1 two
+richstyle issue.comment:0.text italic,italicfont first
+richstyle issue.comment:0.text item,number,depth1 spell
+richstyle issue.comment:0.text quote,code,mono done
+holds git -C $tmp/repo issue show $other --raw | grep -qF 'Some **bold**.'
 is issue.comment.field
 is issue.comment.field.placeholder Add a comment
 disabled issue.comment

@@ -192,6 +192,10 @@ keyboard.
   a text with marks typed (`**a**`, `- `), which stays text, and text pasted from Safari and from
   TextEdit, reduced to the styles the editor knows; the smoke test types through the text view's
   calls and the keys it posts
+- [ ] An issue's description and a comment read, by hand: a drag selects across blocks, ⌘C copies
+  the text, a real click on a link opens its page in the browser and a click on a task's checkbox
+  changes nothing, the pointer a hand over a link with its address as its tooltip; and with
+  VoiceOver on each reads as a static text with its text
 - [ ] An input method in the rich text editor, such as Japanese or the accent menu of a held
   key: the marked text, which the editor leaves alone until it is committed
 - [ ] With VoiceOver on: the rich text editor reads its text, the comment field its label

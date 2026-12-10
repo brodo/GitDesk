@@ -318,6 +318,14 @@ pub const MessageLinkChoice = struct {
 
 pub const MessageField = enum { summary, description };
 
+/// A link of the text of the issue selected, clicked (`issue.link.open`): of its description, or of
+/// the comment at this place in the thread, and the link's place among the links of that text, in
+/// their order. A link is the runs of a block, one after another, that link to the same address.
+pub const IssueLinkChoice = struct {
+    comment: ?u32 = null,
+    link: u32,
+};
+
 /// Where dragged commits were dropped.
 pub const DropTarget = union(enum) {
     /// Into the list of commits: right before the commit `sha`, the one of the row above the place,

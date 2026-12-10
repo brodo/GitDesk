@@ -33,6 +33,8 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
     var ended: () -> Void = {}
     /// What the text does after each change is sent.
     var typed: () -> Void = {}
+    /// Where the text stands in its box, which the text read keeps beside it (`RichTextReader`).
+    static let inset = NSSize(width: 3, height: 6)
 
     /// `placeholder` stands in the field while it is empty, as a text field's does; VoiceOver reads
     /// it as the text view's placeholder.
@@ -64,7 +66,7 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         text.usesInspectorBar = false
         text.allowsUndo = true
         text.isAutomaticLinkDetectionEnabled = false
-        text.textContainerInset = NSSize(width: 3, height: 6)
+        text.textContainerInset = RichTextEditor.inset
         text.setAccessibilityIdentifier(identifier)
         text.typingAttributes = RichText.typing(.paragraph(), [:], first: true)
         text.delegate = self

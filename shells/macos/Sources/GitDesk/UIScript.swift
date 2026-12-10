@@ -118,7 +118,8 @@
 //                        which takes the focus
 //   textafter <id> <text>  puts the caret after it there
 //   typeat <id> <text>   the text typed at the caret of the text view, as the keyboard types it
-//   richstyle <id> <styles> <text>  until the first place of the text in the rich text editor has
+//   richstyle <id> <styles> <text>  until the first place of the text in the rich text editor, or in
+//                        a text read drawn as it draws one, has
 //                        each of the styles, separated by commas, `UIScript.richStyles` names
 //   textselection <text>  until the diff's text shows this text selected, with \n for a line break
 //   pasteboard <text>    until the clipboard holds a text that contains this one, with \n for a line

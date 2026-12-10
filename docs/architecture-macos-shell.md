@@ -69,7 +69,8 @@ Why: [ADR 0045](adr/index.md#0045).
     `StashScreen.swift`, `CommittedFiles.swift`, the files of a commit or of the stash, and
     `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
-    document to an attributed string, and `FilesScreen.swift`, the
+    document to an attributed string, and `RichTextReader.swift`, the same text read, and
+    `FilesScreen.swift`, the
     area Files: the tree of a commit's files and the lines of one beside their commits, with
     `FileLines.swift`, the lines' text view, a line to a row (`RowLayout`), which selects, copies
     and finds as a text view does, and its gutter of the commits and the numbers, the ruler of its
@@ -217,6 +218,11 @@ Why: [ADR 0045](adr/index.md#0045).
   open as it is newly selected. Open and Closed have `gd_IssueState_help` as their segments' help.
   The detail draws `IssuesModel.issue`, laid out again only where
   it differs, so a selection of its text stays, its links sending `issue.select`, and the
+  description and each comment drawn from their `document` (`RichTextReader.swift`): a text view
+  that is selected and not edited, on the editor's layout manager, with the attributed text
+  `RichText.attributed` builds and the editor's inset, as tall as its text; each run of the same
+  `.richLink` is a link of its place among the text's links, which a click sends with the comment's
+  place, none for the description, as `issue.link.open`; and the
   model's `placeholder` while none is selected, with New Issue… (`GD_TEXT_new_issue_ellipsis`)
   under it where the repository has none: the model has read rows, none of them, and no `empty`.
   The detail writes in the form `IssueForm`, whose fields are made once and kept as the page is

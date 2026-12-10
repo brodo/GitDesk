@@ -1,6 +1,7 @@
 // The detail of the area Issues: the issue selected, `IssueDetails`, or what the model says while
 // none is (docs/ux/macos-conventions.md, "A detail of labelled fields", "A text edited in place",
-// "Picking the values of a field", "An issue found by typing" and "A comment field under a text").
+// "A text read as it was written", "Picking the values of a field", "An issue found by typing" and
+// "A comment field under a text").
 
 import AppKit
 import CGitDesk
@@ -11,7 +12,8 @@ import CGitDesk
 /// Milestone with the menu that picks their values, Parent and Blocked by with the picker that finds
 /// an issue by typing (`IssuePicker`), and Commits, the commits related to it, each summary a link
 /// that sends `issue.commit.select`; its description, under its heading with Edit, and
-/// its comments, as they were written, each text selectable; and the comment field, with Close Issue
+/// its comments, each read as it was written (`RichTextReader`), its text selectable and its links
+/// sending `issue.link.open`; and the comment field, with Close Issue
 /// or Reopen Issue and Comment. The title and the description are edited in place, in the form
 /// `IssueForm`, with Cancel and Save. The page is drawn again only where what it shows changed, so a
 /// selection of its text stays; the fields typed into stay across it. While no issue is selected,
@@ -29,6 +31,8 @@ final class IssueDetailView {
     private let newIssue: ActionButton
     /// What is drawn, as the event said it: an event that says the same draws nothing again.
     private var drawn: Details?
+    /// The event drawn last, which offers the actions of a link clicked.
+    private var shown: Shown?
     /// The links drawn, which each event enables.
     private var links: [LinkButton] = []
     /// The commits drawn, each a link, which each event enables.
@@ -296,6 +300,7 @@ final class IssueDetailView {
 
     /// Shows the issue of `model`, as `shown` offers its actions.
     func render(_ model: gd_IssuesModel, of shown: Shown) {
+        self.shown = shown
         notice.show(optional(model.has_notice, model.notice).map { text($0.text) })
         let says = optional(model.has_placeholder, model.placeholder)
         placeholder.stringValue = says ?? ""
@@ -531,11 +536,11 @@ final class IssueDetailView {
             descriptionNoteText.stringValue = issue.descriptionChanged ?? ""
             descriptionNote.isHidden = issue.descriptionChanged == nil
             if issue.descriptionChanged != nil, !issue.description.isEmpty {
-                description.append(prose(issue.description, id: "issue.description"))
+                description.append(read(issue.description, of: nil, id: "issue.description"))
             }
             description.append(descriptionEditor)
         } else if !issue.description.isEmpty {
-            description.append(prose(issue.description, id: "issue.description"))
+            description.append(read(issue.description, of: nil, id: "issue.description"))
         }
         let descriptionBlock = column(description, spacing: 6)
         for part in description {
@@ -546,7 +551,7 @@ final class IssueDetailView {
             let id = "issue.comment:\(index)"
             let author = small(comment.author, weight: .semibold, id: "\(id).author")
             let date = small(comment.date, id: "\(id).date")
-            let words = prose(comment.text, id: "\(id).text")
+            let words = read(comment.text, of: UInt32(index), id: "\(id).text")
             let block = column([row([author, date], spacing: 8), words], spacing: 6)
             words.widthAnchor.constraint(equalTo: block.widthAnchor).isActive = true
             texts.append(block)
@@ -656,14 +661,26 @@ final class IssueDetailView {
         return label
     }
 
-    /// Text as it was written, which wraps at the page's width and can be selected.
-    private func prose(_ words: String, size: CGFloat = NSFont.systemFontSize, weight: NSFont.Weight = .regular,
-                       id: String) -> NSTextField {
+    /// The title, which wraps at the page's width and can be selected.
+    private func prose(_ words: String, size: CGFloat, weight: NSFont.Weight, id: String) -> NSTextField {
         let label = WidthWrappedLabel(wrappingLabelWithString: words)
         label.font = .systemFont(ofSize: size, weight: weight)
         label.isSelectable = true
         label.setAccessibilityIdentifier(id)
         return label
+    }
+
+    /// The description, or the comment at the place `comment` of the thread, as it is read: its
+    /// document drawn as the editor draws it, a link clicked sent as the event offers it.
+    private func read(_ blocks: [RichBlock], of comment: UInt32?, id: String) -> NSView {
+        let reader = RichTextReader(identifier: id)
+        reader.show(blocks)
+        reader.clicked = { [unowned self] link in
+            guard let shown, shown.can(GD_ACTION_issue_link_open) else { return }
+            core.send(gd_IssueLinkChoice(has_comment: comment == nil ? 0 : 1, comment: comment ?? 0, link: link),
+                      gd_send_issue_link_open)
+        }
+        return reader
     }
 }
 
@@ -730,11 +747,11 @@ private struct RelatedCommit: Equatable {
     }
 }
 
-/// A comment, read out of the event.
+/// A comment, read out of the event: its text as the document of its Markdown.
 private struct Comment: Equatable {
     let author: String
     let date: String
-    let text: String
+    let text: [RichBlock]
 }
 
 /// What the detail draws of `gd_IssueDetails`, read out of the event, its labels by their names,
@@ -754,7 +771,8 @@ private struct Details: Equatable {
     let parent: Link?
     let blockedBy: [Link]
     let blocks: [Link]
-    let description: String
+    /// The description as the document of its Markdown.
+    let description: [RichBlock]
     let comments: [Comment]
     let commits: [RelatedCommit]
     let editingTitle: Bool
@@ -779,9 +797,9 @@ private struct Details: Equatable {
         parent = optional(issue.has_parent, issue.parent).map(Link.init)
         blockedBy = list(issue.blockedBy, issue.blockedBy_len).map(Link.init)
         blocks = list(issue.blocks, issue.blocks_len).map(Link.init)
-        description = text(issue.description)
+        description = RichBlock.blocks(of: issue.document)
         comments = list(issue.comments, issue.comments_len).map {
-            Comment(author: text($0.author), date: text($0.date), text: text($0.text))
+            Comment(author: text($0.author), date: text($0.date), text: RichBlock.blocks(of: $0.document))
         }
         commits = list(issue.commits, issue.commits_len).map(RelatedCommit.init)
         editingTitle = issue.editingTitle != 0

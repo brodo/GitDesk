@@ -167,6 +167,7 @@ pub const DeleteTagParams = params.DeleteTagParams;
 pub const Shas = params.Shas;
 pub const DescriptionMeasured = params.DescriptionMeasured;
 pub const MessageLinkChoice = params.MessageLinkChoice;
+pub const IssueLinkChoice = params.IssueLinkChoice;
 pub const MessageField = params.MessageField;
 pub const DropTarget = params.DropTarget;
 pub const CommitDrag = params.CommitDrag;
