@@ -69,6 +69,7 @@ const commit_history = @import("app/history.zig");
 const area_issues = @import("app/issues.zig");
 const edit_columns = @import("app/columns.zig");
 const message_links = @import("app/links.zig");
+const commit_message = @import("app/message.zig");
 const area_reflog = @import("app/reflog.zig");
 const area_files = @import("app/files.zig");
 pub const HistoryModel = commit_history.HistoryModel;
@@ -556,9 +557,10 @@ pub const Window = struct {
     pub const columnsUnchanged = edit_columns.columnsUnchanged;
     pub const editColumnsModel = edit_columns.editColumnsModel;
 
-    // ---- the links of a commit's message (app/links.zig) ----
+    // ---- the links and references of a commit's message (app/message.zig) ----
 
-    pub const linkOf = message_links.linkOf;
+    pub const linkOf = commit_message.linkOf;
+    pub const messageRefersTo = commit_message.refersTo;
 
     // ---- the branch the sidebar selected (app/history.zig) ----
     // docs/adr/index.md#0215
@@ -1583,6 +1585,7 @@ test {
     _ = @import("app/held.zig");
     _ = @import("app/fuzzy.zig");
     _ = message_links;
+    _ = commit_message;
     _ = @import("app/path_index.zig");
     _ = @import("app/status_index.zig");
     _ = @import("app/commit_list.zig");

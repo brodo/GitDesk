@@ -544,7 +544,6 @@ pub const SignatureLine = models.SignatureLine;
 pub const SignatureStanding = models.SignatureStanding;
 pub const DescriptionToggle = models.DescriptionToggle;
 pub const MessagePart = models.MessagePart;
-pub const LinkKind = models.LinkKind;
 pub const CommitMenuModel = models.CommitMenuModel;
 pub const TagItem = models.TagItem;
 pub const AuthorItem = models.AuthorItem;

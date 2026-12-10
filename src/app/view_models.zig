@@ -11,7 +11,7 @@ const diffs = @import("diffs.zig");
 const image_diffs = @import("image_diffs.zig");
 const texts = @import("texts.zig");
 const dialogs = @import("dialogs.zig");
-const links = @import("links.zig");
+const message = @import("message.zig");
 const fuzzy = @import("fuzzy.zig");
 const lfs = @import("lfs.zig");
 /// The model of the window a view is shown in (`core.Window`).
@@ -913,17 +913,16 @@ fn details(a: Allocator, app: *const Window, sha: []const u8) ?t.CommitDetails {
     return out;
 }
 
-/// The details of `commit`, its message with its links, without the button of its description:
-/// the history's, and the reflog's of the commit of the entry selected.
+/// The details of `commit`, its message with its links and references, without the button of its
+/// description: the history's, and the reflog's of the commit of the entry selected.
 pub fn commitDetails(a: Allocator, app: *const Window, commit: t.CommitInfo) t.CommitDetails {
-    const context = links.linkContext(a, app);
     return .{
         .sha = commit.sha,
         .shortSha = texts.shortSha(commit.sha),
         .summary = commit.summary,
         .description = commit.description,
-        .summaryParts = links.messageParts(a, commit.summary, context),
-        .descriptionParts = if (commit.description) |text| links.messageParts(a, text, context) else &.{},
+        .summaryParts = message.detailParts(a, app, commit.summary),
+        .descriptionParts = if (commit.description) |text| message.detailParts(a, app, text) else &.{},
         .authorName = if (commit.author) |author| author.name else null,
         .authorEmail = if (commit.author) |author| author.email else null,
         .initials = if (commit.author) |author| texts.initials(a, author.name) else null,

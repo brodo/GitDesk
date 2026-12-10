@@ -2,7 +2,8 @@
 //! people, the files and the commits they refer to, each one the window knows, in the forms
 //! completion inserts them in; a click on one selects the issue, shows the person's commits, the
 //! file in the area Files or the commit in the history. What is unknown stays text, and the
-//! document edited names nothing (src/app/references.zig, docs/decisions.md).
+//! document edited names nothing (src/app/references.zig, docs/decisions.md). So does the message
+//! of the commit the history shows, a path as a whole word (src/app/message.zig).
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -212,6 +213,144 @@ test "a reference clicked selects its issue, shows the person's commits, the fil
     try expectEqual(null, (try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit".page);
     try j.answer(.@"Op.ShowCommit", .{ .@"Git.Diff" = .{} });
     try expectEqualStrings(head_sha, (try j.modelOf(.HistoryView)).commit.?.sha);
+}
+
+// ---- a commit's message ----
+
+/// HEAD's commit, whose message names issue 40, Grace, the older commit, `app.js`, which the
+/// status lists as modified, and `src/lib/util.js`, beside what the window doesn't know.
+const citing = [_]t.CommitInfo{
+    .{
+        .sha = head_sha,
+        .summary = "Fix #40 for @grace",
+        .description = "Since a1b2c3d4e5, app.js and (src/lib/util.js) changed.\nNot #41, @nobody, fffffff or gone.js.",
+        .pushed = true,
+        .tags = &.{},
+        .author = ada,
+    },
+    commits[1],
+};
+
+/// A session whose history shows the commit that cites, the area Issues and the area Files never
+/// shown.
+fn cited() !*Journey {
+    const j = try Journey.start(.{ .issues = issues });
+    errdefer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = &citing }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{head_sha} });
+    return j;
+}
+
+/// The parts of the summary and the description of the commit the history shows that refer to
+/// something, in the arena of `j`.
+fn citedBy(j: *Journey) ![]const t.MessagePart {
+    const details = (try j.modelOf(.HistoryView)).commit.?;
+    var out: std.ArrayList(t.MessagePart) = .empty;
+    for ([_][]const t.MessagePart{ details.summaryParts, details.descriptionParts }) |parts| for (parts) |part| {
+        if (part.reference != .none) try out.append(j.arena.allocator(), part);
+    };
+    return out.items;
+}
+
+fn expectCited(part: t.MessagePart, text: []const u8, kind: t.ReferenceKind, to: []const u8) !void {
+    try expectEqualStrings(text, part.text);
+    try expectEqual(kind, part.reference);
+    try expectEqualStrings(to, part.refersTo);
+}
+
+test "a commit's message names the issues, people, commits and files the window knows, the rest is text" {
+    const j = try cited();
+    defer j.destroy();
+    var parts = try citedBy(j);
+    try expectEqual(4, parts.len);
+    try expectCited(parts[0], "#40", .issue, words_id);
+    try expectEqualStrings("The diff compares by words", parts[0].help.?);
+    try expectCited(parts[1], "@grace", .person, "grace@users.noreply.github.com");
+    try expectCited(parts[2], "a1b2c3d4e5", .commit, old_sha);
+    try expectEqualStrings("Initial commit", parts[2].help.?);
+    try expectCited(parts[3], "app.js", .path, "app.js");
+    // The text around them keeps its words.
+    var text: std.ArrayList(u8) = .empty;
+    for ((try j.modelOf(.HistoryView)).commit.?.descriptionParts) |part|
+        try text.appendSlice(j.arena.allocator(), part.text);
+    try expectEqualStrings(citing[0].description.?, text.items);
+
+    // A file of HEAD the status doesn't list is known once the area Files read HEAD's tree.
+    j.send(.@"area.select", .{ .area = .files });
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = head_sha, .entries = &.{
+        .{ .path = "app.js" },
+        .{ .path = "src/lib/util.js" },
+    } } });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.select", .{ .shas = &.{head_sha} });
+    parts = try citedBy(j);
+    try expectEqual(5, parts.len);
+    try expectCited(parts[4], "src/lib/util.js", .path, "src/lib/util.js");
+}
+
+test "a reference of a commit's message clicked shows the issue, the person's commits, the commit or the file" {
+    {
+        // The issue: selected in the area Issues, as a link of a message selects it.
+        const j = try cited();
+        defer j.destroy();
+        j.send(.@"commit.link.issue", .{ .message = .summary, .part = 1 });
+        try j.expectStack(&.{.IssuesView});
+        try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+        try expectEqualStrings(words_id, (try j.modelOf(.IssuesView)).issue.?.id);
+    }
+    {
+        // The person: the history lists their commits.
+        const j = try cited();
+        defer j.destroy();
+        j.send(.@"history.author", .{ .author = (try citedBy(j))[1].refersTo });
+        try j.expectStack(&.{.HistoryView});
+        const page = try j.step(.@"Op.ShowAuthorHistory", .@"Git.Log");
+        try expectEqualStrings("grace@users.noreply.github.com", page.author.?);
+        try j.answer(.@"Op.ShowAuthorHistory", .{ .@"Git.Log" = .{ .commits = &.{}, .total = 0 } });
+    }
+    {
+        // The commit: selected in the history, which loaded it.
+        const j = try cited();
+        defer j.destroy();
+        j.send(.@"commit.link.commit", .{ .sha = (try citedBy(j))[2].refersTo });
+        try j.expectStack(&.{.HistoryView});
+        try expectEqual(null, (try j.request(.@"Op.ShowCommit")).request.@"Op.ShowCommit".page);
+        try j.answer(.@"Op.ShowCommit", .{ .@"Git.Diff" = .{} });
+        try expectEqualStrings(old_sha, (try j.modelOf(.HistoryView)).commit.?.sha);
+    }
+    {
+        // The file: the area Files reads HEAD's tree, with it selected.
+        const j = try cited();
+        defer j.destroy();
+        j.send(.@"commit.link.path", .{ .path = (try citedBy(j))[3].refersTo });
+        try j.expectStack(&.{.FilesView});
+        const shown = (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles";
+        try expectEqualStrings("HEAD", shown.rev);
+        try expectEqualStrings("app.js", shown.path.?);
+        try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = head_sha, .entries = &.{
+            .{ .path = "app.js" },
+        } } });
+        try j.answer(.@"Op.ShowFiles", .{ .@"Git.FileContent" = .{ .rev = head_sha, .path = "app.js" } });
+        try j.answer(.@"Op.ShowFiles", .{ .@"Git.Blame" = .{ .rev = head_sha, .path = "app.js" } });
+        try expectEqualStrings("app.js", j.app.files.selected.get().?);
+    }
+}
+
+test "a commit or a file a commit's message doesn't name shows nothing of it" {
+    const j = try cited();
+    defer j.destroy();
+    // A commit the message doesn't name, though the history loaded it, selects nothing.
+    const calls = j.unresolved();
+    j.send(.@"commit.link.commit", .{ .sha = head_sha });
+    j.send(.@"commit.link.commit", .{ .sha = "fffffff" });
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(calls, j.unresolved());
+    try expectEqualStrings(head_sha, (try j.modelOf(.HistoryView)).commit.?.sha);
+    // A file the window doesn't know: HEAD's tree, no file selected.
+    j.send(.@"commit.link.path", .{ .path = "gone.js" });
+    try j.expectStack(&.{.FilesView});
+    try expectEqual(null, (try j.request(.@"Op.ShowFiles")).request.@"Op.ShowFiles".path);
 }
 
 test "a commit or a file the text doesn't refer to shows nothing of it, and the edited text names nothing" {

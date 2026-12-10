@@ -6,7 +6,8 @@
 //! (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md), which a click on one sends
 //! the Issues view's action of: `issue.select`, `history.author`, `issue.path.show`,
 //! `issue.commit.select`. A document read to be edited or written names none, and what is written
-//! back is as it was.
+//! back is as it was. A commit's message names them by the same rules, a path as a whole word
+//! (`messageAt`, `message.zig`).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -82,7 +83,7 @@ fn runsNamed(a: Allocator, runs: []const t.Run, k: Known) []const t.Run {
 }
 
 /// A reference found at a place of a text: its kind, what a click sends, and where it ends.
-const Found = struct { kind: t.ReferenceKind, to: []const u8, end: usize };
+pub const Found = struct { kind: t.ReferenceKind, to: []const u8, end: usize };
 
 /// `run` cut at each reference its text holds, each piece with its styles, onto `out`.
 fn cut(a: Allocator, out: *std.ArrayList(t.Run), run: t.Run, before_run: ?u8, k: Known) void {
@@ -121,6 +122,44 @@ fn referenceAt(text: []const u8, at: usize, before: ?u8, k: Known) ?Found {
     if (!links.startsWord(before)) return null;
     if (text[at] == '@') return person(text, at, k.logins);
     return commit(text, at, k.commits);
+}
+
+/// The person, the commit or the file that starts at `at` of a commit's message, `before` the
+/// character before it, which `message.zig` finds the issues and the addresses of first: a person
+/// and a commit as an issue's text names them, a path as `messagePath` finds it.
+pub fn messageAt(text: []const u8, at: usize, before: ?u8, k: Known) ?Found {
+    if (links.startsWord(before)) {
+        if (text[at] == '@') return person(text, at, k.logins);
+        if (commit(text, at, k.commits)) |found| return found;
+    }
+    return messagePath(text, at, before, k);
+}
+
+/// The e-mail address of the person whose login `text` is whole, `@ada`; null for none known.
+pub fn personNamed(text: []const u8, k: Known) ?[]const u8 {
+    if (text.len == 0 or text[0] != '@') return null;
+    const found = person(text, 0, k.logins) orelse return null;
+    return if (found.end == text.len) found.to else null;
+}
+
+/// What may open a word of a commit's message that is a path, and close it.
+const opening = "([{<'\"`";
+const closing = ".,:;!?)]}>'\"`";
+
+/// A path at `at` of a commit's message, which is no Markdown and so has no code span: a whole
+/// word, after the start of the text, white space or one of `opening`, that `knowsPath` knows, its
+/// end the next white space or the end of the text, without what of `closing` ends it. A word is a
+/// path only where it is all of a file's path: `README` where HEAD's top folder has a file of that
+/// name, never `src`, a folder, nor `app.zig` of `src/app.zig`, nor `src/app.zig:12`.
+fn messagePath(text: []const u8, at: usize, before: ?u8, k: Known) ?Found {
+    if (before) |c| if (!std.ascii.isWhitespace(c) and std.mem.findScalar(u8, opening, c) == null) return null;
+    var end = at;
+    while (end < text.len and !std.ascii.isWhitespace(text[end])) end += 1;
+    while (end > at) : (end -= 1) {
+        if (knowsPath(k, text[at..end])) return .{ .kind = .path, .to = text[at..end], .end = end };
+        if (std.mem.findScalar(u8, closing, text[end - 1]) == null) return null;
+    }
+    return null;
 }
 
 /// `@ada` at `at`: the person whose login on the default mirror's forge it is, whatever the case of

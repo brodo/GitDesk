@@ -110,16 +110,31 @@ final class CommitDetailsView {
         description.text.clicked = { [weak self] part in self?.open(part, of: GD_MessageField_description) }
     }
 
-    /// Sends the link `part` of `message` clicked: an address opens in the browser, an issue is
-    /// selected in the area Issues, where the event shown offers it.
+    /// Sends the link `part` of `message` clicked, where the event shown offers it: an address
+    /// opens in the browser, an issue is selected in the area Issues, a person's commits are
+    /// listed, a commit is selected in the history, a file is shown in the area Files.
     private func open(_ part: MessagePart, of message: gd_MessageField) {
-        let action = part.kind == GD_LinkKind_issue ? GD_ACTION_commit_link_issue : GD_ACTION_commit_link_open
-        guard let shown, shown.can(action) else { return }
+        guard let shown, let action = Self.action(of: part), shown.can(action) else { return }
         let choice = gd_MessageLinkChoice(message: message, part: UInt32(part.place))
-        if action == GD_ACTION_commit_link_issue {
-            core.send(choice, gd_send_commit_link_issue)
-        } else {
-            core.send(choice, gd_send_commit_link_open)
+        if !part.link.isEmpty { return core.send(choice, gd_send_commit_link_open) }
+        switch part.reference {
+        case GD_ReferenceKind_issue: core.send(choice, gd_send_commit_link_issue)
+        case GD_ReferenceKind_person:
+            core.send(gd_send_history_author) { text in gd_AuthorChoice(author: text(part.refersTo)) }
+        case GD_ReferenceKind_commit: core.send(part.refersTo, gd_send_commit_link_commit)
+        default: core.send(part.refersTo, gd_send_commit_link_path)
+        }
+    }
+
+    /// The action a click on `part` sends; nil for text.
+    private static func action(of part: MessagePart) -> gd_action_id? {
+        if !part.link.isEmpty { return GD_ACTION_commit_link_open }
+        switch part.reference {
+        case GD_ReferenceKind_issue: return GD_ACTION_commit_link_issue
+        case GD_ReferenceKind_person: return GD_ACTION_history_author
+        case GD_ReferenceKind_commit: return GD_ACTION_commit_link_commit
+        case GD_ReferenceKind_path: return GD_ACTION_commit_link_path
+        default: return nil
         }
     }
 
@@ -277,17 +292,23 @@ final class DescriptionBox: NSScrollView {
 }
 
 /// A part of a commit's summary or description as the shell keeps it (`gd_MessagePart`): its words,
-/// and for a link what it is and its help, with its place among the parts, which a click sends.
+/// the address it links to or what it refers to, its help, and its place among the parts, which a
+/// click sends.
 struct MessagePart: Equatable {
     let words: String
-    let kind: gd_LinkKind?
+    let link: String
+    let reference: gd_ReferenceKind
+    let refersTo: String
     let help: String?
     let place: Int
 
+    /// It is drawn as a link and clicked.
+    var linked: Bool { !link.isEmpty || reference != GD_ReferenceKind_none }
+
     static func parts(_ pointer: UnsafePointer<gd_MessagePart>?, _ count: Int) -> [MessagePart] {
         list(pointer, count).enumerated().map { place, part in
-            MessagePart(words: text(part.text), kind: optional(part.has_link, part.link),
-                        help: optional(part.has_help, part.help), place: place)
+            MessagePart(words: text(part.text), link: text(part.link), reference: part.reference,
+                        refersTo: text(part.refersTo), help: optional(part.has_help, part.help), place: place)
         }
     }
 }
@@ -330,7 +351,7 @@ class MessageText: NSTextView, NSTextViewDelegate {
         let shown = NSMutableAttributedString()
         for part in parts {
             var attributes = base
-            if part.kind != nil {
+            if part.linked {
                 attributes[.link] = NSNumber(value: part.place)
                 attributes[.toolTip] = part.help
             }

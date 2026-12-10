@@ -10,6 +10,7 @@ const issues = @import("issues.zig");
 const IssueState = issues.IssueState;
 const IssuesLayout = issues.IssuesLayout;
 const Document = @import("documents.zig").Document;
+const ReferenceKind = @import("documents.zig").ReferenceKind;
 const CommitInfo = status.CommitInfo;
 const CommitOrder = status.CommitOrder;
 const ChangeKind = status.ChangeKind;
@@ -641,22 +642,25 @@ pub const SignatureStanding = enum {
     bad,
 };
 
-/// A part of a commit's summary or description, as the details draw it: text, or a link, which a
-/// click sends with the field and the part's place among the field's parts, `commit.link.open` for
-/// an address and `commit.link.issue` for an issue (docs/decisions.md).
+/// A part of a commit's summary or description, as the details draw it: text, an address, or a
+/// reference to what the window knows, as a run of an issue's text names one
+/// (src/app/message.zig, docs/decisions.md). A click on an address sends `commit.link.open`, on an
+/// issue `commit.link.issue`, each with the field and the part's place among the field's parts; on
+/// a person `history.author` with their e-mail address, on a commit `commit.link.commit` with its
+/// sha, on a file `commit.link.path` with its path.
 pub const MessagePart = struct {
     text: []const u8,
-    /// What the part is a link to; null for text.
-    link: ?LinkKind = null,
-    /// A link's help: the address it opens, or the title of the issue it selects.
+    /// The address of the web the part links to, which opens in the default browser; empty for
+    /// none.
+    link: []const u8 = "",
+    /// What the part refers to: an issue of the area Issues, a person, a file of HEAD, a commit.
+    reference: ReferenceKind = .none,
+    /// What a click on the reference sends: the issue's id, the person's e-mail address, the
+    /// path of the file, the commit's sha; empty for none.
+    refersTo: []const u8 = "",
+    /// Its help: the address, the title of the issue, the person's e-mail address, the commit's
+    /// summary; null for text and a file.
     help: ?[]const u8 = null,
-};
-
-pub const LinkKind = enum {
-    /// An address of the web, which `commit.link.open` opens in the default browser.
-    web,
-    /// An issue of the area Issues, which `commit.link.issue` selects there.
-    issue,
 };
 
 /// The button of a commit's description, which sends `commitDescription.toggle`.

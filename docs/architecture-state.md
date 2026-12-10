@@ -430,7 +430,17 @@ The library's rule, applied to GitDesk:
     issue's text lists them after `\`, with the changed files (`src/app/completion.zig`); the
     commit form lists the changed files alone. A click sends `issue.select`, `history.author`,
     `issue.path.show` (`Op.ShowFiles` of HEAD with the file selected) or `issue.commit.select`,
-    whose request checks the text still refers to it. The document the form holds names
+    whose request checks the text still refers to it. The details of the commit the history
+    shows name the same in its summary and description (`MessagePart.reference`, `refersTo`,
+    `src/app/message.zig`), beside the addresses and the issues it links (`links.zig`), by the
+    same rules against the same reads, but for the issues and the logins, which View's Show
+    Issues hides, and a path, which is a whole word of the message, it being no Markdown: all of
+    a file's path, after white space or an opening bracket or quote and before white space or
+    the punctuation that closes a sentence or a bracket. The History reads no tree of its own:
+    a path of a file the status doesn't list is named once the area Issues or the area Files
+    read HEAD's files. A click sends `commit.link.issue`, `history.author`, `commit.link.path`
+    (`Op.ShowFiles` as `issue.path.show`) or `commit.link.commit`, whose request checks the
+    message names it. The document the form holds names
     nothing, and what is written back is the text as read. The two fields of `Run` are beside
     the document [ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md) decided,
     and nothing else rests on them. The comment typed is the form's

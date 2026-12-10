@@ -389,6 +389,11 @@ pub const views: []const uim.def.View = &.{
                 .when = .issuesShown,
                 .payload = t.MessageLinkChoice,
             },
+            // A commit or a file the message names, as an issue's text does (src/app/message.zig):
+            // the history shows the commit selected, the area Files HEAD's tree with the file
+            // selected. A person it names sends `history.author`.
+            .{ .name = .@"commit.link.commit", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
+            .{ .name = .@"commit.link.path", .do = .to(.@"Op.ShowFiles"), .payload = t.Path },
             // The list scrolled near the end of the loaded commits.
             .{ .name = .@"history.loadMore", .do = .to(.@"Op.LoadHistory"), .when = .historyHasMore },
             // The text of the search field, sent as it is typed: the list shows the commits of the

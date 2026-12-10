@@ -96,12 +96,22 @@ fn details(j: *Journey) !t.CommitDetails {
 
 fn expectText(part: t.MessagePart, text: []const u8) !void {
     try expectEqualStrings(text, part.text);
-    try expectEqual(null, part.link);
+    try expectEqualStrings("", part.link);
+    try expectEqual(.none, part.reference);
 }
 
-fn expectLink(part: t.MessagePart, text: []const u8, kind: t.LinkKind, help: []const u8) !void {
+/// What a link of a message is: an address, which its help is, or an issue of the area Issues.
+const LinkKind = enum { web, issue };
+
+fn expectLink(part: t.MessagePart, text: []const u8, kind: LinkKind, help: []const u8) !void {
     try expectEqualStrings(text, part.text);
-    try expectEqual(kind, part.link.?);
+    switch (kind) {
+        .web => try expectEqualStrings(help, part.link),
+        .issue => {
+            try expectEqual(.issue, part.reference);
+            try expectEqualStrings("", part.link);
+        },
+    }
     try expectEqualStrings(help, part.help.?);
 }
 
@@ -185,7 +195,7 @@ test "while View hides the Issues, a message links none of them, and `#41` is th
     j.send(.@"commit.select", .{ .shas = &.{"c3d4e5f6a7"} });
     const words = (try details(j)).summaryParts;
     try expectLink(words[3], "#41", .web, "https://github.com/ada/engine/issues/41");
-    for (words) |part| try expect(part.link != .issue);
+    for (words) |part| try expect(part.reference != .issue);
 
     // Shown again, they link the issues again.
     j.send(.@"sidebar.issues.toggle", {});

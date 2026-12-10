@@ -75,14 +75,16 @@ fn ofShown(app: *const Window, rev: []const u8) bool {
 /// `prepare` of `Op.ShowFiles`: the tree of the commit a commit's menu names, of HEAD again for
 /// `files.end` and a request from outside GitDesk, else of the commit the area shows; with the
 /// file the request names, else the file selected where the tree read holds it. A path an issue's
-/// text refers to shows HEAD's tree with that file selected, one the window doesn't know as a file
-/// of HEAD the tree alone (`references.knowsPath`).
+/// text or a commit's message refers to shows HEAD's tree with that file selected, one the window
+/// doesn't know as a file of HEAD the tree alone (`references.knowsPath`).
 pub fn showRequest(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.ShowFiles")) t.FilesShown {
     if (arriving(app)) |found| return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = found.file });
-    if (call.action == .@"issue.path.show") {
-        const path = call.action.@"issue.path.show".path;
-        const known = references.knowsPath(.{ .tree = headTree(app), .changes = app.st().changes }, path);
-        return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = if (known) path else null });
+    switch (call.action) {
+        inline .@"issue.path.show", .@"commit.link.path" => |chosen| {
+            const known = references.knowsPath(.{ .tree = headTree(app), .changes = app.st().changes }, chosen.path);
+            return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = if (known) chosen.path else null });
+        },
+        else => {},
     }
     const rev = switch (call.action) {
         .@"commit.viewFiles" => call.params.sha orelse app.filesRev(),

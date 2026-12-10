@@ -4,8 +4,8 @@
 //! (`gh#40`, `#40`, `github:ada/engine#40`). The address of an issue or a person of the hosting
 //! service is built from the remote's URL, with no call of the service's API: for a repository on
 //! github.com alone, as GitHub Desktop links them for a repository of GitHub alone
-//! (docs/decisions.md). The functions of the window are the window's (`core.Window`), which names
-//! each.
+//! (docs/decisions.md). `message.zig` cuts a message into these links and the people, commits and
+//! files it names.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -418,33 +418,6 @@ pub fn linkContext(a: Allocator, app: *const Window) Context {
         .page = repositoryPage(a, app.st().remotes),
         .issues = if (read) |issues| issues.issues else &.{},
     };
-}
-
-/// The parts of `text` as the details draw them: a link's help is the address it opens, or the
-/// title of the issue it selects.
-pub fn messageParts(a: Allocator, text: []const u8, context: Context) []const t.MessagePart {
-    const found = parts(a, text, context);
-    const out = must(a.alloc(t.MessagePart, found.len));
-    for (out, found) |*part, f| part.* = if (f.link) |link| switch (link) {
-        .web => |url| .{ .text = f.text, .link = .web, .help = url },
-        .issue => |issue| .{ .text = f.text, .link = .issue, .help = issue.title },
-    } else .{ .text = f.text };
-    return out;
-}
-
-/// The link `choice` names of the one commit the history shows; null where it names no link.
-pub fn linkOf(a: Allocator, app: *const Window, choice: t.MessageLinkChoice) ?Link {
-    if (!app.showsSelectedCommits()) return null;
-    const picked = app.selection.commits.get() orelse return null;
-    if (picked.len != 1) return null;
-    const commit = app.commitOf(picked[0]) orelse return null;
-    const text = switch (choice.message) {
-        .summary => commit.summary,
-        .description => commit.description orelse return null,
-    };
-    const found = parts(a, text, linkContext(a, app));
-    if (choice.part >= found.len) return null;
-    return found[choice.part].link;
 }
 
 // ---- tests ----

@@ -80,7 +80,8 @@ pub const Run = struct {
     refersTo: []const u8 = "",
 };
 
-/// What a run of an issue's text refers to: an issue by `#40`, `gh#40` or its id, a person by
-/// `@login`, a file of the repository by its path as code, a commit by its sha, as completion
-/// inserts each (src/app/references.zig).
+/// What a run of an issue's text or a part of a commit's message refers to: an issue by `#40`,
+/// `gh#40` or its id, a person by `@login`, a file of the repository by its path, as code in an
+/// issue's text and as a whole word in a message, a commit by its sha, as completion inserts each
+/// (src/app/references.zig, src/app/message.zig).
 pub const ReferenceKind = enum { none, issue, person, path, commit };

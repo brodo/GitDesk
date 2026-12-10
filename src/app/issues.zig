@@ -184,9 +184,9 @@ fn relatedCommits(a: Allocator, app: *const Window, issue: t.Issue) []const t.Is
 }
 
 /// `prepare` of `Op.ShowCommit`: the commit is one the detail of the issue lists or its text refers
-/// to, or the blame of
-/// the file the area Files shows names; the history is searched by its sha where the commits
-/// loaded of HEAD's history don't hold it, from the newest of them.
+/// to, the blame of the file the area Files shows names, or the message of the commit the history
+/// shows names; the history is searched by its sha where the commits loaded of HEAD's history don't
+/// hold it, from the newest of them.
 pub fn commitShown(
     a: Allocator,
     app: *const Window,
@@ -204,6 +204,8 @@ pub fn commitShown(
                 return invalid(op, "the issue lists no such commit");
         },
         .@"files.blame.select" => if (!app.blameNames(sha)) return invalid(op, "the blame names no such commit"),
+        .@"commit.link.commit" => if (!Window.messageRefersTo(a, app, .commit, sha))
+            return invalid(op, "the message names no such commit"),
     }
     const loaded = app.history.commits.get() orelse &.{};
     const page: ?t.HistoryPage = if (app.history.commits.of(sha) != null or loaded.len == 0) null else .{
