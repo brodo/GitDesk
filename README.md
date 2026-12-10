@@ -232,24 +232,23 @@ core, a library with a C ABI that a shell links, is further along than the shell
   names it, each a link that selects it in the History. New Issue opens a sheet of a title, a
   description, labels, a milestone, a parent and the issues that block it, which the core
   checks; the issue it writes, as git's identity names, is selected once the issues are read
-  again; the detail's title and description are edited in place, the description as rich text
-  that shows its headings, emphasis, lists, tasks, quotes, links and code as they look, set by a
-  bar of format controls, the Format menu, ⌘B and ⌘I, and written back as Markdown with each
-  paragraph not edited as it was, a table and what else it doesn't know as their source, its
-  labels, milestone, parent
-  and blockers changed as they are picked, a parent and a blocker found by typing some
-  characters of a title or an id, the closest first, a comment written and the issue closed or
-  reopened, where git-native-issuez would, each written and read again; a commit made in the
-  commit form whose message says Closes, Fixes or Resolves right before an open issue's
-  reference (`Closes #40`, `fixes: gh#40`) closes that issue once it is made, with it as its
-  Fixed-By, and one that only mentions an issue closes nothing; New Issue's
-  description, the description edited and the comment complete an issue after `#` and a commit
-  after `c:` as the commit form does, and a person after `@`, whom the issues and the history
-  name, by their login on the default mirror's forge where `.gitissuez` or a noreply address
-  gives one, else by name, and no changed file, a line by each naming those three prefixes; a
-  description another
-  edited since the edit began is not written over, and the detail shows it as it is now while
-  the field keeps the text typed; a fetch, the background's too, a pull and a push sync the
+  again; the detail's title and description are edited in place, the description, like New
+  Issue's and a comment, as rich text that shows its headings, emphasis, lists, tasks, quotes,
+  links and code as they look, set by a bar of format controls, the Format menu, ⌘B and ⌘I, and
+  written back as Markdown with each paragraph not edited as it was, a table and what else it
+  doesn't know as their source, its labels, milestone, parent and blockers changed as they are
+  picked, a parent and a blocker found by typing some characters of a title or an id, the
+  closest first, a comment written and the issue closed or reopened, where git-native-issuez
+  would, each written and read again; a commit made in the commit form whose message says
+  Closes, Fixes or Resolves right before an open issue's reference (`Closes #40`,
+  `fixes: gh#40`) closes that issue once it is made, with it as its Fixed-By, and one that only
+  mentions an issue closes nothing; New Issue's description, the description edited and the
+  comment complete an issue after `#` and a commit after `c:` as the commit form does, and a
+  person after `@`, whom the issues and the history name, by their login on the default
+  mirror's forge where `.gitissuez` or a noreply address gives one, else by name, and no changed
+  file, a line by each naming those three prefixes; a description another edited since the
+  edit began is not written over, and the detail shows it as it is now while the field keeps
+  the text typed; a fetch, the background's too, a pull and a push sync the
   issues with their remote after them, and where that fails the fetch, the pull or the push is
   done and a notice says why the issues were not synced, until a sync goes through; Sync Issues
   merges the issues of the remote and pushes them, as `git issue sync` does, with the progress,
@@ -548,7 +547,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   matches, and new labels typed as tokens; the detail's title and description are edited in place
   with Edit, Cancel and Save, its labels and milestone picked from a menu at each field's end, its
   parent and blockers in the same popover, and a comment written under the comments beside Close
-  Issue or Reopen Issue, the descriptions and the comment with the commit form's completion list
+  Issue or Reopen Issue, the descriptions and the comment in the rich text editor under its bar of
+  format controls, with the commit form's completion list
   under the caret; Sync Issues in the toolbar and the Repository menu, ⌘R, merges the remote's
   issues and pushes, a spinner in its place meanwhile, and lines under the list say how many
   issues are not pushed and how many could not be merged; Edit › Find › Search Issues ⌥⌘F goes

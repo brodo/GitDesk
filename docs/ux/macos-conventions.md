@@ -650,7 +650,9 @@ the link's where there is one, which Return applies to the selection and Escape 
 address emptied takes the link away. Each is a command of the Format menu too
 ([The menu bar](#the-menu-bar)), which acts on the editor with the focus. Return makes a new
 paragraph, continues a list with an item of its kind, and ends the list on an empty item; ⇧Return
-breaks a line within the paragraph; Tab and ⇧Tab indent and outdent an item; Delete at the start
+breaks a line within the paragraph; Tab and ⇧Tab indent and outdent an item, are text in a code
+block, and elsewhere move the focus, as a form's field does
+([A comment field under a text](#a-comment-field-under-a-text)); Delete at the start
 of an item, a heading or a quote makes it a paragraph first. Return in a code block or in the
 source of what the editor doesn't know breaks a line within it, and on an empty last line ends
 it. Marks typed stay text, as Markdown typed is written as text: `**a**` and `- ` are not turned
@@ -823,21 +825,46 @@ reads of each field.
 [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
 [Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields)
 
-- **A placeholder says what a field is for,** and disappears as people type.
+- **A placeholder says what a field is for,** and disappears as people type; it is no label, as
+  it is gone once people type, so the field has a label of its own for VoiceOver.
 - **A long text is a text view;** a field's size says how much it takes.
 - **The most likely action has the prominent style, one or two per view.**
+- **Every control of a toolbar is a command of the menu bar too** (Toolbars); the pages don't
+  say whether a bar of format controls over a small field shows while the field has no focus.
+  Mail's compose window shows its format bar whether or not the text has the focus, once it is
+  turned on, and GitHub's comment box its toolbar over the empty box; Notes' format button
+  stands in its toolbar always.
 - The pages don't say where a reply goes under what it answers. Mail and Messages put the field
   at the end of the conversation, the newest last, and GitHub's page of an issue its comment box
   under the last comment, with Comment and Close issue beside each other under it.
 
-GitDesk: under the last comment, after a separator, the comment field: a text view in a box drawn
-as a text field's, three lines tall and growing with its text to ten, then scrolling, with the
-core's placeholder "Add a comment"; under it, at the trailing end, Close Issue (or Reopen Issue on
-a closed issue), then Comment, the prominent one, which ⌘Return presses while the field has the
-focus. Comment is dimmed while the field holds nothing to write, and Close Issue and Reopen Issue
-while the core withholds them, its reason as their help, as every dimmed control of the window
-shows it. The field shows the core's text while it is not typed into, so it empties once the
-comment is written.
+GitDesk: under the last comment, after a separator, the comment field: the rich text editor
+([A text edited in place](#a-text-edited-in-place)) in a box drawn as a text field's, three lines
+tall and growing with its text to ten, then scrolling, under its bar of format controls, which
+shows always, as Mail's and GitHub's do: a bar that came with the focus would push the field down
+under the click that gives it, and what it offers is in sight before people type. While the field
+is empty and the paragraph to be typed is body text, the core's placeholder "Add a comment"
+stands in it, in the placeholder's color where the text starts; a heading or a list chosen on
+the empty field hides it, as their size and marker stand there. VoiceOver reads the core's label,
+"Comment", as the field's label and the placeholder as its placeholder. Under it, at the trailing
+end, Close Issue (or Reopen Issue on a closed issue), then Comment, the prominent one, which
+⌘Return presses while the field has the focus. Comment is dimmed while the core says the comment
+is blank, nothing but white space in body text, and Close Issue and Reopen Issue while the core
+withholds them, its reason as their help, as every dimmed control of the window shows it. The
+field shows the core's document where it changed and differs from the text, so it empties once
+the comment is written, and keeps what is typed and its caret as the core echoes it. Return,
+⇧Return, Tab in a list, the Format menu and ⌘B and ⌘I are the editor's; Tab and ⇧Tab in body
+text, a heading or a quote move the focus to the next or the previous control, as a form's
+field does, since an indent means nothing in a paragraph of Markdown, and in a code block they
+are text; ⌃Tab and ⌃⇧Tab leave the field from anywhere in it, as from any text view.
+
+In the sheet New Issue, the description is the same editor, under its bar, as wide as the
+form's fields and 140 points tall, some seven lines of body text, past which it scrolls, as the
+sheet keeps its height while people type. It stands second, after the title: Tab from the title
+gives it the focus, and Tab in its body text the next field, Labels, or New Labels where full
+keyboard access is off. ⌘Return presses Create Issue while it is enabled, as Return presses it
+in the title; Escape closes the completion list first, then the sheet. ⌘I is Italic's while the
+description has the focus, and New Issue…'s again once the sheet ends.
 
 ## Icons
 

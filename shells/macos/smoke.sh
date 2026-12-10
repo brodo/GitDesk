@@ -185,8 +185,10 @@
 #   issue-rich-text      an issue's description edited as rich text, light and dark: each block it
 #                        knows drawn as it looks and a table as its source, a word made bold by ⌘B
 #                        and saved, its paragraph alone written anew; an edit after ⌘I cancelled,
-#                        and `#` completed within an item of a list
-#   patches          a `git am` stopped at patches that are not applied, skipped, and given
+#                        and `#` completed within an item of a list; a comment with a bold word and
+#                        a list, its field's placeholder and Tab in it, and New Issue's description
+#                        with a heading and a task, reached by Tab and created by ⌘Return
+#   patches         a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped and given up, at a white
@@ -4763,7 +4765,8 @@ expect issue.comment.field See #$short after $older, Bob Builder and @ada-l
 type issue.comment.field See #$short after $older, Bob Builder and @ada-l or a@b.c
 gone completion.list
 key cmd+return
-expect issue.comment:0.text See #$short after $older, Bob Builder and @ada-l or a@b.c
+# Written from rich text, as the description below, the address typed as text is escaped.
+expect issue.comment:0.text See #$short after $older, Bob Builder and @ada-l or a\@b.c
 is issue.comment.field
 click issue.description.edit
 focused issue.description.field
@@ -4854,11 +4857,11 @@ gone dialog.title
 quit
 SCRIPT
 session
-git issue show "$issue" --raw | grep -q "See #$short after $older, Bob Builder and @ada-l or a@b.c"
+git issue show "$issue" --raw | grep -qF "See #$short after $older, Bob Builder and @ada-l or a\\@b.c"
 git issue show "$issue" --raw | grep -qF "Words #$short after $older by Bob Builder, @ada-l or a\\@b.c"
 new="$(git issue ls -f oneline | sed -n 's/^\([0-9a-f]*\) .*Say the numbers.*/\1/p')"
 test -n "$new"
-git issue show "$new" --raw | grep -q "Like #$short after $older by Bob Builder, @ada-l or a@b.c"
+git issue show "$new" --raw | grep -qF "Like #$short after $older by Bob Builder, @ada-l or a\\@b.c"
 }
 
 # ---- an issue's description edited as rich text ----
@@ -4964,6 +4967,88 @@ SCRIPT
 session
 raw="$(git issue show "$issue" --raw)"
 case "$raw" in *"$after"*) ;; *) echo "the description is not as expected:"; echo "$raw"; false ;; esac
+# A comment and New Issue's description are the same editor under the same bar. The comment field,
+# empty, shows its placeholder and dims Comment; a word made bold and a list of two items, Tab
+# nesting an item and ⇧Tab taking it back, are written as Markdown by ⌘Return, and the field is
+# empty again. In New Issue, Tab takes the focus from the title to the description and out of its
+# body text; a heading and a task are written, and ⌘Return creates the issue, after which ⌘I is New
+# Issue…'s again.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+select issue:$other
+expect issue.title Spell every number
+is issue.comment.field.placeholder Add a comment
+label issue.comment.field Comment
+disabled issue.comment
+wait issue.comment.field.format
+$(light_and_dark $out/issue-rich-text-7-comment-empty $out/issue-rich-text-7-comment-empty-dark)
+click issue.comment.field
+focused issue.comment.field
+typeat issue.comment.field Some bold.
+gone issue.comment.field.placeholder
+textfind issue.comment.field bold
+key cmd+b
+richstyle issue.comment.field bold,boldfont bold
+textafter issue.comment.field bold.
+key return
+menubar menubar.format.bulletedList
+typeat issue.comment.field one
+key return
+typeat issue.comment.field two
+richstyle issue.comment.field item,bullet,depth1 two
+key tab
+richstyle issue.comment.field item,bullet,depth2 two
+focused issue.comment.field
+key shift+tab
+richstyle issue.comment.field item,bullet,depth1 two
+wait issue.comment
+$(light_and_dark $out/issue-rich-text-8-comment-written $out/issue-rich-text-8-comment-written-dark)
+key cmd+return
+expect issue.comment:0.text Some **bold**.
+is issue.comment.field
+is issue.comment.field.placeholder Add a comment
+disabled issue.comment
+$(light_and_dark $out/issue-rich-text-9-comment-shown $out/issue-rich-text-9-comment-shown-dark)
+click toolbar.newIssue
+expect dialog.title New Issue
+focused field:title
+type field:title Say every number
+key tab
+focused field:description
+is field:description
+wait field:description.format
+key tab
+unfocused field:description
+key shift+tab
+focused field:description
+menubar menubar.format.heading1
+typeat field:description Steps
+richstyle field:description heading1,boldfont Steps
+key return
+menubar menubar.format.checklist
+typeat field:description Count to ten
+richstyle field:description item,task,depth1 Count to ten
+menubarkey menubar.format.italic cmd+i
+$(light_and_dark $out/issue-rich-text-10-new-issue $out/issue-rich-text-10-new-issue-dark)
+key cmd+return
+gone dialog.title
+expect issue.title Say every number
+menubarkey menubar.issue.new.open cmd+i
+quit
+SCRIPT
+session
+# The comment is the message `Some **bold**.\n\n- one\n- two`: its first paragraph the subject, and the
+# list its text after the blank line, which `--raw` leaves out.
+comment="$(git issue show "$other" --json)"
+for said in '"subject": "Some **bold**."' '"text": "- one\n- two"'; do
+    grep -qF "$said" <<< "$comment" || { echo "the comment lacks $said:"; echo "$comment"; exit 1; }
+done
+new="$(git issue ls -f oneline | sed -n 's/^\([0-9a-f]*\) .*Say every number.*/\1/p')"
+test -n "$new"
+raw="$(git issue show "$new" --raw)"
+want="$(printf '# Steps\n\n- [ ] Count to ten')"
+case "$raw" in *"$want"*) ;; *) echo "the new issue's description is not as expected:"; echo "$raw"; false ;; esac
 }
 
 # ---- a patch that is not applied, and an edit stop ----

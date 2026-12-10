@@ -237,13 +237,16 @@ Why: [ADR 0045](adr/index.md#0045).
   again (`RichText.normalize`): a paragraph that comes to share the block of one before it, as
   Return splits one, takes the block after it, read from none, so the first part keeps
   `readFrom`, and two paragraphs joined keep the first's; it then sends the whole document
-  (`Core.edit(_:blocks:_:)`). It shows the form's document where it differs from what it holds.
-  Its bar of format controls and the Format menu send to it; ⌘I, New Issue's elsewhere, is
-  Italic's while it has the focus (`MainMenu.italicTakesKey`), as one item holds it at a time.
-  The comment's field and New Issue's description edit the
-  Markdown as plain text: a field shows the text of the one opaque block it reported
-  (`plainText`), empty while the form holds the document the core read, and sends what is typed
-  as a document of one opaque block, none where it is empty (`Core.edit(_:document:_:)`). Labels
+  (`Core.edit(_:blocks:_:)`). It shows the form's document where it changed since the last event
+  that included every edit and differs from what it holds, so a comment written empties it and
+  the echo of what is typed keeps its caret. Its bar of format controls and the Format menu send
+  to it; ⌘I, New Issue's elsewhere, is Italic's while it has the focus (`MainMenu.italicTakesKey`),
+  as one item holds it at a time, and a window that becomes key gives it by its own focus, as a
+  sheet that ends resigns no focus. The comment's field is the same editor, with the core's
+  placeholder over it while it is empty and its paragraph body text, and so is New Issue's
+  description (`FormFields.Form.document`), whose ⌘Return presses the sheet's default button.
+  Tab and ⇧Tab outside a list and a code block move the focus to the next or the previous
+  control (`RichTextView.leave`). Labels
   and Milestone end
   in a pull-down button of their picks (`PickButton`), the labels of the list's `labels` and the
   detail's `milestones`, those in effect checked, after None (`GD_TEXT_none`) for Milestone; a

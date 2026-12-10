@@ -21,8 +21,10 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
     let text: RichTextView
     private let bar: FormatBar
     private let edited: ([RichBlock]) -> Void
-    /// The document the text was last made from, as the core held it.
-    private var shown: [RichBlock]?
+    /// The document the core held at the last event that included every edit sent.
+    private var held: [RichBlock]?
+    /// What the field is for, over it while it is empty and its paragraph is body text.
+    private let placeholder: NSTextField
 
     /// Takes a command of the text view before it does, with whether Command is held, as
     /// `FormTextView.commands` does.
@@ -32,7 +34,10 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
     /// What the text does after each change is sent.
     var typed: () -> Void = {}
 
-    init(identifier: String, edited: @escaping ([RichBlock]) -> Void) {
+    /// `placeholder` stands in the field while it is empty, as a text field's does; VoiceOver reads
+    /// it as the text view's placeholder.
+    init(identifier: String, placeholder: String = "", edited: @escaping ([RichBlock]) -> Void) {
+        self.placeholder = FormTextView.Unclickable(labelWithString: placeholder)
         let storage = NSTextStorage()
         let layout = RichLayoutManager()
         storage.addLayoutManager(layout)
@@ -74,6 +79,28 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         bar.view.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         box.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         bar.editor = text
+        self.placeholder.textColor = .placeholderTextColor
+        self.placeholder.font = .systemFont(ofSize: RichText.bodySize)
+        self.placeholder.setAccessibilityElement(false)
+        self.placeholder.setAccessibilityIdentifier("\(identifier).placeholder")
+        self.placeholder.translatesAutoresizingMaskIntoConstraints = false
+        self.placeholder.isHidden = placeholder.isEmpty
+        text.setAccessibilityPlaceholderValue(placeholder)
+        text.addSubview(self.placeholder)
+        NSLayoutConstraint.activate([
+            self.placeholder.leadingAnchor.constraint(equalTo: text.leadingAnchor,
+                                                      constant: text.textContainerInset.width
+                                                          + (text.textContainer?.lineFragmentPadding ?? 5)),
+            self.placeholder.topAnchor.constraint(equalTo: text.topAnchor, constant: text.textContainerInset.height),
+        ])
+    }
+
+    /// The placeholder shows while the text is empty and the paragraph to be typed is body text, as
+    /// a heading's size or a list's marker would stand where it is drawn.
+    private func showPlaceholder() {
+        let typing = (text.typingAttributes[.richBlock] as? BlockStyle)?.shape
+        let body = typing.map { $0.kind == GD_BlockKind_paragraph && $0.listDepth == 0 && $0.quoteDepth == 0 } ?? true
+        placeholder.isHidden = placeholder.stringValue.isEmpty || !text.string.isEmpty || !body
     }
 
     /// The blocks the text holds.
@@ -88,11 +115,16 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         return text.typingAttributes[.richBlock] as? BlockStyle
     }
 
-    /// Shows the document the core holds, if the event includes every edit sent, where it differs
-    /// from the text's and from what the text was last made from.
+    /// Shows the document the core holds, if the event includes every edit sent, where it changed
+    /// since the last event and differs from the text's: a comment written empties the field, and
+    /// the echo of what was typed leaves the text and its caret as they are.
     func show(_ blocks: [RichBlock], current: Bool) {
-        guard current, blocks != shown, blocks != self.blocks, let storage = text.textStorage else { return }
-        shown = blocks
+        guard current else { return }
+        defer {
+            held = blocks
+            showPlaceholder()
+        }
+        guard blocks != held, blocks != self.blocks, let storage = text.textStorage else { return }
         storage.setAttributedString(RichText.attributed(blocks))
         RichText.normalize(storage)
         RichText.restyle(storage)
@@ -139,6 +171,7 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         }
         edited(blocks)
         bar.refresh()
+        showPlaceholder()
         typed()
     }
 
@@ -147,6 +180,7 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
     func textViewDidChangeSelection(_: Notification) {
         if !text.hasMarkedText() { text.fixTyping() }
         bar.refresh()
+        showPlaceholder()
     }
 
     func textDidEndEditing(_: Notification) {
@@ -162,8 +196,8 @@ final class RichTextEditor: NSObject, NSTextViewDelegate {
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
             return text.newline(breaking: event?.modifierFlags.contains(.shift) == true)
-        case #selector(NSResponder.insertTab(_:)): return text.indent(by: 1)
-        case #selector(NSResponder.insertBacktab(_:)): return text.indent(by: -1)
+        case #selector(NSResponder.insertTab(_:)): return text.indent(by: 1) || text.leave(forward: true)
+        case #selector(NSResponder.insertBacktab(_:)): return text.indent(by: -1) || text.leave(forward: false)
         case #selector(NSResponder.deleteBackward(_:)): return text.deleteAtStart()
         default: return false
         }
@@ -302,6 +336,15 @@ final class RichTextView: NSTextView {
                 return style.with { $0.listDepth = UInt32(depth) }
             }
         }
+        return true
+    }
+
+    /// Tab and ⇧Tab outside a list, a code block and a source: the focus to the next or the previous
+    /// control, as a form's field gives it, since an indent means nothing in Markdown's paragraph. A
+    /// code block takes the tab as text.
+    func leave(forward: Bool) -> Bool {
+        guard !caretStyle.multiline, let window else { return false }
+        if forward { window.selectNextKeyView(nil) } else { window.selectPreviousKeyView(nil) }
         return true
     }
 

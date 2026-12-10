@@ -901,13 +901,14 @@ final class UIScript {
         case "disabled":
             guard let control = find(argument) as? NSControl else { return retry("no control \(argument)") }
             if control.isEnabled { return retry("\(argument) is enabled") }
-        case "focused":
+        case "focused", "unfocused":
             // A text field edits in its window's field editor, whose delegate it is.
             guard let view = find(argument) else { return retry("no view \(argument)") }
             let responder = view.window?.firstResponder
             let editor = (responder as? NSTextView)?.delegate
-            if responder !== view, editor == nil || editor !== view {
-                return retry("\(argument) has no focus")
+            let focused = responder === view || editor != nil && editor === view
+            if focused != (command[0] == "focused") {
+                return retry("\(argument) has \(focused ? "the" : "no") focus")
             }
         case "rowselected", "rowunselected":
             guard let view = find(argument) else { return retry("no view \(argument)") }

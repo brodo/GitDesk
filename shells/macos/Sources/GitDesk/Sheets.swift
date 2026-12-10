@@ -402,6 +402,9 @@ final class NewIssueSheet: DialogFrame {
         self.fields = fields
         super.init(core: core, body: fields.map(\.view))
         window.initialFirstResponder = fields.first?.input
+        // Tab goes through the fields in their order, the description's text view among them, as
+        // the window lays them out.
+        window.autorecalculatesKeyViewLoop = true
     }
 
     override func render(_ shown: Shown) {

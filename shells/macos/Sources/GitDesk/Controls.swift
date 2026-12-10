@@ -243,7 +243,7 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     }
 
     /// A label that a click goes through, to the text under it.
-    private final class Unclickable: NSTextField {
+    final class Unclickable: NSTextField {
         override func hitTest(_: NSPoint) -> NSView? {
             nil
         }

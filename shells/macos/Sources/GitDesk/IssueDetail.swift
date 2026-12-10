@@ -77,7 +77,7 @@ final class IssueDetailView {
     private let cancelDescription: ActionButton
     private let editTitle: ActionButton
     private let editDescription: ActionButton
-    private let commentText: FormTextView
+    private let commentText: RichTextEditor
     private let comment: ActionButton
     private let closeIssue: ActionButton
     private let commentArea: NSStackView
@@ -146,9 +146,9 @@ final class IssueDetailView {
             core.send(gd_IssueTextChoice(issueText: GD_IssueText_description), gd_send_issue_text_edit)
         }
 
-        commentText = FormTextView(placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_comment)),
-                                   identifier: "issue.comment.field", bezeled: true) {
-            core.edit(form, document: $0, gd_edit_IssueForm_comment)
+        commentText = RichTextEditor(identifier: "issue.comment.field",
+                                     placeholder: text(gd_IssueForm_placeholder(GD_IssueForm_comment))) {
+            core.edit(form, blocks: $0, gd_edit_IssueForm_comment)
         }
         commentText.text.setAccessibilityLabel(text(gd_IssueForm_label(GD_IssueForm_comment)))
         comment = ActionButton(GD_TEXT_comment, identifier: "issue.comment", stands: GD_ACTION_issue_comment) {
@@ -345,13 +345,13 @@ final class IssueDetailView {
             titleField.show(optional(fields.has_title, fields.title) ?? "", current: current)
             descriptionText.show(optional(fields.has_description, fields.description).map(RichBlock.blocks) ?? [],
                                  current: current)
-            commentText.show(optional(fields.has_comment, fields.comment).flatMap(plainText) ?? "", current: current)
+            commentText.show(optional(fields.has_comment, fields.comment).map(RichBlock.blocks) ?? [], current: current)
         }
         let error = text(gd_IssueForm_error(shown.formEntry, GD_IssueForm_title))
         titleError.stringValue = error
         titleError.isHidden = error.isEmpty
         fit(descriptionText.text, in: descriptionText.box, lines: 5 ... 20)
-        fit(commentText.text, in: commentText.view, lines: 3 ... 10)
+        fit(commentText.text, in: commentText.box, lines: 3 ... 10)
         for button in [editTitle, editDescription, cancelTitle, cancelDescription, saveDescription, comment] {
             button.enable(shown)
         }

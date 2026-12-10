@@ -1278,8 +1278,14 @@ enum MainMenu {
             let items = keyed(menu)
             return items.isEmpty ? nil : (menu.title, items)
         }
-        // Listed with ⌘I, which it takes while a rich text editor has the focus.
+        // Listed with ⌘I, which it takes while a rich text editor has the focus. A window that becomes
+        // key, as the main window does once a sheet ends with the focus in its editor, gives the key by
+        // its own focus, as no editor of the sheet resigns it.
         italicTakesKey(false)
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil,
+                                               queue: .main) { _ in
+            MainActor.assumeIsolated { italicTakesKey(NSApp.keyWindow?.firstResponder is RichTextView) }
+        }
         NSApp.windowsMenu = window
         NSApp.helpMenu = help
         return main

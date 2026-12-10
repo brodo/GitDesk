@@ -180,7 +180,12 @@ keyboard.
   and Escape cancels its edit, ⌘Return saves the description while Return breaks its line, and
   ⌘Return writes the comment; in the sheet New Issue, a comma and Return turn a new label into a
   token
-- [ ] The rich text editor of an issue's description, typed into by hand: typing, the selection,
+- [ ] The keyboard through the sheet New Issue and the comment field, with full keyboard access on
+  and off: Tab from the title into the description and out of its body text to the next control,
+  ⇧Tab back, Tab nesting an item of a list, ⌃Tab leaving the field from an item and from a code
+  block, and ⌘I italic in the description and New Issue… again once the sheet ends with the focus
+  in it
+- [ ] The rich text editor of an issue's text, typed into by hand: typing, the selection,
   undo and redo of typing and of each format command, ⇧Return breaking a line within a
   paragraph, Delete at the start of an item and of a heading, Tab and ⇧Tab in an item, Return on
   an empty last line of a code block, a click on a task's checkbox, Add Link… ⌘K and its popover,
@@ -189,7 +194,8 @@ keyboard.
   calls and the keys it posts
 - [ ] An input method in the rich text editor, such as Japanese or the accent menu of a held
   key: the marked text, which the editor leaves alone until it is committed
-- [ ] With VoiceOver on: the rich text editor reads its text, and its bar of format controls each
+- [ ] With VoiceOver on: the rich text editor reads its text, the comment field its label
+  "Comment" and its placeholder "Add a comment", and its bar of format controls each
   control by its name, whether it is on, and the pop-up of a paragraph's kind its value
 - [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
   their menus an issue's state before its title
