@@ -5728,10 +5728,13 @@ richstyle issue.description.field italic,italicfont Second point
 gone dialog.title
 textafter issue.description.field A task to do
 key return
+textline issue.description.field 7
 typeat issue.description.field Another task
 richstyle issue.description.field item,task,depth2 Another task
 key return
+textline issue.description.field 8
 key return
+richstyle issue.description.field paragraph \nSecond point
 typeat issue.description.field Out of the list
 richstyle issue.description.field paragraph Out of the list
 menubar menubar.format.numberedList
@@ -5782,6 +5785,7 @@ key cmd+b
 richstyle issue.comment.field bold,boldfont bold
 textafter issue.comment.field bold.
 key return
+textline issue.comment.field 2
 menubar menubar.format.bulletedList
 typeat issue.comment.field one
 key return
@@ -5823,9 +5827,12 @@ unfocused field:description
 key shift+tab
 focused field:description
 menubar menubar.format.heading1
+is field:description.format.kind Heading 1
 typeat field:description Steps
 richstyle field:description heading1,boldfont Steps
 key return
+textline field:description 2
+is field:description.format.kind Body
 menubar menubar.format.checklist
 typeat field:description Count to ten
 richstyle field:description item,task,depth1 Count to ten
