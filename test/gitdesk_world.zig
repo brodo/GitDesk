@@ -433,7 +433,7 @@ pub const Core = struct {
             .handled;
         const in_turn = core.runtime.calls(problems.arena);
         // What the last message did to the notice that the issues were not synced (`syncs.zig`).
-        try core.git.syncs.take(core.git.w(), core.app, in_turn, &core.git.superseded);
+        try core.git.syncs.take(core.git.w(), core.app, core.runtime, in_turn, &core.git.superseded);
         for (shown.windows) |*window| {
             if (window.top() == null) continue;
             const state = switch (core.runtime.stateOfWindow(window.id).*) {

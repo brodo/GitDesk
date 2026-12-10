@@ -679,7 +679,9 @@ from the calls the simulator hands it.
   of another. It keeps per window what the core does: whether the notice says so, which a sync
   that fails behind a fetch, a pull or a push makes so, but by a cancel, and a sync that goes
   through, Sync Issues' own among them, another working tree opened, or the same by another name,
-  a window reopened, which has a new model, and another notice that takes its place end;
+  a window reopened, which has a new model, and another notice that takes its place end, a
+  reopen told by the copy of the window's params the runtime makes for it, as the model's
+  address may be the one of the model freed before it;
   and the working tree and the remote of its status whose last sync failed with
   `Remote.Failed`, behind which the next that fails so behind the background's fetch says nothing
   new. Once the core got every message the session

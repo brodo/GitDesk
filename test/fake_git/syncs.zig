@@ -81,13 +81,26 @@ const OfWindow = struct {
     worktree: ?[]const u8 = null,
     /// The working tree the window showed at the check before.
     tree: ?[]const u8 = null,
-    /// The model of the window at the check before: a window reopened, as a switch to another
-    /// repository or to the one it shows reopens it, is closed and opened under its id, and has a
-    /// new model, with no notice and no sync that failed. The old one is gone by then, so the new
-    /// one is told by its address; the simulation's allocator (`std.heap.SafeAllocator`) hands out
-    /// no memory freed while its backing doesn't.
-    model: ?*const Window = null,
+    /// The repository the window's params named at the check before, as the runtime holds it: a
+    /// window reopened, as a switch to another repository or to the one it shows reopens it, is
+    /// closed and opened under its id, and has a new model, with no notice and no sync that
+    /// failed. The runtime copies the params of a window it reopens anew, and keeps the copy
+    /// before until the next message, so the copy a reopen made is not where the one of the check
+    /// before was. The model's address tells no reopen: the model before is freed as the new one
+    /// is made, and the backing of the simulation's allocator (`std.heap.page_allocator`) only
+    /// hints where it maps, so the new one may be where the old one was.
+    params: ?[*]const u8 = null,
 };
+
+/// Where the runtime holds the repository the params of the window `id` name, which a reopen
+/// copies anew (`Rt.windowOf`; a picture of the windows holds copies of its own).
+fn paramsAt(runtime: *const Rt, id: u64) ?[*]const u8 {
+    const window = runtime.windowOf(id) orelse return null;
+    return switch (window.window) {
+        .Repository => |params| if (params.repository) |path| path.ptr else null,
+        else => null,
+    };
+}
 
 /// The syncs the world heard of, and what it holds of each window's notice, in the world's arena.
 pub const Syncs = struct {
@@ -106,12 +119,13 @@ pub const Syncs = struct {
 
     /// Takes what the last message the core handled did to each window's notice: the working tree
     /// it opened, the notice that took the place of the one that says the issues were not synced,
-    /// or the step of a sync it took. `calls` are those the runtime holds, and `superseded` the
+    /// or the step of a sync it took. `calls` are those the `runtime` holds, and `superseded` the
     /// calls a newer one replaced, whose outcome reaches nobody.
     pub fn take(
         s: *Syncs,
         a: Allocator,
         app: *const App,
+        runtime: *const Rt,
         calls: []const Rt.InTurn,
         superseded: *const std.AutoHashMapUnmanaged(u64, void),
     ) !void {
@@ -119,8 +133,9 @@ pub const Syncs = struct {
         // one before, and another notice takes the place of the one that says the issues were not
         // synced.
         for (app.windows.keys(), app.windows.values()) |id, model| {
+            const params = paramsAt(runtime, id);
             const got = try s.windows.getOrPut(a, id);
-            if (!got.found_existing or got.value_ptr.model != model) got.value_ptr.* = .{ .model = model };
+            if (!got.found_existing or got.value_ptr.params != params) got.value_ptr.* = .{ .params = params };
             const of = got.value_ptr;
             const repository = model.current.get();
             const worktree = model.worktree.get();

@@ -348,6 +348,38 @@ test "a file's history ended over a branch not checked out lists the branch as g
     }
 }
 
+// A window reopened has a new model, with no notice and no sync that failed, though the model may
+// be made where the one before it was: a sync of the issues behind a fetch fails, its notice says
+// so, and a switch to the repository the window shows reopens it, on an allocator that hands the
+// memory of the model freed to the next model it makes (seed 2, round 1877).
+test "a window reopened where its model was owes no notice of a sync that failed before" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{ .name = "a sync fails, and the window reopens on its repository", .steps = &.{
+        .settle,
+        .{ .send = .{ .action = .@"remote.primary", .window = .Repository } },
+        .{ .effect = .{ .effect = .@"Git.Fetch" } },
+        .{ .effect = .{ .effect = .@"Git.SyncIssues", .end = .{ .fail = .@"Issue.Changed" } } },
+        .settle,
+        .{ .send = .{ .action = .@"repositoryList.open", .window = .Repository } },
+        .settle,
+        .{ .send = .{
+            .action = .@"repository.select",
+            .window = .Repository,
+            .payload = .{ .Repository = .{ .repository = "/r/gitdesk-ux-test" } },
+        } },
+        .settle,
+    } };
+    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     // Under the thread sanitizer, which makes it seven times as slow, the exploration runs in
