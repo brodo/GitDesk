@@ -711,7 +711,9 @@ While the core withholds the field's pick, the button is dimmed and opens nothin
 
 GitDesk: the commit form's summary and description complete an issue after `#`, a commit after
 `c:` and a changed file after `\`, each at the start of the text, a line or after a space, as
-GitHub Desktop and Tower take them (docs/decisions.md). The core reports what to list as people
+GitHub Desktop and Tower take them (docs/decisions.md). An issue's text, New Issue's description,
+the description edited in an issue's detail and its comment field, completes an issue and a
+commit the same way, and no changed file, as it is not about the working copy. The core reports what to list as people
 type: AppKit's completion list can't show the second column a row needs, an issue's title or a
 commit's summary, so the list is GitDesk's own, as Xcode's is: a borderless panel of the
 system's menu material under the caret's line, its leading edge at the start of the word being
@@ -726,7 +728,10 @@ menu's item under the pointer; ↓ and ↑ move the selection from the field, Re
 the row selected, a click inserts the row clicked, and the text typed since the trigger, the
 trigger with it, is replaced by what the row inserts and a space. Escape, a click elsewhere, the
 field losing the focus and a caret moved without typing close the list; it closes by itself while
-nothing matches. Return and Tab act on the field as ever while no list shows.
+nothing matches. Return, Tab and Escape act on the field as ever while no list shows: Escape in
+New Issue's description closes the list first, and the sheet once none shows, and in the
+description edited cancels the edit once none shows. ⌘Return, which saves the description edited
+and writes the comment, does so while the list shows too, as the list takes no key with ⌘.
 
 ## A comment field under a text
 

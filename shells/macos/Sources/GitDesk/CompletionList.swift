@@ -1,9 +1,85 @@
-// The list under the caret of a field of the commit form, of what completes the word being typed:
-// an issue after `#`, a commit after `c:`, a changed file after `\`, as the core lists them in the
-// changes view's `completion` (docs/ux/macos-conventions.md, "A word completed as it is typed").
+// The list under the caret of a field that completes the word being typed: an issue after `#`, a
+// commit after `c:`, and in the commit form a changed file after `\`, as the core lists them in the
+// `completion` of the view's model: the commit form's summary and description, an issue's
+// description and comment, and New Issue's description (docs/ux/macos-conventions.md, "A word
+// completed as it is typed").
 
 import AppKit
 import CGitDesk
+
+/// The fields of a view's form that complete a word, by one `CompletionList`: each keystroke in one
+/// sends what it holds before its caret with `complete`, the list takes the keys it moves by before
+/// the field's own, a list the person closes sends `close`, and `show` draws the model's
+/// `completion` under the caret of its field while that field is typed into.
+@MainActor
+final class CompletingFields {
+    private let list = CompletionList()
+    private let core: Core
+    private let complete: SendWith<gd_CompletionAt>
+    /// The text editor of each field while it is typed into.
+    private var editors: [(field: gd_CompletionField, editor: () -> NSTextView?)] = []
+
+    init(core: Core, complete: @escaping SendWith<gd_CompletionAt>, close: @escaping Send) {
+        self.core = core
+        self.complete = complete
+        list.dismissed = { core.send(close) }
+    }
+
+    /// `input` completes as `field`. Attached once its own `commands` and `ended` are set, which
+    /// it keeps: a command the list doesn't take is the field's, as is every one while no list shows.
+    func attach(_ input: FormField, as field: gd_CompletionField) {
+        editors.append((field, { [weak input] in input?.field.currentEditor() as? NSTextView }))
+        let (own, ended) = (input.commands, input.ended)
+        input.typed = { [weak self] in self?.report(field) }
+        input.commands = { [weak self] selector in self?.list.command(selector) == true || own(selector) }
+        input.ended = { [weak self] in
+            self?.list.close()
+            ended()
+        }
+    }
+
+    /// `input` completes as `field`, as a `FormField` does; a command with ⌘ held, such as the
+    /// ⌘Return that saves an issue's description, stays the field's while the list shows.
+    func attach(_ input: FormTextView, as field: gd_CompletionField) {
+        editors.append((field, { [weak input] in input?.text }))
+        let (own, ended) = (input.commands, input.ended)
+        input.typed = { [weak self] in self?.report(field) }
+        input.commands = { [weak self] selector, command in
+            !command && self?.list.command(selector) == true || own(selector, command)
+        }
+        input.ended = { [weak self] in
+            self?.list.close()
+            ended()
+        }
+    }
+
+    /// The list of `completion` under the caret of its field, while that field is typed into; none
+    /// otherwise.
+    func show(_ completion: gd_Completion?) {
+        guard let completion, let editor = editor(of: completion.completionField) else { return list.close() }
+        let rows = GitDesk.list(completion.items, completion.items_len).map {
+            CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail))
+        }
+        list.show(Array(rows), word: text(completion.word), in: editor)
+    }
+
+    /// The text editor of `field` while it has the focus.
+    private func editor(of field: gd_CompletionField) -> NSTextView? {
+        guard let editor = editors.first(where: { $0.field == field })?.editor(),
+              editor.window?.firstResponder === editor else { return nil }
+        return editor
+    }
+
+    /// Sends what `field` holds before its caret, which the core completes the word at the end of.
+    private func report(_ field: gd_CompletionField) {
+        guard let editor = editor(of: field) else { return }
+        let text = editor.string as NSString
+        let before = text.substring(to: min(editor.selectedRange().location, text.length))
+        core.send(complete) { lend in
+            gd_CompletionAt(completionField: field, beforeCaret: lend(before))
+        }
+    }
+}
 
 /// A borderless child window of the form's window that never becomes key, so the field keeps the
 /// focus: ↓ and ↑ move its selection, Return and Tab insert the row selected, a click the row
@@ -41,7 +117,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         panel.hasShadow = true
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        // Over the window, as a menu is, and captured as one by the UI script's snapshots.
+        // Over the window, as a menu is.
         panel.level = .popUpMenu
         let material = NSVisualEffectView()
         material.material = .menu

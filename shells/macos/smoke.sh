@@ -176,7 +176,10 @@
 #   completion           the list under the commit form's caret of the issues after `#`, the
 #                        changed files after `\` and the commits after `c:`, closed and inserted by
 #                        the keys
-#   patches            a `git am` stopped at patches that are not applied, skipped, and given
+#   issue-completion     the list under the caret of an issue's comment, its description edited
+#                        and New Issue's description, of the issues after `#` and the commits after
+#                        `c:`, and of no changed file after `\`
+#   patches           a `git am` stopped at patches that are not applied, skipped, and given
 #                        up; one with `--3way` continued to the next patch's conflict; a rebase's
 #                        `edit` stop; a stash restored over a conflict; and a rebase that applies
 #                        patches stopped at commits not applied, skipped and given up, at a white
@@ -316,7 +319,9 @@ issue-commits reflog files blame files-at-commit branches pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues
 sidebar-size compare merge-preview settings new-repository repository-settings signing
-tags exports reorder squash edit-message fixup completion patches dialogs conflict-marks remote stash-files lfs
+tags exports reorder squash edit-message fixup completion
+issue-completion
+patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
 quit-at-start"
@@ -4648,6 +4653,111 @@ session
 test "$(git log -1 --format=%s)" = "Count in new.txt"
 test "$(git log -1 --format=%b | sed '/^$/d')" = "Over $older #$short"
 test "$(git show --format= --name-only HEAD)" = "new.txt"
+}
+
+# ---- a word completed in an issue's text ----
+part_issue_completion() {
+begin issue-completion
+numbers_repo
+issue="$(git issue create -l todo -m "Every number in words." "Spell every number" | sed -n 's/^Created issue //p')"
+short="$(printf %.7s "$issue")"
+older="$(git rev-parse --short=7 HEAD~1)"
+open_repo
+# The comment field, the description edited in the detail and New Issue's description each list
+# the issues after `#`, which Return inserts by `#` and the short id, and the commits after `c:`,
+# the newest first, ↓ selects the older and Tab inserts it; a changed file after `\` is listed in
+# none, the list showing for `#` closing. Escape closes the list, not the edit or the sheet, and
+# ⌘Return writes the comment and saves the description while no list shows.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+rows issues.list 1
+select issue:$issue
+expect issue.title Spell every number
+click issue.comment.field
+type issue.comment.field See #spell
+rows completion.list 1
+snapshot $out/issue-completion-1-comment
+key return
+gone completion.list
+expect issue.comment.field See #$short
+type issue.comment.field See #$short after c:
+rows completion.list 2
+key down
+key tab
+gone completion.list
+expect issue.comment.field after $older
+type issue.comment.field See #spel
+rows completion.list 1
+type issue.comment.field See \\w
+gone completion.list
+type issue.comment.field See #$short after $older
+key cmd+return
+expect issue.comment:0.text See #$short after $older
+is issue.comment.field
+click issue.description.edit
+focused issue.description.field
+type issue.description.field Words #spell
+rows completion.list 1
+snapshot $out/issue-completion-2-description
+key escape
+gone completion.list
+focused issue.description.field
+type issue.description.field Words #spel
+rows completion.list 1
+key return
+gone completion.list
+expect issue.description.field Words #$short
+type issue.description.field Words #$short after c:
+rows completion.list 2
+key down
+key tab
+gone completion.list
+expect issue.description.field after $older
+type issue.description.field Words #spe
+rows completion.list 1
+type issue.description.field Words \\w
+gone completion.list
+type issue.description.field Words #$short after $older
+key cmd+return
+gone issue.description.field
+expect issue.description Words #$short after $older
+click toolbar.newIssue
+expect dialog.title New Issue
+type field:title Say the numbers
+click field:description
+type field:description Like #spell
+rows completion.list 1
+snapshot $out/issue-completion-3-new
+key escape
+gone completion.list
+expect dialog.title New Issue
+type field:description Like #spel
+rows completion.list 1
+key return
+gone completion.list
+expect field:description Like #$short
+type field:description Like #$short after c:
+rows completion.list 2
+key down
+key tab
+gone completion.list
+expect field:description after $older
+type field:description Like #spe
+rows completion.list 1
+type field:description Like \\w
+gone completion.list
+type field:description Like #$short after $older
+click dialog.submit
+gone dialog.title
+quit
+SCRIPT
+session
+git issue show "$issue" --raw | grep -q "See #$short after $older"
+git issue show "$issue" --raw | grep -q "Words #$short after $older"
+new="$(git issue ls -f oneline | sed -n 's/^\([0-9a-f]*\) .*Say the numbers.*/\1/p')"
+test -n "$new"
+git issue show "$new" --raw | grep -q "Like #$short after $older"
 }
 
 # ---- a patch that is not applied, and an edit stop ----

@@ -81,6 +81,9 @@ final class IssueDetailView {
     private let comment: ActionButton
     private let closeIssue: ActionButton
     private let commentArea: NSStackView
+    /// The description edited and the comment, which complete the word being typed, as the model's
+    /// `completion` lists it.
+    private let completing: CompletingFields
 
     /// The line of a text view's font, which the fields of several lines are measured in.
     private static let line = ceil(NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: NSFont.systemFontSize)))
@@ -148,6 +151,8 @@ final class IssueDetailView {
         }
         closeIssue = ActionButton(GD_TEXT_close_issue, identifier: "issue.close", stands: GD_ACTION_issue_close) {}
         commentArea = column([commentText.view, IssueDetailView.buttons([closeIssue, comment])], spacing: 8)
+        completing = CompletingFields(core: core, complete: gd_send_issue_complete,
+                                      close: gd_send_issue_completion_close)
 
         newIssue = ActionButton(GD_TEXT_new_issue_ellipsis, identifier: "issue.new", stands: GD_ACTION_issue_new_open) {
             core.send(gd_send_issue_new_open)
@@ -230,7 +235,8 @@ final class IssueDetailView {
     }
 
     /// The keys of the fields: Return saves the title and ⌘Return the description, Escape cancels
-    /// either, and ⌘Return writes the comment, each as its button does while it is enabled.
+    /// either, and ⌘Return writes the comment, each as its button does while it is enabled; the
+    /// description and the comment complete a word, whose list takes its keys first while it shows.
     private func keys() {
         let press: (ActionButton) -> Bool = { button in
             if button.isEnabled { button.performClick(nil) }
@@ -253,6 +259,8 @@ final class IssueDetailView {
         commentText.commands = { [unowned self] selector, command in
             selector == #selector(NSResponder.insertNewline(_:)) && command ? press(comment) : false
         }
+        completing.attach(descriptionText, as: GD_CompletionField_description)
+        completing.attach(commentText, as: GD_CompletionField_comment)
     }
 
     /// `buttons` at the trailing end of a row.
@@ -306,8 +314,9 @@ final class IssueDetailView {
         for (picker, action) in pickers { picker.enable(action, in: shown) }
         parentButton.enable(GD_ACTION_issue_parent, in: shown)
         blockerButton.enable(GD_ACTION_issue_blockedBy, in: shown)
-        guard let details, let issue = optional(model.has_issue, model.issue) else { return }
+        guard let details, let issue = optional(model.has_issue, model.issue) else { return completing.show(nil) }
         showForm(of: shown, details)
+        completing.show(optional(model.has_completion, model.completion))
         showPickers(issue, of: shown, redrawn: details != was)
         // The field of an edit that begins takes the focus.
         if details.editingTitle, was?.editingTitle != true || was?.id != details.id {

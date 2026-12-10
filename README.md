@@ -233,7 +233,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   again; the detail's title and description are edited in place, its labels, milestone, parent
   and blockers changed as they are picked, a parent and a blocker found by typing some
   characters of a title or an id, the closest first, a comment written and the issue closed or
-  reopened, where git-native-issuez would, each written and read again; a description another
+  reopened, where git-native-issuez would, each written and read again; New Issue's
+  description, the description edited and the comment complete an issue after `#` and a commit
+  after `c:` as the commit form does, and no changed file; a description another
   edited since the edit began is not written over, and the detail shows it as it is now while
   the field keeps the text typed; a fetch, the background's too, a pull and a push sync the
   issues with their remote after them, and where that fails the fetch, the pull or the push is
@@ -534,7 +536,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   matches, and new labels typed as tokens; the detail's title and description are edited in place
   with Edit, Cancel and Save, its labels and milestone picked from a menu at each field's end, its
   parent and blockers in the same popover, and a comment written under the comments beside Close
-  Issue or Reopen Issue; Sync Issues in the toolbar and the Repository menu, ⌘R, merges the remote's
+  Issue or Reopen Issue, the descriptions and the comment with the commit form's completion list
+  under the caret; Sync Issues in the toolbar and the Repository menu, ⌘R, merges the remote's
   issues and pushes, a spinner in its place meanwhile, and lines under the list say how many
   issues are not pushed and how many could not be merged; Edit › Find › Search Issues ⌥⌘F goes
   to the list's search field
@@ -819,10 +822,11 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs the built app
-without a person in 75 parts, each in sessions of its own on a repository and a state of its
+without a person in 77 parts, each in sessions of its own on a repository and a state of its
 own, in a temporary folder, with a PNG of each step: from the onboarding and a first commit,
 through the diff, unified and side by side, its lines picked, its text selected and found, the
-history, its reorder, squash and fixup commits, the words the commit form completes, the branches,
+history, its reorder, squash and fixup commits, the words the commit form and an issue's text
+complete, the branches,
 the remotes' branches, the worktrees, a
 comparison, the tags, a commit exported as a ZIP and saved as a patch, a `git am` and rebases
 stopped at patches, a patch of the changes created and applied, the dialogs, the settings,

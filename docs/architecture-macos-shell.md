@@ -311,7 +311,12 @@ Why: [ADR 0045](adr/index.md#0045).
   replaces the model's `word` in the field as typing does, which sends the edit
   ([conventions](ux/macos-conventions.md#a-word-completed-as-it-is-typed)). Escape, and a caret
   moved while the text stays as it was, by a click or an arrow, close it and send
-  `commit.completion.close`. The shell ranks nothing.
+  `commit.completion.close`. An issue's description edited in the detail and its comment field
+  do the same with `issue.complete` and `issue.completion.close` and the `completion` of the
+  issues view's model, and New Issue's description with `issue.new.complete` and
+  `issue.new.completion.close` and that of `NewIssueModel`; `CompletingFields` ties each view's
+  fields to its list, and a command with ⌘ held, such as ⌘Return, stays the field's while the
+  list shows. The shell ranks nothing.
   By the commit button, a button sends `commitOptions.open`, with `GD_TEXT_commit_options_help`
   as its help and the `label` of the model's `commitOptions` beside its symbol while an option is
   on; `CommitOptionsMenu` is an

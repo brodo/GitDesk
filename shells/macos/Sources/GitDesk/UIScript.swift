@@ -547,7 +547,8 @@ final class UIScript {
 
     /// Writes the window in front and each window shown over it as a PNG: the window to
     /// `<name>.png`, a sheet to `<name>.sheet.png`, a popover to `<name>.popover.png`, the open list
-    /// of a combo box to `<name>.list.png` and an open menu to `<name>.menu.png`. The app's other
+    /// of a combo box and the completion list to `<name>.list.png`, which takes its parent's level
+    /// as a child window does, and an open menu to `<name>.menu.png`. The app's other
     /// windows, behind it, are left out.
     /// A window is captured from the screen, as the window server draws it, with its glass. Where
     /// `screencapture` gives no picture, as in a session that is not on the display, the window
@@ -572,7 +573,7 @@ final class UIScript {
             let over = window.isSheet ? ".sheet"
                 : window === shell?.openedPopover?.contentViewController?.view.window
                     || window === IssuePicker.opened?.contentViewController?.view.window ? ".popover"
-                : String(describing: type(of: window)).contains("ComboBox") ? ".list"
+                : String(describing: type(of: window)).contains("ComboBox") || window is CompletionList.Panel ? ".list"
                 : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? ".menu"
                 : ""
             let file = name + over + ".png"

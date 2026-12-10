@@ -268,7 +268,11 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     }
 
     func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {
-        commands(selector, NSApp.currentEvent?.modifierFlags.contains(.command) == true)
+        let event = NSApp.currentEvent
+        let command = event?.modifierFlags.contains(.command) == true
+        // The text system binds ⌘Return to no command, and sends it as `noop:`.
+        let commandReturn = command && event?.type == .keyDown && event?.charactersIgnoringModifiers == "\r"
+        return commands(commandReturn ? #selector(NSResponder.insertNewline(_:)) : selector, command)
     }
 
     /// Shows the value the core holds, if the event includes every edit sent.
