@@ -15,6 +15,9 @@ pub const Layer = enum {
     machine,
     /// The pure app core.
     app,
+    /// Markdown read into a document, `src/markdown/`, which only the app core imports: pure, and
+    /// of the machine's types alone.
+    markdown,
     /// A test of a module that checks the module's files by type, from inside it.
     checks,
     /// The executors, which run git.
@@ -72,9 +75,16 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     .app = .{
         .imports = &.{.app},
         .test_imports = &.{.checks},
-        .modules = &.{ "uim", "gitdesk_machine" },
+        // Markdown read into a document (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+        .modules = &.{ "uim", "gitdesk_machine", "gitdesk_markdown" },
         .io = .none,
         .refused = &outside_the_app,
+    },
+    .markdown = .{
+        .imports = &.{.markdown},
+        .modules = &.{"gitdesk_machine"},
+        .io = .none,
+        .refused = &.{"gitdesk_machine.M"},
     },
     .checks = .{
         .imports = &.{.app},

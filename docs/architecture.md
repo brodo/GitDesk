@@ -57,6 +57,10 @@ Beside these documents:
   `status.zig`, `notices.zig`, `form_hooks.zig`, `drafts.zig`), a request from outside GitDesk
   and its steps (`outside.zig`, `arrival.zig`),
   and the request builders, the steps of each operation, view models and forms
+- [src/markdown/](../src/markdown/): Markdown read into a document of blocks and styled runs, the
+  machine's `Document`, as CommonMark and GitHub's extensions define what the editor of an
+  issue's text knows, the rest an opaque block of its source; pure, and imported by the app core
+  alone ([ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md))
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`
 - [src/syntax/](../src/syntax/): The tokeniser of TextMate grammars, on Oniguruma, which the

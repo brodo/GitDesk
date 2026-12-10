@@ -91,8 +91,8 @@ pub fn build(b: *std.Build) void {
     }).createModule();
 
     // `test-fast` is what a step in the making runs: the machine, the app core, its journeys, the
-    // layers, the macOS shell's layer, the executors' parsers, the tokeniser of grammars and the
-    // exploration in brief, with no git. `test` runs it and the rest.
+    // reading of Markdown, the layers, the macOS shell's layer, the executors' parsers, the
+    // tokeniser of grammars and the exploration in brief, with no git. `test` runs it and the rest.
     const fast_step = b.step(
         "test-fast",
         "Run the machine, the app core, the layers, the executors' parsers, the tokeniser and a brief exploration",
@@ -114,6 +114,7 @@ pub fn build(b: *std.Build) void {
     fast_step.dependOn(&b.addRunArtifact(machine_tests).step);
 
     fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
+    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = modules.markdown })).step);
 
     // The journeys through the app core, with no host and no executor.
     const journeys_tests = b.addTest(.{
@@ -613,6 +614,7 @@ const Modules = struct {
     issues: *std.Build.Module,
     machine: *std.Build.Module,
     layers: *std.Build.Module,
+    markdown: *std.Build.Module,
     app: *std.Build.Module,
     build_name: *std.Build.Module,
 };
@@ -761,6 +763,16 @@ fn addModules(
         .imports = &.{.{ .name = "uim", .module = uim }},
     });
 
+    // Markdown read into a document of the machine's types, which the app core alone imports
+    // (docs/adr/0303-an-issues-text-is-a-document-read-from-markdown.md).
+    const markdown = b.createModule(.{
+        .root_source_file = b.path("src/markdown/markdown.zig"),
+        .target = target,
+        .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
+        .imports = &.{.{ .name = "gitdesk_machine", .module = machine }},
+    });
+
     // GitDesk's app core: the pure part of the core the runtime runs the machine against. Only its
     // test reaches `gitdesk_layers`, from the check of its files by type
     // (docs/adr/index.md#0197).
@@ -784,6 +796,7 @@ fn addModules(
         .issues = issues,
         .machine = machine,
         .layers = layers,
+        .markdown = markdown,
         .app = app,
         .build_name = build_name,
     };

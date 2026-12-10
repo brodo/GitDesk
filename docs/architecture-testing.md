@@ -509,8 +509,9 @@ script that a change of the machine or of the fake git left behind fails the tes
 scripts, which names the step it can't take and what was shown instead, as a journey fails.
 
 `zig build test-fast` runs the exploration in brief beside the machine, the app core, the
-journeys, the layers, the executors' parsers, the tokeniser and its comparison with
-vscode-textmate, the check of the grammars' notices and the scripts: seeds 2 and 3,
+journeys, the reading of Markdown on the examples of CommonMark's specification and GitHub's
+(`src/markdown/read_test.zig`), the layers, the executors' parsers, the tokeniser and its
+comparison with vscode-textmate, the check of the grammars' notices and the scripts: seeds 2 and 3,
 25000 messages each, in Debug, held to the invariants alone, and each script once, with the
 tests of `test/simulation_test.zig` that explore nothing: the seeds of a day, a change from
 outside beside a switch, and a fetch told to stop. It takes seconds and needs no slot. The tests

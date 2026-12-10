@@ -8,6 +8,8 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `src/machine.zig`, `src/types.zig`: GitDesk's machine and its types, by role in `src/types/`
 - `src/machine/`: the machine's conditions, and its views and operations by area
 - `src/app.zig`, `src/app/`: the pure app core
+- `src/markdown/`: Markdown read into a document of blocks and runs, which the app core alone
+  imports
 - `src/exec/`: executors, which run the `git` command line
 - `src/syntax/`: the tokeniser of TextMate grammars, on Oniguruma, which the executors alone import
 - `src/core.zig`: the core as a library, exporting `gd_*`

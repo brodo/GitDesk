@@ -50,6 +50,12 @@ const folders = [_]check.Folder{
     .{ .dir = "src/app", .path = "app", .layer = .app },
     .{ .dir = "src/exec", .path = "exec", .layer = .executors },
     .{
+        .dir = "src/markdown",
+        .path = "markdown",
+        .layer = .markdown,
+        .root = .{ .module = "gitdesk_markdown", .path = "markdown.zig" },
+    },
+    .{
         .dir = "src/syntax",
         .path = "syntax",
         .layer = .syntax,

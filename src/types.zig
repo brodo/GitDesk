@@ -11,8 +11,9 @@
 //! says (`status`), the settings (`settings`), the fields of the forms
 //! (`forms`), the params and payloads (`params`), diffs (`diff`), the requests
 //! and results of the effects (`effects`), the issues a repository keeps
-//! (`issues`), the area Files (`files`), the live state (`state`) and the view models (`models`). This
-//! file names each, as the machine and the app core read them.
+//! (`issues`), an issue's text as a document of blocks (`documents`), the area Files (`files`), the
+//! live state (`state`) and the view models (`models`). This file names each, as the machine and the
+//! app core read them.
 
 const status = @import("types/status.zig");
 const settings = @import("types/settings.zig");
@@ -21,6 +22,7 @@ const params = @import("types/params.zig");
 const diff = @import("types/diff.zig");
 const effects = @import("types/effects.zig");
 const issues = @import("types/issues.zig");
+const documents = @import("types/documents.zig");
 const files = @import("types/files.zig");
 const state = @import("types/state.zig");
 const models = @import("types/models.zig");
@@ -406,6 +408,12 @@ pub const Milestone = issues.Milestone;
 pub const IssueCommitsRequest = issues.IssueCommitsRequest;
 pub const IssueCommits = issues.IssueCommits;
 pub const IssueCommitShown = effects.IssueCommitShown;
+
+pub const Document = documents.Document;
+pub const Block = documents.Block;
+pub const BlockKind = documents.BlockKind;
+pub const ListMarker = documents.ListMarker;
+pub const Run = documents.Run;
 
 pub const FilesRequest = files.FilesRequest;
 pub const FilesShown = files.FilesShown;
