@@ -226,8 +226,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   milestones are listed under the areas with how many of their issues are done, and one shows
   its issues alone; the list of the area Issues has a search, Open or Closed and a label, nests a
   sub-issue under its parent with how many of a parent's sub-issues are done, marks an issue
-  an open one blocks, and says under it how many issues are not pushed to the remote; and its
-  detail shows
+  an open one blocks, and says under it how many issues are not pushed to the remote; the
+  toolbar's List | Board and View lay the issues out instead as a board, a column per workflow
+  state and done work, each with its count and its cards in the person's order, the same filter
+  picking them, a card selected by a click or the arrow keys showing its issue beside the board;
+  and its detail shows
   the issue selected, its fields, and its description and comments read as they were written,
   each link of them opening its page in the browser, each issue it names a link that
   selects it, and the commits related to it: the one its Fixed-By names and those whose message

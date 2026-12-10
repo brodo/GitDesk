@@ -68,7 +68,8 @@ Why: [ADR 0045](adr/index.md#0045).
     `CommitDetails.swift`, `Compare.swift` (the comparison, whose button the toolbar's center holds) and
     `MovedCommits.swift`,
     `StashScreen.swift`, `CommittedFiles.swift`, the files of a commit or of the stash, and
-    `IssuesScreen.swift` with `IssueDetail.swift`, the area Issues, and `RichTextEditor.swift`
+    `IssuesScreen.swift` with `IssueDetail.swift` and `IssuesBoard.swift`, the area Issues as a
+    list or a board, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
     document to an attributed string, and `RichTextReader.swift`, the same text read, and
     `FilesScreen.swift`, the
@@ -217,6 +218,18 @@ Why: [ADR 0045](adr/index.md#0045).
   as the shell compares them; the parents open are the shell's, kept by the issue's id in
   `issues.folders.<path>` as the sidebar keeps its folders, and the parents of the issue selected
   open as it is newly selected. Open and Closed have `gd_IssueState_help` as their segments' help.
+  The search, the filter, the header and the status lines are an `IssuesFilter`, one over the
+  list and one over the board, each drawn from every event. List | Board, the toolbar's
+  `IssuesLayoutControl` in its center while the area is shown, and View's Show as List and Show
+  as Board, checked by `IssuesModel.layout`, send `issues.layout`. On the board
+  (`IssuesBoard.swift`) the screen's content is `ScreenContent.wide`, one pane beside the sidebar
+  that `WindowContent` puts in place of the list and the detail, the window putting a main view's
+  content again whenever its views change; the pane (`IssueBoardPane`) is a split view of the
+  board and, while `IssuesModel.issue` is there, the same `IssueDetailView`, moved into it. The
+  columns (`BoardColumnView`) draw `IssuesModel.columns` again where they differ, keeping a card's
+  view (`BoardCardView`) by its issue's id; a click on a card or an arrow key of the board's view
+  (`BoardDocument`), which takes the focus, sends `issue.select`. A card's labels, ids and count
+  are the row's pieces (`IssueMarks`).
   The detail draws `IssuesModel.issue`, laid out again only where
   it differs, so a selection of its text stays, its links sending `issue.select`, and the
   description and each comment drawn from their `document` (`RichTextReader.swift`): a text view

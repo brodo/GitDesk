@@ -1,5 +1,6 @@
 // The window's content: while a repository is open, the sidebar of its areas and its branches at the window's full
-// height, the list and the detail, the three items of an `NSSplitViewController`; while none is,
+// height, the list and the detail, the three items of an `NSSplitViewController`, or beside the
+// sidebar one pane that fills the rest, as the board of the issues does; while none is,
 // the main view alone, which fills the window
 // (docs/adr/index.md#0213). The sidebar
 // collapses below the width of the three panes at their least, and comes back as the window
@@ -10,11 +11,21 @@
 import AppKit
 import CGitDesk
 
-/// What a main view puts in the window: the whole of it, or a list and a detail beside the
-/// sidebar, with the least width of each.
+/// What a main view puts in the window: the whole of it, a list and a detail beside the sidebar,
+/// with the least width of each, or one pane beside the sidebar, which fills the rest of the
+/// window, with its least width.
 enum ScreenContent {
     case whole(NSView)
     case panes(list: NSView, detail: NSView, leastList: CGFloat = 260, leastDetail: CGFloat = 360)
+    case wide(NSView, least: CGFloat)
+
+    /// The views it puts in the window.
+    var views: [NSView] {
+        switch self {
+        case .whole(let view), .wide(let view, _): [view]
+        case let .panes(list, detail, _, _): [list, detail]
+        }
+    }
 }
 
 final class WindowContent: NSSplitViewController {
@@ -93,36 +104,61 @@ final class WindowContent: NSSplitViewController {
         fatalError("not used")
     }
 
-    /// The window shows the sidebar and the panes.
+    /// The window shows the sidebar, the list and the detail.
     private var paned: Bool {
         splitViewItems.count == 3
     }
 
+    /// The window shows the sidebar beside its content: the list and the detail, or one pane.
+    private var sided: Bool {
+        splitViewItems.first === sidebarItem
+    }
+
+    /// The least width of what stands beside the sidebar, its dividers included.
+    private var leastPanes: CGFloat = 0
+
     /// Puts the views of a main view in the window: the list and the detail beside the sidebar,
-    /// or the whole view alone.
+    /// one pane beside it, or the whole view alone. The views shown already stay where they are,
+    /// with the focus.
     func show(_ content: ScreenContent) {
-        shownViews.forEach { $0.removeFromSuperview() }
+        if shownViews.elementsEqual(content.views, by: ===) { return }
+        // A view a main view has put elsewhere since, such as the detail of the issues beside
+        // their board, stays there.
+        for view in shownViews where view.superview === listHost || view.superview === detailHost {
+            view.removeFromSuperview()
+        }
         switch content {
         case .whole(let view):
-            if paned { splitViewItems = [detailItem] }
+            if sided { splitViewItems = [detailItem] }
             detailItem.minimumThickness = 0
             put(view, in: detailHost)
             shownViews = [view]
         case let .panes(list, detail, leastList, leastDetail):
-            if !paned {
-                splitViewItems = [sidebarItem, listItem, detailItem]
-                sidebarItem.isCollapsed = hidden || narrowed
-                placing = true
-                placed = false
-            }
+            if !paned { side([sidebarItem, listItem, detailItem]) }
             // The sidebar collapses before the panes take least widths the window has no room for.
-            fit(width: view.window?.frame.width ?? 1100, leastList: leastList, leastDetail: leastDetail)
+            leastPanes = leastList + leastDetail + 2 * splitView.dividerThickness
+            fit(width: view.window?.frame.width ?? 1100)
             listItem.minimumThickness = leastList
             detailItem.minimumThickness = leastDetail
             put(list, in: listHost)
             put(detail, in: detailHost)
             shownViews = [list, detail]
+        case let .wide(pane, least):
+            if splitViewItems.count != 2 { side([sidebarItem, detailItem]) }
+            leastPanes = least + splitView.dividerThickness
+            fit(width: view.window?.frame.width ?? 1100)
+            detailItem.minimumThickness = least
+            put(pane, in: detailHost)
+            shownViews = [pane]
         }
+    }
+
+    /// The sidebar and `items` beside it, which take the widths they begin with once laid out.
+    private func side(_ items: [NSSplitViewItem]) {
+        splitViewItems = items
+        sidebarItem.isCollapsed = hidden || narrowed
+        placing = true
+        placed = false
     }
 
     private func put(_ view: NSView, in host: NSView) {
@@ -140,12 +176,8 @@ final class WindowContent: NSSplitViewController {
     /// the sidebar collapses, and it comes back once the window has room for it at the width it
     /// had, unless the user hid it.
     func fit(width: CGFloat) {
-        fit(width: width, leastList: listItem.minimumThickness, leastDetail: detailItem.minimumThickness)
-    }
-
-    private func fit(width: CGFloat, leastList: CGFloat, leastDetail: CGFloat) {
-        guard paned else { return }
-        let panes = leastList + leastDetail + 2 * splitView.dividerThickness
+        guard sided else { return }
+        let panes = leastPanes
         if !sidebarItem.isCollapsed, width < WindowContent.sidebarLeast + panes {
             let shown = sidebar.view.frame.width
             if shown >= WindowContent.sidebarLeast { sidebarWidth = shown }
@@ -160,15 +192,19 @@ final class WindowContent: NSSplitViewController {
     /// The split view was laid out, or the list got its frame: the first time with the panes, they
     /// take the widths they begin with.
     private func place() {
-        guard placing, paned, splitView.bounds.width > 0, listHost.frame.height > 0 else { return }
+        guard placing, sided, splitView.bounds.width > 0, (paned ? listHost : detailHost).frame.height > 0 else {
+            return
+        }
         // AppKit begins the panes at their least widths: they begin where the user left them.
         placing = false
         // Once this layout is done: a position set while the split view lays out doesn't hold.
         DispatchQueue.main.async { [self] in
             if !sidebarItem.isCollapsed { splitView.setPosition(sidebarWidth, ofDividerAt: 0) }
-            splitView.layoutSubtreeIfNeeded()
-            let listStart = splitView.arrangedSubviews.count == 3 ? splitView.arrangedSubviews[1].frame.minX : 0
-            splitView.setPosition(listStart + listWidth, ofDividerAt: 1)
+            if paned {
+                splitView.layoutSubtreeIfNeeded()
+                let listStart = splitView.arrangedSubviews.count == 3 ? splitView.arrangedSubviews[1].frame.minX : 0
+                splitView.setPosition(listStart + listWidth, ofDividerAt: 1)
+            }
             placed = true
         }
     }
@@ -176,7 +212,7 @@ final class WindowContent: NSSplitViewController {
     /// The button of the toolbar, the item of the View menu and ⌃⌘S: the user hides or shows the
     /// sidebar.
     override func toggleSidebar(_ sender: Any?) {
-        guard paned else { return }
+        guard sided else { return }
         hidden = !sidebarItem.isCollapsed
         narrowed = false
         if keeps { UserDefaults.standard.set(hidden, forKey: WindowContent.hiddenKey) }
@@ -186,16 +222,16 @@ final class WindowContent: NSSplitViewController {
     /// Show Sidebar or Hide Sidebar, as the sidebar is; disabled while no repository is open.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         guard item.action == #selector(toggleSidebar(_:)) else { return super.validateUserInterfaceItem(item) }
-        (item as? NSMenuItem)?.title = sidebarItem.isCollapsed || !paned ? "Show Sidebar" : "Hide Sidebar"
-        return paned
+        (item as? NSMenuItem)?.title = sidebarItem.isCollapsed || !sided ? "Show Sidebar" : "Hide Sidebar"
+        return sided
     }
 
     /// A drag of a divider ended: the widths of the sidebar and the list are kept as the user left
     /// them.
     private func keep() {
-        guard paned else { return }
+        guard sided else { return }
         if !sidebarItem.isCollapsed, sidebar.view.frame.width > 0 { sidebarWidth = sidebar.view.frame.width }
-        if listHost.frame.width > 0 { listWidth = listHost.frame.width }
+        if paned, listHost.frame.width > 0 { listWidth = listHost.frame.width }
         if keeps {
             UserDefaults.standard.set([Double(sidebarWidth), Double(listWidth)], forKey: WindowContent.widthsKey)
         }

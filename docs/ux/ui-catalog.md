@@ -935,6 +935,34 @@ meanwhile, and a read that fails says so in the notice.
     git issue" (`IssuesModel.unmerged`): the issues a merge left with changes in conflict, and
     those of the remote git-native-issuez refused to merge, while there are any. GitDesk
     resolves neither, as ADR 0286 leaves quarantined issues to `git issue`
+- `IssuesLayoutControl`
+  - Kind: segmented control of the toolbar, and View's items
+  - Notes: List and Board (`IssuesLayout.text`), each segment's help its item of View, "Show as
+    List", "Show as Board" (`IssuesLayout.item`), which are checked as the issues are laid out
+    (`IssuesModel.layout`); while the area Issues is shown. A choice of the window, kept while it
+    is open, not saved
+  - Actions: `issues.layout`
+
+### 7.1.1 `IssueBoard`
+
+The issues the filter shows, laid out as a board in place of the list: the search, Open and
+Closed and the label's pop-up over it in one row, and the header and the status lines as the
+list has them. While an issue is selected, its `IssueDetail` stands beside the board; while none
+is, the board fills the window beside the sidebar.
+
+- `IssueColumn`
+  - Kind: list, of a fixed width, which scrolls its cards; the board scrolls sideways
+  - Notes: A workflow state, in their order, then done work (`IssuesModel.columns`), titled by
+    its `name` with its `count`. Done work has a checkmark before its name; a state only an issue
+    names (`takesCards` false) has no fill and its name in italics. With no card, its `empty`:
+    "No issues", "Done work is hidden", "Open work is hidden"
+- `IssueCard`
+  - Kind: selectable card
+  - Notes: The title on two lines at most, the short id and the forge ids, how many sub-issues
+    are done (`progress`), the labels and "Blocked" as a row has them, the people it is assigned
+    to ("@ada"); the one `selected` drawn as a selected row. The arrow keys move the selection
+    within a column and to the next column with cards
+  - Actions: `issue.select`; `issue.move` where it is dropped (not drawn yet)
 
 ### 7.2 `IssueDetail`
 

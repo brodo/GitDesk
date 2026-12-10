@@ -40,6 +40,9 @@
 //                        identifier, as a click on it does, once the table is enabled
 //   rowselected <id>     until the row of a table or an outline that holds this view is selected
 //   rowunselected <id>   until that row is there and not selected
+//   axselected <id>      until the view, no row, such as a card of the board, tells VoiceOver it is
+//                        selected
+//   axunselected <id>    until it is there and says it is not
 //   menu <count>         until the open menu has this many items, separators too
 //   item <id> [<text>]   until the open menu has an item with this identifier, whose title, subtitle
 //                        or badge contains the text, if one is given
@@ -95,6 +98,7 @@
 //   state <id> <state>   until the checkbox is on, off or mixed
 //   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways;
 //                        of the diff's text, a side of it
+//   taller <id>          until the view is taller than its scroll view shows, which scrolls
 //   rows <id> <count>    until the table, or the diff's text, has this many rows
 //   selected <id> <count>  until the table has this many rows selected
 //   scroll <id> <row>    the table, or the diff's text, shows this row
@@ -919,6 +923,13 @@ final class UIScript {
             if selected != (command[0] == "rowselected") {
                 return retry("the row of \(argument) is \(selected ? "" : "not ")selected")
             }
+        case "axselected", "axunselected":
+            // A view that is no row, such as a card of the board, by what it tells VoiceOver.
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            let selected = view.isAccessibilitySelected()
+            if selected != (command[0] == "axselected") {
+                return retry("\(argument) is \(selected ? "" : "not ")selected")
+            }
         case "state":
             let state = (find(argument) as? NSButton)?.state
             let name = state == .on ? "on" : state == .off ? "off" : state == .mixed ? "mixed" : "none"
@@ -933,6 +944,13 @@ final class UIScript {
             }
             if view.frame.width <= clip.bounds.width {
                 return retry("\(argument) is \(view.frame.width) wide, no wider than \(clip.bounds.width)")
+            }
+        case "taller":
+            guard let view = find(argument), let clip = view.enclosingScrollView?.contentView else {
+                return retry("no scrolled view \(argument)")
+            }
+            if view.frame.height <= clip.bounds.height {
+                return retry("\(argument) is \(view.frame.height) tall, no taller than \(clip.bounds.height)")
             }
         case "expect":
             let view = find(argument)

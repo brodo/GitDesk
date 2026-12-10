@@ -209,6 +209,9 @@ final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuItemVali
         }
         content.sidebar.render(main)
         screen?.screen.render(main)
+        // A main view that lays itself out another way, as the issues on their board, puts its
+        // views in the window again.
+        if let screen { content.show(screen.screen.content) }
         window.title = RepositoryModel(main.main)?.repository ?? GD_TEXT_no_repository
     }
 

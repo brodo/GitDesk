@@ -55,6 +55,9 @@ in dark mode. What was done once says so.
   settings opened from an item there (they open where the pointer is)
 - [ ] The toolbar's repository button with VoiceOver: it says "Current Repository" and the name
   of the repository open, and a long name is cut at its end with the chevron still shown
+- [ ] The board of the issues with VoiceOver: a column is read as a list by its name, a card by
+  its title and its state, the card selected as selected; and a trackpad's swipe over a column
+  scrolls its cards, and sideways the board
 - [ ] Hide Whitespace turned on over a file whose indentation alone changed, in the changes and
   in the history: the diff is read again and says "Only whitespace changes found", a file
   included in part is left out, and turned off the lines come back and can be picked

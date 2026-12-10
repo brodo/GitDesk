@@ -89,7 +89,9 @@ After it, Sync Issues: the symbol of two arrows in a circle
 its help, "Merge the issues of the remote, and push yours to it", or why it is withheld; while a
 sync of the issues runs, a small spinner stands in place of its symbol, as the remote's button
 shows a call of the remote, and the remote's button says what runs. Repository › Sync Issues ⌘R
-does what it does.
+does what it does. While the area Issues is shown, List | Board stands in the toolbar's center,
+where the comparison's button stands over the History, and goes to the overflow menu first, as it
+does ([A board of cards](#a-board-of-cards)).
 
 ## Sidebars and split views
 
@@ -416,6 +418,65 @@ keeps its folders (`issues.folders.<path>`), and not under a UI script. The head
 list names what it lists, "Issues" or the milestone's name, and counts it ("3 open issues"), as
 the history's header does; while it lists none, the core's sentence says why, in secondary text
 under the header.
+
+## A board of cards
+
+[Collections](https://developer.apple.com/design/human-interface-guidelines/collections),
+[Scroll views](https://developer.apple.com/design/human-interface-guidelines/scroll-views),
+[Split views](https://developer.apple.com/design/human-interface-guidelines/split-views),
+[Segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls),
+[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)
+
+- **A collection shows an ordered set of items in a row or a grid,** the standard layouts people
+  expect, not a custom one that draws attention to itself. Text is easier to read in a list,
+  which is why a collection of text is laid out as few lines as it needs.
+- **An item is easy to choose:** padding around it keeps its focus and its selection in sight,
+  and nothing overlaps. Its layout doesn't change while people work in it, unless they asked.
+- **A scroll view is not put in another of the same orientation;** a horizontal one in a vertical
+  one, or the reverse, is fine. Content that goes on past the edge shows partly at the edge, so
+  people see there is more.
+- **A selection made out of sight is scrolled into view,** only as far as needed.
+- **A split view keeps the selection highlighted in each pane that leads to the detail,** and its
+  panes have least widths that keep the divider in sight, with the thin divider.
+- **A segmented control in a toolbar may switch views,** where in the main area a tab view would:
+  text or symbols, nouns in title case, a tooltip on each segment.
+- **Every item of the toolbar is a command of the menu bar too.**
+- The pages don't say how a board of columns is laid out, how wide a column is, how a column
+  that takes no item is told apart, nor what the arrow keys do between columns. Reminders' column
+  view lays sections side by side, each under its name, the board scrolling sideways, each column
+  by itself; Finder's View menu has its layouts as items with a checkmark on the one shown.
+
+GitDesk: the area Issues lays its issues out as the list or as a board
+(`IssuesBoard.swift`), chosen by List | Board, a segmented control of one choice in the toolbar's
+center while the area is shown (`IssuesLayout.text`, each segment's tooltip its item of View,
+`IssuesLayout.item`), where the comparison's button stands over the History, as the common
+control of the view; and by View › Show as List and Show as Board, checked as each is shown,
+without keys, as ⌘1 to ⌘6 are the areas'. In the overflow menu it is an item with the two as its
+submenu. The board takes the list's place and fills the window beside the sidebar while no card
+is selected; a card selected shows the issue in the detail, as the list's row does, in a pane at
+the trailing side of the board, 360 points wide at least, a thin divider between them, the board
+keeping the rest. Over the board stand the list's search field, as wide as a column, Open and
+Closed and the labels' pop-up button in one row, then the header with what is listed and its
+count; under it the status lines, as under the list. The filter picks the cards as it picks the
+rows. Each column is 260 points wide, 12 apart, under a header of its name and its count in
+secondary text with digits of one width; it scrolls its cards by itself, and the board scrolls
+sideways where the columns don't fit: two scroll views across each other, never two of one
+orientation. A column is a rounded field of the quaternary fill, its cards on it. Done work has a
+checkmark in a circle before its name; a workflow state only an issue names, which takes no card
+of another column, has no fill and its name in italics, a shape beside the colour. A column with
+no card says the core's words, "No issues", "Done work is hidden" or "Open work is hidden", in
+secondary text in its middle. A card is a rounded rectangle of the control background with a
+hairline edge: the title in medium weight, two lines at most, cut at the end of the second; under
+it the short id and the forge ids in the list's monospaced secondary text, and how many of its
+sub-issues are done at the trailing end; then the labels and "Blocked" as the list's row draws
+them; then the people it is assigned to in secondary text. The card selected is drawn as a row
+selected is: on the accent colour with white text while the board has the focus in the key
+window, on the grey of an unemphasized selection otherwise. A click on a card selects it and
+gives the board the focus; the arrow keys move the selection, up and down within a column and
+left and right to the card at the same place in the next column that has cards, as a
+collection view's selection moves, and the card selected is scrolled into view. VoiceOver reads
+each column as a list named by its name, and each card as a group named by its title, with its
+state as its value.
 
 ## A search field and a filter over a list
 
@@ -1572,7 +1633,8 @@ Stashed Changes ⌘4, Reflog ⌘5, Files ⌘6, in the order of the sidebar's row
 its key, as Tower gives its Reflog ⌘5; Show Issues in Sidebar, Show Milestones in Sidebar and
 Show Reflog in Sidebar, without keys; Show
 Repository List ⌘T, Diff Settings…, Expand Whole File, Collapse Expanded Lines; Show Commit
-Graph, Sort Commits by Date, Sort Commits by Topology; View Conflicts…), Repository, Branch,
+Graph, Sort Commits by Date, Sort Commits by Topology; Show as List, Show as Board, checked as
+the issues are laid out; View Conflicts…), Repository, Branch,
 Commit (Amend Commit…, Reset to Commit…, Check Out Commit, Reorder Commit, Edit Commit Message…,
 Revert Changes in Commit, Cherry-pick Commit…; Create Branch from Commit…, Create
 Tag…, Delete Tag; Copy SHA, Copy Tag; Create Branch from Entry…, Reset to Entry…), Window
@@ -2096,10 +2158,12 @@ answered.
 - **Each segment has a tooltip** where the app has tooltips.
 
 GitDesk: the sidebar's rows move between the areas of a repository, not a segmented control
-([ADR 0213](../adr/index.md#0213)). The one segmented control, Open and Closed over the issues,
+([ADR 0213](../adr/index.md#0213)). Open and Closed over the issues
 selects which issues the list shows and switches no view (see
 [A search field and a filter over a list](#a-search-field-and-a-filter-over-a-list)); the core
-words each segment's tooltip (`IssueState.help`).
+words each segment's tooltip (`IssueState.help`). List | Board, in the toolbar, switches how the
+area Issues lays its issues out, as the page allows a control of a toolbar to switch views (see
+[A board of cards](#a-board-of-cards)).
 
 ## Accessibility
 

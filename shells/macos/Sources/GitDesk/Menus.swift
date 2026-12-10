@@ -785,8 +785,10 @@ enum MainMenu {
         /// What of the history's model checks the item, an option of the history: with no history
         /// shown, it is not.
         var history: ((gd_HistoryModel) -> Bool)?
+        /// What of the issues' model checks the item, their layout: with no issues shown, it is not.
+        var issues: ((gd_IssuesModel) -> Bool)?
         /// Whether the item has a checkmark, which the model sets.
-        var checks: Bool { section != nil || history != nil }
+        var checks: Bool { section != nil || history != nil || issues != nil }
         /// What an item of a submenu the models fill sends in place of `send`, of the item picked.
         var pick: ((Core, NSMenuItem) -> Void)?
         /// What the item does in the window in place of sending, where it only moves the focus: it is
@@ -886,6 +888,9 @@ enum MainMenu {
     static func checked(_ entry: Entry, in shown: Shown?) -> Bool {
         if let option = entry.history {
             return shown.flatMap { gd_model_HistoryView($0.main) }.map { option($0.pointee) } ?? false
+        }
+        if let option = entry.issues {
+            return shown.flatMap { gd_model_IssuesView($0.main) }.map { option($0.pointee) } ?? false
         }
         guard let section = entry.section, let sidebar = shown.flatMap({ RepositoryModel($0.main)?.sidebar }) else {
             return false
@@ -1123,6 +1128,18 @@ enum MainMenu {
                                           send: { $0.send(gd_HistoryOrder(order: order), gd_send_history_order_set) },
                                           history: { $0.order == order }),
                              id: "\(text(gd_action_name(GD_ACTION_history_order_set))).\(name)", key: "",
+                             modifiers: .command))
+        }
+        view.addItem(.separator())
+        // How the issues are laid out, as Finder's View has its layouts, each checked while the
+        // issues are so, and no key: ⌘1 to ⌘6 are the areas'.
+        for (layout, name) in [(GD_IssuesLayout_list, "list"), (GD_IssuesLayout_board, "board")] {
+            let choice = gd_IssuesLayoutChoice(issuesLayout: layout)
+            view.addItem(add(text(gd_IssuesLayout_item(layout)),
+                             Entry(action: GD_ACTION_issues_layout,
+                                   send: { $0.send(choice, gd_send_issues_layout) },
+                                   issues: { $0.layout == layout }),
+                             id: "\(text(gd_action_name(GD_ACTION_issues_layout))).\(name)", key: "",
                              modifiers: .command))
         }
         view.addItem(.separator())

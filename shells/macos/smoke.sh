@@ -134,6 +134,11 @@
 #                        milestone's issues, with their count and milestones, the sidebar light
 #                        and dark, View › Issues dimmed, kept across a launch and shown again,
 #                        and the milestones hidden alone
+#   issue-board          the issues as a board, from the toolbar's List | Board and from View: its
+#                        columns and their counts against `git issue ls`, a column only an issue
+#                        names, the cards' marks, a card selected beside its detail, the arrow keys,
+#                        the search, a label and Closed picking the cards; many cards, a column
+#                        that scrolls and more columns than fit, a narrow window, light and dark
 #   sidebar-size        the sidebar at the system's small and large sizes, its icons with it
 #   compare              the current branch compared with another in the history, picked from the
 #                        list of the toolbar's button shown with the History alone, at the
@@ -335,7 +340,7 @@ under-popovers text-selection find diff-colors words images history history-sear
 commit-links
 issue-commits reflog files blame files-at-commit branches pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
-review-branches worktrees submodules submodule-changes issues hidden-issues
+review-branches worktrees submodules submodule-changes issues hidden-issues issue-board
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text
@@ -3619,6 +3624,152 @@ closemenu
 snapshot $out/hidden-issues-4-milestones-hidden
 menubar menubar.sidebar.milestones.toggle
 wait sidebar.milestone:$reading_id
+quit
+SCRIPT
+session
+}
+
+# ---- the issues as a board ----
+part_issue_board() {
+begin issue-board
+numbers_repo
+# An issue in each of git-native-issuez's workflow states but review, one in a state only it names,
+# a parent assigned to Ada with a sub-issue, one blocked, and one closed.
+created() { sed -n 's/^Created issue //p'; }
+parent="$(git issue create -l core -a ada@example.com --workflow in-progress "Read the issues" | created)"
+board="$(git issue create -l todo --parent "$parent" "Draw the board" | created)"
+cards="$(git issue create --workflow ready --blocked-by "$board" "Draw the cards" | created)"
+# A state git's config names no more: only the issue names it.
+git config issue.workflowStates "backlog,ready,in-progress,review,waiting"
+waiting="$(git issue create --workflow waiting "Wait for the forge" | created)"
+git config --unset issue.workflowStates
+test -n "$waiting"
+old="$(git issue create "Read the old issues" | created)"
+git issue close "$old" > /dev/null
+# How many cards a column of a workflow state has, as `git issue ls` lists its open issues.
+in_state() { git issue ls --workflow "$1" -f oneline | wc -l | tr -d ' '; }
+test "$(in_state backlog)" = 1 && test "$(in_state in-progress)" = 1 && test "$(in_state review)" = 0
+open_repo
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+gone issues.layout
+select sidebar.issues
+rows issues.list 3
+segment issues.layout List
+gone issues.board
+# The toolbar's Board: a column per workflow state, the one only an issue names, then done work.
+choose issues.layout Board
+segment issues.layout Board
+wait issues.board
+gone issues.list
+is column:backlog.count $(in_state backlog)
+is column:ready.count $(in_state ready)
+is column:in-progress.count $(in_state in-progress)
+is column:review.count $(in_state review)
+is column:waiting.count 1
+is column:Done.count 0
+expect column:review.empty No issues
+expect column:Done.empty Done work is hidden
+expect issues.count 4 open issues
+# A card: its title, its marks and how many of its sub-issues are done, as a row has them.
+expect card:$board.title Draw the board
+expect card:$board.label:todo todo
+expect card:$cards.blocked Blocked
+expect card:$parent.label:core core
+is card:$parent.progress 0/1
+expect card:$parent.assignees @ada
+label card:$board Draw the board
+gone issue.title
+$(light_and_dark $out/issue-board-1-few $out/issue-board-1-few-dark)
+# A card clicked is selected, its detail beside the board.
+click card:$board
+axselected card:$board
+expect issue.title Draw the board
+$(light_and_dark $out/issue-board-2-selected $out/issue-board-2-selected-dark)
+# The arrow keys: to the next column with cards, and back.
+key right
+axselected card:$cards
+axunselected card:$board
+expect issue.title Draw the cards
+key left
+axselected card:$board
+expect issue.title Draw the board
+# Past review, which has no card, to the column only an issue names, which the board scrolls to.
+key right
+key right
+axselected card:$parent
+key right
+axselected card:$waiting
+expect issue.title Wait for the forge
+$(light_and_dark $out/issue-board-3-scrolled $out/issue-board-3-scrolled-dark)
+key left
+axselected card:$parent
+key left
+key left
+axselected card:$board
+# The search, a label and Closed pick the cards as they pick the rows.
+type issues.search cards
+wait card:$cards
+gone card:$board
+is column:backlog.count 0
+expect column:backlog.empty No issues
+click issues.search
+key escape
+wait card:$board
+choose issues.label core
+wait card:$parent
+gone card:$board
+choose issues.label All Labels
+wait card:$board
+choose issues.state Closed
+wait card:$old
+is column:Done.count 1
+expect column:backlog.empty Open work is hidden
+snapshot $out/issue-board-4-closed
+choose issues.state Open
+wait card:$board
+# View's items: the layout shown checked; Show as List goes back to the list, Show as Board to the
+# board.
+menubarmenu View
+checked menubar.issues.layout.board
+unchecked menubar.issues.layout.list
+snapshot $out/issue-board-5-view-menu
+closemenu
+menubar menubar.issues.layout.list
+segment issues.layout List
+wait issues.list
+gone issues.board
+# The issue selected on the board is selected in the list, its parent opened.
+rows issues.list 4
+rowselected issue:$board
+menubar menubar.issues.layout.board
+segment issues.layout Board
+wait card:$board
+# A narrow window: the sidebar gives way, the board keeps a column beside the detail.
+width 800
+wait card:$board
+$(light_and_dark $out/issue-board-6-narrow $out/issue-board-6-narrow-dark)
+quit
+SCRIPT
+session
+# Many cards: more than a column shows, and more columns than the window has room for.
+for i in $(seq 1 14); do git issue create "Card $i of the backlog" > /dev/null; done
+git config issue.workflowStates "backlog,ready,in-progress,review,testing,staging"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+choose issues.layout Board
+wait card:$board
+is column:backlog.count $(in_state backlog)
+is column:testing.count 0
+wait column:staging
+taller column:backlog.cards
+wider issues.board.columns
+$(light_and_dark $out/issue-board-7-many $out/issue-board-7-many-dark)
+click card:$board
+axselected card:$board
+expect issue.title Draw the board
+$(light_and_dark $out/issue-board-8-many-selected $out/issue-board-8-many-selected-dark)
 quit
 SCRIPT
 session

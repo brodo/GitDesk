@@ -1,7 +1,8 @@
 // The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
 // the button that shows and hides it; beside it, one section
 // (docs/adr/index.md#0219): in its center, centered in the window where there is room, the button
-// that opens the list of the branches to compare with while the History is shown; then at the
+// that opens the list of the branches to compare with while the History is shown, and List |
+// Board while the area Issues is; then at the
 // trailing edge New
 // Issue and Sync Issues while the area Issues is shown, the repository open, which opens the list
 // of repositories, the diff settings, and the remote's button with its menu, the primary action
@@ -21,6 +22,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private let remote: RemoteControl
     /// The button that opens the list of the branches to compare with, while the History is shown.
     private let compare: CompareButton
+    /// List | Board, while the area Issues is shown.
+    private let issuesLayout: IssuesLayoutControl
+    private var issuesLayoutRow = NSStackView()
     private let diffSettings: ActionButton
     /// New Issue and Sync Issues, while the area Issues is shown; a spinner in place of Sync
     /// Issues's symbol while a sync of the issues runs.
@@ -41,6 +45,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private static let diffSettingsItem = NSToolbarItem.Identifier("diffSettings")
     private static let newIssueItem = NSToolbarItem.Identifier("newIssue")
     private static let compareItem = NSToolbarItem.Identifier("compare")
+    private static let issuesLayoutItem = NSToolbarItem.Identifier("issuesLayout")
     private static let syncSymbol = NSImage(systemSymbolName: "arrow.triangle.2.circlepath",
                                             accessibilityDescription: GD_TEXT_sync_issues)
 
@@ -48,13 +53,14 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     /// overflow menu first: the button of the center before the diff settings, which have the
     /// standard priority.
     private static let priorities: [NSToolbarItem.Identifier: NSToolbarItem.VisibilityPriority] = [
-        compareItem: .low, repositoryItem: .high, remoteItem: .user,
+        compareItem: .low, issuesLayoutItem: .low, repositoryItem: .high, remoteItem: .user,
     ]
 
     init(core: Core) {
         repository = RepositoryButton(core: core)
         remote = RemoteControl(core: core)
         compare = CompareButton(core: core)
+        issuesLayout = IssuesLayoutControl(core: core)
         diffSettings = ActionButton("", identifier: "diff.settings", stands: GD_ACTION_diffSettings_open) {
             core.send(gd_send_diffSettings_open)
         }
@@ -91,13 +97,15 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         newIssueRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         compareRow = row([compare.button])
         compareRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
+        issuesLayoutRow = row([issuesLayout.control])
+        issuesLayoutRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         // The repository is the first control of its glass, before the diff settings.
         repositoryRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
         diffSettingsRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
-        toolbar.centeredItemIdentifiers = [Toolbar.compareItem]
+        toolbar.centeredItemIdentifiers = [Toolbar.compareItem, Toolbar.issuesLayoutItem]
     }
 
     /// The control a menu or a popover of `view` opens under, if the toolbar shows it: none while
@@ -137,6 +145,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         let history = main.mainView == GD_VIEW_HistoryView ? gd_shown_HistoryView(main.window)?.pointee : nil
         let compares = compare.render(history.flatMap { optional($0.has_compare, $0.compare) }, top: shown,
                                       main: main)
+        let laysOutIssues = issuesLayout.render(shown, main: main)
         // A main view of no repository, such as the onboarding, has none of the items, the
         // sidebar's button included. Each item the overflow menu has is worded as its control is.
         for item in toolbar.items {
@@ -147,6 +156,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
             if item.itemIdentifier == Toolbar.compareItem {
                 item.isHidden = button == nil || !compares
             }
+            if item.itemIdentifier == Toolbar.issuesLayoutItem {
+                item.isHidden = button == nil || !laysOutIssues
+            }
             if item.itemIdentifier == Toolbar.repositoryItem {
                 item.menuFormRepresentation?.title = repositoryName ?? GD_TEXT_current_repository
             }
@@ -154,8 +166,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Toolbar.compareItem, .flexibleSpace,
-         Toolbar.newIssueItem, Toolbar.repositoryItem, Toolbar.diffSettingsItem, Toolbar.remoteItem]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Toolbar.compareItem, Toolbar.issuesLayoutItem,
+         .flexibleSpace, Toolbar.newIssueItem, Toolbar.repositoryItem, Toolbar.diffSettingsItem, Toolbar.remoteItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -179,6 +191,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
             item.view = compareRow
             item.label = GD_TEXT_compare_to_branch
             item.menuFormRepresentation = compare.menuItem
+        case Toolbar.issuesLayoutItem:
+            item.view = issuesLayoutRow
+            item.menuFormRepresentation = issuesLayout.menuItem
         case Toolbar.remoteItem: item.view = remote.view
         case Toolbar.diffSettingsItem:
             item.view = diffSettingsRow
@@ -187,6 +202,73 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         }
         item.visibilityPriority = Toolbar.priorities[identifier] ?? .standard
         return item
+    }
+}
+
+/// List | Board, while the area Issues is shown: a segmented control of one choice, each segment
+/// worded by `IssuesLayout.text` with its item of View as its tooltip, which sends `issues.layout`.
+/// In the overflow menu it is `menuItem`, titled by the layout shown, with the two items of View as
+/// its submenu, the one shown checked.
+@MainActor
+final class IssuesLayoutControl: NSObject, NSMenuItemValidation {
+    let control = NSSegmentedControl()
+    let menuItem = NSMenuItem(title: GD_TEXT_issues_list, action: nil, keyEquivalent: "")
+    private let core: Core
+    private var shown: Shown?
+    private static let layouts = [GD_IssuesLayout_list, GD_IssuesLayout_board]
+
+    init(core: Core) {
+        self.core = core
+        super.init()
+        control.segmentCount = Self.layouts.count
+        let submenu = NSMenu(title: GD_TEXT_issues_list)
+        for (segment, layout) in Self.layouts.enumerated() {
+            control.setLabel(text(gd_IssuesLayout_text(layout)), forSegment: segment)
+            control.setToolTip(text(gd_IssuesLayout_item(layout)), forSegment: segment)
+            let item = NSMenuItem(title: text(gd_IssuesLayout_item(layout)), action: #selector(chosen(_:)),
+                                  keyEquivalent: "")
+            item.target = self
+            item.tag = segment
+            submenu.addItem(item)
+        }
+        menuItem.submenu = submenu
+        control.trackingMode = .selectOne
+        control.segmentDistribution = .fillEqually
+        control.target = self
+        control.action = #selector(clicked)
+        control.setAccessibilityIdentifier("issues.layout")
+    }
+
+    /// Shows the layout of the issues the main view `main` draws, enabled as `shown` offers its
+    /// change; false while that main view is no area Issues.
+    func render(_ shown: Shown, main: Shown) -> Bool {
+        self.shown = shown
+        guard main.mainView == GD_VIEW_IssuesView, let model = gd_shown_IssuesView(main.window)?.pointee else {
+            return false
+        }
+        let segment = Self.layouts.firstIndex(of: model.layout) ?? 0
+        control.selectedSegment = segment
+        control.enable(GD_ACTION_issues_layout, in: shown)
+        menuItem.title = text(gd_IssuesLayout_text(model.layout))
+        for item in menuItem.submenu?.items ?? [] { item.state = item.tag == segment ? .on : .off }
+        return true
+    }
+
+    @objc private func clicked() {
+        send(control.selectedSegment)
+    }
+
+    @objc private func chosen(_ item: NSMenuItem) {
+        send(item.tag)
+    }
+
+    private func send(_ segment: Int) {
+        guard segment >= 0, segment < Self.layouts.count, shown?.can(GD_ACTION_issues_layout) == true else { return }
+        core.send(gd_IssuesLayoutChoice(issuesLayout: Self.layouts[segment]), gd_send_issues_layout)
+    }
+
+    func validateMenuItem(_: NSMenuItem) -> Bool {
+        control.isEnabled
     }
 }
 
