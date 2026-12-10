@@ -339,7 +339,11 @@ none crosses as JSON text.
   write that fails reads them too, as another may have changed
   them, and the call fails with the write's error; a read after a write that ended that fails ends
   the call, which keeps what was read
-  ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.SyncIssues`, the toolbar's
+  ([ADR 0286](adr/0286-issues-are-an-area-of-the-window.md)). `Op.Commit` closes the open issues
+  its message closes, which `prepare` finds as the links of the history's details find them
+  (`CommitRequest.closes`, `links.closedIssues`): after `Git.Commit`, a `Git.EditIssue` of each,
+  `closedByHead`, then its status, and the issues read again last; a close that fails leaves the
+  commit done, with a notice, and the next close follows (docs/decisions.md). `Op.SyncIssues`, the toolbar's
   Sync Issues, is detached and cancellable as a fetch is, and its request is the branch a fetch's
   is, whose remote it talks to: `Git.SyncIssues` merges the remote's issues and pushes them, as
   `git issue sync` does, asking as a fetch asks, and the issues are read again after it, whether

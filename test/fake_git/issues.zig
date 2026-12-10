@@ -54,10 +54,11 @@ pub fn create(a: Allocator, store: *Store, request: t.NewIssue, who: t.Author) !
 }
 
 /// Writes the change `request` of an issue of `store`, by `who` at its time, as the executor of
-/// `Git.EditIssue` does, with the same function.
-pub fn edit(a: Allocator, store: *Store, request: t.IssueEdit, who: t.Author) !void {
+/// `Git.EditIssue` does, with the same function; a close by HEAD names `head`, the sha HEAD of the
+/// repository names, where it names one.
+pub fn edit(a: Allocator, store: *Store, request: t.IssueEdit, who: t.Author, head: ?[]const u8) !void {
     var sim = try writer(a, store, who);
-    try gitdesk_issues.edit(GitSim, a, &sim, request);
+    try gitdesk_issues.edit(GitSim, a, &sim, request, head);
     try sim.commit();
 }
 

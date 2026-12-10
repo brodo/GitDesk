@@ -1121,6 +1121,7 @@ pub const Window = struct {
 
     pub const noticeOf = notices.noticeOf;
     pub const issuesNotSynced = notices.issuesNotSynced;
+    pub const issueNotClosed = notices.issueNotClosed;
     pub const issuesSynced = notices.issuesSynced;
     const failed = notices.failed;
 

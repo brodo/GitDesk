@@ -456,6 +456,9 @@ pub const CommitRequest = struct {
     keepIndex: bool = false,
     /// The commit fixes up an older one, or is squashed into it (`CommitMessage.fixup`).
     fixup: ?FixupOf = null,
+    /// Op.Commit: the ids of the open issues its message closes, by a closing word before a link
+    /// of each, each closed once the commit is made, with it as its `Fixed-By`.
+    closes: []const []const u8 = &.{},
 };
 
 /// What `Git.Commit` commits: the index, with this message.

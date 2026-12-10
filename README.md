@@ -233,7 +233,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   again; the detail's title and description are edited in place, its labels, milestone, parent
   and blockers changed as they are picked, a parent and a blocker found by typing some
   characters of a title or an id, the closest first, a comment written and the issue closed or
-  reopened, where git-native-issuez would, each written and read again; New Issue's
+  reopened, where git-native-issuez would, each written and read again; a commit made in the
+  commit form whose message says Closes, Fixes or Resolves right before an open issue's
+  reference (`Closes #40`, `fixes: gh#40`) closes that issue once it is made, with it as its
+  Fixed-By, and one that only mentions an issue closes nothing; New Issue's
   description, the description edited and the comment complete an issue after `#` and a commit
   after `c:` as the commit form does, and a person after `@`, whom the issues and the history
   name, by their login on the default mirror's forge where `.gitissuez` or a noreply address

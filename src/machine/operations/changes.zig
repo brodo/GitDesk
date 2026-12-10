@@ -50,7 +50,9 @@ pub const operations: []const uim.def.Operation = &.{
     },
     // git commit with summary, description, co-author trailers and commit options: the files
     // included whole, then the lines of those included in part. A command that fails sets
-    // the index back before the status is read (ADR 0113).
+    // the index back before the status is read (ADR 0113). The open issues its message closes, by a
+    // closing word before each, are closed after it with it as their `Fixed-By`, and the issues are
+    // read again after the status (docs/decisions.md).
     .{
         .name = .@"Op.Commit",
         .effects = head_moves.effects(&.{
@@ -59,8 +61,10 @@ pub const operations: []const uim.def.Operation = &.{
             .@"Git.Add",
             .@"Git.Apply",
             .@"Git.Commit",
+            .@"Git.EditIssue",
             .@"Git.Status",
             .@"Git.Compare",
+            .@"Git.Issues",
         }),
         .then = .back,
         // A message that is not valid any more is found only once the confirmation about the

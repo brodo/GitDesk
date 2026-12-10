@@ -1091,6 +1091,105 @@ test "a report of the write of an issue that comes once the call read the issues
     try expectEqual(0, j.unresolved());
 }
 
+// ---- a commit that closes issues ----
+
+/// `read` with the issues `ids` closed.
+fn closing(j: *Journey, read: t.Issues, ids: []const []const u8) !t.Issues {
+    const all = try j.arena.allocator().dupe(t.Issue, read.issues);
+    for (all) |*issue| for (ids) |id| if (std.mem.eql(u8, issue.id, id)) {
+        issue.state = .closed;
+    };
+    var out = read;
+    out.issues = all;
+    return out;
+}
+
+/// The form's message committed, the files of `demo` taken whole: the call waits for its first
+/// command after `Git.Commit`.
+fn committed(j: *Journey, summary: []const u8, description: []const u8) !t.CommitRequest {
+    j.edit(.{ .CommitMessageForm = .{ .summary = summary, .description = description } });
+    j.send(.@"commit.submit", {});
+    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
+    return request;
+}
+
+const after_commit: journey.Over = .{
+    .ahead = 1,
+    .changes = &.{},
+    .commits = &.{.{ .sha = "c3", .summary = "Closes", .pushed = false, .tags = &.{} }},
+};
+
+test "a commit whose message says Closes, Fixes or Resolves before an issue closes it after the commit" {
+    // The parent is numbered 40 on the default mirror's forge, GitHub's.
+    var all = example.issues[0..].*;
+    all[0].number = 40;
+    all[0].forgeIds = &.{.{ .mirror = "github", .label = "gh", .number = 40 }};
+    var read = example;
+    read.issues = &all;
+    const j = try Journey.start(.{ .issues = read });
+    defer j.destroy();
+    // A closing word before each, any case, a `:` or not; a mention, and a closed issue, are left.
+    const request = try committed(
+        j,
+        "Closes #40",
+        "FIXES: #a200000, see #a400000, and resolves #a500000.\nFixes gh#40 again.",
+    );
+    try expectEqualDeep(@as([]const []const u8, &.{ parent_id, sub_id }), request.closes);
+    // Each is closed after the commit, with the commit HEAD names as its Fixed-By.
+    const first = try j.step(.@"Op.Commit", .@"Git.EditIssue");
+    try expectEqualStrings(parent_id, first.issue);
+    try expectEqual(.closedByHead, std.meta.activeTag(first.change));
+    try j.answer(.@"Op.Commit", .{ .@"Git.EditIssue" = {} });
+    try expectEqualStrings(sub_id, (try j.step(.@"Op.Commit", .@"Git.EditIssue")).issue);
+    try j.answer(.@"Op.Commit", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(after_commit) });
+    // The issues are read again, last: the count of the sidebar follows.
+    try j.answer(.@"Op.Commit", .{ .@"Git.Issues" = try closing(j, read, &.{ parent_id, sub_id }) });
+    try j.expectSteps(&.{
+        .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Commit", .@"Git.EditIssue", .@"Git.EditIssue",
+        .@"Git.Status",     .@"Git.Issues",
+    });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
+    for (j.app.issues.get().?.issues) |issue| if (std.mem.eql(u8, issue.id, parent_id)) {
+        try expectEqual(.closed, issue.state);
+    };
+}
+
+test "a commit that only mentions an issue, or closes one that is closed, closes nothing" {
+    const j = try Journey.start(.{ .issues = example });
+    defer j.destroy();
+    for ([_][]const u8{ "See #a100000", "Fixes #a500000", "Fixing #a100000", "Fixes 9" }) |summary| {
+        const request = try committed(j, summary, "");
+        try expectEqual(0, request.closes.len);
+        try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{}) });
+        try expectEqual(0, j.unresolved());
+        try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+        try expectEqual(null, (try j.shown()).@"error");
+    }
+}
+
+test "a close that fails leaves the commit done, and a notice says which issue was not closed" {
+    const j = try Journey.start(.{ .issues = example });
+    defer j.destroy();
+    _ = try committed(j, "Closes #a100000", "Fixes #a400000");
+    try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "fatal: cannot lock ref" });
+    // The next close follows, and the commit ends as one that went through.
+    try expectEqualStrings(blocker_id, (try j.step(.@"Op.Commit", .@"Git.EditIssue")).issue);
+    try j.answer(.@"Op.Commit", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(after_commit) });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Issues" = try closing(j, example, &.{blocker_id}) });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqualStrings("Couldn't close the issue #a100000: fatal: cannot lock ref", changes.notice.?.text);
+}
+
 test "the line under the list says how many issues are not pushed, while there are any and a remote" {
     var unpushed = example;
     unpushed.notPushed = 3;

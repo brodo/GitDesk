@@ -967,7 +967,9 @@ Why: [ADR 0042](adr/index.md#0042).
   as the request says (`expect_edits`, each issue read with `Issue.descriptionEdits`) and else
   fails as `Issue.Changed`, the labels and the blockers it gives and takes away, its
   milestone and parent, none for none, a milestone of none not even the parent's, a comment, or
-  its state, closed or open again
+  its state, closed or open again, or closed with the commit HEAD names as its `Fixed-By`
+  (`closedByHead`, after a commit whose message closes it; the executor reads HEAD's sha with
+  `git rev-parse`, the fake git its own, and HEAD naming none, it is closed with none)
   (`gitdesk_issues.edit`, the library's `Repo.update`). A write runs to its end when told to
   stop. Where git names no one,
   the failure is `Git.Failed` with what git said, as a commit's is; what the library refuses is

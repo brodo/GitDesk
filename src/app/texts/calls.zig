@@ -79,6 +79,13 @@ pub fn issuesNotSynced(a: Allocator, cause: []const u8) []const u8 {
     return must(a.print("The issues were not synced: {s}", .{cause}));
 }
 
+/// What the notice says where a commit went through and the close of the issue `short_id` its
+/// message closes failed for `cause`. The text is allocated in `a`.
+pub fn issueNotClosed(a: Allocator, short_id: []const u8, cause: []const u8) []const u8 {
+    if (cause.len == 0) return must(a.print("Couldn't close the issue #{s}", .{short_id}));
+    return must(a.print("Couldn't close the issue #{s}: {s}", .{ short_id, cause }));
+}
+
 /// The title of the alert of the app's error, which no window shows: what failed, the call of
 /// `op`, one of the operations whose error can stay the app's, as `errorTitle` titles the error
 /// dialog.

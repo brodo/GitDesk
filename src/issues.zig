@@ -74,14 +74,15 @@ pub fn create(comptime B: type, arena: Allocator, backend: *B, request: t.NewIss
 }
 
 /// Writes the change `request` of an issue of the repository `backend` writes to, by whom git's
-/// identity names, now.
-pub fn edit(comptime B: type, arena: Allocator, backend: *B, request: t.IssueEdit) !void {
+/// identity names, now. `head` is the sha HEAD names, which a close by it names, where it names
+/// one.
+pub fn edit(comptime B: type, arena: Allocator, backend: *B, request: t.IssueEdit, head: ?[]const u8) !void {
     const h = try issuez.open(B, arena, backend);
-    _ = try h.repo.update(arena, request.issue, .{ .edit = editOf(request.change) }, .{});
+    _ = try h.repo.update(arena, request.issue, .{ .edit = editOf(request.change, head) }, .{});
 }
 
 /// The library's edit of `change`.
-fn editOf(change: t.IssueChange) issuez.EditSpec {
+fn editOf(change: t.IssueChange, head: ?[]const u8) issuez.EditSpec {
     return switch (change) {
         .title => |title| .{ .title = title },
         .description => |edit_of| .{ .description = edit_of.text, .expect_edits = edit_of.edits },
@@ -97,6 +98,7 @@ fn editOf(change: t.IssueChange) issuez.EditSpec {
             .open => .open,
             .closed => .closed,
         } },
+        .closedByHead => .{ .state = .closed, .fixed_by = head },
     };
 }
 

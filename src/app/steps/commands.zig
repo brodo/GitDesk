@@ -400,6 +400,15 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         if (at == i) return made(op, call, s);
         at += 1;
     };
+    // A commit made closes the open issues its message closes, one after another, each with the
+    // commit HEAD names as its `Fixed-By` (docs/decisions.md).
+    if (comptime op == .@"Op.Commit") {
+        if (i - at < r.closes.len) return .{ .@"Git.EditIssue" = .{
+            .issue = r.closes[i - at],
+            .change = .closedByHead,
+        } };
+        at += @intCast(r.closes.len);
+    }
     // A call asks for its commands in their order, each once: it is past the last, and no further.
     Always.at(.commands_asked_in_order_once_each, i == at);
     return null;

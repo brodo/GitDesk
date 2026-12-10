@@ -129,6 +129,19 @@ pub fn issuesNotSynced(app: *Window, op: M.Operation, call: u64, task: ?M.Task, 
     app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text, .issues = true });
 }
 
+/// A commit of the call `call` of `op` went through, and the close of the issue `issue`, by its id,
+/// that its message closes failed with `err`: the commit counts as done, and the notice says which
+/// issue was not closed, by its short id, and why, until a later commit ends well.
+pub fn issueNotClosed(app: *Window, op: M.Operation, call: u64, task: ?M.Task, issue: []const u8, err: OpError) void {
+    const read: []const t.Issue = if (app.issues.get()) |issues| issues.issues else &.{};
+    const short_id = for (read) |each| {
+        if (eql(each.id, issue)) break each.shortId;
+    } else issue;
+    const text = texts.issueNotClosed(app.gpa, short_id, err.cause);
+    defer app.gpa.free(text);
+    app.notice.set(app.gpa, .{ .op = op, .call = call, .task = task, .err = err, .text = text });
+}
+
 /// A sync of the issues of the working tree shown went through: one that fails after it says so
 /// again, and the notice that the issues were not synced goes.
 pub fn issuesSynced(app: *Window) void {

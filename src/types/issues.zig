@@ -208,6 +208,10 @@ pub const IssueChange = union(enum) {
     comment: []const u8,
     /// Closed, or open again.
     state: IssueState,
+    /// Closed, with the commit HEAD names as its `Fixed-By`, as `git issue close --fixed-by`
+    /// writes it: the commit just made, whose message closes it. HEAD naming none, it is closed
+    /// with none.
+    closedByHead,
 };
 
 /// A new description of an issue, written where it was edited as many times as `edits` says, as

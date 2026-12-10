@@ -277,6 +277,56 @@ pub fn namesIssue(a: Allocator, text: []const u8, context: Context, id: []const 
     return false;
 }
 
+// ---- the issues a commit closes ----
+
+/// The words that close the issue whose reference follows them, whatever the case of their
+/// letters: GitHub's closing keywords, which git-native-issuez's mirror reads too.
+const closing_words = [_][]const u8{
+    "close", "closes", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved",
+};
+
+/// The open issues `text` closes, as `parts` finds its links against `context`, each once, in the
+/// order of the text: each named by a link that has a `#` (`#40`, `gh#40`, `#2c41cac`), right
+/// after a closing word that starts a word, a `:` after it or not, and spaces or tabs, as GitHub
+/// reads "Closes #10" and "Fixes: #10". One word closes one issue: "Fixes #1, fixes #2". A link
+/// of an issue that is closed, and a word before no link of an issue, close nothing. Allocated in
+/// `a`.
+pub fn closedIssues(a: Allocator, text: []const u8, context: Context) []const t.Issue {
+    var out: std.ArrayList(t.Issue) = .empty;
+    var before: []const u8 = "";
+    for (parts(a, text, context)) |part| {
+        const preceded = before;
+        before = if (part.link == null) part.text else "";
+        const link = part.link orelse continue;
+        const issue = switch (link) {
+            .issue => |issue| issue,
+            .web => continue,
+        };
+        if (issue.state != .open or std.mem.findScalar(u8, part.text, '#') == null) continue;
+        if (!endsWithClosingWord(preceded)) continue;
+        const again = for (out.items) |closed| {
+            if (std.mem.eql(u8, closed.id, issue.id)) break true;
+        } else false;
+        if (!again) must(out.append(a, issue));
+    }
+    return out.items;
+}
+
+/// Whether `text` ends with a closing word that starts a word, a `:` after it or not, and one
+/// space or tab or more.
+fn endsWithClosingWord(text: []const u8) bool {
+    var end = text.len;
+    while (end > 0 and (text[end - 1] == ' ' or text[end - 1] == '\t')) end -= 1;
+    if (end == text.len) return false;
+    if (end > 0 and text[end - 1] == ':') end -= 1;
+    var start = end;
+    while (start > 0 and std.ascii.isAlphabetic(text[start - 1])) start -= 1;
+    if (start > 0 and std.ascii.isAlphanumeric(text[start - 1])) return false;
+    const word = text[start..end];
+    for (closing_words) |closing| if (std.ascii.eqlIgnoreCase(word, closing)) return true;
+    return false;
+}
+
 // ---- the repository's page ----
 
 /// The page of the repository on github.com, "https://github.com/ada/engine", from the URL of its
@@ -548,6 +598,42 @@ test "a text names an issue where a link of it selects that issue, and holds wha
     try testing.expectEqualStrings("a000000", searched.prefix);
     try testing.expectEqualSlices(u64, &.{ 40, 7 }, searched.numbers);
     try testing.expectEqual(0, searchedBy(a, issues[1]).numbers.len);
+}
+
+test "a closing word right before a link of an open issue with a `#` closes it, one word each" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const author: t.Author = .{ .name = "Ada", .email = "ada@example.com", .time = 0, .offset = 0 };
+    const issue: t.Issue = .{ .id = "", .shortId = "", .title = "", .state = .open, .author = author };
+    var issues = [_]t.Issue{ issue, issue, issue };
+    issues[0].id = "a0000000-0000-4000-8000-000000000001";
+    issues[0].forgeIds = &.{.{ .mirror = "github", .label = "gh", .number = 40 }};
+    issues[0].number = 40;
+    issues[1].id = "2c41cac0-0000-4000-8000-000000000002";
+    issues[2].id = "c0000000-0000-4000-8000-000000000003";
+    issues[2].number = 41;
+    issues[2].state = .closed;
+    const context: Context = .{ .page = ada_engine, .issues = &issues };
+    const ids = struct {
+        fn of(arena_of: Allocator, text: []const u8, in: Context) ![]const u8 {
+            var out: std.Io.Writer.Allocating = .init(arena_of);
+            for (closedIssues(arena_of, text, in)) |closed| try out.writer.print("{s} ", .{closed.id[0..1]});
+            return out.written();
+        }
+    }.of;
+    for ([_][]const u8{
+        "Closes #40",             "fixes gh#40.", "RESOLVED: #40",       "Fixed\t#040",
+        "Take it, close #40 now", "(fix #40)",    "Resolves  GitHub#40",
+    }) |text| try testing.expectEqualStrings("a ", try ids(a, text, context));
+    try testing.expectEqualStrings("a 2 ", try ids(a, "Fixes #40, resolves #2c41cac and fixes #40", context));
+    // A mention, a word that goes on or is part of one, a word for each issue but the first, a
+    // closed issue, an id without a `#`, a number of none of the area, and a line between.
+    for ([_][]const u8{
+        "See #40",   "Fixing #40", "Unfixed #40", "Fixes #40a",      "Closes #41", "Fixes 2c41cac",
+        "Fixes #99", "Fixes\n#40", "Fixes x #40", "prefix-fixes#40",
+    }) |text| try testing.expectEqualStrings("", try ids(a, text, context));
+    try testing.expectEqualStrings("2 ", try ids(a, "Fixes #2c41cac #40", context));
 }
 
 test "the repository's page is of upstream, else of origin or the first remote, on github.com" {

@@ -20,6 +20,7 @@ const texts = @import("texts.zig");
 const arrival = @import("arrival.zig");
 const outside = @import("outside.zig");
 const lfs = @import("lfs.zig");
+const links = @import("links.zig");
 /// The model of the window a call was made in, or of no window (`core.Window`).
 const Window = core.Window;
 const M = core.M;
@@ -437,7 +438,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
                 .untrack = lfs.tracked(app.st().lfsPatterns, pattern),
             };
         },
-        .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
+        .@"Op.Commit" => closing(a, app, commit(a, app)),
+        .@"Op.AmendCommit" => commit(a, app),
         // The changes included, as a commit of them takes them, folded into the commit named: a
         // squash with the form's message where it has a summary, a fixup with none of its own.
         .@"Op.CommitFixup" => fixup: {
@@ -1285,6 +1287,24 @@ fn commit(a: Allocator, app: *const Window) t.CommitRequest {
         .options = options.items,
         .keepIndex = keep_index,
     };
+}
+
+/// `request` with the open issues its summary and its description close, each once, as the links
+/// of the history's details find them (`links.closedIssues`): none while View hides the Issues.
+fn closing(a: Allocator, app: *const Window, request: t.CommitRequest) t.CommitRequest {
+    const context = links.linkContext(a, app);
+    var ids: std.ArrayList([]const u8) = .empty;
+    for ([_][]const u8{ request.summary, request.description }) |message| {
+        for (links.closedIssues(a, message, context)) |issue| {
+            const again = for (ids.items) |id| {
+                if (core.eql(id, issue.id)) break true;
+            } else false;
+            if (!again) must(ids.append(a, dupe(a, issue.id)));
+        }
+    }
+    var out = request;
+    out.closes = ids.items;
+    return out;
 }
 
 /// The changes that are included: the files whole, and the patch of the lines of those included in

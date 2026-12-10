@@ -958,6 +958,8 @@ fn issuesAgain(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     if (comptime @hasField(M.Next(op), "Git.SyncIssues")) {
         if (call.kept.failure != null) return null;
     }
+    // A commit reads them where its message closes some, whether its closes went through or not.
+    if (comptime closesIssues(op)) if (call.request.closes.len == 0) return null;
     return .@"Git.Issues";
 }
 
@@ -970,10 +972,16 @@ fn readsIssuesAgain(comptime op: M.Operation) bool {
 }
 
 /// Whether `op` writes the issues the repository keeps, and reads them after its write: a write
-/// of one, and Sync Issues.
+/// of one, and Sync Issues. A commit that closes some reads them after its status.
 fn writesIssues(comptime op: M.Operation) bool {
+    if (closesIssues(op)) return false;
     return @hasField(M.Next(op), "Git.CreateIssue") or @hasField(M.Next(op), "Git.EditIssue") or
         op == .@"Op.SyncIssues";
+}
+
+/// Whether a call of `op` closes the open issues its commit's message closes, after its commit.
+fn closesIssues(comptime op: M.Operation) bool {
+    return op == .@"Op.Commit";
 }
 
 /// The first page of the branch the history shows, read again after the status of a call that can
@@ -1117,6 +1125,14 @@ fn stepFailed(
     if (err.name != .Cancelled and ofSync(op, call, effect)) {
         if (!app.dropped(op, call.subject)) app.issuesNotSynced(op, call.id, call.task, err);
         return status(app, op, call) orelse end(op, call);
+    }
+    // A close of an issue after a commit that went through failed: the commit counts as done, a
+    // notice says the issue was not closed, and why, and the next close follows.
+    if (comptime closesIssues(op) and effect == .@"Git.EditIssue") {
+        const issue = call.step.?.@"Git.EditIssue".issue;
+        if (!app.dropped(op, call.subject)) app.issueNotClosed(op, call.id, call.task, issue, err);
+        kept.taken += 1;
+        return command(op, call, kept.taken) orelse status(app, op, call) orelse end(op, call);
     }
     // The saved state couldn't be made to name what the call opens: nothing opens (ADR 0138). The
     // status read for it is taken where it is of the working tree the window shows, as of the

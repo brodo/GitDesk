@@ -39,12 +39,20 @@ pub fn create(work: *Work, request: t.NewIssue) !t.CreatedIssue {
 }
 
 /// A change of an issue of the repository of the call's subject, by whom git's identity names
-/// (`t.IssueEdit`).
+/// (`t.IssueEdit`). A close by HEAD names the commit HEAD names, by its sha.
 pub fn edit(work: *Work, request: t.IssueEdit) !void {
     var git = try open(work, .write);
     defer git.close();
-    return gitdesk_issues.edit(GitProcess, work.arena, &git, request) catch |e|
+    const head = if (request.change == .closedByHead) try headSha(work) else null;
+    return gitdesk_issues.edit(GitProcess, work.arena, &git, request, head) catch |e|
         failed(work, e, git.lastStderr(), .write);
+}
+
+/// The sha of the commit HEAD names; null where it names none, on a branch without a commit.
+fn headSha(work: *Work) !?[]const u8 {
+    const output = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
+    if (output.code != 0) return null;
+    return std.mem.trim(u8, output.stdout, " \r\n");
 }
 
 /// Syncs the issues of the repository of the call's subject with the remote a fetch of

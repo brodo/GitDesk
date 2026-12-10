@@ -7154,6 +7154,31 @@ test "a comment on an issue is written as it was typed, and an issue is closed a
     try expectEqualStrings("a parent (or one above it) is closed; reopen it first", refused);
 }
 
+test "an issue closed by HEAD is closed with the sha of HEAD's commit as its Fixed-By, and with none before one" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.writeIssues(repo);
+    const ids = @import("fake_git/issues.zig").example_ids;
+    const issueOf = struct {
+        fn of(read: t.Issues, id: []const u8) !t.Issue {
+            for (read.issues) |each| if (std.mem.eql(u8, each.id, id)) return each;
+            return error.TestExpectedIssue;
+        }
+    }.of;
+    // A branch without a commit: closed, with no Fixed-By.
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[3], .change = .closedByHead });
+    const before = try issueOf(try s.call(.@"Git.Issues", repo, {}), ids[3]);
+    try expectEqual(.closed, before.state);
+    try expectEqual(null, before.fixedBy);
+    try s.commitFile("work", "a.txt", "a\n", "Closes the issue");
+    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), " \r\n");
+    try s.call(.@"Git.EditIssue", repo, .{ .issue = ids[1], .change = .closedByHead });
+    const after = try issueOf(try s.call(.@"Git.Issues", repo, {}), ids[1]);
+    try expectEqual(.closed, after.state);
+    try expectEqualStrings(head, after.fixedBy.?);
+}
+
 fn expectStrings(expected: []const []const u8, actual: []const []const u8) !void {
     try expectEqual(expected.len, actual.len);
     for (expected, actual) |e, a| try expectEqualStrings(e, a);

@@ -2148,7 +2148,8 @@ fn perform(
         .@"Git.EditIssue" => {
             const repo = try world.subjectRepo(subject);
             const store = try world.issuesOf(repo);
-            issues_file.edit(world.w(), store, request, issueWriter(world, repo)) catch |e| switch (e) {
+            const head = if (request.change == .closedByHead) tipOf(repo) else null;
+            issues_file.edit(world.w(), store, request, issueWriter(world, repo), head) catch |e| switch (e) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.IdentityUnknown => {
                     try world.identified(repo);

@@ -557,7 +557,8 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
                 else
                     .{ .blockedBy = .{ .remove = try onlyId(a, view.issue(s, s.c / 2)) } },
                 6 => .{ .comment = try a.print("Comment {d}.\n\nOn two lines.", .{at}) },
-                else => .{ .state = if (s.c % 2 == 0) .closed else .open },
+                // Closed by the commit HEAD names, as a commit whose message closes it closes it.
+                else => if (s.c % 3 == 2) .closedByHead else .{ .state = if (s.c % 2 == 0) .closed else .open },
             },
         },
         .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 2))) },
