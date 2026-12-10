@@ -156,8 +156,12 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
         popover.delegate = self
     }
 
-    /// Whether the popover is open.
-    var isOpen: Bool { popover.isShown }
+    /// Whether the popover is closing: it is shown until its animation of closing ends.
+    private var closing = false
+
+    /// Whether the popover is open, and not closing: one that closes is not shown again as a page
+    /// is laid out anew.
+    var isOpen: Bool { popover.isShown && !closing }
 
     /// Opens the popover below `anchor`, the field's button, the search field taking the focus
     /// with its text selected, so typing replaces it; while it is open, shows it there again, as
@@ -168,7 +172,9 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
     /// would close the popover, it is positioned on `host`, a view that stays, at that place.
     func open(under anchor: NSView, below field: NSView? = nil, in host: NSView? = nil) {
         guard anchor.window != nil else { return }
-        let opening = !popover.isShown
+        // One that is closing opens again, as one that is closed does.
+        let opening = !isOpen
+        closing = false
         let on = host ?? anchor
         var place = anchor.convert(anchor.bounds, to: on)
         if let field, field.window != nil {
@@ -322,7 +328,12 @@ final class IssuePicker: NSObject, NSSearchFieldDelegate, NSTableViewDataSource,
 
     // ---- the popover ----
 
+    func popoverWillClose(_: Notification) {
+        closing = true
+    }
+
     func popoverDidClose(_: Notification) {
+        closing = false
         if IssuePicker.opened === popover { IssuePicker.opened = nil }
     }
 }
