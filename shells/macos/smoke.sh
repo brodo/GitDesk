@@ -5634,7 +5634,9 @@ const x = 1;
 | Fruit  | Count |
 |:-------|------:|
 | apples |    12 |'
-after="$(printf '%s' "$before" | sed 's/^Make this word strong\.$/Make this **word** strong./')"
+after="${before/Make this word strong./Make this **word** strong.
+
+[a link](https://example.com/a)}"
 issue="$(git issue create -l todo -m "$before" "Write the plan" | sed -n 's/^Created issue //p')"
 # The other issue's thread starts with a comment of a list and a quote.
 git issue comment "$other" -m 'A *first* look:
@@ -5650,7 +5652,8 @@ open_repo
 # text is read and where it is edited. The bar's pop-up of the paragraph style names Body in an item
 # of a list and in the code block, Heading 1 in the heading, and a dash over both. ⌘B makes the word
 # selected bold, which Save writes as `**word**` in its paragraph alone: every other block, the
-# table too, stays as it was read, byte for byte. An edit
+# table too, stays as it was read, byte for byte. The link copied and pasted in a paragraph of its own
+# keeps its address. An edit
 # cancelled after ⌘I writes nothing, a paragraph made a quote is Body in the pop-up, and `#`
 # completes an issue within an item of the list.
 cat > "$tmp/script" <<SCRIPT
@@ -5710,6 +5713,14 @@ richstyle issue.description.field plain strong.
 snapshot $out/issue-rich-text-4-bold
 textafter issue.description.field 12
 snapshot $out/issue-rich-text-5-table
+textfind issue.description.field a link
+key cmd+c
+pasteboard a link
+textafter issue.description.field strong.
+key return
+textline issue.description.field 4
+key cmd+v
+textline issue.description.field 4 a link
 click issue.description.save
 gone issue.description.field
 expect issue.description Make this
@@ -5728,11 +5739,11 @@ richstyle issue.description.field italic,italicfont Second point
 gone dialog.title
 textafter issue.description.field A task to do
 key return
-textline issue.description.field 7
+textline issue.description.field 8
 typeat issue.description.field Another task
 richstyle issue.description.field item,task,depth2 Another task
 key return
-textline issue.description.field 8
+textline issue.description.field 9
 key return
 richstyle issue.description.field paragraph \nSecond point
 typeat issue.description.field Out of the list
@@ -5760,6 +5771,7 @@ SCRIPT
 session
 raw="$(git issue show "$issue" --raw)"
 case "$raw" in *"$after"*) ;; *) echo "the description is not as expected:"; echo "$raw"; false ;; esac
+test "$(grep -oF '[a link](https://example.com/a)' <<< "$raw" | wc -l | tr -d ' ')" = 2
 # A comment and New Issue's description are the same editor under the same bar. The comment field,
 # empty, shows its placeholder and dims Comment; a word made bold and a list of two items, Tab
 # nesting an item and ⇧Tab taking it back, are written as Markdown by ⌘Return, and the field is

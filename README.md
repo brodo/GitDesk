@@ -255,7 +255,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   columns fitted to their content and aligned as written, a wide one scrolled sideways in place,
   its cells edited in place, Tab and Return moving through them, rows and columns added, deleted
   and aligned from the Format menu and a cell's context menu, a table inserted, and copied as rows
-  of cells separated by tabs, and what
+  of cells separated by tabs, text copied and pasted within the editor keeping its links, styles
+  and, across paragraphs, their blocks, and what
   else it doesn't know as its source, its labels, milestone, parent and blockers changed as they are
   picked, a parent and a blocker found by typing some characters of a title or an id, the
   closest first, a comment written and the issue closed or reopened, where git-native-issuez

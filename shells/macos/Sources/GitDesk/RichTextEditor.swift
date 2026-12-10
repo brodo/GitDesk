@@ -630,27 +630,41 @@ final class RichTextView: NSTextView {
         isEditable ? [.richBlocks] + super.readablePasteboardTypes : super.readablePasteboardTypes
     }
 
-    /// The blocks of an editor's text that hold a table are pasted as they were, the table a table
-    /// of its own on its line. Rich text pasted or dropped keeps what the editor knows,
-    /// `RichText.reduced`, and takes the block of the paragraph it lands in; plain text is the text
-    /// view's.
+    /// The blocks of an editor's text are pasted as they were: several, or a table, on lines of
+    /// their own, each its block, a task's state too; the text of one paragraph with its styles and
+    /// links, in the block of the paragraph it lands in. Rich text from elsewhere pasted or dropped
+    /// keeps what the editor knows, `RichText.reduced`, and takes the block of the paragraph it lands
+    /// in; plain text is the text view's.
     override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
         if type == .richBlocks {
-            if let blocks = RichBlocks.read(board), blocks.contains(where: { $0.kind == GD_BlockKind_tableCell }) {
-                return paste(blocks)
+            guard let blocks = RichBlocks.read(board) else {
+                let rich = (board.types ?? []).first { [.rtf, .rtfd, .html].contains($0) }
+                return readSelection(from: board, type: rich ?? .string)
             }
-            let rich = (board.types ?? []).first { [.rtf, .rtfd, .html].contains($0) }
-            return readSelection(from: board, type: rich ?? .string)
+            if blocks.contains(where: { $0.kind == GD_BlockKind_tableCell }) { return paste(blocks) }
+            if blocks.count > 1, !caretStyle.multiline { return paste(blocks) }
+            let runs = NSMutableAttributedString()
+            for (place, block) in blocks.enumerated() {
+                if place > 0 { runs.append(NSAttributedString(string: "\n")) }
+                for run in block.runs { runs.append(RichText.text(of: run)) }
+            }
+            return insertPasted(runs)
         }
         let rich: [NSPasteboard.PasteboardType] = [.rtf, .rtfd, .html, .init("com.apple.flat-rtfd")]
         guard rich.contains(type),
               let pasted = board.readObjects(forClasses: [NSAttributedString.self])?.first as? NSAttributedString
         else { return super.readSelection(from: board, type: type) }
+        return insertPasted(RichText.reduced(pasted))
+    }
+
+    /// `pasted`, of the editor's styles alone, in place of the selection, in the block of the
+    /// paragraph it lands in: as plain text in a code block or a source.
+    private func insertPasted(_ pasted: NSAttributedString) -> Bool {
         let range = rangeForUserTextChange
         guard range.location != NSNotFound else { return false }
         let style = caretStyle
         let reduced = NSMutableAttributedString(attributedString: style.multiline
-            ? NSAttributedString(string: pasted.string) : RichText.reduced(pasted))
+            ? NSAttributedString(string: pasted.string) : pasted)
         reduced.addAttribute(.richBlock, value: style, range: NSRange(location: 0, length: reduced.length))
         guard shouldChangeText(in: range, replacementString: reduced.string) else { return false }
         storage.replaceCharacters(in: range, with: reduced)
