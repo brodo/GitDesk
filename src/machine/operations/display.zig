@@ -169,8 +169,9 @@ pub const operations: []const uim.def.Operation = &.{
         .mode = .concurrent,
     },
     // Write the workflow states the dialog Edit Columns holds to the work tree's `.gitissuez`, and
-    // move the issues of a state renamed; then read the issues again, whether the write failed or
-    // not. The dialog stays open where its form is not valid, and shows why.
+    // move the issues of a state renamed; then read the status, which lists the file, the diff
+    // shown, and the issues again, whether the write failed or not. The dialog stays open where its
+    // form is not valid, and shows why.
     .{
         .name = .@"Op.EditWorkflowStates",
         .then = .back,
@@ -178,7 +179,7 @@ pub const operations: []const uim.def.Operation = &.{
         .request = t.WorkflowStatesEdit,
         .keeps_of = kept.Of,
         .subject = true,
-        .effects = &.{ .@"Git.EditWorkflowStates", .@"Git.Issues" },
+        .effects = &.{ .@"Git.EditWorkflowStates", .@"Git.Status", .@"Git.Diff", .@"Git.Issues" },
     },
     // Write the comment "Add a comment" holds on the issue selected, and read the issues again;
     // done, the field is empty again.

@@ -397,8 +397,9 @@ The library's rule, applied to GitDesk:
     (`Op.EditColumns`), and a shell renames a row with an edit of the list. A row is refused in
     the words the executor refuses the write in (`t.WorkflowRefusal`, a type of the machine both
     read), and the list as it opened is quiet. Save writes it with the renames
-    (`Op.EditWorkflowStates`, `Git.EditWorkflowStates`), and reads the issues again as the other
-    writes do; it is withheld where git's config sets the states (`canEditColumns`, of
+    (`Op.EditWorkflowStates`, `Git.EditWorkflowStates`) to `.gitissuez`, a file of the working
+    tree, so the status is read after it, as after any command, and the issues after the status,
+    whether the write failed or not; it is withheld where git's config sets the states (`canEditColumns`, of
     `IssuesLive.workflowSource`). The issue selected is held by its id, the filter showing it or not, so a link of
     the detail selects an issue the list hides, and so does the issue the sheet New Issue made,
     before the issues are read again. The sheet's form names a label the issues have by its

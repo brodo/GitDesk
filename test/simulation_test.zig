@@ -380,6 +380,41 @@ test "a window reopened where its model was owes no notice of a sync that failed
     }
 }
 
+// Edit Columns writes `.gitissuez`, a file of the working tree, which changes the repository's
+// status: the window reads it after the write, so a status another window reads since is no newer
+// than the one it holds. Here a new window adds the repository the first shows, and reads its
+// status (seed 4, round 5952).
+test "the columns written to .gitissuez leave the window no status from before the write" {
+    if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
+    var histories: world.Histories = .{};
+    defer histories.deinit();
+    const maker: world.Maker = .{ .histories = &histories };
+    const script: S.Script = .{ .name = "the columns are written, and another window adds the repository", .steps = &.{
+        .settle,
+        .{ .send = .{ .action = .@"area.select", .payload = .{ .AreaChoice = .{ .area = .issues } } } },
+        .settle,
+        .{ .send = .{ .action = .@"issues.columns.open", .window = .Repository } },
+        .{ .send = .{ .action = .@"issues.columns.add", .window = .Repository } },
+        .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+        .settle,
+        .{ .send = .{ .action = .@"window.new" } },
+        .settle,
+        .{ .send = .{ .action = .@"repository.addLocal.open", .window = .Repository } },
+        .{ .edit = .{
+            .fields = .{ .AddLocalRepositoryDialog = .{ .path = "/r/gitdesk-ux-test" } },
+            .window = .Repository,
+        } },
+        .{ .send = .{ .action = .@"dialog.submit", .window = .Repository } },
+        .settle,
+    } };
+    const course = try S.courseScript(std.heap.smp_allocator, &maker, &script, 0, .{});
+    defer course.deinit();
+    if (course.problem) |problem| {
+        std.debug.print("{s}\n", .{problem});
+        return error.TestUnexpectedViolation;
+    }
+}
+
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {
     if (!uim.sim.Scheduled.supported) return error.SkipZigTest;
     // Under the thread sanitizer, which makes it seven times as slow, the exploration runs in

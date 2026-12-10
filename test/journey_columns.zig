@@ -122,6 +122,11 @@ test "Edit Columns opens with the states the settings name; a state added is wri
     try expectEqual(0, request.renames.len);
     try expectEqualStrings("Saving the columns\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.EditWorkflowStates", .{ .@"Git.EditWorkflowStates" = {} });
+    // `.gitissuez` is a file of the working tree: the status that lists it is read, and the
+    // window takes it.
+    const after = j.status(.{ .changes = &.{.{ .path = ".gitissuez", .kind = .untracked }} });
+    try j.answer(.@"Op.EditWorkflowStates", .{ .@"Git.Status" = after });
+    try expectEqual(after.version, j.app.status.get().?.version);
     // The issues are read again, and the dialog closes.
     try expectEqualStrings("Reading the issues\u{2026}", (try j.busy()).?);
     var read = example;
@@ -290,13 +295,18 @@ test "Cancel writes nothing, and the dialog opens again with the states as they 
     try expectNames(j, &.{ "backlog", "ready", "in-progress", "review" });
 }
 
-test "a write that fails reads the issues again and says why, as another write of the issues does" {
+test "a write that fails reads the status and the issues again and says why" {
     const j = try opened(example);
     defer j.destroy();
     j.send(.@"issues.columns.add", {});
     j.send(.@"dialog.submit", {});
     const refusal = try words(j, .{ .reason = .overridden });
-    try j.fail(.@"Op.EditWorkflowStates", .{ .name = .@"Issue.WorkflowStatesOverridden", .cause = refusal });
+    // The write may have written the file before it failed: the status is read all the same.
+    try j.failWith(
+        .@"Op.EditWorkflowStates",
+        .{ .name = .@"Issue.WorkflowStatesOverridden", .cause = refusal },
+        j.status(.{}),
+    );
     var read = example;
     read.workflowSource = .gitConfig;
     try j.answer(.@"Op.EditWorkflowStates", .{ .@"Git.Issues" = read });
