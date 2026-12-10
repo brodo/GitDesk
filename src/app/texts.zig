@@ -24,6 +24,7 @@ const files = @import("texts/files.zig");
 const completion = @import("texts/completion.zig");
 
 pub const completionHelp = completion.completionHelp;
+pub const closing_detail = completion.closing_detail;
 
 pub const fileCount = files.fileCount;
 pub const blameCommit = files.blameCommit;

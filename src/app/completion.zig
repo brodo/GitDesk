@@ -5,7 +5,8 @@
 //! `user-autocompletion-provider.tsx` of `desktop/desktop`) and Tower `c:` and `\`
 //! (docs/decisions.md). An issue's text is not about the working copy: it completes no file; a
 //! person is mentioned in an issue's text, whose `@login` git-native-issuez mirrors, and not in a
-//! commit's message, where GitHub Desktop's commit form lists people too. The
+//! commit's message, where GitHub Desktop's commit form lists people too. The commit form lists
+//! the closing words Tower completes, "Closes #", before the issues after a `#` that starts one. The
 //! shell reports the text of the field before its caret; the core lists what completes the word at
 //! its end, the closest first, as `fuzzy` ranks it, and what each row inserts in place of the word,
 //! its trigger with it. The functions of the window are the window's (`core.Window`), which names
@@ -20,6 +21,7 @@ const M = core.M;
 const must = uim.must;
 const fuzzy = @import("fuzzy.zig");
 const texts = @import("texts.zig");
+const links = @import("links.zig");
 const Window = core.Window;
 
 /// What the shell reported last of a field that completes a word, and the form of the view it is
@@ -45,10 +47,14 @@ const triggers = [_]struct { []const u8, t.CompletionKind }{
 fn takes(form: M.Form, kind: t.CompletionKind) bool {
     return switch (kind) {
         .issue, .commit => true,
-        .file => form == .CommitMessageForm,
+        .file, .keyword => form == .CommitMessageForm,
         .person => form != .CommitMessageForm,
     };
 }
+
+/// The closing words the commit form completes after `#`, as Tower's help lists them: only a
+/// commit closes an issue (`links.closedIssues`).
+const closing = [_][]const u8{ "Resolves", "Closes", "Fixes" };
 
 /// What the fields of `form` say of the prefixes they complete: the triggers they take, in their
 /// order.
@@ -60,7 +66,7 @@ pub fn help(comptime form: M.Form) t.CompletionHelp {
             prefixes = prefixes ++ .{trigger[0]};
             kinds = kinds ++ .{trigger[1]};
         };
-        break :said texts.completionHelp(prefixes, kinds);
+        break :said texts.completionHelp(prefixes, kinds, takes(form, .keyword));
     };
 }
 
@@ -105,10 +111,16 @@ pub fn completion(a: Allocator, app: *const Window, comptime form: M.Form) ?t.Co
     const word = wordAt(at.beforeCaret) orelse return null;
     if (!takes(form, word.kind)) return null;
     const items = switch (word.kind) {
-        .issue => issues(a, app, word.typed),
+        .issue => if (takes(form, .keyword)) closingFirst(
+            a,
+            at.beforeCaret[0 .. at.beforeCaret.len - word.whole.len],
+            word.typed,
+            issues(a, app, word.typed),
+        ) else issues(a, app, word.typed),
         .commit => commits(a, app, word.typed),
         .file => files(a, app, word.typed),
         .person => people(a, app, word.typed),
+        .keyword => unreachable,
     };
     if (items.len == 0) return null;
     return .{ .completionField = at.completionField, .word = word.whole, .items = items };
@@ -165,6 +177,30 @@ fn issues(a: Allocator, app: *const Window, typed: []const u8) []const t.Complet
     return closest(a, ranked.items);
 }
 
+/// The closing words that start with what is typed after a `#`, two letters or more whatever their
+/// case, as GitDesk takes Tower's "Closes #", before `found`, the issues, `most` rows at most;
+/// `found` alone after a closing word, `preceding`. A row inserts the word and a `#`, no space
+/// after, so the issues list at once; the `#` asked for, a summary that starts "Fix the build" lists
+/// no word.
+fn closingFirst(
+    a: Allocator,
+    preceding: []const u8,
+    typed: []const u8,
+    found: []const t.CompletionItem,
+) []const t.CompletionItem {
+    if (typed.len < 2 or links.endsWithClosingWord(preceding)) return found;
+    var out: std.ArrayList(t.CompletionItem) = .empty;
+    for (closing) |word| if (std.ascii.startsWithIgnoreCase(word, typed)) must(out.append(a, .{
+        .kind = .keyword,
+        .insert = must(a.print("{s} #", .{word})),
+        .detail = texts.closing_detail,
+        .spaced = false,
+    }));
+    if (out.items.len == 0) return found;
+    must(out.appendSlice(a, found));
+    return out.items[0..@min(out.items.len, most)];
+}
+
 /// The commits of the current branch the status read, newest first, by what is typed: the start of
 /// the sha, else the summary as `fuzzy` ranks it. Each inserts its short sha.
 fn commits(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
@@ -216,7 +252,7 @@ const Person = struct {
 /// orders those by login. Each inserts what git-native-issuez mentions them by, their login on the
 /// default mirror's forge after a `@` (`@ada`), else, as the mirror writes a person who has none
 /// there, their name, else their e-mail address: a `@` and a word of GitDesk's making would mention
-/// another on the forge.
+/// another on the forge. Its detail is what the insert doesn't say.
 fn people(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
     var by_email: std.StringArrayHashMapUnmanaged(Person) = .empty;
     const read = app.issues.get();
@@ -239,7 +275,11 @@ fn people(a: Allocator, app: *const Window, typed: []const u8) []const t.Complet
             if (login) |l| fuzzy.score(l, typed) else null,
         ) orelse continue;
         const insert = if (login) |l| must(a.print("@{s}", .{l})) else person.sortKey();
-        const detail = if (person.name.len != 0)
+        // What the insert doesn't say: after a login the name and the e-mail, after the name the
+        // e-mail, after the e-mail nothing.
+        const detail = if (login == null)
+            (if (person.name.len != 0) person.email else "")
+        else if (person.name.len != 0)
             must(a.print("{s} <{s}>", .{ person.name, person.email }))
         else
             person.email;
@@ -263,7 +303,10 @@ test "the commit form names every prefix but a person's, an issue's text every o
     try std.testing.expectEqual(3, commit.legend.len);
     try expectEqualStrings("\\", commit.legend[2].prefix);
     try expectEqualStrings("file", commit.legend[2].word);
-    try expectEqualStrings("Type # to complete an issue, c: a commit or \\ a changed file", commit.sentence);
+    try expectEqualStrings(
+        "Type # to complete an issue, #cl, #fi or #re a closing word, c: a commit or \\ a changed file",
+        commit.sentence,
+    );
     for ([_]t.CompletionHelp{ help(.IssueForm), help(.NewIssueDialog) }) |issue| {
         try std.testing.expectEqual(3, issue.legend.len);
         try expectEqualStrings("#", issue.legend[0].prefix);

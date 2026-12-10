@@ -358,8 +358,8 @@ pub const ChangesModel = struct {
     completionHelp: CompletionHelp,
 };
 
-/// What a row of a completion list stands for.
-pub const CompletionKind = enum { issue, commit, file, person };
+/// What a row of a completion list stands for: `keyword` a closing word before an issue, "Closes #".
+pub const CompletionKind = enum { issue, commit, file, person, keyword };
 
 /// What the fields of a view that complete a word say of the prefixes they take, each prefix of
 /// the field's and no other: a legend the shell shows by the fields, and a sentence, its tooltip
@@ -398,11 +398,17 @@ pub const CompletionItem = struct {
     kind: CompletionKind,
     /// What the row inserts in place of the word: an issue as a commit's message links it ("#40",
     /// "gh#40", "#2c41cac"), a commit's short sha, a file's path, a person's login on the default
-    /// mirror's forge ("@ada"), else their name.
+    /// mirror's forge ("@ada"), else their name, else their e-mail address, a closing word and its
+    /// `#` ("Closes #").
     insert: []const u8,
-    /// What the row says after it: an issue's title, a commit's summary, a person's name and
-    /// e-mail address ("Ada Lovelace <ada@example.com>"); empty for a file.
+    /// What the row says after it: an issue's title, a commit's summary, what a closing word does;
+    /// of a person what the insert doesn't say, their name and e-mail address after a login ("Ada
+    /// Lovelace <ada@example.com>"), their e-mail address after their name; empty for a file and
+    /// a person inserted by their e-mail address.
     detail: []const u8,
+    /// Whether a space follows what the row inserts: none after a closing word, so that the list of
+    /// the issues opens at once after its `#`.
+    spaced: bool = true,
 };
 
 pub const CommitList = struct {

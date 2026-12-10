@@ -108,6 +108,51 @@ test "a `#` where a word starts lists the issues, which what is typed after it n
     try expectEqual(0, j.unresolved());
 }
 
+test "a `#` and two letters of a closing word list it first, which the issues follow once inserted" {
+    const j = try Journey.start(.{ .issues = issues });
+    defer j.destroy();
+    // A summary that starts with a closing word, or with its first letters, lists nothing.
+    for ([_][]const u8{ "Fi", "Fix", "Fix the build", "Clo", "Res", "Closes" }) |text| {
+        typeSummary(j, text);
+        try expectEqual(null, try listed(j));
+    }
+    // Two letters after `#`, whatever their case, list the closing word they start, then the issues.
+    typeSummary(j, "Count #cl");
+    const word = (try listed(j)).?;
+    try expectEqualStrings("#cl", word.word);
+    try expectEqual(t.CompletionKind.keyword, word.items[0].kind);
+    try expectEqualStrings("Closes #", word.items[0].insert);
+    try expectEqualStrings("closes the issue once committed", word.items[0].detail);
+    try expect(!word.items[0].spaced);
+    try expect(word.items[1..].len != 0);
+    for (word.items[1..]) |item| try expectEqual(t.CompletionKind.issue, item.kind);
+    typeSummary(j, "Count #FI");
+    try expectEqualStrings("Fixes #", (try listed(j)).?.items[0].insert);
+    typeSummary(j, "Count #res");
+    try expectEqualStrings("Resolves #", (try listed(j)).?.items[0].insert);
+    // One letter, a number and a word no closing word starts list the issues alone, spaced.
+    for ([_][]const u8{ "Count #c", "Count #4", "Count #words" }) |text| {
+        typeSummary(j, text);
+        for ((try listed(j)).?.items) |item| {
+            try expectEqual(t.CompletionKind.issue, item.kind);
+            try expect(item.spaced);
+        }
+    }
+    // The row inserted: the issues after its `#`, and no closing word again.
+    typeSummary(j, "Count Closes #");
+    try expectEqual(3, (try listed(j)).?.items.len);
+    typeSummary(j, "Count fixes: #wo");
+    for ((try listed(j)).?.items) |item| try expectEqual(t.CompletionKind.issue, item.kind);
+    // In the description, on a line of its own, and then the issue.
+    typeDescription(j, "Over b2\n#re", "Over b2\n#re");
+    const described = (try listed(j)).?;
+    try expectEqual(t.CompletionField.description, described.completionField);
+    try expectEqualStrings("Resolves #", described.items[0].insert);
+    typeDescription(j, "Over b2\nResolves #4", "Over b2\nResolves #4");
+    try expectEqualStrings("#40", (try listed(j)).?.items[0].insert);
+    try expectEqual(0, j.unresolved());
+}
+
 test "`c:` lists the commits of the branch, `\\` the changed files, in the description too" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -182,6 +227,9 @@ test "an issue's comment completes an issue after `#` and a commit after `c:`, a
     try expectEqual(t.CompletionKind.commit, commits.items[0].kind);
     try expectEqualStrings("b2", commits.items[0].insert);
     try expectEqualStrings("Add app.js", commits.items[0].detail);
+    // No closing word: only a commit closes an issue.
+    typeInDetail(j, .comment, "See #res", "See #res");
+    for ((try listedInDetail(j)).?.items) |item| try expectEqual(t.CompletionKind.issue, item.kind);
     // A changed file: an issue's text is not about the working copy.
     typeInDetail(j, .comment, "See \\no", "See \\no");
     try expectEqual(null, try listedInDetail(j));
@@ -252,7 +300,9 @@ test "the description of New Issue completes an issue and a commit, and no file"
     const commits = (try listedInSheet(j)).?;
     try expectEqual(t.CompletionKind.commit, commits.items[0].kind);
     try expectEqualStrings("b2", commits.items[0].insert);
-    // No file.
+    // No closing word, and no file.
+    typeInSheet(j, "See #res");
+    for ((try listedInSheet(j)).?.items) |item| try expectEqual(t.CompletionKind.issue, item.kind);
     typeInSheet(j, "See \\no");
     try expectEqual(null, try listedInSheet(j));
     // Closed, it stays closed until the next report.
@@ -285,11 +335,13 @@ const authored: []const t.CommitInfo = &.{
 fn expectEveryone(completion: t.Completion) !void {
     try expectEqualStrings("@", completion.word);
     const inserts = [_][]const u8{ "Ada Lovelace", "bob@example.com", "@grace", "Linus Torvalds" };
+    // What the insert doesn't say: the e-mail after a name, nothing after an e-mail, the name and the
+    // e-mail after a login.
     const details = [_][]const u8{
-        "Ada Lovelace <ada@example.com>",
-        "bob@example.com",
+        "ada@example.com",
+        "",
         "Grace Hopper <grace@users.noreply.github.com>",
-        "Linus Torvalds <linus@example.com>",
+        "linus@example.com",
     };
     try expectEqual(inserts.len, completion.items.len);
     for (completion.items, inserts, details) |item, insert, detail| {

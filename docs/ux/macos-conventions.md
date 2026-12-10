@@ -722,7 +722,10 @@ GitDesk: the commit form's summary and description complete an issue after `#`, 
 GitHub Desktop and Tower take them (docs/decisions.md). An issue's text, New Issue's description,
 the description edited in an issue's detail and its comment field, completes an issue and a
 commit the same way, and a person after `@`, and no changed file, as it is not about the working
-copy. The core reports what to list as people
+copy. In the commit form, a `#` and two letters or more of a closing word list the word first,
+`Closes #`, `Fixes #` or `Resolves #`, before the issues; a word typed without the `#` lists
+nothing, so a summary that starts "Fix the build" keeps Return and Tab. The core reports what to
+list as people
 type: AppKit's completion list can't show the second column a row needs, an issue's title or a
 commit's summary, so the list is GitDesk's own, as Xcode's is: a borderless panel of the
 system's menu material under the caret's line, its leading edge at the start of the word being
@@ -730,13 +733,15 @@ completed, a child window of the form's window that never becomes key, so the fi
 focus. It is 360 points wide, and as tall as its rows up to eight, after which it scrolls; it
 moves above the line where the screen has no room below. A row shows the symbol of its kind
 (`number` for an issue, `smallcircle.filled.circle` for a commit, `doc` for a file, `person` for
-a person), what is inserted in monospaced text and, after it, the title or summary, or a person's
-name and e-mail address, in secondary text, cut at its
+a person, `checkmark.circle` for a closing word, the mark of a closed issue in the detail and
+the issue picker), what is inserted in monospaced text and, after it, the title or summary, what
+a closing word does, or what a person's insert doesn't say of them, in secondary text, cut at its
 end. The first row is selected, drawn in the accent colour as a list of the window with the focus
 draws its selection, though the panel is never key, its corners rounded inside the panel's as a
 menu's item under the pointer; ↓ and ↑ move the selection from the field, Return and Tab insert
 the row selected, a click inserts the row clicked, and the text typed since the trigger, the
-trigger with it, is replaced by what the row inserts and a space. Escape, a click elsewhere, the
+trigger with it, is replaced by what the row inserts and a space, none after a closing word's
+`#`, so the issues list at once. Escape, a click elsewhere, the
 field losing the focus and a caret moved without typing close the list; it closes by itself while
 nothing matches. Return, Tab and Escape act on the field as ever while no list shows: Escape in
 New Issue's description closes the list first, and the sheet once none shows, and in the
@@ -757,7 +762,9 @@ from the end, each whole, never a key cut. It stands in the row under the field,
 controls leave: in the commit form after Templates, at the trailing end, under the summary and
 the description it is of; by the description edited and the comment field at the leading end,
 before their buttons; in New Issue under the description, as a form's field has its hint. The
-core's sentence, "Type # to complete an issue, c: a commit or \ a changed file", is the line's
+core's sentence, "Type # to complete an issue, #cl, #fi or #re a closing word, c: a commit or \ a
+changed file" in the commit form, which alone names the closing words as the legend has no room
+for them, is the line's
 tooltip, its label for VoiceOver, which reads the line as one element, and the help VoiceOver
 reads of each field.
 

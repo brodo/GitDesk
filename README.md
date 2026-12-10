@@ -188,7 +188,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   back ([ADR 0292](docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The summary
   and the description complete a word as it is typed, in a list under the caret that the core
   ranks: the issues after `#`, as GitHub Desktop does, the commits of the branch after `c:` and
-  the changed files after `\`, as Tower does, and a line by the fields names those prefixes. It
+  the changed files after `\`, as Tower does, and a line by the fields names those prefixes;
+  after `#` and two letters of one, the closing words Tower completes, `Closes #`, `Fixes #` and
+  `Resolves #`, come before the issues, and the issues follow once one is inserted. It
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was: the time the shell started the core at, which `minute` posts anew
   each minute; and a new repository's license names this year, of that time in the shell's

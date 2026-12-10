@@ -314,7 +314,7 @@ pub fn closedIssues(a: Allocator, text: []const u8, context: Context) []const t.
 
 /// Whether `text` ends with a closing word that starts a word, a `:` after it or not, and one
 /// space or tab or more.
-fn endsWithClosingWord(text: []const u8) bool {
+pub fn endsWithClosingWord(text: []const u8) bool {
     var end = text.len;
     while (end > 0 and (text[end - 1] == ' ' or text[end - 1] == '\t')) end -= 1;
     if (end == text.len) return false;

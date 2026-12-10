@@ -83,7 +83,7 @@ final class CompletingFields {
     func show(_ completion: gd_Completion?) {
         guard let completion, let editor = editor(of: completion.completionField) else { return list.close() }
         let rows = GitDesk.list(completion.items, completion.items_len).map {
-            CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail))
+            CompletionList.Row(kind: $0.kind, insert: text($0.insert), detail: text($0.detail), spaced: $0.spaced != 0)
         }
         list.show(Array(rows), word: text(completion.word), in: editor)
     }
@@ -111,11 +111,13 @@ final class CompletingFields {
 /// clicked, and Escape closes it, as Xcode's completion list does.
 @MainActor
 final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    /// A row: the symbol of its kind, what it inserts and its title or summary.
+    /// A row: the symbol of its kind, what it inserts and its title or summary, and whether a space
+    /// follows what it inserts.
     struct Row: Equatable {
         let kind: gd_CompletionKind
         let insert: String
         let detail: String
+        let spaced: Bool
     }
 
     private let panel: Panel
@@ -268,14 +270,14 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         insert(table.clickedRow)
     }
 
-    /// The word, its trigger with it, replaced by what the row inserts and a space, as GitHub
-    /// Desktop inserts one: an edit of the field as typing is, which the field sends.
+    /// The word, its trigger with it, replaced by what the row inserts and a space where the core
+    /// says, as GitHub Desktop inserts one: an edit of the field as typing is, which the field sends.
     private func insert(_ row: Int) {
         guard rows.indices.contains(row), let editor else { return }
         let caret = editor.selectedRange().location
         let length = min((word as NSString).length, caret)
         let range = NSRange(location: caret - length, length: length)
-        let text = rows[row].insert + " "
+        let text = rows[row].insert + (rows[row].spaced ? " " : "")
         close()
         if editor.shouldChangeText(in: range, replacementString: text) {
             editor.replaceCharacters(in: range, with: text)
@@ -293,6 +295,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         case GD_CompletionKind_issue: "number"
         case GD_CompletionKind_commit: "smallcircle.filled.circle"
         case GD_CompletionKind_person: "person"
+        case GD_CompletionKind_keyword: "checkmark.circle"
         default: "doc"
         }
         let image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())

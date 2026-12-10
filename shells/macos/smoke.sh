@@ -175,8 +175,9 @@
 #                        Autosquash folding them in
 #   completion           the list under the commit form's caret of the issues after `#`, the
 #                        changed files after `\` and the commits after `c:`, closed and inserted by
-#                        the keys, and the line that names those prefixes
-#   issue-completion     the list under the caret of an issue's comment, its description edited
+#                        the keys, and the line that names those prefixes; a closing word after `#`,
+#                        then the issue, which the commit closes
+#   issue-completion    the list under the caret of an issue's comment, its description edited
 #                        and New Issue's description, of the issues after `#` and the commits after
 #                        `c:`, and of a person after `@`, by name or by the login a `[person]` of
 #                        `.gitissuez` gives, and of no changed file after `\`, and the line by
@@ -4627,8 +4628,8 @@ is commit.completionHelp.word:1 commit
 is commit.completionHelp.key:2 \\
 is commit.completionHelp.word:2 file
 gone commit.completionHelp.key:3
-help commit.completionHelp Type # to complete an issue, c: a commit or \\ a changed file
-label commit.completionHelp Type # to complete an issue, c: a commit or \\ a changed file
+help commit.completionHelp Type # to complete an issue, #cl, #fi or #re a closing word, c: a commit or \\ a
+label commit.completionHelp Type # to complete an issue, #cl, #fi or #re a closing word, c: a commit or \\ a
 $(light_and_dark $out/14q-completion-help $out/14q-completion-help-dark)
 click commit.summary
 type commit.summary Count #spell
@@ -4664,6 +4665,31 @@ session
 test "$(git log -1 --format=%s)" = "Count in new.txt"
 test "$(git log -1 --format=%b | sed '/^$/d')" = "Over $older #$short"
 test "$(git show --format= --name-only HEAD)" = "new.txt"
+# A `#` and two letters of a closing word list the word first, its symbol a closed issue's, which
+# Return inserts with its `#` and no space; the issues list at once, and Return inserts the issue.
+# The commit closes the issue, with it as its Fixed-By.
+echo eleven > eleven.txt
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click commit.summary
+type commit.summary Count #cl
+rows completion.list 1
+snapshot $out/14u-completion-keyword
+key return
+is commit.summary Count Closes #
+rows completion.list 1
+snapshot $out/14v-completion-keyword-issues
+key return
+gone completion.list
+expect commit.summary Count Closes #$short
+click commit.submit
+rows changes.files 0
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%s | sed 's/ *$//')" = "Count Closes #$short"
+git issue show "$issue" | grep -q "^Issue $short \[closed\]"
+git issue show "$issue" | grep -q "^Fixed-By: $(git rev-parse HEAD)$"
 }
 
 # ---- a word completed in an issue's text ----
@@ -4674,7 +4700,8 @@ issue="$(git issue create -l todo -m "Every number in words." "Spell every numbe
 short="$(printf %.7s "$issue")"
 # Ada, the author of everything, has a login on the mirror's forge by a `[person]`; Bob, the author
 # of the last commit, has none.
-printf '[mirror "github"]\n    url = github:ada/engine\n[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' > .gitissuez
+printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
+printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
 git add .gitissuez
 git commit -q --author "Bob Builder <bob@example.com>" -m "Add the mirror"
 older="$(git rev-parse --short=7 HEAD~1)"
