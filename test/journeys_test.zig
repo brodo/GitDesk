@@ -4,6 +4,7 @@ test {
     _ = @import("journey_start.zig");
     _ = @import("journey_changes.zig");
     _ = @import("journey_completion.zig");
+    _ = @import("journey_references.zig");
     _ = @import("journey_templates.zig");
     _ = @import("journey_groups.zig");
     _ = @import("journey_custom_tools.zig");

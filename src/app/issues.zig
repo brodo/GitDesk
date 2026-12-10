@@ -12,6 +12,7 @@ const texts = @import("texts.zig");
 const forms = @import("forms.zig");
 const fuzzy = @import("fuzzy.zig");
 const links = @import("links.zig");
+const references = @import("references.zig");
 const markdown = @import("gitdesk_markdown");
 const Held = @import("held.zig").Held;
 const M = core.M;
@@ -182,7 +183,8 @@ fn relatedCommits(a: Allocator, app: *const Window, issue: t.Issue) []const t.Is
     return items.items;
 }
 
-/// `prepare` of `Op.ShowCommit`: the commit is one the detail of the issue lists, or the blame of
+/// `prepare` of `Op.ShowCommit`: the commit is one the detail of the issue lists or its text refers
+/// to, or the blame of
 /// the file the area Files shows names; the history is searched by its sha where the commits
 /// loaded of HEAD's history don't hold it, from the newest of them.
 pub fn commitShown(
@@ -198,7 +200,8 @@ pub fn commitShown(
             const listed = for (relatedCommits(a, app, issue)) |item| {
                 if (eql(item.sha, sha)) break true;
             } else false;
-            if (!listed) return invalid(op, "the issue lists no such commit");
+            if (!listed and !textRefersTo(a, app, issue, .commit, sha))
+                return invalid(op, "the issue lists no such commit");
         },
         .@"files.blame.select" => if (!app.blameNames(sha)) return invalid(op, "the blame names no such commit"),
     }
@@ -213,6 +216,35 @@ pub fn commitShown(
         .page = page,
         .diff = app.diffRequest(.{ .plain = .{ .commits = .{ .shas = &.{sha} } } }),
     }) };
+}
+
+/// What the window knows that the references of an issue's text name (`references.zig`): the
+/// issues and logins read, the commits of the history loaded, those the status read and those
+/// related to the issue selected, HEAD's tree as the area Files read it last and the changes of the
+/// status. Allocated in `a`.
+fn referencesKnown(a: Allocator, app: *const Window) references.Known {
+    const read = app.issues.get();
+    var commits: std.ArrayList([]const t.CommitInfo) = .empty;
+    must(commits.append(a, app.loadedCommits()));
+    must(commits.append(a, app.st().commits));
+    if (app.issues_area.commits.get()) |related| must(commits.append(a, related.read.commits));
+    return .{
+        .issues = if (read) |all| all.issues else &.{},
+        .logins = if (read) |all| all.logins else &.{},
+        .commits = commits.items,
+        .tree = app.headTree(),
+        .changes = app.st().changes,
+    };
+}
+
+/// Whether a text of `issue` as it is read, its description or a comment, refers to `to` as `kind`
+/// says (`references.zig`), in `a`.
+fn textRefersTo(a: Allocator, app: *const Window, issue: t.Issue, kind: t.ReferenceKind, to: []const u8) bool {
+    const known = referencesKnown(a, app);
+    if (references.refersTo(a, must(markdown.read(a, issue.description)), known, kind, to)) return true;
+    for (issue.comments) |comment|
+        if (references.refersTo(a, must(markdown.read(a, comment.text)), known, kind, to)) return true;
+    return false;
 }
 
 /// The commit an action of `Op.ShowCommit` names.
@@ -1214,12 +1246,13 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
     };
     var blocked_by: std.ArrayList(t.IssueLink) = .empty;
     for (issue.blockedBy) |id| if (index.get(id)) |place| must(blocked_by.append(a, linkOf(read.issues[place])));
+    const known = referencesKnown(a, app);
     const comments = must(a.alloc(t.IssueCommentItem, issue.comments.len));
     for (comments, issue.comments) |*item, comment| item.* = .{
         .author = comment.author.name,
         .date = texts.when(a, comment.author, app.shared.now),
         .text = comment.text,
-        .document = must(markdown.read(a, comment.text)),
+        .document = references.named(a, must(markdown.read(a, comment.text)), known),
     };
     const milestone: ?[]const u8 = if (issue.milestone) |id| for (read.milestones) |m| {
         if (eql(m.id, id)) break m.name;
@@ -1239,7 +1272,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .blockedBy = blocked_by.items,
         .blocks = blocks.items,
         .description = issue.description,
-        .document = must(markdown.read(a, issue.description)),
+        .document = references.named(a, must(markdown.read(a, issue.description)), known),
         .comments = comments,
         .commits = relatedCommits(a, app, issue),
         .editingTitle = app.issues_area.editing.contains(.title),

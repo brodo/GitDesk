@@ -9,6 +9,7 @@ const uim = @import("uim");
 const core = @import("../app.zig");
 const texts = @import("texts.zig");
 const outside = @import("outside.zig");
+const references = @import("references.zig");
 const Held = @import("held.zig").Held;
 const M = core.M;
 const t = core.t;
@@ -67,9 +68,16 @@ fn ofShown(app: *const Window, rev: []const u8) bool {
 
 /// `prepare` of `Op.ShowFiles`: the tree of the commit a commit's menu names, of HEAD again for
 /// `files.end` and a request from outside GitDesk, else of the commit the area shows; with the
-/// file the request names, else the file selected where the tree read holds it.
+/// file the request names, else the file selected where the tree read holds it. A path an issue's
+/// text refers to shows HEAD's tree with that file selected, one the window doesn't know as a file
+/// of HEAD the tree alone (`references.knowsPath`).
 pub fn showRequest(a: Allocator, app: *const Window, call: Rt.Call(.@"Op.ShowFiles")) t.FilesShown {
     if (arriving(app)) |found| return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = found.file });
+    if (call.action == .@"issue.path.show") {
+        const path = call.action.@"issue.path.show".path;
+        const known = references.knowsPath(.{ .tree = headTree(app), .changes = app.st().changes }, path);
+        return uim.typed.clone(a, t.FilesShown{ .rev = head, .path = if (known) path else null });
+    }
     const rev = switch (call.action) {
         .@"commit.viewFiles" => call.params.sha orelse app.filesRev(),
         .@"files.end" => head,
@@ -205,6 +213,12 @@ pub fn fileAgain(a: Allocator, app: *const Window) ?t.FileAt {
     const commit = (app.files.tree.get() orelse return null).commit orelse return null;
     if (!treeHolds(app, path)) return null;
     return .{ .rev = must(a.dupe(u8, commit)), .path = must(a.dupe(u8, path)) };
+}
+
+/// The files of HEAD's tree as the area read it last; none where it read none, or another commit's.
+pub fn headTree(app: *const Window) []const t.TreeEntry {
+    if (app.files.at.get() != null) return &.{};
+    return (app.files.tree.get() orelse return &.{}).entries;
 }
 
 /// Whether the tree read holds a file at `path`.

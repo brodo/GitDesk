@@ -551,7 +551,7 @@ pub const views: []const uim.def.View = &.{
         .form = .IssueForm,
         .view_model = t.IssuesModel,
         .actions = &.{
-            // A row, or an issue the detail names.
+            // A row, or an issue the detail names or its text refers to.
             .{ .name = .@"issue.select", .do = .to(.@"Op.SelectIssue"), .payload = t.IssueChoice },
             .{ .name = .@"issues.search", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueSearch },
             .{ .name = .@"issues.state", .do = .to(.@"Op.FilterIssues"), .payload = t.IssueStateChoice },
@@ -586,10 +586,15 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.completion.close", .do = .to(.@"Op.Complete") },
             .{ .name = .@"issue.close", .do = .to(.@"Op.CloseIssue"), .when = .canCloseIssue },
             .{ .name = .@"issue.reopen", .do = .to(.@"Op.ReopenIssue"), .when = .canReopenIssue },
-            // A commit the detail lists as related to the issue: the history shows it selected.
+            // A commit the detail lists as related to the issue, or its text refers to: the history
+            // shows it selected.
             .{ .name = .@"issue.commit.select", .do = .to(.@"Op.ShowCommit"), .payload = t.Commit },
-            // A person the issue names: the history of HEAD shows their commits.
+            // A person the issue names, or its text refers to: the history of HEAD shows their
+            // commits.
             .{ .name = .@"history.author", .do = .to(.@"Op.ShowAuthorHistory"), .payload = t.AuthorChoice },
+            // A file the text refers to: the area Files shows HEAD's tree with it selected
+            // (src/app/references.zig).
+            .{ .name = .@"issue.path.show", .do = .to(.@"Op.ShowFiles"), .payload = t.Path },
             // A link of the description or of a comment as read: its address opens in the browser.
             .{ .name = .@"issue.link.open", .do = .to(.@"Op.OpenLink"), .payload = t.IssueLinkChoice },
         },

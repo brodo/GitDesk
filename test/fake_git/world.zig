@@ -1250,6 +1250,8 @@ pub const World = struct {
         if (place == .form and (place.form == .IssueForm or place.form == .NewIssueDialog)) {
             if (eql(field, "text")) return .{ .bytes = &document_texts };
             if (eql(field, "link") or eql(field, "language")) return .{ .bytes = &.{ "", "", "https://example.com" } };
+            // A shell reports no reference: the read view alone names them (src/app/references.zig).
+            if (eql(field, "refersTo")) return .{ .bytes = &.{""} };
             if (eql(field, "listDepth") or eql(field, "quoteDepth")) return .{ .int = &.{ 0, 0, 1, 2 } };
             if (eql(field, "level") or eql(field, "number") or eql(field, "readFrom"))
                 return .{ .int = &.{ 0, 1, 2, 7 } };

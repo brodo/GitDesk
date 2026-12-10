@@ -507,6 +507,7 @@ pub const Window = struct {
     pub const takeFileContent = area_files.takeFileContent;
     pub const takeBlame = area_files.takeBlame;
     pub const treeHolds = area_files.treeHolds;
+    pub const headTree = area_files.headTree;
     pub const treeAgain = area_files.treeAgain;
     pub const treeFileAgain = area_files.fileAgain;
     pub const selectedTreeFile = area_files.selectedTreeFile;
@@ -1587,6 +1588,7 @@ test {
     _ = commit_history;
     _ = fixups;
     _ = completions;
+    _ = @import("app/references.zig");
     _ = line_picks;
     _ = windows;
     _ = steps;

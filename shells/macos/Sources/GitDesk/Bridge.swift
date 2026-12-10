@@ -573,7 +573,8 @@ extension Core {
                 let runs = UnsafeMutableBufferPointer<gd_Run>.allocate(capacity: max(block.runs.count, 1))
                 _ = runs.initialize(from: block.runs.map {
                     gd_Run(text: text($0.text), bold: $0.bold ? 1 : 0, italic: $0.italic ? 1 : 0,
-                           strike: $0.strike ? 1 : 0, code: $0.code ? 1 : 0, link: text($0.link))
+                           strike: $0.strike ? 1 : 0, code: $0.code ? 1 : 0, link: text($0.link),
+                           reference: GD_ReferenceKind_none, refersTo: text(""))
                 })
                 return runs
             }

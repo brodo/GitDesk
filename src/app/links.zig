@@ -76,6 +76,18 @@ pub fn parts(a: Allocator, text: []const u8, context: Context) []const Part {
 /// A link found at a place of a text, and where the text after it starts.
 const Found = struct { part: Part, end: usize };
 
+/// An issue a text names, and where the text after its name starts.
+pub const NamedIssue = struct { issue: t.Issue, end: usize };
+
+/// The issue of `issues` that the word at `at` of `text` names, as `parts` finds one of the area
+/// Issues, `before` the character before it: by its number on the default mirror's forge (`#40`),
+/// by its id on a forge (`gh#40`) or by its id (`#2c41cac`); null where it names none, or several.
+pub fn issueAt(text: []const u8, at: usize, before: ?u8, issues: []const t.Issue) ?NamedIssue {
+    const found = defaultIssue(text, at, before, issues) orelse forgeIssue(text, at, before, issues) orelse
+        localIssue(text, at, before, issues) orelse return null;
+    return .{ .issue = found.part.link.?.issue, .end = found.end };
+}
+
 /// Where the word that starts at `at` ends: at the next space or line break after it, else at the
 /// end of the text.
 fn endOfWord(text: []const u8, at: usize) usize {
@@ -149,7 +161,7 @@ fn issueNumber(a: Allocator, url: []const u8, page: []const u8) ?[]const u8 {
 
 /// Whether a word starts after `before`, the character before: none, or one that is no letter, no
 /// digit, no `-` and no `#`.
-fn startsWord(before: ?u8) bool {
+pub fn startsWord(before: ?u8) bool {
     const c = before orelse return true;
     return !std.ascii.isAlphanumeric(c) and c != '-' and c != '#';
 }

@@ -436,6 +436,7 @@ pub const BlockKind = documents.BlockKind;
 pub const ListMarker = documents.ListMarker;
 pub const ColumnAlign = documents.ColumnAlign;
 pub const Run = documents.Run;
+pub const ReferenceKind = documents.ReferenceKind;
 
 pub const FilesRequest = files.FilesRequest;
 pub const FilesShown = files.FilesShown;

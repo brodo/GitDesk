@@ -71,4 +71,16 @@ pub const Run = struct {
     code: bool = false,
     /// The address the text links to; empty for none.
     link: []const u8 = "",
+    /// What the text refers to, in the document of an issue's text a model gives to be read: an
+    /// issue, a person, a path or a commit the core knows, which a click goes to. `none` in a
+    /// document read to be edited, written or reported by a shell.
+    reference: ReferenceKind = .none,
+    /// What a click on the reference sends: the issue's id, the person's e-mail address, the path
+    /// of the file, the commit's sha; empty for none.
+    refersTo: []const u8 = "",
 };
+
+/// What a run of an issue's text refers to: an issue by `#40`, `gh#40` or its id, a person by
+/// `@login`, a file of the repository by its path as code, a commit by its sha, as completion
+/// inserts each (src/app/references.zig).
+pub const ReferenceKind = enum { none, issue, person, path, commit };

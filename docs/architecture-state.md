@@ -416,7 +416,19 @@ The library's rule, applied to GitDesk:
     (`IssuesArea.description_read`), which a save writes against, the count of its edits the
     person read (`IssuesArea.description_edits`), which a save expects, and whether a save failed
     as another edited it since; a document with nothing edited is read again then from the text
-    as it is now. The comment typed is the form's
+    as it is now. The documents of the detail's description and comments as they are read name
+    what their runs refer to (`Run.reference`, `Run.refersTo`, `src/app/references.zig`), against
+    what the window read, with no call of git: an issue of the issues read (`#40`, `gh#40`, its
+    id), a person by a login of `Issues.logins` (`@grace`), by their e-mail address, a commit by 7
+    to 40 characters of its sha that start one commit alone of the history loaded, the status's
+    commits and those related to the issue selected, and a path as code whose whole text is a file
+    of HEAD's tree as the area Files read it last, or a change of the status of a file HEAD has.
+    What it knows none of is text. A click sends `issue.select`, `history.author`,
+    `issue.path.show` (`Op.ShowFiles` of HEAD with the file selected) or `issue.commit.select`,
+    whose request checks the text still refers to it. The document the form holds names
+    nothing, and what is written back is the text as read. The two fields of `Run` are beside
+    the document [ADR 0303](adr/0303-an-issues-text-is-a-document-read-from-markdown.md) decided,
+    and nothing else rests on them. The comment typed is the form's
     `comment`, which another issue selected empties, and so is the text typed to find a parent or
     a blocker, `parentSearch` and `blockedBySearch`, of `IssueForm` and of the sheet's form; the
     core matches it against the issues a field can take and orders them (`IssuePicker`, the
