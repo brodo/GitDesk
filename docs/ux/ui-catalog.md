@@ -787,11 +787,26 @@ commits already.
 
 - `CommitSummaryTitle`
   - Kind: heading
+  - Notes: Its parts (`summaryParts`) as `CommitDescription` draws them
 - `CommitDescription`
   - Kind: text in a box of a few lines that scrolls, whole when expanded
   - Notes: The shell measures it collapsed, at the width it draws it, and reports whether it is
     longer than its box where the model says otherwise
   - Actions: `commitDescription.measured`
+- `CommitMessageLink`
+  - Kind: link (AXLink), in the summary and the description
+  - Notes: A part with an address (`MessagePart.link`), in the link color, underlined, the
+    address its tooltip
+  - Actions: `commit.link.open`
+- `CommitMessageReference`
+  - Kind: chip (AXLink), in the summary and the description, drawn as `IssueReference`
+  - Notes: A part that refers to an issue, a person, a file or a commit
+    (`MessagePart.reference`, `refersTo`), in the font of its text, the summary's larger and
+    bolder; its tooltip the part's `help`, the issue's title, the person's address, the commit's
+    summary, else the path. Where the view withholds its kind's action, the chip is dimmed, does
+    nothing, and has the view's reason as its tooltip. Copied as its words; Tab, ⇧Tab and Return
+    as in an issue's text
+  - Actions: `commit.link.issue`, `history.author`, `commit.link.path`, `commit.link.commit`
 - `ExpandCommitDescriptionButton`
   - Kind: disclosure button
   - Notes: Shown while `CommitDetails.toggle` is there: the description is expanded, or longer

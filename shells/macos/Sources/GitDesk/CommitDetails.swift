@@ -8,9 +8,10 @@ import CGitDesk
 /// and under them its signature, where it is signed.
 /// The description is in a box of a few lines that scrolls, with a disclosure button beside it
 /// that shows it whole and collapses it again, while the core offers it
-/// (docs/ux/macos-conventions.md, "Disclosure buttons"). The links the core finds in the summary
-/// and the description are drawn as links, and a click on one sends it
-/// (docs/ux/macos-conventions.md, "A link in text").
+/// (docs/ux/macos-conventions.md, "Disclosure buttons"). The addresses the core finds in the
+/// summary and the description are drawn as links (docs/ux/macos-conventions.md, "A link in
+/// text"), the issues, people, files and commits they refer to as chips ("A reference in a text"),
+/// and a click on one sends it.
 @MainActor
 final class CommitDetailsView {
     let view: NSStackView
@@ -128,8 +129,12 @@ final class CommitDetailsView {
 
     /// The action a click on `part` sends; nil for text.
     private static func action(of part: MessagePart) -> gd_action_id? {
-        if !part.link.isEmpty { return GD_ACTION_commit_link_open }
-        switch part.reference {
+        part.link.isEmpty ? action(of: part.reference) : GD_ACTION_commit_link_open
+    }
+
+    /// The action a click on a reference of `kind` sends; nil for none.
+    private static func action(of kind: gd_ReferenceKind) -> gd_action_id? {
+        switch kind {
         case GD_ReferenceKind_issue: return GD_ACTION_commit_link_issue
         case GD_ReferenceKind_person: return GD_ACTION_history_author
         case GD_ReferenceKind_commit: return GD_ACTION_commit_link_commit
@@ -150,6 +155,12 @@ final class CommitDetailsView {
         summary.show(MessagePart.parts(commit.summaryParts, commit.summaryParts_len))
         let words = optional(commit.has_description, commit.description)
         description.show(MessagePart.parts(commit.descriptionParts, commit.descriptionParts_len))
+        for text in [summary, description.text] {
+            text.offer { kind in
+                guard let action = Self.action(of: kind) else { return (false, nil) }
+                return (shown.can(action), shown.why(action))
+            }
+        }
         descriptionRow.isHidden = words == nil
         let button = optional(commit.has_toggle, commit.toggle)
         expanded = button?.expanded ?? 0 != 0
@@ -270,10 +281,16 @@ final class DescriptionBox: NSScrollView {
     /// box collapsed; nil while the box has no width to measure at.
     func fit(expanded: Bool) -> Bool? {
         let width = contentSize.width
-        guard width > 20, let font = text.base[.font] as? NSFont else { return nil }
-        let whole = ceil(NSAttributedString(string: text.string, attributes: [.font: font])
-            .boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude),
-                          options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+        guard width > 20, let font = text.base[.font] as? NSFont, let shown = text.textStorage else { return nil }
+        // Laid out at that width, each chip as wide as it is drawn.
+        let storage = NSTextStorage(attributedString: shown)
+        let manager = NSLayoutManager()
+        storage.addLayoutManager(manager)
+        let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        manager.addTextContainer(container)
+        manager.ensureLayout(for: container)
+        let whole = ceil(manager.usedRect(for: container).height)
         let collapsed = ceil(NSLayoutManager().defaultLineHeight(for: font) * Self.collapsedLines)
         let tall = expanded ? whole : min(whole, collapsed)
         if height.constant != tall { height.constant = tall }
@@ -302,9 +319,6 @@ struct MessagePart: Equatable {
     let help: String?
     let place: Int
 
-    /// It is drawn as a link and clicked.
-    var linked: Bool { !link.isEmpty || reference != GD_ReferenceKind_none }
-
     static func parts(_ pointer: UnsafePointer<gd_MessagePart>?, _ count: Int) -> [MessagePart] {
         list(pointer, count).enumerated().map { place, part in
             MessagePart(words: text(part.text), link: text(part.link), reference: part.reference,
@@ -313,15 +327,24 @@ struct MessagePart: Equatable {
     }
 }
 
-/// The text of a commit's message, which is read and selected, not edited, with the links the core
-/// found drawn as AppKit draws a link, in the link colour, underlined, the pointer a hand over it,
-/// the link's help its tooltip; a click on a link calls `clicked` with its part.
+/// The text of a commit's message, which is read and selected, not edited. An address the core
+/// found is drawn as AppKit draws a link, in the link colour, underlined, the pointer a hand over
+/// it, the address its tooltip; each issue, person, file and commit it refers to is a chip
+/// (ReferenceChip.swift), offered as the view offers its kind's action, its help its tooltip
+/// (docs/ux/macos-conventions.md, "A reference in a text"). A click on a link or a chip offered
+/// calls `clicked` with its part. Tab and ⇧Tab select the next and the previous link or chip,
+/// Return follows the one selected; each is a link to accessibility, and a copy puts a chip's
+/// words.
 @MainActor
 class MessageText: NSTextView, NSTextViewDelegate {
     /// The font and the colour of the text.
     var base: [NSAttributedString.Key: Any] = [:]
     var clicked: (MessagePart) -> Void = { _ in }
     private var parts: [MessagePart] = []
+    /// The chips of the text, each with its part.
+    private var chips: [(chip: ReferenceChip, part: MessagePart)] = []
+    /// The links and chips of the text to accessibility.
+    private var links: [LinkElement] = []
 
     init() {
         super.init(frame: .zero)
@@ -331,6 +354,9 @@ class MessageText: NSTextView, NSTextViewDelegate {
         textContainerInset = .zero
         textContainer?.lineFragmentPadding = 0
         textContainer?.widthTracksTextView = true
+        // A link's color and underline are its text's own, and a chip draws its own: the text view
+        // adds the pointer alone.
+        linkTextAttributes = [.cursor: NSCursor.pointingHand]
         delegate = self
     }
 
@@ -343,28 +369,85 @@ class MessageText: NSTextView, NSTextViewDelegate {
         fatalError("not used")
     }
 
-    /// Shows `parts`, and says whether they changed.
+    /// Shows `parts`, and says whether they changed. Each chip is withheld until it is offered.
     @discardableResult
     func show(_ parts: [MessagePart]) -> Bool {
         guard parts != self.parts else { return false }
         self.parts = parts
+        chips = []
         let shown = NSMutableAttributedString()
         for part in parts {
+            if part.reference != GD_ReferenceKind_none, part.link.isEmpty {
+                let made = ReferenceChip.made(part.words, part.reference, part.refersTo, told: part.help,
+                                              attributes: base)
+                shown.append(made.text)
+                chips.append((made.chip, part))
+                continue
+            }
             var attributes = base
-            if part.linked {
+            if !part.link.isEmpty {
                 attributes[.link] = NSNumber(value: part.place)
                 attributes[.toolTip] = part.help
+                attributes[.foregroundColor] = NSColor.linkColor
+                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                // Copied, it links to its address (`TableLooks.copied`).
+                attributes[.richLink] = part.link
             }
             shown.append(NSAttributedString(string: part.words, attributes: attributes))
         }
         textStorage?.setAttributedString(shown)
+        links = LinkElement.of(self)
         return true
     }
 
+    /// Each chip offered as `offers` says of its kind: one withheld is drawn dimmed and does
+    /// nothing, its tooltip the view's reason.
+    func offer(_ offers: (gd_ReferenceKind) -> (can: Bool, why: String?)) {
+        guard let storage = textStorage, ReferenceChip.offer(storage, offers) else { return }
+        needsDisplay = true
+        links = LinkElement.of(self)
+    }
+
     func textView(_: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
-        guard let place = (link as? NSNumber)?.intValue, parts.indices.contains(place) else { return true }
-        clicked(parts[place])
+        if let place = (link as? NSNumber)?.intValue, parts.indices.contains(place) { clicked(parts[place]) }
+        if let chip = link as? ReferenceChip, chip.offered, let part = chips.first(where: { $0.chip === chip })?.part {
+            clicked(part)
+        }
         return true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        pressingChip(event) { super.mouseDown(with: event) }
+    }
+
+    func textView(_: NSTextView, doCommandBy selector: Selector) -> Bool {
+        let order = { (_: NSTextView, range: NSRange) in [range.location] }
+        return followLinks(selector, NSTextView.linkStops(of: [self], order: order), order: order)
+    }
+
+    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        [.rtf, .string]
+    }
+
+    /// The text selected, each chip as its words, each address linked.
+    override func writeSelection(to board: NSPasteboard, types _: [NSPasteboard.PasteboardType]) -> Bool {
+        guard let storage = textStorage else { return false }
+        let selected = NSMutableAttributedString()
+        for (place, range) in selectedRanges.map(\.rangeValue).enumerated() {
+            if place > 0 { selected.append(NSAttributedString(string: "\n")) }
+            selected.append(storage.attributedSubstring(from: range))
+        }
+        return TableGrid.write(TableLooks.copied(selected), to: board)
+    }
+
+    /// The text's own, and each link and chip.
+    override func accessibilityChildren() -> [Any]? {
+        (super.accessibilityChildren() ?? []) + links
+    }
+
+    /// The text, each chip its words.
+    override func accessibilityValue() -> String? {
+        textStorage.map(ReferenceChip.spoken)
     }
 }
 

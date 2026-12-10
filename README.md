@@ -531,10 +531,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   diff of a commit, its description in a box that scrolls with a disclosure button that shows a
   long one whole, the links of its summary and description, where GitHub Desktop has them, an
   issue's number and a person of a remote on github.com and an address, which open in the
-  browser, and an issue of `git issue` by its id or its id on a forge (`gh#40`, `#40`), which
-  selects it in the area Issues, and a person by their login (`@grace`), a commit by its sha and
-  a file by its path, each one the window knows, which list the person's commits, select the
-  commit in the History and show the file in the area Files, and the
+  browser, and, each drawn as a chip that a click or the keyboard follows, an issue of `git issue`
+  by its id or its id on a forge (`gh#40`, `#40`), which selects it in the area Issues, and a
+  person by their login (`@grace`), a commit by its sha and a file by its path, each one the
+  window knows, which list the person's commits, select the commit in the History and show the
+  file in the area Files, and the
   menus of a commit, of its files and of its diff's gutter, which is
   offered over the diff of one commit
   ([ADR 0190](docs/adr/index.md#0190)), the stashed

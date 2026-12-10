@@ -72,7 +72,7 @@ Why: [ADR 0045](adr/index.md#0045).
     list or a board, and `RichTextEditor.swift`
     with `RichDocument.swift`, the rich text editor of an issue's text and the mapping of its
     document to an attributed string, `RichTextReader.swift`, the same text read,
-    `ReferenceChip.swift`, a reference of it drawn as a chip,
+    `ReferenceChip.swift`, a reference of it, or of a commit's message, drawn as a chip,
     `RichTable.swift`, a table of it drawn as a grid, and `RichTableEdit.swift`, the grid edited,
     and
     `FilesScreen.swift`, the
@@ -296,8 +296,14 @@ Why: [ADR 0045](adr/index.md#0045).
   chip, through the cells in the order of the text, and Return follows the one selected; each link
   and chip is an AXLink child of its text view (`LinkElement`), labelled by the core's word for
   its kind (`GD_TEXT_reference_*`), its words its value, as the shell builds no words of its own.
-  The editor's document names no reference, so the
-  editor shows the words as text. The editor's `TableHost` makes the cells editable (`RichTableEdit.swift`), each named
+  A commit's message in the history's details (`MessageText`, `CommitDetails.swift`) draws each
+  part that refers (`gd_MessagePart.reference`) as the same chip (`ReferenceChip.made`), in the
+  summary's or the description's font, its tooltip the part's `help` where the core gives one;
+  `MessageText.offer` offers it `commit.link.issue`, `history.author`, `commit.link.path` or
+  `commit.link.commit`, a part with an address stays a link, and the keyboard
+  (`NSTextView.followLinks`), the copy and accessibility take it as the reader does. The editor's
+  document names no reference, so the editor shows the words as text. The editor's `TableHost`
+  makes the cells editable (`RichTableEdit.swift`), each named
   `<text>.table:<n>.cell:<row>.<column>`: `RichText.blocks(of:trailing:)` reads a table's line
   back as its grid's cells, each a `tableCell` block with the block the table was read from, so
   the core writes a table nobody changed as it was read; `normalize` keeps the table's block on its

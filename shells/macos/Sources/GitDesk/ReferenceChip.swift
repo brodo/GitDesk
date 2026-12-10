@@ -1,5 +1,6 @@
-// A reference of an issue's text as read, to an issue, a person, a file or a commit, drawn as a
-// chip (docs/ux/macos-conventions.md, "A reference in a text"): one character of the text, an
+// A reference of an issue's text as read or of a commit's message, to an issue, a person, a file or
+// a commit, drawn as a chip (docs/ux/macos-conventions.md, "A reference in a text"): one character
+// of the text, an
 // attachment whose cell draws the kind's symbol and the words on a rounded fill. A character keeps
 // the chip whole: it is never broken across lines, is selected whole and can be cut in its middle,
 // as a range of drawn text could not; the copy puts its words (`TableLooks.copied`), and
@@ -14,6 +15,9 @@ import CGitDesk
 final class ReferenceChip: NSTextAttachment {
     /// The run that refers: its words, its kind and what a click sends.
     let run: RichRun
+    /// What the core says of what it refers to, where it says more than `run.refersTo`: an
+    /// issue's title, a commit's summary (`gd_MessagePart.help`).
+    let told: String?
     /// Whether the view offers the kind's action, and why it doesn't, where it says; withheld
     /// until the view says it offers it.
     private(set) var offered = false
@@ -22,10 +26,22 @@ final class ReferenceChip: NSTextAttachment {
     var pressed = false
 
     @MainActor
-    init(_ run: RichRun) {
+    init(_ run: RichRun, told: String? = nil) {
         self.run = run
+        self.told = told
         super.init(data: nil, ofType: nil)
         attachmentCell = Cell()
+    }
+
+    /// The chip of the words `words` referring as `reference` to `refersTo`, and it as one
+    /// character with `attributes`, which give it the font of the text where it stands.
+    @MainActor
+    static func made(_ words: String, _ reference: gd_ReferenceKind, _ refersTo: String, told: String?,
+                     attributes: [NSAttributedString.Key: Any]) -> (chip: ReferenceChip, text: NSAttributedString) {
+        let chip = ReferenceChip(RichRun(text: words, reference: reference, refersTo: refersTo), told: told)
+        let out = NSMutableAttributedString(attachment: chip)
+        out.addAttributes(attributes, range: NSRange(location: 0, length: out.length))
+        return (chip, out)
     }
 
     @available(*, unavailable)
@@ -43,10 +59,12 @@ final class ReferenceChip: NSTextAttachment {
         }
     }
 
-    /// Its help: what it refers to whole, the issue, the person's address, the path, the sha; why
-    /// the view withholds its action, where it does and says.
+    /// Its help: what the core says of what it refers to, else what it refers to whole, the issue,
+    /// the person's address, the path, the sha; why the view withholds its action, where it does
+    /// and says.
     var help: String {
-        offered ? run.refersTo : why ?? run.refersTo
+        let said = told ?? run.refersTo
+        return offered ? said : why ?? said
     }
 
     /// The symbol of the kind, as the window draws it elsewhere: the sidebar's Issues; the list
@@ -134,7 +152,10 @@ final class ReferenceChip: NSTextAttachment {
 
         /// The width of the chip and of its words at `font`, those cut to fit `most`, and its symbol.
         private func measure(_ font: NSFont, most: CGFloat) -> (width: CGFloat, words: CGFloat, symbol: NSImage?) {
-            let bold = font.fontDescriptor.symbolicTraits.contains(.bold)
+            // A heading's bold, and a commit's summary's semibold.
+            let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
+            let weight = traits?[.weight] as? CGFloat ?? 0
+            let bold = font.fontDescriptor.symbolicTraits.contains(.bold) || weight >= NSFont.Weight.semibold.rawValue
             let symbol = chip?.symbol(size: (font.pointSize * 0.8).rounded(), bold: bold)
             let symbolWidth = symbol.map { $0.size.width + Self.gap } ?? 0
             let words = ceil(NSAttributedString(string: chip?.run.text ?? "", attributes: [.font: font]).size().width)
@@ -311,6 +332,60 @@ extension NSTextView {
         guard index < storage.length, let chip = storage.attribute(.attachment, at: index, effectiveRange: nil)
             as? ReferenceChip else { return nil }
         return (chip, NSRange(location: index, length: 1))
+    }
+
+    /// A link or a chip offered of a text, a place Tab stops at: its text view and its range.
+    typealias LinkStop = (view: NSTextView, range: NSRange)
+
+    /// The links and the chips offered of `views`, in the order `order` gives them.
+    static func linkStops(of views: [NSTextView], order: (NSTextView, NSRange) -> [Int]) -> [LinkStop] {
+        var out: [LinkStop] = []
+        for view in views {
+            guard let storage = view.textStorage else { continue }
+            storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                if value != nil { out.append((view, range)) }
+            }
+        }
+        return out.sorted { order($0.view, $0.range).lexicographicallyPrecedes(order($1.view, $1.range)) }
+    }
+
+    /// Takes `selector` of the keyboard through `stops`, the links and chips of this text, those of
+    /// the text views it holds too, in `order`: Tab and ⇧Tab select the next and the previous of
+    /// them, and move the focus on out of this text past the last and the first; Return follows
+    /// the one selected. Says whether it took it.
+    func followLinks(_ selector: Selector, _ stops: [LinkStop], order: (NSTextView, NSRange) -> [Int]) -> Bool {
+        let focused = window?.firstResponder as? NSTextView
+        let current = stops.firstIndex { $0.view === focused && $0.range == focused?.selectedRange() }
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            guard let current else { return false }
+            let (view, range) = stops[current]
+            guard let target = view.textStorage?.attribute(.link, at: range.location, effectiveRange: nil)
+            else { return false }
+            view.clicked(onLink: target, at: range.location)
+            return true
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            let forward = selector == #selector(NSResponder.insertTab(_:))
+            let place = focused.map { order($0, $0.selectedRange()) } ?? []
+            let next = if let current {
+                forward ? current + 1 : current - 1
+            } else if forward {
+                stops.firstIndex { place.lexicographicallyPrecedes(order($0.view, $0.range)) } ?? stops.count
+            } else {
+                stops.lastIndex { order($0.view, $0.range).lexicographicallyPrecedes(place) } ?? -1
+            }
+            guard next >= 0, next < stops.count else {
+                if forward { window?.selectKeyView(following: self) } else { window?.selectKeyView(preceding: self) }
+                return true
+            }
+            let stop = stops[next]
+            window?.makeFirstResponder(stop.view)
+            stop.view.setSelectedRange(stop.range)
+            stop.view.scrollRangeToVisible(stop.range)
+            return true
+        default:
+            return false
+        }
     }
 
     /// Runs `down`, the text view's own handling of the mouse down `event`, with the chip under it

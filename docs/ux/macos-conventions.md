@@ -1034,6 +1034,15 @@ Mode the system's colors give the chip its tint; with Increase Contrast it is ou
 tint as well. A reference the core doesn't know is text. The editor shows each reference as its
 words, text as typed, and draws no chip.
 
+A commit's message in the History's details draws the issues, people, files and commits the core
+finds in it (`MessagePart.reference`) as the same chips, and an address as a link. A chip of the
+summary has the summary's larger, semibold font and its symbol the semibold weight; one of the
+description the description's font. Its tooltip is what the core says of it (`MessagePart.help`):
+the issue's title, the person's address, the commit's summary, and for a file, of which it says
+nothing, the path. A click sends `commit.link.issue`, `history.author`, `commit.link.path` or
+`commit.link.commit`, each withheld as in an issue's text; the keyboard, the copy and VoiceOver
+take the summary's and the description's chips and links as a text read does.
+
 The links and the chips of a text read are reached alike by the keyboard: while the text has the
 focus, Tab selects the next of them in the order of the text, a table's cells in theirs, and ⇧Tab
 the previous one; past the last, or before the first, Tab and ⇧Tab move the focus on as they do

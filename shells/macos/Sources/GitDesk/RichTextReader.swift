@@ -151,53 +151,8 @@ final class RichTextReader: NSTextView, NSTextViewDelegate {
     /// Tab and ⇧Tab of the text or of a cell to the next and the previous link or chip, and on out
     /// of the text past the last and the first; Return follows the one selected.
     private func command(_ selector: Selector) -> Bool {
-        let stops = stops()
-        let focused = window?.firstResponder as? NSTextView
-        let current = stops.firstIndex { $0.view === focused && $0.range == focused?.selectedRange() }
-        switch selector {
-        case #selector(NSResponder.insertNewline(_:)):
-            guard let current else { return false }
-            let (view, range) = stops[current]
-            guard let target = view.textStorage?.attribute(.link, at: range.location, effectiveRange: nil)
-            else { return false }
-            view.clicked(onLink: target, at: range.location)
-            return true
-        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
-            let forward = selector == #selector(NSResponder.insertTab(_:))
-            let place = focused.map { order(of: $0, $0.selectedRange()) } ?? []
-            let next = if let current {
-                forward ? current + 1 : current - 1
-            } else if forward {
-                stops.firstIndex { place.lexicographicallyPrecedes(order(of: $0.view, $0.range)) } ?? stops.count
-            } else {
-                stops.lastIndex { order(of: $0.view, $0.range).lexicographicallyPrecedes(place) } ?? -1
-            }
-            guard next >= 0, next < stops.count else {
-                if forward { window?.selectKeyView(following: self) } else { window?.selectKeyView(preceding: self) }
-                return true
-            }
-            let stop = stops[next]
-            window?.makeFirstResponder(stop.view)
-            stop.view.setSelectedRange(stop.range)
-            stop.view.scrollRangeToVisible(stop.range)
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// The links and the chips offered, each with its text view and its range, in the order of the
-    /// text, a table's cells in theirs.
-    private func stops() -> [(view: NSTextView, range: NSRange)] {
-        var out: [(view: NSTextView, range: NSRange)] = []
-        let views: [NSTextView] = [self] + cells()
-        for view in views {
-            guard let storage = view.textStorage else { continue }
-            storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-                if value != nil { out.append((view, range)) }
-            }
-        }
-        return out.sorted { order(of: $0.view, $0.range).lexicographicallyPrecedes(order(of: $1.view, $1.range)) }
+        let order = { [unowned self] (view: NSTextView, range: NSRange) in order(of: view, range) }
+        return followLinks(selector, NSTextView.linkStops(of: [self] + cells(), order: order), order: order)
     }
 
     /// Where `range` of `view`, this text or a cell of it, is in the order of the text: the place of

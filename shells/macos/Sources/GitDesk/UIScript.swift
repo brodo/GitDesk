@@ -34,6 +34,11 @@
 //   link <id> <text>     a mouse click in the middle of the link of the text view with this
 //                        identifier that shows this text, or of a cell of a table drawn in it, once
 //                        it is there; a reference's chip that is offered is a link of its words
+//   chips <id> <words>   until the chips of the text view with this identifier, and of the cells of
+//                        a table drawn in it, are those of these words, in their order, a space
+//                        between
+//   chiphelp <id> <words> <text>  until the help (the tooltip) of the chip of these words, which
+//                        hold no space, in that text view contains this text
 //   rightclick <id>      a right click in the middle of the view
 //   doubleclick <id>     a double click in the middle of the view: two clicks 150 ms apart, the
 //                        second counted as the second of two
@@ -841,6 +846,11 @@ final class UIScript {
         return TableHost.tables(of: storage).flatMap { $0.attachment.grid.cells.joined() }
     }
 
+    /// The chips of `text` and of the cells of its tables, in their order.
+    static func chips(of text: NSTextView) -> [(chip: ReferenceChip, range: NSRange)] {
+        ([text] + cells(of: text)).compactMap(\.textStorage).flatMap { ReferenceChip.chips(of: $0) }
+    }
+
     private static func sideOf(_ argument: Substring) -> (row: Int, side: DiffSide, column: Int)? {
         let parts = argument.split(separator: ":", maxSplits: 1)
         guard let first = parts.first else { return nil }
@@ -1068,6 +1078,21 @@ final class UIScript {
                 return retry("the link \"\(rest)\" of \(argument) is not shown")
             }
             post([.leftMouseDown, .leftMouseUp], at: [at], in: window)
+        case "chips":
+            guard let text = find(argument) as? NSTextView else { return retry("no text view \(argument)") }
+            let chips = UIScript.chips(of: text)
+            let words = chips.map(\.chip.run.text).joined(separator: " ")
+            if words != rest { return retry("\(argument) has the chips \"\(words)\", not \"\(rest)\"") }
+        case "chiphelp":
+            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { fail("chiphelp needs a chip's words and a text") }
+            guard let text = find(argument) as? NSTextView else { return retry("no text view \(argument)") }
+            guard let chip = UIScript.chips(of: text).first(where: { $0.chip.run.text == parts[0] })?.chip else {
+                return retry("\(argument) has no chip \"\(parts[0])\"")
+            }
+            if !chip.help.contains(parts[1]) {
+                return retry("the chip \"\(parts[0])\" has the help \"\(chip.help)\", not \"\(parts[1])\"")
+            }
         case "help":
             let help = find(argument)?.toolTip ?? ""
             if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }

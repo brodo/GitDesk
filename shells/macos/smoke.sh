@@ -70,6 +70,11 @@
 #                        remote on github.com, a person and an address, which the UI script
 #                        answers in place of a browser, as opened and as refused, and the id of
 #                        an issue of `git issue`, which selects it in the area Issues
+#   history-references   the issue, the person, the file and the commit a commit's summary and
+#                        description refer to drawn as chips, light and dark, with their help, and
+#                        what the window knows none of as text; each chip clicked to its view, the
+#                        commit's reached by Tab and followed by Return, a line copied with its
+#                        chips as their words, and a paragraph that wraps in a narrow window
 #   issue-commits        the commits related to an issue in its detail, light and dark: the one
 #                        its Fixed-By names, marked, and one whose message names it, each selected
 #                        in the history by a click, the second past the first page by a search
@@ -376,7 +381,7 @@ set -e
 parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
 under-popovers text-selection find diff-colors words images history history-search history-author history-graph
 file-history
-commit-links
+commit-links history-references
 issue-commits reflog files blame files-at-commit branches pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues issue-board issue-columns
@@ -2125,6 +2130,91 @@ select sidebar.history
 click commit:$(git rev-parse HEAD)
 link history.description #40
 rowselected issue:$forty
+quit
+SCRIPT
+session
+}
+
+part_history_references() {
+begin history-references
+numbers_repo
+# Ada, the author of everything, has a login on the mirror's forge by a `[person]`.
+printf '[mirror "github"]\n    url = github:ada/engine\n' > .gitissuez
+printf '[person "ada"]\n    name = Ada Lovelace\n    email = ada@example.com\n    github = ada-l\n' >> .gitissuez
+git add .gitissuez
+git commit -q -m "Add the mirror"
+spelled="$(git rev-parse HEAD~1)"
+short="$(printf %.7s "$spelled")"
+issue="$(git issue create -l todo "Spell the numbers" | sed -n 's/^Created issue //p')"
+ishort="$(printf %.7s "$issue")"
+# numbers.txt modified: a change of the status, which the core knows without the area Files.
+echo 401 >> numbers.txt
+# A summary that refers to the issue and the file; a description that refers to Ada, the file and
+# the commit, and again to the commit at the end of a paragraph long enough to wrap; and to what
+# the window knows none of.
+git commit -q --allow-empty -m "Fix #$ishort in numbers.txt" -m "Ada @ada-l changed numbers.txt in $short.
+
+The words of this sentence go on for long enough that the line breaks well before its end, \
+which is where it refers to the commit once more, $short
+
+Unknown: #fffffff, @nobody, gone.txt and fffffff."
+cited="$(git rev-parse HEAD)"
+open_repo
+# The issues are read first, whose logins name Ada. Each reference the core knows is a chip, its
+# help what the core says of it, and what it knows none of text. The summary's chip of the issue
+# selects it in the area Issues, its chip of the file shows it in the area Files; the
+# description's chip of Ada shows her commits, its commit's selects that commit; Tab from the
+# words before the file's chip selects it, and the commit's next, which Return follows. A drag
+# over the first line copies the chips as their words.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+select sidebar.issues
+wait issue:$issue
+select sidebar.history
+click commit:$cited
+expect history.summary Fix #$ishort in numbers.txt
+chips history.summary #$ishort numbers.txt
+chips history.description @ada-l numbers.txt $short $short
+expect history.description Unknown: #fffffff, @nobody, gone.txt and fffffff.
+chiphelp history.summary #$ishort Spell the numbers
+chiphelp history.summary numbers.txt numbers.txt
+chiphelp history.description @ada-l ada@example.com
+chiphelp history.description $short Spell a number
+$(light_and_dark $out/history-references-1-light $out/history-references-1-dark)
+link history.summary #$ishort
+rowselected issue:$issue
+expect issue.title Spell the numbers
+select sidebar.history
+click commit:$cited
+expect history.summary Fix #$ishort in numbers.txt
+link history.summary numbers.txt
+wait files.name
+expect files.name numbers.txt
+select sidebar.history
+click commit:$cited
+expect history.summary Fix #$ishort in numbers.txt
+link history.description @ada-l
+expect history.authorFilter Commits by Ada Lovelace
+select commit:$cited
+expect history.summary Fix #$ishort in numbers.txt
+link history.description $short
+rowselected commit:$spelled
+expect history.summary Spell a number
+select commit:$cited
+expect history.summary Fix #$ishort in numbers.txt
+textfind history.description changed
+key tab
+key tab
+key return
+rowselected commit:$spelled
+expect history.summary Spell a number
+select commit:$cited
+expect history.summary Fix #$ishort in numbers.txt
+linedrag history.description 1 1
+key cmd+c
+pasteboard Ada @ada-l changed numbers.txt in $short.
+width 760
+snapshot $out/history-references-2-narrow
 quit
 SCRIPT
 session
