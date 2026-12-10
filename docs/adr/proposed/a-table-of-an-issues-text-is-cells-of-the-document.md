@@ -50,8 +50,9 @@ table is an opaque block again, and each shell draws its source.
 ## Considered options
 
 - **A table as one block with rows of cells of runs:** what a table is. The C ABI would carry a
-  list of lists of lists within a block, for one kind alone, and each shell's text view holds a
-  cell as a paragraph of its own anyway.
+  list of lists of lists within a block, for one kind alone. A shell that draws a table as a
+  view of its own gathers the cells that follow each other into it, which the row and the
+  column of each make a loop of a few lines.
 - **A block that starts a table, with its number of columns and its alignments, before its
   cells:** the alignments in one place. A block without text that a shell must not draw as a
   paragraph, and a second way to say how many columns there are, which can disagree with the
@@ -68,8 +69,11 @@ table is an opaque block again, and each shell draws its source.
   reads a table as an opaque block. No stored text changes.
 - A table one cell of which was edited is written anew whole: the padding that lined its pipes
   up goes, and a diff of the text shows every line of it.
-- The macOS shell draws the cells with AppKit's text tables, on TextKit 1, where it reads a
-  text. A spike showed they can be edited there too, with fixes for the caret, Return, deleting
-  at a cell's edge and paste, and that TextKit 2 and iOS lay out no such table.
+- The macOS shell draws a table as a view of its own that stands in the text at the place of
+  one character, with a text view per cell, where the text is read and where it is edited. Two
+  spikes compared it with AppKit's text tables: the view fits its columns to their content,
+  breaks no word and scrolls a wide table sideways, which a text table does not. Its costs: a
+  selection is within one cell or takes the whole table, the find bar needs a client of the
+  shell's own, and the code is some 700 lines to read a table and 450 more to edit it.
 - [ADR 0303](../0303-an-issues-text-is-a-document-read-from-markdown.md): the document this adds
   to, whose list of what stays source loses the table.
