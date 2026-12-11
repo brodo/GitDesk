@@ -589,9 +589,9 @@ pub const Maker = struct {
     /// The points no round can reach, by what the app core does: an exploration takes them as
     /// settled, and a round that reaches one is a violation
     /// (docs/adr/index.md#0205).
-    /// A merge, a cherry-pick and a finish of git-flow check their form again as their request is
-    /// built, but each is made from its dialog only by a submit that needs the form valid, in the
-    /// same message and on
+    /// A merge, a cherry-pick, a finish of git-flow and a save of the board's columns check their
+    /// form again as their request is built, but each is made from its dialog only by a submit that
+    /// needs the form valid, in the same message and on
     /// the same model, or by an action that submits no form: no confirmation comes between. So is a
     /// new issue, made from its sheet by a submit that needs the form valid, and a comment, written
     /// by an action that needs it valid; a close and a reopen of an issue are offered only while the
@@ -641,6 +641,7 @@ pub const Maker = struct {
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.FinishGitFlowBranch", .@"error" = .@"Form.Invalid" } },
+        .{ .op_error = .{ .op = .@"Op.EditWorkflowStates", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CreateIssue", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CommentOnIssue", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CloseIssue", .@"error" = .@"Input.Invalid" } },

@@ -1426,6 +1426,8 @@ test "a remote's menu renames it, edits its URL and removes it, asking first" {
     const renamed = try j.step(.@"Op.RenameRemote", .@"Git.RenameRemote");
     try expectEqualStrings("origin", renamed.remote);
     try expectEqualStrings("mine", renamed.name);
+    // A second report of the rename comes late, and changes nothing.
+    try j.answerTwice(.@"Op.RenameRemote", .{ .@"Git.RenameRemote" = {} });
     try j.finishWith(.@"Op.RenameRemote", j.status(.{}));
 
     j.send(.@"remote.contextMenu", .{ .remote = "origin" });

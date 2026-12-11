@@ -370,6 +370,20 @@ test "Remove Alias acts from the stash, the area Files, the changes' filter and 
     }
 }
 
+test "Delete Branch and Update from Default Branch act from the menu of a stashed file" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(behind) });
+    try settle(j, behind);
+    try open(j, .StashFileContextMenu, behind);
+    try sendAndCancel(j, .StashFileContextMenu, .@"branch.delete.open", {});
+    try home(j, behind);
+    try open(j, .StashFileContextMenu, behind);
+    try expect(try j.can(.@"branch.updateFromDefault"));
+    j.send(.@"branch.updateFromDefault", {});
+    try expect(j.unresolved() != 0);
+}
+
 fn checkOutSelected(j: *Journey, view: M.View) !void {
     if (!try j.can(.@"branch.checkoutSelected")) {
         std.debug.print("branch.checkoutSelected is not offered in {t}\n", .{view});
@@ -378,7 +392,7 @@ fn checkOutSelected(j: *Journey, view: M.View) !void {
     j.send(.@"branch.checkoutSelected", {});
 }
 
-test "Check Out of the branch the history shows acts from the stash, the area Files, the diff and the menus over them" {
+test "Check Out of the branch the history shows acts from the stash, Files, the changes' filter, the diff, menus" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(behind) });
@@ -389,6 +403,7 @@ test "Check Out of the branch the history shows acts from the stash, the area Fi
         .TreeFileContextMenu,
         .DiffGutterContextMenu,
         .DiffSettingsPopover,
+        .ChangesFilterPopover,
     };
     for (views) |view| {
         j.send(.@"branch.show", .{ .branch = "develop" });

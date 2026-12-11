@@ -1292,6 +1292,8 @@ test "a commit with several tags offers to delete each one" {
     const one = (try j.step(.@"Op.DeleteTag", .@"Git.TagDelete")).tags;
     try expectEqual(1, one.len);
     try expectEqualStrings("v0", one[0]);
+    // A second report of the delete comes late, and changes nothing.
+    try j.answerTwice(.@"Op.DeleteTag", .{ .@"Git.TagDelete" = {} });
     try j.finishWith(.@"Op.DeleteTag", j.status(.{ .commits = tagged }));
 
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
@@ -1893,6 +1895,26 @@ test "an older commit's message edited over changes asks to stash them first; HE
     try j.expectStack(&.{.HistoryView});
 }
 
+test "an older commit's message edited over changes whose restore conflicts shows the changes and their banner" {
+    const j = try Journey.start(no_force_push_prompt);
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.editMessage", {});
+    j.edit(.{ .EditCommitMessageDialog = .{ .summary = "The start" } });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAndEditMessage", .{ .@"Git.Reword" = {} });
+    // The message is written, and the restore leaves conflicts, as a reorder's does (ADR 0248).
+    const left = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    try j.failWith(.@"Op.StashAndEditMessage", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reword", .@"Git.StashPop", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{.ChangesView});
+    try expect((try j.shown()).top().view_model.ChangesView.banner != null);
+}
+
 test "while the last commit is amended, no fixup or squash of a commit is made" {
     const head: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
     const j = try Journey.start(.{});
@@ -2038,6 +2060,24 @@ test "Autosquash of commits not pushed over changes and a stash asks to stash an
     });
     try j.failWith(.@"Op.StashAndAutosquash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Autosquash", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+}
+
+test "Autosquash with no changes that stops at a conflict shows it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 3, .totalCommits = 3, .changes = no_changes, .commits = &.{
+        .{ .sha = "c3", .summary = "fixup! Add app.js", .pushed = false, .tags = &.{} },
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = false, .tags = &.{} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = false, .tags = &.{} },
+    } }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"history.autosquash", {});
+    _ = try j.step(.@"Op.Autosquash", .@"Git.Autosquash");
+    const stopped = j.status(.{ .changes = no_changes, .operation = .rebase, .conflicts = journey.app_js_conflicted });
+    try j.failWith(.@"Op.Autosquash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
+    try j.expectSteps(&.{ .@"Git.Autosquash", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
 }
 
@@ -2643,6 +2683,8 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     try j.expectStack(&.{ .HistoryView, .ConfirmResetToCommitDialog });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("c3", (try j.request(.@"Op.ResetToCommit")).request.@"Op.ResetToCommit".sha);
+    // A second report of the reset comes late, and changes nothing.
+    try j.answerTwice(.@"Op.ResetToCommit", .{ .@"Git.ResetMixed" = {} });
     try j.finishWith(.@"Op.ResetToCommit", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
 
@@ -3849,6 +3891,41 @@ test "a branch is made from an entry of the reflog, and the current branch reset
     // The menu of a commit the reflog doesn't list closes.
     j.send(.@"reflog.entry.contextMenu", .{ .sha = "gone" });
     try j.expectStack(&.{.ReflogView});
+}
+
+/// The app's actions, which every view takes, the menu of an entry of the reflog among them.
+const of_the_app = [_]M.Action{
+    .@"window.close",
+    .@"app.quit",
+    .@"app.settings.open",
+    .@"app.about.open",
+    .@"window.new",
+    .@"help.open",
+    .@"app.error.dismiss",
+    .@"app.keyboardShortcuts.open",
+    .@"app.openRequest",
+    .@"app.openFolder",
+    .dismiss,
+};
+
+test "the menu of an entry of the reflog takes the app's actions, and is dismissed" {
+    inline for (of_the_app) |action| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+        j.send(.@"area.select", .{ .area = .reflog });
+        try j.answer(.@"Op.ShowReflog", .{ .@"Git.Reflog" = moved_head });
+        j.send(.@"reflog.entry.contextMenu", .{ .sha = "lost" });
+        try j.expectStack(&.{ .ReflogView, .ReflogEntryContextMenu });
+        try expect(try j.can(action));
+        j.send(action, switch (action) {
+            .@"help.open" => .{ .topic = .userGuides },
+            .@"app.openRequest" => .{ .url = "x-gitdesk://open?path=" ++ journey.demo },
+            .@"app.openFolder" => .{ .path = journey.demo },
+            else => {},
+        });
+        if (action == .dismiss) try j.expectStack(&.{.ReflogView});
+    }
 }
 
 // ---- the graph of the history and its options ----

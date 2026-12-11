@@ -138,6 +138,8 @@ test "a submodule's menu updates it, and opens one initialized in a window of it
     try expectEqualStrings("vendor/ui", update.path);
     try expect(update.mayAsk);
     try expectEqualStrings(journey.demo, (try j.request(.@"Op.UpdateSubmodule")).subject.?.repository.?);
+    // A second report of the update comes late, and changes nothing.
+    try j.answerTwice(.@"Op.UpdateSubmodule", .{ .@"Git.SubmoduleUpdate" = .{} });
     var cloned = submodules;
     cloned[1].state = .current;
     try j.finishWith(.@"Op.UpdateSubmodule", j.status(.{ .submodules = &cloned }));

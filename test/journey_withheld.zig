@@ -219,6 +219,59 @@ test "Push, Pull, Fetch and Stash All Changes say why they are not offered, in e
     try visit(j, .StashView);
 }
 
+/// The reasons the view on top gives for the actions it withholds include each of `reasons`.
+fn expectReasons(j: *Journey, reasons: []const M.Reason) !void {
+    const withheld = (try j.shown()).withheld;
+    for (reasons) |reason| {
+        for (withheld) |entry| {
+            if (std.meta.eql(entry.reason, reason)) break;
+        } else {
+            std.debug.print("{t} gives no reason {any}\n", .{ (try j.top()).view, reason });
+            return error.TestExpectedWithheld;
+        }
+    }
+}
+
+test "the menu of a file of the area Files says why the global actions are not offered, as the menu bar does" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"area.select", .{ .area = .files });
+    const tree: t.FileTree = .{ .rev = "HEAD", .commit = "b2", .entries = &.{.{ .path = "app.js" }} };
+    try j.answer(.@"Op.ShowFiles", .{ .@"Git.Files" = tree });
+    try visit(j, .FilesView);
+    // The tree read stays while the tree of HEAD is read again, and so does the menu of its file.
+    j.send(.@"files.file.contextMenu", .{ .path = "app.js" });
+    try visit(j, .TreeFileContextMenu);
+    const R = M.Reason;
+    j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{}, .stash = true }) });
+    try expectReasons(j, &.{ R{ .canFetch = .noRemote }, R{ .canPull = .noRemote } });
+    j.notify(.{ .status = j.status(.{ .tip = .detached, .branch = "" }) });
+    try expectReasons(j, &.{
+        R{ .canUseRemote = .detached },        R{ .canPull = .detached },
+        R{ .canPush = .detached },             R{ .canRenameBranch = .detached },
+        R{ .canDeleteBranch = .detached },     R{ .onBranchWithCommit = .detached },
+        R{ .canRebaseBranch = .detached },     R{ .changesOnBranch = .notOnBranch },
+        R{ .checkedStashable = .notOnBranch },
+    });
+    j.notify(.{ .status = j.status(.{ .tip = .unborn, .branch = "topic", .commits = &.{}, .totalCommits = 0 }) });
+    try j.expectView(.TreeFileContextMenu);
+    try expectReasons(j, &.{
+        R{ .canPull = .unborn },         R{ .canPush = .unborn },
+        R{ .canCreateBranch = .unborn }, R{ .canRenameBranch = .unborn },
+        R{ .canDeleteBranch = .unborn }, R{ .onBranchWithCommit = .unborn },
+        R{ .canRebaseBranch = .unborn },
+    });
+    // A merge stopped at a conflict, on the branch.
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted, .stash = true }) });
+    try j.expectView(.TreeFileContextMenu);
+    try expectReasons(j, &.{
+        R{ .onBranchWithCommit = .waiting }, R{ .canRebaseBranch = .waiting },
+        R{ .changesOnBranch = .conflicted }, R{ .changesPatchable = .conflicted },
+        R{ .patchApplicable = .conflicted }, R{ .checkedStashable = .conflicted },
+    });
+}
+
 test "Stashed Changes closes as HEAD leaves the branch, and gives no reason off one" {
     const j = try Journey.start(.{});
     defer j.destroy();

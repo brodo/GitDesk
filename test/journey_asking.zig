@@ -238,6 +238,22 @@ test "a clone asks for a passphrase, and a fetch of a remote asks git's question
     try expectEqual(null, (try j.shown()).@"error");
 }
 
+test "a fetch of a remote from its menu asks for a passphrase, which unlocks the key" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.contextMenu", .{ .remote = "origin" });
+    j.send(.@"remote.fetchRemote", {});
+    try asks(j, .@"Op.FetchRemote", .@"Git.Fetch", passphrase);
+    try j.expectStack(&.{ .ChangesView, .PassphraseDialog });
+    j.edit(.{ .PassphraseDialog = .{ .passphrase = .{ .text = "pass phrase" } } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("pass phrase", (try j.step(.@"Op.FetchRemote", .@"Git.Answer")).secret.text);
+    try j.answer(.@"Op.FetchRemote", .{ .@"Git.Answer" = .{} });
+    try j.finishWith(.@"Op.FetchRemote", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Fetch", .@"Git.Answer", .@"Git.Status" });
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
 test "a passphrase that is wrong is asked for again, its field empty, and the key is named from ~" {
     const j = try Journey.start(.{ .given = .{ .can = .full, .home = "/Users/ada", .started = journey.started } });
     defer j.destroy();

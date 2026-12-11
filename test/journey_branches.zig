@@ -163,7 +163,8 @@ test "a branch created from the cherry-pick dialog starts at the current branch,
     try expectEqualStrings("Cherry-picking\u{2026}", (try j.busy()).?);
     const with_branch: []const []const u8 = &.{ "main", "feature-x", "hot-fix" };
     const picked = j.status(.{ .branch = "hot-fix", .branches = with_branch, .changes = no_changes });
-    try j.answer(.@"Op.CreateBranchAndCherryPick", .{ .@"Git.CherryPick" = {} });
+    // A second report of the pick comes late, and changes nothing.
+    try j.answerTwice(.@"Op.CreateBranchAndCherryPick", .{ .@"Git.CherryPick" = {} });
     try j.finishWith(.@"Op.CreateBranchAndCherryPick", picked);
     try j.expectStack(&.{.HistoryView});
     try expectEqual(null, j.app.created_branch.get());
@@ -1542,6 +1543,8 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     j.send(.@"conflicts.view", {});
     j.send(.@"operation.abort", {});
     j.send(.@"dialog.submit", {});
+    // A second report of the abort comes late, and changes nothing.
+    try j.answerTwice(.@"Op.AbortOperation", .{ .@"Git.Abort" = {} });
     try j.finishWith(.@"Op.AbortOperation", j.status(.{}));
     try j.expectSteps(&.{ .@"Git.Abort", .@"Git.Status" });
     try j.expectStack(&.{.ChangesView});

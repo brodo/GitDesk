@@ -263,6 +263,19 @@ test "the repository settings sign in the repository's own config, and unset it 
     try expectEqual(null, request.localConfig);
     try expectEqual(null, (try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetLocalSigning")).signing);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
+
+    // A write of the signing that fails says so.
+    j.send(.@"repository.settings.open", {});
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.SigningKeys" = keys });
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{
+        .signing = .{ .tags = true, .key = ssh_key.key },
+    } });
+    j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .global } });
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetLocalSigning");
+    const failed: journey.Rt.OpError = .{ .name = .@"Git.Failed", .cause = "could not lock config file" };
+    try j.failWith(.@"Op.SaveRepositorySettings", failed, j.status(.{}));
+    try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
 }
 
 test "the history shows of the commit selected whether it is signed, by whom, and whether it holds" {
