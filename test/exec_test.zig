@@ -15,6 +15,7 @@ const expectFiles = sandbox.expectFiles;
 const expectSays = sandbox.expectSays;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
+const expectEqualDeep = std.testing.expectEqualDeep;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectEqualSlices = std.testing.expectEqualSlices;
 
@@ -4799,7 +4800,7 @@ test "a state file that is not GitDesk's can't be read, and one of another versi
     try expect(loaded.welcomeCompleted);
     try expectEqual(0, loaded.repositories.len);
     // A file written before the settings were kept has the defaults.
-    try expectEqual(t.StateSettings{}, loaded.settings);
+    try expectEqualDeep(t.StateSettings{}, loaded.settings);
     // A file edited by hand that names a repository twice names it once, where it named it first.
     try s.restart();
     try s.write("state/state.json", "{\"repositories\": [\"/r/one\", \"/r/two\", \"/r/one\"]}");
@@ -4827,7 +4828,7 @@ test "a state file that is not GitDesk's can't be read, and one of another versi
 test "the settings are saved with the state, and a prompt turned off stays off after a restart" {
     const s = try Sandbox.create();
     defer s.destroy();
-    try expectEqual(t.StateSettings{}, (try s.call(.@"State.Read", null, {})).settings);
+    try expectEqualDeep(t.StateSettings{}, (try s.call(.@"State.Read", null, {})).settings);
     try s.call(.@"State.Settings", null, .{ .prompts = .{ .forcePushing = false }, .branchSwitchBehavior = .stash });
     try s.call(.@"State.PromptOff", null, .{ .prompt = .undoCommit });
     try s.restart();
