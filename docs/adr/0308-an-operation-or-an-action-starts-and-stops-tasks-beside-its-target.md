@@ -2,7 +2,7 @@
 
 ## What a person sees
 
-**Now.** Showing the area Issues, by its row in the sidebar, by a milestone or by an issue a
+**Without it.** Showing the area Issues, by its row in the sidebar, by a milestone or by an issue a
 commit's message links to, reads the issues where the window has none, and then the files of the
 repository as HEAD holds them, where the window has none of HEAD as it is now. The two reads run
 one after the other: the files are read only once the issues have arrived. Until they are, the
@@ -19,7 +19,7 @@ the milestones one after the other keeps the list after a backslash at the chang
 completes a path in an issue's text: there is nothing to follow. What is asked is of the library
 GitDesk's screens are described in, uim.
 
-**What is recommended.** Showing the area starts the read of the files beside the read of the
+**What is decided.** Showing the area starts the read of the files beside the read of the
 issues: both begin at once, and the files may arrive first. A second click while the files are
 read leaves that read running, and the area reads them once more after it only where HEAD moved
 meanwhile. A read of the files that fails says nothing, as now. Nothing else in GitDesk changes
@@ -53,7 +53,7 @@ its errors to `step` alone, is started only while its `when` holds, never twice 
 starts it, and one that stops it but for an action offered only while it runs: a source's run
 starts one through the driver, `start_task` is the driver's, and so is `cancel`.
 
-**Proposed: an action and an operation name the tasks they start, `starts`, and those they stop,
+**Decided: an action and an operation name the tasks they start, `starts`, and those they stop,
 `stops`,** as a source names those its runs start.
 
 ```zig
@@ -255,8 +255,8 @@ somewhere, and no change to the action that is offered while there is a call to 
   today it is lost.
 - Nothing of the compiler is unproven: `starts` and `stops` are lists of names checked to be
   tasks, as `Source.starts` is, and the walk of the ways is the one the checks make for the windows
-  a target needs and for a `.cancelOf`. What rests on the runtime is tried by a spike before the
-  decision: a small eBook reader in uim's `test/` whose `Op.OpenBook` stops and starts `IndexBook`
+  a target needs and for a `.cancelOf`. What rests on the runtime is tried in uim's
+  `test/beside_test.zig`: a small eBook reader whose `Op.OpenBook` stops and starts `IndexBook`
   and whose `book.close` stops it, with
   - the task started after the target in the same message, its `when` read with the view on top,
     `.once_more` on a second book, and no start where `prepare` failed;
@@ -276,7 +276,7 @@ somewhere, and no change to the action that is offered while there is a call to 
 
 ## Considered options
 
-- **(a) An action and an operation start and stop tasks, `starts` and `stops`.** Recommended,
+- **(a) An action and an operation start and stop tasks, `starts` and `stops`.** Decided,
   above.
 - **(b) A list of operations an action or an operation calls beside its target, `also`:**
   ```zig
