@@ -26,6 +26,9 @@
 //
 //   wait <id>            until a view with this accessibility identifier is there and enabled
 //   gone <id>            until no view with this accessibility identifier is shown
+//   behind <app>         until this app is not active, and a window of the app named, by the name
+//                        the system gives it, is in front of every window of this app on screen,
+//                        at any level, a completion's list among them
 //   disabled <id>        until a control with this accessibility identifier is there and disabled
 //   click <id>           a mouse click in the middle of the view, once it is there
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
@@ -732,6 +735,25 @@ final class UIScript {
         }
     }
 
+    /// Why this app is active, or no window of the app named `other` is in front of every window of
+    /// this app, by the window server's order of the windows on screen, front first; nil where
+    /// neither is so.
+    private func notBehind(_ other: String) -> String? {
+        if NSApp.isActive { return "the app is active, not \(other)" }
+        let own = ProcessInfo.processInfo.processIdentifier
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        // A window of the app at any level counts, a list over a field as a menu is among them.
+        for info in windows {
+            if info[kCGWindowOwnerPID as String] as? pid_t == own, info[kCGWindowAlpha as String] as? Double != 0 {
+                return "a window of the app is in front of every window of \(other)"
+            }
+            if info[kCGWindowOwnerName as String] as? String == other, info[kCGWindowLayer as String] as? Int == 0 {
+                return nil
+            }
+        }
+        return "no window of \(other) is on screen"
+    }
+
     private func find(_ id: String) -> NSView? {
         // The deepest view with the identifier: a toolbar item's viewer takes that of its view.
         func search(_ view: NSView) -> NSView? {
@@ -971,6 +993,8 @@ final class UIScript {
             }
         case "gone":
             if find(argument) != nil { return retry("\(argument) is still there") }
+        case "behind":
+            if let why = notBehind(argument) { return retry(why) }
         case "disabled":
             guard let control = find(argument) as? NSControl else { return retry("no control \(argument)") }
             if control.isEnabled { return retry("\(argument) is enabled") }

@@ -81,6 +81,12 @@ in dark mode. What was done once says so.
   with those of the grammars, shown at once; the app with no window
   after the last closes, File › New Window ⌥⌘N; Quit with two windows open, and both open again
   at the next start, the one used last in front
+- [ ] GitDesk behind another app's window for ten minutes, with two windows of repositories that
+  have a remote open, while its fetches in the background run, one failing offline: no window of
+  GitDesk comes in front of the other app's, and none does as GitDesk starts while another app
+  is clicked before its windows show, nor while agents add and remove worktrees, commit and rebase
+  in the repository from outside (the smoke part `behind` holds changes read and a window opened
+  while another app is active, not the fetch, which comes every five minutes)
 - [ ] A logout of macOS, and a restart, while a push runs: GitDesk shows "Quitting…" with the
   push's words, macOS waits for it, and the logout goes on once the push has ended; ⌘Q pressed
   again meanwhile changes nothing

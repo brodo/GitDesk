@@ -306,6 +306,9 @@
 #   shortcuts            Help › Show Keyboard Shortcuts: the window that lists the menus' items
 #                        with their keys, light and dark, closed by Escape and ⌘W, and opened with
 #                        no window; the keys of the issues, ⌘I, ⌘R and ⌥⌘F
+#   behind               GitDesk behind another app's window, with a completion's list open: changes
+#                        of the working tree read, and a window opened by an action that came while
+#                        the other app was active, leave every window of GitDesk behind it
 #   about              About from the welcome: the app's name and version, the release notes and
 #                        the third-party notices over it, light and dark, and Escape closing it
 #   notices              the notice of a status that can't be read, between a file's path and its
@@ -410,8 +413,8 @@ tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
-open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
-quit-at-start drive"
+open-with command-line help shortcuts behind about notices clone-cancel accessibility repositories repository-groups
+git-asks quit-at-start drive"
 samples="pantry trailmap ledger kitchen-notes kettle"
 usage() {
     echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
@@ -8212,6 +8215,42 @@ gone shortcuts.list
 quit
 SCRIPT
 session
+}
+
+# ---- GitDesk behind another app ----
+part_behind() {
+begin behind
+published_repo
+open_repo
+echo note > "$tmp/note.txt"
+# TextEdit is made active over the window of a repository that has a remote, with the list of a
+# completion open under the summary, which each event draws again. Changes of the working tree
+# from outside are read, and the keyboard shortcuts' window opens for an action that
+# comes while TextEdit is active, as a call the person started may end after they went to another
+# app: GitDesk stays behind TextEdit's window, and comes in front of it no more than it is made
+# active (docs/ux/macos-conventions.md, "Windows").
+cat > "$tmp/script" <<SCRIPT
+wait changes.filesLabel
+click commit.summary
+type commit.summary Count in \\mo
+rows completion.list 1
+run open -a TextEdit $tmp/note.txt
+behind TextEdit
+run echo outside >> $tmp/repo/moved.txt
+run sleep 2
+idle
+behind TextEdit
+run echo again >> $tmp/repo/moved.txt
+run sleep 2
+idle
+behind TextEdit
+send app.keyboardShortcuts.open
+wait shortcuts.list
+behind TextEdit
+quit
+SCRIPT
+session
+pkill -x TextEdit || true
 }
 
 # ---- About, and the texts the app ships ----

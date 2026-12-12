@@ -2019,7 +2019,11 @@ are auxiliary windows (`Windows.swift`), the settings titled by the pane shown a
 GitDesk", with their close button alone. Closing a window, by its button or File › Close ⌘W, asks
 the core to close it, which it does once its calls end; the app stays with no window open, as an
 app of documents does. The core opens the windows a quit saved: the shell restores none, and sets
-nothing of tabs.
+nothing of tabs. A window comes to the front for what the person did in GitDesk, or asked of it
+from outside, by the Dock, `open` or the command line tool, which make the app active; what runs
+by itself, the fetch in the background, the changes read again and the minute, brings none
+forward, and a window the core brings forward while another app is active stays behind that
+app's window: an app that is not active takes no window from the one that is.
 
 ## Settings
 

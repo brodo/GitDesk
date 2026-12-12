@@ -809,17 +809,18 @@ Why: [ADR 0045](adr/index.md#0045).
   the menus do
   ([conventions](ux/macos-conventions.md#the-list-of-keyboard-shortcuts)). It brings forward,
   in the order of their numbers, the windows whose `front` grew, and closes those the event
-  leaves out. A close button and ⌘W send `window.close` and keep the window; the core closes it.
-  The app stays with no window open. The menu bar sends to the key window, and with none to the
-  app (`Core` of the window 0); Edit › Find › Search Issues sends nothing, and gives the focus to
-  the issues' search field, enabled while the event offers `issues.search` (`Entry.focus`); Edit ›
-  Find › Find…, where no text with a find bar has the focus, reaches the window's delegate,
+  leaves out; one brought forward while another app is active stays behind that app's window,
+  as the smoke part `behind` holds ([conventions](ux/macos-conventions.md#windows)). A close
+  button and ⌘W send `window.close` and keep the window; the core closes it. The app stays
+  with no window open. The menu bar sends to the key window, and with none to the app (`Core`
+  of the window 0); Edit › Find › Search Issues sends nothing, and gives the focus to the issues'
+  search field, enabled while the event offers `issues.search` (`Entry.focus`); Edit › Find ›
+  Find…, where no text with a find bar has the focus, reaches the window's delegate,
   `Shell.performTextFinderAction`, which gives the focus to the history's search field, enabled
-  while the history is shown and the event offers `history.search`. The
-  app's error, which no window shows (a page of the help that
-  didn't open), is an alert of `AppError.swift` drawn from the model the core words it with
-  (`gd_app_error_model`): its title says what failed, "Couldn't Open the Page", and its
-  informative text is the error's cause
+  while the history is shown and the event offers `history.search`. The app's error,
+  which no window shows (a page of the help that didn't open), is an alert of `AppError.swift`
+  drawn from the model the core words it with (`gd_app_error_model`): its title says what
+  failed, "Couldn't Open the Page", and its informative text is the error's cause
   ([ADR 0270](adr/0270-the-apps-error-has-a-model-the-app-core-builds.md)); a UI script finds
   them as `apperror.title` and `apperror.message`. It is a sheet of the key window, else a
   window of its own. Its OK sends

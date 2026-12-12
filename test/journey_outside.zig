@@ -5,7 +5,8 @@
 //! docs/adr/index.md#0152,
 //! docs/adr/index.md#0158). A status read that fails after a
 //! command is read again, and then said
-//! (docs/adr/index.md#0137).
+//! (docs/adr/index.md#0137). What runs by itself, and what changes in the repository from outside,
+//! brings no window to the front, shows no error of the app and opens no view.
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -242,6 +243,169 @@ test "a notice that the changes couldn't be read goes with the working tree it w
     try expectEqualStrings("/r/wt-2", j.app.workTree().?);
     try expect(!j.state().repo.statusUnread);
     try expectEqual(null, j.app.notice.get());
+}
+
+/// The `front` of each window of the last event, by the order they opened.
+fn fronts(j: *Journey) ![]const u64 {
+    const windows = j.windows();
+    const out = try j.arena.allocator().alloc(u64, windows.len);
+    for (out, windows) |*f, w| f.* = w.front;
+    return out;
+}
+
+/// No window came to the front since `before`, and the app shows no error of its own: what a shell
+/// brings forward, or shows in an alert of its own, outside what the person did.
+fn nothingForward(j: *Journey, before: []const u64) !void {
+    try std.testing.expectEqualSlices(u64, before, try fronts(j));
+    try expectEqual(null, j.last.?.@"error");
+}
+
+/// The run of `source` on in the window `window`.
+fn runIn(j: *Journey, source: journey.M.Source, window: u64) !u64 {
+    const runs = j.rt.runsOn(j.gpa);
+    defer j.gpa.free(runs);
+    for (runs) |on| if (on.source == source and on.window == window) return on.id;
+    return error.TestExpectedRun;
+}
+
+test "what runs by itself brings no window to the front, and shows no error of the app" {
+    // A window behind another, as another app's window may be: ten minutes of what runs by itself,
+    // the fetch and the watcher in each window, failing and not, and the minute.
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = "/r/other" });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = "/r/other" }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    const second = j.window.?;
+    try expect(second != first);
+    const before = try fronts(j);
+    const offline: journey.Rt.OpError = .{ .name = .@"Git.Failed", .cause = "offline" };
+    const corrupt: journey.Rt.OpError = .{ .name = .@"Git.Failed", .cause = "index file corrupt" };
+    for (0..10) |minute| {
+        for ([_]u64{ first, second }) |w| {
+            const repository = if (w == first) journey.demo else "/r/other";
+            if (minute % 5 == 0) {
+                j.postTaskOn(try runIn(j, .@"Fetch.Due", w), .AutoFetch);
+                try nothingForward(j, before);
+                if (minute == 0) {
+                    try j.failWith(.@"Op.Fetch", offline, j.status(.{ .repository = repository }));
+                } else {
+                    try j.finishWith(.@"Op.Fetch", j.status(.{ .repository = repository }));
+                }
+                try nothingForward(j, before);
+            }
+            j.postTaskOn(try runIn(j, .@"Folder.Watch", w), .ReadChanges);
+            if (minute % 3 == 0) {
+                try j.fail(.@"Op.RefreshStatus", corrupt);
+            } else {
+                try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .repository = repository }) });
+                try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
+            }
+            try nothingForward(j, before);
+        }
+        try j.post(.{ .minute = .{ .milliseconds = @as(i64, @intCast(minute)) * std.time.ms_per_min } });
+        try nothingForward(j, before);
+    }
+    try j.expectRunning(&.{});
+}
+
+/// The view on top of each window of the last event, by the order they opened.
+fn tops(j: *Journey) ![]const journey.M.View {
+    const windows = j.windows();
+    const out = try j.arena.allocator().alloc(journey.M.View, windows.len);
+    for (out, windows) |*v, *w| v.* = w.top().?.view;
+    return out;
+}
+
+/// As `nothingForward`, and no window shows another view on top than `on_top`.
+fn nothingOpened(j: *Journey, before: []const u64, on_top: []const journey.M.View) !void {
+    try nothingForward(j, before);
+    try std.testing.expectEqualSlices(journey.M.View, on_top, try tops(j));
+}
+
+test "what agents do in a repository from outside brings no window to the front and opens no view" {
+    // GitDesk open on a repository that has a remote, behind another app, in two windows: the
+    // repository's own folder and a linked worktree of it. From outside, worktrees are added and
+    // removed, HEAD moves, the branch checked out is deleted and renamed, a rebase and a merge
+    // begin and end, and the worktree of the second window goes.
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first = j.window.?;
+    const wt = "/r/wt-2";
+    const linked = [_]t.WorktreeInfo{
+        .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = wt, .branch = "feature-x", .head = "b2" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &linked }) });
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.openInNewWindow", .{ .repository = wt });
+    try j.finishWith(.@"Op.OpenWindow", j.status(.{ .repository = wt, .branch = "feature-x", .worktrees = &linked }));
+    try j.answer(.@"Op.ReadIssues", .{ .@"Git.Issues" = .{} });
+    const second = j.window.?;
+    try expect(second != first);
+    // The first window is acted in last, its list closed, and the person goes to another app.
+    j.sendIn(first, .@"repositoryList.toggle", {});
+    const before = try fronts(j);
+    const on_top = try tops(j);
+    try expectEqual(.ChangesView, on_top[0]);
+    try expectEqual(.ChangesView, on_top[1]);
+
+    const added = [_]t.WorktreeInfo{
+        linked[0], linked[1], .{ .path = "/r/.claude/worktrees/agent-1", .branch = "agent-1", .head = "b2" },
+    };
+    const commit: t.CommitInfo = .{ .sha = "c3", .summary = "Agent's commit", .pushed = false, .tags = &.{} };
+    const moved = [_]t.CommitInfo{ commit, .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} } };
+    const conflict = [_]t.Conflict{.{ .path = "app.js", .head = .modified, .incoming = .modified, .marked = 1 }};
+    const of_first = [_]t.Status{
+        // A worktree added, and one removed.
+        j.status(.{ .worktrees = &added }),
+        j.status(.{ .worktrees = &.{linked[0]} }),
+        j.status(.{ .worktrees = &added, .branches = &.{ "main", "feature-x", "agent-1" } }),
+        // HEAD moves by a commit, and by a fast-forward.
+        j.status(.{ .worktrees = &added, .commits = &moved, .totalCommits = 3, .ahead = 1 }),
+        j.status(.{ .worktrees = &added, .commits = &moved, .totalCommits = 3 }),
+        // A rebase begins, stops on a conflict, and ends; so does a merge.
+        j.status(.{
+            .worktrees = &added,
+            .branch = "HEAD",
+            .operation = .rebase,
+            .conflicts = &conflict,
+        }),
+        j.status(.{ .worktrees = &added }),
+        j.status(.{ .worktrees = &added, .operation = .merge, .conflicts = &conflict }),
+        j.status(.{ .worktrees = &added, .operation = .merge, .resolved = &.{"app.js"} }),
+        j.status(.{ .worktrees = &added, .commits = &moved, .totalCommits = 3 }),
+        // The branch checked out is renamed, and another is deleted.
+        j.status(.{ .worktrees = &added, .branch = "trunk", .branches = &.{ "trunk", "feature-x" } }),
+        j.status(.{ .worktrees = &added, .branch = "trunk", .branches = &.{"trunk"} }),
+        // The other worktree goes.
+        j.status(.{ .worktrees = &.{linked[0]}, .branch = "trunk", .branches = &.{"trunk"} }),
+    };
+    for (of_first) |status| {
+        // As the watcher's read reads it, and as a status from outside.
+        j.postTaskOn(try runIn(j, .@"Folder.Watch", first), .ReadChanges);
+        try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = status });
+        try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Issues" = .{} });
+        try nothingOpened(j, before, on_top);
+        j.notify(.{ .status = status });
+        try nothingOpened(j, before, on_top);
+    }
+    // The second window's worktree goes: its read finds no repository, again and again.
+    const missing: journey.Rt.OpError = .{ .name = .@"Repository.Missing", .cause = "no such folder" };
+    for (0..3) |_| {
+        j.postTaskOn(try runIn(j, .@"Folder.Watch", second), .ReadChanges);
+        try j.fail(.@"Op.RefreshStatus", missing);
+        try nothingOpened(j, before, on_top);
+        if (runIn(j, .@"Fetch.Due", second)) |run| {
+            j.postTaskOn(run, .AutoFetch);
+            try j.fail(.@"Op.Fetch", missing);
+            try nothingOpened(j, before, on_top);
+        } else |_| {}
+    }
+    try j.post(.{ .minute = .{ .milliseconds = 60 * std.time.ms_per_s } });
+    try nothingOpened(j, before, on_top);
 }
 
 test "an error after which the status was read offers no reading again" {
