@@ -85,14 +85,15 @@ pub fn revert(work: *Work, sha: []const u8) !t.PickEnd {
 /// did not move and changes of the working tree are in the way of the commits
 /// (`branches.inTheWayOfPicks`), ends with them, and the list of the commits left that git keeps
 /// for picks of several is forgotten, as nothing was picked; any other failure is git's, with its
-/// words (`test/exec_test.zig`, "a revert git refuses over changes in its way ends with them").
+/// words, and so is one where the index is locked, which git refuses for before it looks at the
+/// changes (`test/exec_test.zig`, "a revert git refuses over changes in its way ends with them").
 fn picked(work: *Work, args: []const []const u8, shas: []const []const u8) !t.PickEnd {
     const r = &work.run;
     const before = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD" });
     const ran = try r.exec(args);
     if (ran.code == 0) return .{};
     const after = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD" });
-    if (!std.mem.eql(u8, before.stdout, after.stdout)) return r.failed(args, ran);
+    if (!std.mem.eql(u8, before.stdout, after.stdout) or work.indexLocked()) return r.failed(args, ran);
     const in_the_way = try branches.inTheWayOfPicks(work, shas);
     if (in_the_way.len == 0) return r.failed(args, ran);
     _ = try r.out(&.{ args[0], "--quit" });

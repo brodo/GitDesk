@@ -779,7 +779,8 @@ Why: [ADR 0042](adr/index.md#0042).
   `StashFor.pullMerge`, which names the files in the way, as the model keeps them
   (`in_the_way`); git's refusal is never shown, and a pull nothing is in the way of asks
   nothing. A revert git refused asks the same: where `git revert` or `git cherry-pick` fails, HEAD
-  did not move and changes are in the way of the commits (`branches.inTheWayOfPicks`: the files
+  did not move, the index is not locked (which git refuses for first, and which fails as
+  `Repository.Locked`), and changes are in the way of the commits (`branches.inTheWayOfPicks`: the files
   `git diff-tree` names of each, against `git status --porcelain`, and any change in the index,
   as each writes a commit), the executor forgets the list of the commits left (`--quit`) and ends
   with them (`PickEnd.inTheWay`). `Op.RevertCommit` fails with `Revert.ChangesInTheWay`, whose

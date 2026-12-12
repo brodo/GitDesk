@@ -133,11 +133,21 @@ pub const Work = struct {
         if (tree != null and folder == null) return .@"Repository.Missing";
         if (tree) |path| if (work.run.git_failed and work.lfsMissing(path)) return .@"Lfs.Missing";
         if (talked) return .@"Remote.Failed";
-        if (folder) |git_folder| if (work.run.git_failed) {
-            const lock = std.fs.path.join(work.arena, &.{ git_folder, "index.lock" }) catch return .@"Git.Failed";
-            if (Io.Dir.cwd().access(work.io, lock, .{})) |_| return .@"Repository.Locked" else |_| {}
-        };
+        if (folder) |git_folder| if (work.run.git_failed and work.lockedIn(git_folder)) return .@"Repository.Locked";
         return .@"Git.Failed";
+    }
+
+    /// The git folder of the working tree the work is in holds `index.lock`, which makes git refuse
+    /// what writes the index.
+    pub fn indexLocked(work: *Work) bool {
+        const tree = work.repository orelse return false;
+        return work.lockedIn(gitFolder(work.io, work.arena, tree) orelse return false);
+    }
+
+    fn lockedIn(work: *Work, git_folder: []const u8) bool {
+        const lock = std.fs.path.join(work.arena, &.{ git_folder, "index.lock" }) catch return false;
+        Io.Dir.cwd().access(work.io, lock, .{}) catch return false;
+        return true;
     }
 
     /// Git LFS is missing where the working tree `tree` needs it (`lfs_patterns.missingIn`); a

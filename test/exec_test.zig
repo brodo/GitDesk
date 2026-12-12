@@ -5191,6 +5191,29 @@ test "a revert git refuses over changes in its way ends with them" {
     try expectEqualStrings("staged\n", try s.read("work/b.txt"));
 }
 
+test "a revert beside a git am that waits ends with the changes in its way, and fails where the index is locked" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try patchesOfTopic(s);
+    try s.gitFails("work", &.{ "am", "--quiet", topic_patches[0] });
+    const head = try s.revParse("work", "HEAD");
+    try s.write("work/a.txt", "mine\n");
+
+    // git refuses over the change, and the am still waits.
+    const written = try pickInTheWay(s, .@"Git.Revert", repo, .{ .sha = head });
+    try expectEqual(1, written.len);
+    try expectEqualStrings("a.txt", written[0]);
+    try expectEqual(.am, (try s.status(repo)).operation.?);
+
+    // git refuses for the lock before it looks at the change: the failure is the lock's.
+    try s.write("work/.git/index.lock", "");
+    _ = try s.expectError(.@"Git.Revert", .@"Repository.Locked", repo, .{ .sha = head });
+    try s.remove("work/.git/index.lock");
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
+    try expectEqualStrings("mine\n", try s.read("work/a.txt"));
+    try expectEqual(.am, (try s.status(repo)).operation.?);
+}
+
 test "the status names the files resolved while a merge waits, and undoing makes each kind of conflict again" {
     const s = try Sandbox.create();
     defer s.destroy();
