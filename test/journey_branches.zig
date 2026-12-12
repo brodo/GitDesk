@@ -1677,7 +1677,8 @@ test "a changed file is stashed alone, and a file of the stash restored with the
     try expect(try j.can(.@"changes.file.stash"));
     j.send(.@"changes.file.stash", {});
     try expectPaths(&.{"app.js"}, (try j.step(.@"Op.StashAll", .@"Git.StashFiles")).paths);
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashFiles" = made_stash });
+    // A second report of the stash comes late, and changes nothing.
+    try j.answerTwice(.@"Op.StashAll", .{ .@"Git.StashFiles" = made_stash });
     const stashed = journey.app_js_modified;
     try j.finishWith(.@"Op.StashAll", j.status(.{ .stash = true, .stashFiles = stashed }));
     try j.expectStack(&.{.ChangesView});
@@ -1980,6 +1981,20 @@ test "under a sheet the stash view gives way to the changes when the stash goes,
     j.send(.@"branch.rename.open", {});
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     try j.expectStack(&.{ .ChangesView, .RenameBranchDialog });
+}
+
+test "with its prompt off, the stash is discarded without a confirmation" {
+    var settings: t.StateSettings = .{};
+    settings.prompts.discardingStash = false;
+    const j = try Journey.start(.{ .settings = settings });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"area.select", .{ .area = .stash });
+    j.send(.@"stash.discard", {});
+    try j.expectStack(&.{.StashView});
+    try j.finishWith(.@"Op.DiscardStash", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+    try expect(!j.state().repo.hasStash);
 }
 
 test "a branch of a menu is renamed by its name" {

@@ -116,7 +116,7 @@ the error whose route leads there, and chooses everything else at random
 ([ADR 0282](adr/0282-an-exploration-has-directed-rounds.md)). In `ReleaseSafe`, the seeds 2 to 5
 together reach with it in 600000 messages each what they reach in 900000 at random, and in
 900000 each seed reaches about 16 points more; a directed round replays less of its prefix, and
-the run takes about a fifth less time. The machine has some 5300 points, 34 of them in the
+the run takes about a fifth less time. The machine has some 5300 points, 35 of them in the
 maker's `never`. In `ReleaseSafe`, the suite's seeds and budget reach 4573 to 4751 points a seed,
 4968 together, the others held by journeys, in 397 s and 1108 s of CPU; built in Debug, as the
 suite builds it, the exploration takes some 70 minutes on the rented server. A seed comes to a
@@ -149,15 +149,17 @@ and a file the status lists as changed is a change of the repository, so the men
 file gives no reason of no change. A new branch is withheld for a rebase that waits wherever
 HEAD is, and a branch checked out in a terminal while the rebase waits has a stash: that reason
 of Stashed Changes is a point.
-The world's maker names the 34 points no round can reach, by what the app core does: `Form.Invalid`
+The world's maker names the 35 points no round can reach, by what the app core does: `Form.Invalid`
 of a merge, a cherry-pick, a finish of git-flow, a save of the board's columns, a new issue and a
 comment, whose forms are checked in the message that submits them; `Input.Invalid` of a close and
 a reopen of an issue, whose request checks in the message that sends them the state of the issue
 their action is offered for; the reasons the menu of a commit would give for no commit selected
 and for a move; Open in Diff Tool under the menu of a file of a stash or of a tree, which has
 nothing to compare it with; the reports of the identity and of the look for the
-repository of a folder from outside late for their calls, each of which ends with it; and the
-close of About and Keyboard Shortcuts waiting for a call.
+repository of a folder from outside late for their calls, each of which ends with it; the
+close of About and Keyboard Shortcuts waiting for a call; and the start of the task
+`ReadHeadFiles`, which only `Op.ShowIssues` starts beside its target, where the library counts a
+task started by a message alone.
 Each exploration takes them as settled and ends once it reached every other point, and a round that
 reaches one is a violation. A point a round of this budget may miss is held by a journey: the
 test runs the journeys, each with a counter on its runtime (`S.Counter`), which counts the points

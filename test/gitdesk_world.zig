@@ -615,6 +615,10 @@ pub const Maker = struct {
     /// commit …"). Open in Diff Tool is a global action whose condition holds only where a file of
     /// the working tree or of a commit is selected, so it is never sent under the menu of a file of a
     /// stash or of a tree, which has nothing to be compared with (test/journey_menu_bar.zig, "compare").
+    /// The task ReadHeadFiles is started only beside the issues, by `Op.ShowIssues`: the runtime
+    /// refuses a message that starts it, and the library counts a task started only from such a
+    /// message, so no session and no journey reaches its point
+    /// (docs/adr/0308-an-operation-or-an-action-starts-and-stops-tasks-beside-its-target.md).
     pub const never = [_]S.Point{
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .moving } } },
         .{ .reason = .{ .view = .CommitContextMenu, .reason = .{ .oneCommitSelected = .notOne } } },
@@ -650,6 +654,7 @@ pub const Maker = struct {
         .{ .stale = .@"Git.Locate" },
         .{ .closing = .About },
         .{ .closing = .KeyboardShortcuts },
+        .{ .task = .ReadHeadFiles },
     };
 
     /// The places the exploration goes on from beside those its rounds find (test/scripts.zig).

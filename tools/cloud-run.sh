@@ -155,6 +155,9 @@ else
         [ -n "$keep" ] && hcloud server describe "$name" >/dev/null 2>&1 || exit 1
         made=no
     fi
+    # A server of that name deleted elsewhere, as tools/cloud-watch.sh deletes one, left its key:
+    # the new one has its own.
+    [ "$made" = yes ] && rm -f "$known"
 fi
 ip=$(hcloud server ip "$name") || exit 1
 stamp "$minutes"

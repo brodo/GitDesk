@@ -122,6 +122,21 @@ test "an update of a submodule asks with the dialog of each of git's questions, 
     }
 }
 
+test "an update of a submodule that fails says so" {
+    const j = try withSubmodules();
+    defer j.destroy();
+    j.send(.@"submodule.contextMenu", rowOf("vendor/ui"));
+    j.send(.@"submodule.update", {});
+    try j.failWith(
+        .@"Op.UpdateSubmodule",
+        .{ .name = .@"Git.Failed", .cause = "could not read from remote repository" },
+        j.status(.{ .submodules = &submodules }),
+    );
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqualStrings("Couldn't Update the Submodule", (try j.shown()).top().view_model.ErrorDialog.title);
+    try expectEqual(0, j.unresolved());
+}
+
 test "a submodule's menu updates it, and opens one initialized in a window of its own" {
     const j = try withSubmodules();
     defer j.destroy();

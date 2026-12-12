@@ -2737,6 +2737,29 @@ test "a revert git refuses over changes in its way asks to stash them, then reve
     try expect(j.state().repo.hasChanges);
 }
 
+test "a revert refused over changes on a branch with a stash asks to overwrite it, then stashes and reverts" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.revert", {});
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    // The branch has a stash: the stash that would take its place asks first (ADR 0247).
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog, .ConfirmOverwriteStashDialog });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("b2", (try j.request(.@"Op.StashAndRevert")).request.@"Op.StashAndRevert".sha);
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Revert" = .{} });
+    _ = try j.step(.@"Op.StashAndRevert", .@"Git.StashPop");
+    try j.finishWith(.@"Op.StashAndRevert", j.status(.{ .ahead = 1 }));
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
 test "a revert refused again once stashed, or a cherry-pick refused, says why in the app's words" {
     const j = try Journey.start(.{});
     defer j.destroy();

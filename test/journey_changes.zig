@@ -60,8 +60,10 @@ test "selecting a file highlights it at once and asks for its diff" {
     try j.expectRunning(&.{.@"Op.LoadDiff"});
     try expectEqualStrings("app.js", j.app.selection.file.get().?);
 
-    // Loading a diff asks for `Git.Diff`, then `Git.Status`.
-    try showDiff(j, two_hunks);
+    // Loading a diff asks for `Git.Diff`, then `Git.Status`. A second report of the diff comes
+    // late, and changes nothing.
+    try j.answerTwice(.@"Op.LoadDiff", .{ .@"Git.Diff" = two_hunks });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status" });
     model = (try j.shown()).top().view_model.ChangesView;
     try expectEqualStrings("app.js", (try linesOf(model)).path);
