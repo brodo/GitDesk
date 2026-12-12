@@ -284,6 +284,24 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             asked(row(at: convert(event.locationInWindow, from: nil)))
             return nil
         }
+
+        // In a driven session a row opens and closes without the animation that slides the rows
+        // under it: after a click of the driver on a triangle, with its pointer over the outline,
+        // the rows under the one opened can stay where they were, drawn over those it adds, until
+        // the outline is drawn again.
+        override func expandItem(_ item: Any?, expandChildren: Bool) {
+            NSAnimationContext.runAnimationGroup { context in
+                if UIScript.driven { context.duration = 0 }
+                super.expandItem(item, expandChildren: expandChildren)
+            }
+        }
+
+        override func collapseItem(_ item: Any?, collapseChildren: Bool) {
+            NSAnimationContext.runAnimationGroup { context in
+                if UIScript.driven { context.duration = 0 }
+                super.collapseItem(item, collapseChildren: collapseChildren)
+            }
+        }
     }
 
     init(core: Core) {

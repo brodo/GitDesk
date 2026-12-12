@@ -414,7 +414,7 @@ diff-settings
 under-popovers text-selection find diff-colors words images history history-search history-author history-graph
 file-history
 commit-links history-references
-issue-commits reflog files blame files-at-commit branches pinned stacked
+issue-commits reflog files blame files-at-commit branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
 review-branches worktrees submodules submodule-changes issues hidden-issues issue-board issue-columns
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
@@ -2837,6 +2837,30 @@ session
 test "$(git branch --show-current)" = "main"
 test "$(git status --porcelain)" = "?? new.txt"
 git branch -q -D feature/a feature/b/c release-next
+}
+
+# ---- a folder of branches that opens by its triangle ----
+part_branch_folders() {
+begin branch-folders
+published_repo
+open_repo
+# A folder opened by its triangle draws its rows each in its own place at once: its branch under
+# it, and the branches and the remote after it, each a row further down, not over another.
+git branch -q export/pdf HEAD~1
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/heads/feature.current
+wait sidebar.refs/remotes/origin/
+wait sidebar.refs/heads/export/
+gone sidebar.refs/heads/export/pdf
+disclose sidebar.refs/heads/export/
+wait sidebar.refs/heads/export/pdf
+snapshot $out/8s-sidebar-folder-opened
+disclose sidebar.refs/heads/export/
+gone sidebar.refs/heads/export/pdf
+snapshot $out/8s-sidebar-folder-closed
+quit
+SCRIPT
+session
 }
 
 # ---- a branch pinned to the top of the sidebar ----

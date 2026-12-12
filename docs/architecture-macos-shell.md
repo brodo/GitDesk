@@ -212,7 +212,10 @@ Why: [ADR 0045](adr/index.md#0045).
   restores it as it reloads, beside the remotes and folders the sidebar opens itself for the
   branch checked out or selected. The groups the user closed by their headers' disclosure
   control are the sidebar's too, kept so in `sidebar.groups.<path>` by the group's name; the
-  core lists a group's rows whether it is open or not. The group Milestones, under the areas,
+  core lists a group's rows whether it is open or not. In a driven session a group, a remote and a
+  folder open and close at once, without the animation that slides the rows under them, which
+  after a click of the driver can leave those rows where they were, over the rows added. The
+  group Milestones, under the areas,
   draws the rows of `Sidebar.milestones`, which it reads in every event as it reads the areas,
   each with the milestone's `progress` as its badge; a click on one sends `milestone.select`
   with its id, and the one the model marks `selected` is selected in place of the row Issues.

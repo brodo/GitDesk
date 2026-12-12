@@ -287,6 +287,9 @@ final class UIScript {
     /// A script or a driven session drives the app: the views keep nothing in the user defaults,
     /// so that each session starts as the one before did.
     static let drives = path != nil || driveFolder != nil
+    /// A driven session drives the app, whose pointer its commands move: the sidebar's rows open
+    /// without their animation.
+    static let driven = driveFolder != nil
     /// A script drives the app, which answers in place of a browser.
     static let scripted = path != nil
     /// How long a driven session waits for a command before it ends, in seconds.
