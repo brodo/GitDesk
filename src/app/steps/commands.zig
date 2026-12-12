@@ -345,6 +345,7 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
         .@"Op.StashAndEditMessage" => &.{ .@"Git.StashPush", .{ .@"Git.Reword" = r }, popped(op, kept) },
         .@"Op.StashAndAutosquash" => &.{ .@"Git.StashPush", .{ .@"Git.Autosquash" = r }, popped(op, kept) },
         .@"Op.StashAndRestack" => &.{ .@"Git.StashPush", .{ .@"Git.Restack" = r }, popped(op, kept) },
+        .@"Op.StashAndRevert" => &.{ .@"Git.StashPush", .{ .@"Git.Revert" = r }, popped(op, kept) },
         // The place the person picks first, then the file written there.
         .@"Op.ExportArchive" => &.{
             .{ .@"External.SaveAs" = r.save },

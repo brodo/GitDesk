@@ -57,8 +57,9 @@ pub fn rebase(work: *Work, branch: []const u8) !void {
 /// picks the commits `request.shas` onto it, oldest first in the order of
 /// the history, whatever order the request names them in, each as a new
 /// commit with the message of the commit picked
-/// (docs/adr/index.md#0091).
-pub fn cherryPick(work: *Work, request: t.CherryPickRequest) !void {
+/// (docs/adr/index.md#0091). Where git refuses the picks over changes in their way, and nothing
+/// was picked, it ends with them (`picked`).
+pub fn cherryPick(work: *Work, request: t.CherryPickRequest) !t.PickEnd {
     try work.inSubject();
     const r = &work.run;
     if (request.shas.len == 0) return r.fail("no commit to pick is named", .{});
@@ -70,7 +71,32 @@ pub fn cherryPick(work: *Work, request: t.CherryPickRequest) !void {
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(work.arena, &.{ "cherry-pick", "--end-of-options" });
     try args.appendSlice(work.arena, picks);
-    _ = try r.out(args.items);
+    return picked(work, args.items, picks);
+}
+
+/// Makes a commit that undoes the commit `sha`, with git's message for it. Where git refuses it
+/// over changes in its way, it ends with them (`picked`).
+pub fn revert(work: *Work, sha: []const u8) !t.PickEnd {
+    try work.inSubject();
+    return picked(work, &.{ "revert", "--no-edit", "--end-of-options", sha }, &.{sha});
+}
+
+/// Runs `args`, `git revert` or `git cherry-pick` of the commits `shas`. One git refused, where HEAD
+/// did not move and changes of the working tree are in the way of the commits
+/// (`branches.inTheWayOfPicks`), ends with them, and the list of the commits left that git keeps
+/// for picks of several is forgotten, as nothing was picked; any other failure is git's, with its
+/// words (`test/exec_test.zig`, "a revert git refuses over changes in its way ends with them").
+fn picked(work: *Work, args: []const []const u8, shas: []const []const u8) !t.PickEnd {
+    const r = &work.run;
+    const before = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD" });
+    const ran = try r.exec(args);
+    if (ran.code == 0) return .{};
+    const after = try r.exec(&.{ "rev-parse", "--verify", "--quiet", "HEAD" });
+    if (!std.mem.eql(u8, before.stdout, after.stdout)) return r.failed(args, ran);
+    const in_the_way = try branches.inTheWayOfPicks(work, shas);
+    if (in_the_way.len == 0) return r.failed(args, ran);
+    _ = try r.out(&.{ args[0], "--quit" });
+    return .{ .inTheWay = in_the_way };
 }
 
 /// The commits `shas`, by their full shas, each once, in the order of the

@@ -2693,7 +2693,7 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     j.send(.@"commit.revert", {});
     try expectEqualStrings("a1", (try j.request(.@"Op.RevertCommit")).request.@"Op.RevertCommit".sha);
     // A second report of the revert comes late, and changes nothing.
-    try j.answerTwice(.@"Op.RevertCommit", .{ .@"Git.Revert" = {} });
+    try j.answerTwice(.@"Op.RevertCommit", .{ .@"Git.Revert" = .{} });
     try j.finishWith(.@"Op.RevertCommit", j.status(.{ .ahead = 1 }));
 
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
@@ -2701,6 +2701,78 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     try j.expectStack(&.{ .HistoryView, .ConfirmCheckoutCommitDialog }); // Settings › Prompts asks first
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("a1", (try j.request(.@"Op.CheckoutCommit")).request.@"Op.CheckoutCommit".sha);
+}
+
+test "a revert git refuses over changes in its way asks to stash them, then reverts and restores them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.revert", {});
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectSteps(&.{ .@"Git.Revert", .@"Git.Status" });
+    // The question opens, in the app's words, and git's refusal is never shown.
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectEqual(null, (try j.shown()).@"error");
+    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+    try expectEqualStrings("Stash Changes and Revert", asked.title);
+    try expectEqualStrings(
+        "The revert would overwrite your changes to app.js. Your changes are stashed on main before the revert, " ++
+            "and restored after it. If the revert stops at a conflict, they stay stashed: restore them from the " ++
+            "stashed changes once it is done.",
+        asked.message,
+    );
+    try expectEqualStrings("Stash Changes and Revert", asked.primary);
+
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("b2", (try j.request(.@"Op.StashAndRevert")).request.@"Op.StashAndRevert".sha);
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Revert" = .{} });
+    _ = try j.step(.@"Op.StashAndRevert", .@"Git.StashPop");
+    try j.finishWith(.@"Op.StashAndRevert", j.status(.{ .ahead = 1 }));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Revert", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+    try expectEqual(null, (try j.shown()).@"error");
+    try expect(j.state().repo.hasChanges);
+}
+
+test "a revert refused again once stashed, or a cherry-pick refused, says why in the app's words" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .history });
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.revert", {});
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.RevertCommit", .{ .@"Git.Status" = j.status(.{}) });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    // A file came back from outside, in the way again: nothing was reverted, and the stash comes back.
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Revert" = .{ .inTheWay = &.{"app.js"} } });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    _ = try j.step(.@"Op.StashAndRevert", .@"Git.StashPop");
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndRevert", .{ .@"Git.Status" = j.status(.{}) });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.Failed", failure.name);
+    const why = "The revert would overwrite your changes to app.js. Commit or stash them first.";
+    try expectEqualStrings(why, failure.cause);
+    const dialog = (try j.shown()).top().view_model.ErrorDialog;
+    try expectEqualStrings("Couldn't Revert the Commit", dialog.title);
+    try expect(!j.state().repo.hasStash);
+
+    // A cherry-pick git refuses so fails in the same words, and asks nothing.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.CherryPick" = .{ .inTheWay = &.{ "app.js", "notes.txt" } } });
+    try j.answer(.@"Op.CherryPick", .{ .@"Git.Status" = j.status(.{}) });
+    const refused = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.Failed", refused.name);
+    try expectEqualStrings(
+        "The cherry-pick would overwrite your changes to app.js and notes.txt. Commit or stash them first.",
+        refused.cause,
+    );
 }
 
 /// Three commits, the newest of which no remote holds and `v1` points at.

@@ -514,6 +514,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const Window, call: R
             };
         },
         .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
+        // The commit of the revert git refused, which the question to stash holds.
+        .@"Op.StashAndRevert" => .{ .sha = dupe(a, p.sha orelse return invalid(op, "no commit to revert is named")) },
         .@"Op.ReorderCommits" => switch (call.action) {
             .@"commit.drag" => |drag| .{
                 .shas = uim.typed.clone(a, p.shas orelse drag.shas),
@@ -1200,7 +1202,17 @@ fn rebaseOnto(a: Allocator, comptime op: M.Operation, app: *const Window, stash_
         .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse return noBranch(op)),
         .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
             return invalid(op, "no branch is compared")),
-        .reorder, .squash, .editMessage, .autosquash, .restack, .pull, .pullMerge, .stash, .checkout => return invalid(
+        .reorder,
+        .squash,
+        .editMessage,
+        .autosquash,
+        .restack,
+        .pull,
+        .pullMerge,
+        .revert,
+        .stash,
+        .checkout,
+        => return invalid(
             op,
             "no rebase was asked for",
         ),

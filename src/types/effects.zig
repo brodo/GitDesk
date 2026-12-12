@@ -667,6 +667,16 @@ pub const RemoteEnd = struct {
     inTheWay: []const []const u8 = &.{},
 };
 
+/// How a revert or a cherry-pick ended. A failure is the effect's error; where git refused it over
+/// changes of the working tree, and nothing moved, it ends with them instead.
+pub const PickEnd = struct {
+    /// The changes of the working tree in the way of the revert or the picks, which git refused
+    /// over: a changed or untracked file at a path a commit reverted or picked changed, or where it
+    /// writes a folder, or in a folder where it writes a file; and any change in the index, as each
+    /// writes a commit. Empty where it went through.
+    inTheWay: []const []const u8 = &.{},
+};
+
 /// What git or ssh asked of the person, as the executors read the question
 /// (docs/adr/0252-git-asks-for-credentials-in-a-dialog.md).
 pub const GitPrompt = union(enum) {

@@ -415,6 +415,8 @@ pub const StashFor = enum {
     /// A pull that merges, which fetched and merged nothing: changes are in the way of its merge
     /// (`RemoteEnd.inTheWay`).
     pullMerge,
+    /// A revert of a commit, which git refused over changes in its way (`PickEnd.inTheWay`).
+    revert,
 };
 
 /// The params of `ConfirmOverwriteStashDialog`: what the stash is made for, the branch a switch

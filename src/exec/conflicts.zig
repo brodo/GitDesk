@@ -1,5 +1,5 @@
 //! The executors of commands that can stop at a conflict and of what
-//! follows one: a revert, restoring the stash, resolving a conflicted file,
+//! follows one: restoring the stash, resolving a conflicted file,
 //! continuing or giving up what waits, and skipping a patch that is not applied
 //! (docs/adr/index.md#0071). Each runs
 //! in the working tree of the call's subject. A command that stops at a
@@ -18,12 +18,6 @@ const Work = @import("work.zig").Work;
 const t = shared.t;
 
 const literal = git.literal;
-
-/// Makes a commit that undoes the commit `sha`, with git's message for it.
-pub fn revert(work: *Work, sha: []const u8) !void {
-    try work.inSubject();
-    _ = try work.run.out(&.{ "revert", "--no-edit", "--end-of-options", sha });
-}
 
 /// Brings the stash of the current branch back into the working tree and drops it, by its place
 /// on git's stack; without one it fails and runs nothing

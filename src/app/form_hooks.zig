@@ -336,8 +336,8 @@ pub fn onClose(app: *Window, comptime view: M.View, _: M.WindowRef, params: M.Vi
         // (docs/adr/index.md#0210).
         .StashBeforeRebaseDialog => switch (params.stashFor) {
             .reorder => if (params.dropTarget == null) app.endMove(),
-            // The pull it asked about runs, or was cancelled.
-            .pullMerge => app.pull_in_the_way.clear(),
+            // The pull or the revert it asked about runs, or was cancelled.
+            .pullMerge, .revert => app.in_the_way.clear(),
             else => {},
         },
         else => {},

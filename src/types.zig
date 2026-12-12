@@ -348,6 +348,7 @@ pub const reflog_limit = effects.reflog_limit;
 pub const CreateRepositoryRequest = effects.CreateRepositoryRequest;
 pub const CloneRequest = effects.CloneRequest;
 pub const RemoteEnd = effects.RemoteEnd;
+pub const PickEnd = effects.PickEnd;
 pub const GitPrompt = effects.GitPrompt;
 pub const CredentialsPrompt = effects.CredentialsPrompt;
 pub const PassphrasePrompt = effects.PassphrasePrompt;

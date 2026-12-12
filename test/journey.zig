@@ -875,6 +875,9 @@ pub const Journey = struct {
                     // A command that talks to a remote ends with no question of git's.
                 else if (M.ResultOf(effect) == t.RemoteEnd)
                     @unionInit(M.Result, @tagName(effect), .{})
+                    // A revert or a cherry-pick goes through, as nothing is in its way.
+                else if (M.ResultOf(effect) == t.PickEnd)
+                    @unionInit(M.Result, @tagName(effect), .{})
                     // The issues read again after a fetch or a push are those the window holds.
                 else if (effect == .@"Git.Issues")
                     .{ .@"Git.Issues" = uim.typed.clone(j.arena.allocator(), j.app.issues.get() orelse t.Issues{}) }

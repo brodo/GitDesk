@@ -439,7 +439,9 @@ from the calls the simulator hands it.
   onto what it fetched, which a change of a file git tracks refuses, as a rebase does. A pull
   that merges ends having fetched, with the changes in the way of its merge, as the executor
   tells them (`inTheWayOfMerge` of `test/fake_git/commands.zig`): each file its merge would
-  refuse to overwrite is among them, so the merge that runs refuses none in git's words.
+  refuse to overwrite is among them, so the merge that runs refuses none in git's words. A
+  revert or a cherry-pick git refused, where HEAD did not move, ends with the changes in the way
+  of its commits as the executor tells them (`refusedPicks`), and nothing waits of it.
 - **Conflicts.** A merge, a pull's merge, a rebase, a cherry-pick, a revert, a reorder, a
   squash, a stash pop and a `git am` with `--3way` merge the files of three trees as git does
   (`mergeTrees` of `test/fake_git/repository.zig`): a file one side changed is as that side has

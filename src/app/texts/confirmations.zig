@@ -346,7 +346,7 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
                 .destructive = false,
             },
             // The warning is of a rewrite of the branch alone.
-            .pull, .pullMerge, .stash, .checkout => unreachable,
+            .pull, .pullMerge, .revert, .stash, .checkout => unreachable,
         },
         .amendForcePush => |branch| .{
             .title = "Amend Will Require Force Push",
@@ -438,14 +438,15 @@ fn stashBeforeRebase(
         .autosquash => .{ "Stash Changes and Autosquash", "autosquash" },
         .restack => .{ "Stash Changes and Restack", "restack" },
         .pull, .pullMerge => .{ "Stash Changes and Pull", "pull" },
-        // The dialog asks before a rewrite or a pull alone; a stash of its own or before a switch asks nothing
-        // there (ADR 0247).
+        .revert => .{ "Stash Changes and Revert", "revert" },
+        // The dialog asks before a rewrite, a pull or a revert alone; a stash of its own or before a switch asks
+        // nothing there (ADR 0247).
         .stash, .checkout => unreachable,
     };
-    // A pull that fetched says why it merged nothing, as GitHub Desktop names the files that would
-    // be overwritten (`local-changes-overwritten-dialog.tsx`).
-    const why = if (stash_for == .pullMerge and in_the_way.len != 0)
-        must(a.print("The pull would overwrite your changes to {s}. ", .{filesNamed(a, in_the_way)}))
+    // A pull that fetched says why it merged nothing, and a revert git refused why it reverted nothing, as
+    // GitHub Desktop names the files that would be overwritten (`local-changes-overwritten-dialog.tsx`).
+    const why = if ((stash_for == .pullMerge or stash_for == .revert) and in_the_way.len != 0)
+        must(a.print("The {s} would overwrite your changes to {s}. ", .{ what, filesNamed(a, in_the_way) }))
     else
         "";
     return .{
@@ -467,10 +468,16 @@ fn filesNamed(a: Allocator, paths: []const []const u8) []const u8 {
     return must(a.print("{s}, {s} and {d} other files", .{ paths[0], paths[1], others }));
 }
 
-/// Why a pull merged nothing, as the cause of its failure: the changes in the way of its merge,
-/// `paths`.
-pub fn inTheWay(a: Allocator, paths: []const []const u8) []const u8 {
-    return must(a.print("the merge would overwrite your changes to {s}: stash or commit them first", .{
+/// What git refused over changes of the working tree in its way: the merge of a pull, a revert or
+/// a cherry-pick.
+pub const Refused = enum { merge, revert, @"cherry-pick" };
+
+/// Why a pull merged nothing, or a revert or a cherry-pick did nothing, as the cause of its failure:
+/// the changes in the way of what git refused, `paths`, in a sentence the error dialog shows as its
+/// message.
+pub fn inTheWay(a: Allocator, refused: Refused, paths: []const []const u8) []const u8 {
+    return must(a.print("The {s} would overwrite your changes to {s}. Commit or stash them first.", .{
+        @tagName(refused),
         filesNamed(a, paths),
     }));
 }

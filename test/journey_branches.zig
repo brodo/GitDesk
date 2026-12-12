@@ -164,7 +164,7 @@ test "a branch created from the cherry-pick dialog starts at the current branch,
     const with_branch: []const []const u8 = &.{ "main", "feature-x", "hot-fix" };
     const picked = j.status(.{ .branch = "hot-fix", .branches = with_branch, .changes = no_changes });
     // A second report of the pick comes late, and changes nothing.
-    try j.answerTwice(.@"Op.CreateBranchAndCherryPick", .{ .@"Git.CherryPick" = {} });
+    try j.answerTwice(.@"Op.CreateBranchAndCherryPick", .{ .@"Git.CherryPick" = .{} });
     try j.finishWith(.@"Op.CreateBranchAndCherryPick", picked);
     try j.expectStack(&.{.HistoryView});
     try expectEqual(null, j.app.created_branch.get());

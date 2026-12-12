@@ -5133,6 +5133,64 @@ test "a revert that stops at a conflict waits as a revert, and is continued once
     _ = try s.expectFailure(.@"Git.Abort", repo, {});
 }
 
+/// Runs `effect` with `request` in `repo`, which the sandbox `s` holds, and returns the changes in
+/// its way that git refused it over.
+fn pickInTheWay(
+    s: *Sandbox,
+    comptime effect: sandbox.M.Effect,
+    repo: []const u8,
+    request: sandbox.M.RequestOf(effect),
+) ![]const []const u8 {
+    return (try s.runAsked(effect, s.job(effect, repo, request))).inTheWay;
+}
+
+test "a revert git refuses over changes in its way ends with them" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "a.txt", "one\n", "One");
+    try s.commitFile("work", "a.txt", "two\n", "Two");
+    const head = try s.revParse("work", "HEAD");
+
+    // A change of the file the revert writes: git refuses, and nothing changes.
+    try s.write("work/a.txt", "mine\n");
+    const written = try pickInTheWay(s, .@"Git.Revert", repo, .{ .sha = head });
+    try expectEqual(1, written.len);
+    try expectEqualStrings("a.txt", written[0]);
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
+    try expectEqualStrings("mine\n", try s.read("work/a.txt"));
+    try expectEqual(null, (try s.status(repo)).operation);
+
+    // A change in the index of a file it doesn't write is in its way too, as a revert writes a commit.
+    _ = try s.git("work", &.{ "checkout", "--quiet", "--", "a.txt" });
+    try s.write("work/b.txt", "staged\n");
+    _ = try s.git("work", &.{ "add", "b.txt" });
+    const staged = try pickInTheWay(s, .@"Git.Revert", repo, .{ .sha = head });
+    try expectEqual(1, staged.len);
+    try expectEqualStrings("b.txt", staged[0]);
+    try expectEqualStrings(head, try s.revParse("work", "HEAD"));
+
+    // A cherry-pick of several is refused the same way, and leaves nothing waiting.
+    _ = try s.git("work", &.{ "branch", "topic", "HEAD~2" });
+    const one = try s.revParse("work", "HEAD~1");
+    const picked = try pickInTheWay(s, .@"Git.CherryPick", repo, .{ .shas = &.{ one, head }, .branch = "topic" });
+    try expectEqual(1, picked.len);
+    try expectEqualStrings("b.txt", picked[0]);
+    const refused = try s.status(repo);
+    try expectEqual(null, refused.operation);
+    try expectEqualStrings("topic", refused.branch);
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+
+    // The same change, not added, is in nobody's way: the revert goes through.
+    _ = try s.git("work", &.{ "reset", "--quiet" });
+    try s.call(.@"Git.Revert", repo, .{ .sha = head });
+    const reverted = try s.status(repo);
+    try expectEqualStrings("Revert \"Two\"", reverted.commits[0].summary);
+    try expectEqualStrings("one\n", try s.read("work/a.txt"));
+    try expectEqualStrings("staged\n", try s.read("work/b.txt"));
+}
+
 test "the status names the files resolved while a merge waits, and undoing makes each kind of conflict again" {
     const s = try Sandbox.create();
     defer s.destroy();

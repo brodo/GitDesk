@@ -61,6 +61,11 @@ const Fake = struct {
         const result = try f.world.perform(f.arena(), effect, f.path, request);
         // The world's git asks nothing.
         if (comptime M.ResultOf(effect) == t.RemoteEnd) return std.testing.expectEqual(null, result.prompt);
+        // A revert or a cherry-pick refused over changes in its way did nothing, as the sandbox tells it.
+        if (comptime M.ResultOf(effect) == t.PickEnd) {
+            if (result.inTheWay.len != 0) return error.TestInTheWay;
+            return;
+        }
         return result;
     }
 
@@ -241,13 +246,14 @@ const Both = struct {
     /// Runs `effect` on both sides, git's with `real` and the fake's with `faked`, and expects
     /// both to succeed or both to fail. Whether they succeeded.
     fn runEach(b: *Both, comptime effect: M.Effect, real: M.RequestOf(effect), faked: M.RequestOf(effect)) !bool {
-        const real_ok = if (b.s.call(effect, b.repo, real)) |_| true else |e| switch (e) {
-            error.OpFailed => false,
-            else => return e,
+        // A revert or a cherry-pick refused over changes in its way did nothing, as one that failed.
+        const real_ok = if (b.s.call(effect, b.repo, real)) |_| true else |e| refused: {
+            const err: anyerror = e;
+            break :refused if (err == error.OpFailed or err == error.TestInTheWay) false else return e;
         };
-        const fake_ok = if (b.f.call(effect, faked)) |_| true else |e| switch (e) {
-            error.Failed => false,
-            else => return e,
+        const fake_ok = if (b.f.call(effect, faked)) |_| true else |e| refused: {
+            const err: anyerror = e;
+            break :refused if (err == error.Failed or err == error.TestInTheWay) false else return e;
         };
         std.testing.expectEqual(real_ok, fake_ok) catch |e| {
             std.debug.print("{t}: git {s}, the fake {s}: {s}\n", .{

@@ -469,7 +469,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.RestoreFile" => changes.restoreFile(work, request.path),
         .@"Git.ResetSoft" => changes.resetSoft(work),
         .@"Git.UndoFirstCommit" => changes.undoFirstCommit(work, request.sha),
-        .@"Git.Revert" => conflicts.revert(work, request.sha),
+        .@"Git.Revert" => integrate.revert(work, request.sha),
         .@"Git.StashPop" => conflicts.stashPop(work),
         .@"Git.ResolveFile" => conflicts.resolveFile(work, request),
         .@"Git.Continue" => conflicts.continueWaiting(work),

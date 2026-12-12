@@ -1559,10 +1559,11 @@ pub fn leaveWork(
         // A cherry-pick that picked the first commit and waits with the rest.
         .@"Git.CherryPick" => if (repo) |r| if (random.boolean() and request.shas.len > 1) {
             const first: M.RequestOf(effect) = .{ .shas = request.shas[0..1], .branch = request.branch };
-            world.run(a, effect, first, subject) catch |e| switch (e) {
+            const ended = world.run(a, effect, first, subject) catch |e| switch (e) {
                 error.Failed, error.Rejected => return world.settleSubject(subject),
                 else => |other| return other,
             };
+            if (ended.inTheWay.len != 0) return world.settleSubject(subject);
             if (r.operation == null) r.operation = .cherryPick;
         },
         // A rebase that applied its commits and waits, for a continue to end it.
@@ -2964,7 +2965,9 @@ fn perform(
             }
             const each = try a.alloc(Pick, picks.items.len);
             for (each, picks.items) |*pick, picked| pick.* = .{ .commit = picked };
-            try pickAll(world, a, repo, .cherryPick, each, effect);
+            const before = tipOf(repo);
+            pickAll(world, a, repo, .cherryPick, each, effect) catch |e|
+                return refusedPicks(world, a, repo, before, picks.items, e);
         },
         .@"Git.Revert" => {
             const repo = try world.subjectRepo(subject);
@@ -2976,7 +2979,9 @@ fn perform(
                 .{reverted.sha},
             );
             try world.indexFree(a, repo);
-            try pickAll(world, a, repo, .revert, &.{.{ .commit = reverted, .how = .revert }}, effect);
+            const before = tipOf(repo);
+            pickAll(world, a, repo, .revert, &.{.{ .commit = reverted, .how = .revert }}, effect) catch |e|
+                return refusedPicks(world, a, repo, before, &.{reverted}, e);
         },
         // A side is taken and added, or the conflict made again from what git keeps of it, with
         // or without an operation that waits. The side of the last commit leaves the file as it
@@ -3753,8 +3758,9 @@ fn perform(
         .@"Git.Answer" => return world.fail("no command of git waits for an answer", .{}),
         .@"Git.GiveUp" => {},
     }
-    // A command that talks to a remote ended, and asked nothing.
-    if (comptime M.ResultOf(effect) == t.RemoteEnd) return .{};
+    // A command that talks to a remote ended, and asked nothing; a revert or a cherry-pick went
+    // through.
+    if (comptime M.ResultOf(effect) == t.RemoteEnd or M.ResultOf(effect) == t.PickEnd) return .{};
 }
 
 /// Fails as the executor of the tools does where `id` is no tool of `installed`.
@@ -4011,6 +4017,35 @@ fn overwritesChange(world: *World, a: Allocator, repo: *Repo, target: []const u8
     const differing = try diffTrees(a, world.headTree(repo), to.tree);
     for (differing) |file| if (changeOf(repo, file.path) != null) return true;
     return false;
+}
+
+/// How a revert or a cherry-pick of `picks` in `repo` that failed with `err` ends, as the executor
+/// tells it (`picked` of src/exec/integrate.zig): where git refused it, HEAD is still `before`, and
+/// changes are in the way of the commits, it ends with them, and nothing waits of it; else it
+/// fails with `err`. A change is in their way where a commit changed its file, or where it is
+/// added, as each writes a commit.
+fn refusedPicks(
+    world: *World,
+    a: Allocator,
+    repo: *Repo,
+    before: ?[]const u8,
+    picks: []const *const Commit,
+    err: Error,
+) Error!t.PickEnd {
+    if (err != error.Failed or world.failed_with != .@"Git.Failed") return err;
+    const after = tipOf(repo);
+    const moved = if (before) |b| after == null or !eql(b, after.?) else after != null;
+    if (moved or repo.conflicts.items.len != 0) return err;
+    var written: std.ArrayList([]const u8) = .empty;
+    for (picks) |c| try written.appendSlice(a, try pathsOf(a, c.files));
+    var in_the_way: std.ArrayList([]const u8) = .empty;
+    for (repo.changes.items) |change| {
+        const path = change.path;
+        if (has(written.items, path) or has(repo.staged.items, path)) try in_the_way.append(a, path);
+    }
+    if (in_the_way.items.len == 0) return err;
+    if (repo.operation == .cherryPick or repo.operation == .revert) endOperation(repo);
+    return .{ .inTheWay = in_the_way.items };
 }
 
 /// The changes of `repo` in the way of the merge of the commit `theirs`, as the executor tells

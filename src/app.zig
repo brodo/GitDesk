@@ -261,9 +261,9 @@ pub const Window = struct {
     /// to it, and the branch created stays held (ADR 0247).
     switch_asked: bool = false,
     /// The changes of the working tree in the way of the merge of the last pull, which fetched and
-    /// merged nothing (`t.RemoteEnd.inTheWay`): the question to stash them names them, until it
-    /// closes.
-    pull_in_the_way: Held([]const []const u8) = .{},
+    /// merged nothing (`t.RemoteEnd.inTheWay`), or of the last revert git refused
+    /// (`t.PickEnd.inTheWay`): the question to stash them names them, until it closes.
+    in_the_way: Held([]const []const u8) = .{},
     /// The branch the dialog of a merge or of a rebase picked last, with what a merge of it into
     /// HEAD would do once `Op.PreviewMerge` read it, until the dialog closes.
     merge_preview: Held(MergePreview) = .{},
@@ -433,7 +433,7 @@ pub const Window = struct {
         app.history.search.paths.clear();
         app.created_branch.clear();
         app.review_picks.clear();
-        app.pull_in_the_way.clear();
+        app.in_the_way.clear();
         app.merge_preview.clear();
         app.menu_branch.clear();
         app.menu_remote_branch.clear();

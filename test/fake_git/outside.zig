@@ -236,7 +236,7 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
                         .author = who,
                     })).sha);
                     if (eql(repo.branch, detached)) return;
-                    try world.run(a, .@"Git.CherryPick", .{ .shas = shas.items, .branch = repo.branch }, in);
+                    _ = try world.run(a, .@"Git.CherryPick", .{ .shas = shas.items, .branch = repo.branch }, in);
                 },
             }
         },
@@ -244,7 +244,7 @@ fn stopIn(world: *World, a: Allocator, repo: *Repo, operation: t.Operation, pend
             const first = try world.commitEdits(repo, "Change app.js", &.{try editOf(world, was, "first")}, who);
             const first_text = (try world.headText(a, repo, conflicted)).?;
             _ = try world.commitEdits(repo, "Change app.js again", &.{try editOf(world, first_text, "again")}, who);
-            try world.run(a, .@"Git.Revert", .{ .sha = first.sha }, in);
+            _ = try world.run(a, .@"Git.Revert", .{ .sha = first.sha }, in);
         },
         .am => {
             _ = try world.commitEdits(repo, "Change app.js here", &.{try editOf(world, was, "ours")}, who);

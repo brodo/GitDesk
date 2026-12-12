@@ -397,8 +397,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   that brings none, those dialogs and the comparison saying beforehand how many files a merge
   would conflict in, read with `git merge-tree` and nothing written, reordering and
   squashing commits, a rebase, a reorder, a squash or a pull that rebases over changes, or a pull
-  whose merge they are in the way of once it fetched, that stashes them first and restores them
-  after
+  whose merge they are in the way of once it fetched, or a revert git refused over them, that
+  stashes them first and restores them after
   ([ADR 0210](docs/adr/index.md#0210)), a rebase, a reorder and a squash that warn of the force
   push they will require where the upstream holds a commit they write again, and an amend where a
   remote holds HEAD, as GitHub Desktop does, each warning with its box "Do not show this message

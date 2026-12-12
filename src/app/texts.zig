@@ -85,6 +85,7 @@ pub const dont_show_again = confirmations.dont_show_again;
 pub const move_to_trash = confirmations.move_to_trash;
 pub const trashName = confirmations.trashName;
 pub const inTheWay = confirmations.inTheWay;
+pub const Refused = confirmations.Refused;
 
 pub const signIn = questions.signIn;
 pub const sign_in = questions.sign_in;

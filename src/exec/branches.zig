@@ -152,6 +152,24 @@ pub fn inTheWayOfMerge(work: *Work, theirs: []const u8, ff_only: bool, no_ff: bo
     return changesInTheWay(work, written.stdout, if (fast_forward and !no_ff) .written else .index_too);
 }
 
+/// The changes of the working tree in the way of a revert or a cherry-pick of the commits `shas`,
+/// which git refuses over them: a changed or untracked file at a path one of the commits changed,
+/// or where it has a folder, or in a folder where it has a file; and any change in the index, as
+/// each writes a commit. None where a commit named is not there.
+pub fn inTheWayOfPicks(work: *Work, shas: []const []const u8) ![]const []const u8 {
+    const r = &work.run;
+    var written: std.ArrayList(u8) = .empty;
+    for (shas) |sha| {
+        const args = [_][]const u8{
+            "diff-tree", "-r", "-z", "--name-only", "--no-commit-id", "--no-renames", "--root", "--end-of-options", sha,
+        };
+        const files = try r.exec(&args);
+        if (files.code != 0) return &.{};
+        try written.appendSlice(work.arena, files.stdout);
+    }
+    return changesInTheWay(work, written.items, .index_too);
+}
+
 /// The changes of the working tree in the way of what writes the files `written`, as git prints
 /// paths for programs, each ended by NUL: a changed or untracked file at such a path, where it is a
 /// folder, or in a folder where it is a file; and with `.index_too` any change in the index. Read

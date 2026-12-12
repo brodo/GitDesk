@@ -67,6 +67,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.StashAndAutosquash" => "Couldn't autosquash",
         .@"Op.StashAndRestack" => "Couldn't restack",
         .@"Op.StashAndPull" => "Couldn't pull",
+        .@"Op.StashAndRevert" => "Couldn't revert the commit",
         else => "Something went wrong",
     };
     if (cause.len == 0) return must(a.dupe(u8, what));
@@ -200,7 +201,7 @@ pub fn errorTitle(op: M.FailedInto(.ErrorDialog)) []const u8 {
         .@"Op.ResolveConflictedFile" => "Couldn't Resolve the File",
         .@"Op.RestoreStash" => "Couldn't Restore the Stash",
         .@"Op.RestoreStashFile" => "Couldn't Restore the File",
-        .@"Op.RevertCommit" => "Couldn't Revert the Commit",
+        .@"Op.RevertCommit", .@"Op.StashAndRevert" => "Couldn't Revert the Commit",
         .@"Op.ApplySetting",
         .@"Op.ShowSettingsPane",
         .@"Op.ToggleSidebarSection",
@@ -547,6 +548,11 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             .@"Git.StashPush" => "Stashing the changes\u{2026}",
             .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
             else => "Pulling\u{2026}",
+        },
+        .@"Op.StashAndRevert" => switch (waits_for) {
+            .@"Git.StashPush" => "Stashing the changes\u{2026}",
+            .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
+            else => "Reverting the commit\u{2026}",
         },
         .@"Op.CherryPick" => "Cherry-picking\u{2026}",
         .@"Op.CreateBranchAndCherryPick" => if (waits_for == .@"Git.Branch")

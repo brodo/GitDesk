@@ -430,7 +430,7 @@ test "a pull that stashed first, whose merge something is still in the way of, r
     });
     const failure = (try j.shown()).@"error".?;
     try expectEqual(.@"Git.Failed", failure.name);
-    const why = "the merge would overwrite your changes to app.js: stash or commit them first";
+    const why = "The merge would overwrite your changes to app.js. Commit or stash them first.";
     try expect(std.mem.indexOf(u8, failure.cause, why) != null);
     try j.expectStack(&.{ .ChangesView, .StashBeforeRebaseDialog, .ErrorDialog });
     try expect(!j.state().repo.hasStash);

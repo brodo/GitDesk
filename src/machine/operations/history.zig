@@ -36,13 +36,37 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
     },
-    // git revert.
+    // git revert. One git refuses over changes in its way asks to stash them, as a pull whose merge
+    // they are in the way of does.
     .{
         .name = .@"Op.RevertCommit",
         .effects = head_moves.effects(&.{ .@"Git.Revert", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" }),
         .then = .back,
-        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+        .errors = &.{
+            .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+            .{ .name = .@"Revert.ChangesInTheWay", .do = .to(.@"RevertInTheWay.Route"), .quiet = true },
+        },
         .params = t.Commit,
+        .request = t.Commit,
+        .keeps_of = kept.Of,
+        .subject = true,
+    },
+    // Stash the changes, revert the commit, and restore them, for a revert git refused over changes
+    // in its way. A revert that stops at a conflict keeps the stash; one that fails without stopping
+    // restores it, as `Op.StashAndPull` does. Done, it closes the dialogs that asked.
+    .{
+        .name = .@"Op.StashAndRevert",
+        .effects = head_moves.effects(&.{
+            .@"Git.StashPush",
+            .@"Git.Revert",
+            .@"Git.StashPop",
+            .@"Git.Status",
+            .@"Git.Diff",
+            .@"Git.Compare",
+        }),
+        .then = .home,
+        .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.@"StashConflict.Route") }},
+        .params = t.MaybeSha,
         .request = t.Commit,
         .keeps_of = kept.Of,
         .subject = true,

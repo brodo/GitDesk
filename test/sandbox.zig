@@ -451,6 +451,14 @@ pub const Sandbox = struct {
             }
             return;
         }
+        // A revert or a cherry-pick git refused over changes in its way: `runAsked` tells it.
+        if (comptime M.ResultOf(effect) == t.PickEnd) {
+            if (result.inTheWay.len != 0) {
+                std.debug.print("{t} did nothing, as changes are in the way: {any}\n", .{ effect, result.inTheWay });
+                return error.TestInTheWay;
+            }
+            return;
+        }
         return result;
     }
 
@@ -524,7 +532,8 @@ pub const Sandbox = struct {
 /// What a test reads of the result of `effect`: none of a command that talks to a remote, which
 /// asks nothing where nothing answers.
 pub fn Plain(comptime effect: M.Effect) type {
-    return if (M.ResultOf(effect) == t.RemoteEnd) void else M.ResultOf(effect);
+    const Result = M.ResultOf(effect);
+    return if (Result == t.RemoteEnd or Result == t.PickEnd) void else Result;
 }
 
 /// The message of a commit with `summary` and nothing else to it.

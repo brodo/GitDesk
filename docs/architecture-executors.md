@@ -29,13 +29,13 @@ Why: [ADR 0042](adr/index.md#0042).
       working tree lacks, deletes the branch's ref where it names that commit, and empties the
       index, as GitHub Desktop does
       ([ADR 0271](adr/0271-the-first-commit-of-a-branch-is-undone-by-deleting-its-ref.md))
-    - commands that can stop at a conflict, and what follows one: `Git.Revert`, `Git.StashPop`,
+    - commands that can stop at a conflict, and what follows one: `Git.StashPop`,
       `Git.ResolveFile`, `Git.Continue`, `Git.Skip`, `Git.Abort`
     - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
       `Git.CheckoutDetached` for a commit without a branch
     - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
-      `Git.Rebase`, `Git.CherryPick`, `Git.ResetMixed`, and `Git.ResetKeep`, which keeps the
-      changes and refuses where one is in the way
+      `Git.Rebase`, `Git.CherryPick`, `Git.Revert`, `Git.ResetMixed`, and `Git.ResetKeep`, which
+      keeps the changes and refuses where one is in the way
     - commits of the current branch written again: `Git.Reorder`, `Git.Squash`, `Git.Reword`
       for a commit's message, which amends HEAD's alone, and `Git.Autosquash`, the folds the core
       found of `fixup!` and `squash!` commits as steps GitDesk writes, with git's messages
@@ -777,8 +777,16 @@ Why: [ADR 0042](adr/index.md#0042).
   no merge and ends with them (`RemoteEnd.inTheWay`). `Op.Pull` then reads the status and fails
   with `Pull.ChangesInTheWay`, whose quiet route (`PullInTheWay.Route`) opens the dialog for
   `StashFor.pullMerge`, which names the files in the way, as the model keeps them
-  (`pull_in_the_way`); git's refusal is never shown, and a pull nothing is in the way of asks
-  nothing. The dialog's params
+  (`in_the_way`); git's refusal is never shown, and a pull nothing is in the way of asks
+  nothing. A revert git refused asks the same: where `git revert` or `git cherry-pick` fails, HEAD
+  did not move and changes are in the way of the commits (`branches.inTheWayOfPicks`: the files
+  `git diff-tree` names of each, against `git status --porcelain`, and any change in the index,
+  as each writes a commit), the executor forgets the list of the commits left (`--quit`) and ends
+  with them (`PickEnd.inTheWay`). `Op.RevertCommit` fails with `Revert.ChangesInTheWay`, whose
+  quiet route (`RevertInTheWay.Route`) opens the dialog for `StashFor.revert` with the commit, and
+  its submit runs `Op.StashAndRevert`; a cherry-pick, and a revert refused again once stashed,
+  fail as `Git.Failed` with the app's sentence, "The revert would overwrite your changes to
+  app.js. Commit or stash them first." (`texts.inTheWay`). The dialog's params
   hold what it was opened for, `StashFor`, and the drag's commits and drop; where the branch has
   a stash, its submit asks first in `ConfirmOverwriteStashDialog`, as Stash All Changes and a
   switch that leaves the changes do (`StashAll.Route`, `Checkout.Route`, `SwitchBranch.Route`),
