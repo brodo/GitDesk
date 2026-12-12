@@ -153,11 +153,15 @@ const io_files = [_][]const u8{
     // The UI script reads its file and the variable that names it, saves snapshots and runs its
     // shell commands.
     "UIScript.swift",
+    // A driven session reads its commands from the folder the variable names, and writes its
+    // pictures and answers there.
+    "Drive.swift",
 };
 
 /// The files that draw nothing a person reads: the UI script, whose texts are its commands and the
-/// lines of its log, for whoever runs the smoke test.
-const apart = [_][]const u8{"UIScript.swift"};
+/// lines of its log, for whoever runs the smoke test, and the driven session, whose texts answer
+/// a command that can't be read.
+const apart = [_][]const u8{ "UIScript.swift", "Drive.swift" };
 
 /// What stays reported, and why.
 const exceptions = [_]Exception{
