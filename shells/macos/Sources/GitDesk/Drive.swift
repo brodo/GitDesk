@@ -32,6 +32,23 @@ enum DriveAction {
     case key(UInt16, CGEventFlags)
     case end
 
+    /// Whether the action is a hand's on the mouse or the keyboard, which reaches the app as the
+    /// active one: a person's click on a window of an app behind another makes it active first.
+    var acts: Bool {
+        switch self {
+        case .shot, .end: false
+        default: true
+        }
+    }
+
+    /// Where the mouse acts first, if it does.
+    var point: CGPoint? {
+        switch self {
+        case .click(let at), .rightClick(let at), .doubleClick(let at), .drag(let at, _), .scroll(let at, _): at
+        default: nil
+        }
+    }
+
     /// The action a line names, or why it names none.
     @MainActor
     static func parse(_ line: String) -> Result<DriveAction, DriveRefusal> {
@@ -338,8 +355,13 @@ enum Mouse {
         post(.rightMouseUp, at: point)
     }
 
-    static func doubleClick(_ point: CGPoint) {
-        click(point)
+    /// How long after the first click of a double click its second comes, as a hand's does, well
+    /// within the double-click interval: the app draws what the first click did before the second
+    /// comes, which acts on what it drew.
+    static let secondClickAfter = min(0.15, NSEvent.doubleClickInterval / 2)
+
+    /// The second click of a double click at `point`, `secondClickAfter` after a `click` there.
+    static func secondClick(_ point: CGPoint) {
         post(.leftMouseDown, at: point, clicks: 2)
         post(.leftMouseUp, at: point, clicks: 2)
     }
@@ -369,6 +391,48 @@ enum Mouse {
         }
         guard let event = NSEvent(cgEvent: made) else { return }
         NSApp.postEvent(event, atStart: false)
+    }
+}
+
+/// The app made active in the session it runs in, as the window server makes an app active at a
+/// person's click on its window. The driven session alone does so, in the session of the user it
+/// runs for; the app never comes forward by itself.
+@MainActor
+enum Activation {
+    private typealias SetFront = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32)
+        -> CGError
+    private typealias Current = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>) -> OSErr
+
+    /// `_SLPSSetFrontProcessWithOptions` of the window server, which a click on a window of an app
+    /// behind calls, and `GetCurrentProcess`, found by their names; nil where the system has none.
+    private static let setFront = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_SLPSSetFrontProcessWithOptions")
+        .map { unsafeBitCast($0, to: SetFront.self) }
+    private static let current = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "GetCurrentProcess")
+        .map { unsafeBitCast($0, to: Current.self) }
+    /// `_SLPSGetFrontProcess` of the window server, found by its name.
+    private static let getFront = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_SLPSGetFrontProcess")
+        .map { unsafeBitCast($0, to: Current.self) }
+    /// The mode of a front process the person made so, `kCPSUserGenerated`.
+    private static let userGenerated: UInt32 = 0x200
+
+    /// Whether the app is the active one, as the window server has it and as AppKit has taken it:
+    /// AppKit learns of another app made active a moment after the window server.
+    static var active: Bool {
+        guard NSApp.isActive else { return false }
+        var front = ProcessSerialNumber(), process = ProcessSerialNumber()
+        guard let getFront, let current, getFront(&front) == noErr, current(&process) == noErr else { return true }
+        return front.highLongOfPSN == process.highLongOfPSN && front.lowLongOfPSN == process.lowLongOfPSN
+    }
+
+    /// Makes the app active with `window` in front of its others, as a person's click on it does;
+    /// with no such call of the window server, asks AppKit, which another app in front may refuse.
+    static func request(_ window: NSWindow?) {
+        var process = ProcessSerialNumber()
+        if let setFront, let current, current(&process) == noErr,
+           setFront(&process, CGWindowID(window?.windowNumber ?? 0), userGenerated) == .success {
+            return
+        }
+        NSApp.activate()
     }
 }
 

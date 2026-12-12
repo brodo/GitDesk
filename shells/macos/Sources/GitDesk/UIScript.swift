@@ -1963,6 +1963,10 @@ final class UIScript {
         after(0.05) { self.step() }
     }
 
+    /// When the driven session asked for the app to be made active, while its action waits for it.
+    private var activating: Double?
+    /// When the first click of a driven double click came, while its second waits.
+    private var firstClick: Double?
     /// The picture of the last try of `driveshot`, and when its first try was.
     private var lastDrivePicture: (png: Data, since: Double)?
 
@@ -1970,6 +1974,22 @@ final class UIScript {
         switch command[0] {
         case "driveact":
             guard let number = Int(argument), let action = driving[number] else { fail("no command \(argument)") }
+            // Behind another app, as after Open in Editor, the app is made active first, as a
+            // person's click or key makes it, and the action waits for it a moment.
+            if action.acts, !Activation.active {
+                if activating == nil {
+                    activating = Self.now
+                    // The window clicked comes in front of the app's others, as at a person's
+                    // click; a key goes to the window that was the key one.
+                    Activation.request(action.point.flatMap(DrivePicture.window(at:)) ?? NSApp.keyWindow
+                        ?? NSApp.mainWindow ?? mainWindow)
+                }
+                if let since = activating, Self.now - since < 2 {
+                    after(0.05) { self.step() }
+                    return .later
+                }
+            }
+            activating = nil
             switch action {
             case .shot, .end:
                 break
@@ -1978,7 +1998,20 @@ final class UIScript {
             case .rightClick(let at):
                 Mouse.rightClick(at)
             case .doubleClick(let at):
-                Mouse.doubleClick(at)
+                // The second click comes a moment after the first, as a hand's: one at once would
+                // act on the view the first click replaced, which the core refuses as stale.
+                guard let first = firstClick else {
+                    Mouse.click(at)
+                    firstClick = Self.now
+                    after(Mouse.secondClickAfter) { self.step() }
+                    return .later
+                }
+                if Self.now - first < Mouse.secondClickAfter {
+                    after(0.01) { self.step() }
+                    return .later
+                }
+                firstClick = nil
+                Mouse.secondClick(at)
             case .drag(let from, let to):
                 Mouse.drag(from, to)
             case .scroll(let at, let down):
@@ -2038,23 +2071,29 @@ final class UIScript {
     private func barClick(_ at: CGPoint) -> Bool {
         guard at.y < DrivePicture.barHeight else { return false }
         let wasOpen = menuBarMenu
-        let other = menu()
-        other?.cancelTracking()
+        menu()?.cancelTracking()
         guard let title = DrivePicture.titles().first(where: { $0.frame.contains(at) }),
               wasOpen?.title != title.menu.title, let copy = title.menu.copy() as? NSMenu
         else { return true }
-        menuBarMenu = copy
         barOpening = true
-        let point = DrivePicture.screenPoint(CGPoint(x: title.frame.minX, y: DrivePicture.barHeight))
-        // The menu open before ends its tracking first.
-        after(other == nil ? 0 : 0.2) {
-            RunLoop.performOnMain {
-                self.barOpening = false
-                copy.popUp(positioning: nil, at: point, in: nil)
-                if self.menuBarMenu === copy { self.menuBarMenu = nil }
-            }
-        }
+        barOpen(copy, at: DrivePicture.screenPoint(CGPoint(x: title.frame.minX, y: DrivePicture.barHeight)),
+                since: Self.now)
         return true
+    }
+
+    /// Pops up the menu `copy` of the menu bar at `point` once no menu is open: the one open before
+    /// ends its tracking first, as a menu asked to pop up while another tracks never opens. It
+    /// waits for that 2 seconds at most.
+    private func barOpen(_ copy: NSMenu, at point: NSPoint, since: Double) {
+        if menu() != nil, Self.now - since < 2 {
+            return after(0.05) { self.barOpen(copy, at: point, since: since) }
+        }
+        menuBarMenu = copy
+        RunLoop.performOnMain {
+            self.barOpening = false
+            copy.popUp(positioning: nil, at: point, in: nil)
+            if self.menuBarMenu === copy { self.menuBarMenu = nil }
+        }
     }
 }
 

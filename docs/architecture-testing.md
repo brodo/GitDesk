@@ -307,19 +307,28 @@ The levels are the library's. GitDesk's tests at each level:
   its menus' titles. A point of a command is a pixel of the picture, from its top left. The main
   window is placed under the menu bar at the start, 1200 by 780 points at most, with room around
   it for what opens over its edges
-- Events: a click is the events of a mouse, posted to the app at the point, with the window under
-  it as the window server would find it, which takes them as a hand's, and the pointer of that
-  session moved there first, as a hand moves it, where a menu opened at the pointer opens: a
-  right-click opens the context menu under it, and a click on an item of an open menu picks it.
-  A click on a title of the drawn menu bar opens a copy of that menu under it, its items enabled
-  as the menu bar's,
-  where a click picks one as in any menu, and a click on its title again closes it. A key and a
-  typed text are the events of a keyboard, made from the keys' codes on a US keyboard, which the
-  key window takes; a character no key types is typed by its text alone. The app takes no focus
-  and no screen from the person at the Mac, whose own GitDesk goes on running
-- Held by: the smoke part `drive`, which gives a session the commands a person gives: it opens a
-  branch's context menu, picks Rename…, types the new name and presses Return, and reads the
-  rename back from git
+- Events: where the app is not the active one, as after another app came forward at Open in
+  Editor, a click, a scroll, a drag, a key or a text makes it active first in that session, as a
+  person's click on its window or key does, and waits a moment for it: the driver does so, and
+  the app never comes forward by itself. A click is the events of a mouse, posted to the app at
+  the point, with the window under it as the window server would find it, which takes them as a
+  hand's, and the pointer of that session moved there first, as a hand moves it, where a menu
+  opened at the pointer opens: a right-click opens the context menu under it, and a click on an
+  item of an open menu picks it. The second click of a double click comes 0.15 seconds after the
+  first, as a hand's does, once the app drew what the first did: one at once would be sent for
+  the view the first replaced, which the core refuses as stale. A click on a title of the drawn
+  menu bar opens a copy of that menu under it, its items enabled as the menu bar's, where a click
+  picks one as in any menu, a click on its title again closes it, and a click on another title
+  closes it and opens that one, once the first has closed. A key and a typed text are the events
+  of a keyboard, made from the keys' codes on a US keyboard, which the key window takes; a
+  character no key types is typed by its text alone. The app takes no focus and no screen from
+  the person at the Mac, whose own GitDesk goes on running
+- Held by: the smoke part `drive`, which gives a session the commands a person gives: with
+  TextEdit in front of GitDesk, it clicks the sidebar's row History, which the core's log of the
+  run has as sent; it opens the menu Branch by its title, then View by its, and picks Changes
+  there; it opens a branch's context menu, picks Rename…, types the new name and presses Return,
+  and reads the rename back from git; and it double-clicks the renamed branch and picks Switch
+  Branch in the dialog that asks of the changes, after which git has it checked out
 
 ## Watcher, replay, the order of calls and the fake git against git
 

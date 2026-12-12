@@ -343,8 +343,11 @@
 #   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
 #                        no windows over those saved
 #   drive                a driven session (below) given a person's commands by gitdesk-drive, by
-#                        points of its pictures alone: a branch's context menu opened, Rename…
-#                        picked from it, a name typed and Return pressed, read back from git
+#                        points of its pictures alone: with TextEdit in front, a row of the
+#                        sidebar clicked; the menu Branch opened, then View, by their titles, and
+#                        an item of View picked; a branch's context menu opened, Rename… picked
+#                        from it, a name typed and Return pressed, read back from git; the branch
+#                        double-clicked, which checks it out
 #
 #   smoke.sh --list                      the names of the parts, in the order of a whole run
 #   smoke.sh <http-remote>                every part, in that order, on this display
@@ -9209,26 +9212,57 @@ mkdir "$tmp/drive" "$tmp/pictures"
 echo "$tmp/drive" > "$tmp/pictures/session"
 (
     status=0
-    GITDESK_UI_DRIVE="$tmp/drive" "$app" || status=$?
+    GITDESK_UI_DRIVE="$tmp/drive" GITDESK_RECORD="$out/drive.log" "$app" || status=$?
     echo "$status" > "$tmp/pictures/ended"
 ) &
 driven=$!
-trap 'pkill -P "$driven" 2> /dev/null || true' EXIT
+trap 'pkill -P "$driven" 2> /dev/null || true; pkill -x TextEdit || true' EXIT
 give() { "$drive_client" "$tmp/pictures" "$@"; }
 give shot
-# The points of the pictures: the branch main in the sidebar, under feature, and Rename… in the
-# menu that opens where it was clicked; a change of the window's layout moves them.
+# TextEdit comes in front of GitDesk, as an editor does at Open in Editor: a click on GitDesk's
+# window makes it active again, as a person's does, and selects the row History of the sidebar.
+echo note > "$tmp/note.txt"
+open -a TextEdit "$tmp/note.txt"
+tries=0
+until lsappinfo info -only name "$(lsappinfo front)" | grep -q '"TextEdit"'; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || { echo "smoke: drive: TextEdit did not come in front" >&2; return 1; }
+    sleep 0.1
+done
+# The points of the pictures: the row History of the sidebar; the titles Branch and View of the
+# menu bar, and the item Changes of the menu View; the branch main in the sidebar, under feature,
+# and Rename… in the menu that opens where it was clicked. A change of the window's layout or of
+# the menus moves them.
+give click 85 142
+grep -q '"action":"area.select","payload":{"AreaChoice":{"area":"history"' "$out/drive.log"
+# A click on a title of the menu bar while another menu is open opens that menu, whose item
+# Changes then selects the Changes again.
+give click 395 15
+give click 254 15
+give click 287 101
+grep -q '"action":"area.select","payload":{"AreaChoice":{"area":"changes"' "$out/drive.log"
 give right-click 87 334
 give click 132 405
 give type trunk-2
 give key return
+# A double click on the renamed branch checks it out, as a person's does: Switch Branch of the
+# dialog that asks what becomes of the changes leaves them on feature.
+give double-click 87 334
+give click 782 482
+tries=0
+until [ "$(git symbolic-ref --short HEAD)" = trunk-2 ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || { echo "smoke: drive: the double click checked out no trunk-2" >&2; return 1; }
+    sleep 0.1
+done
 give end
 wait "$driven"
 test "$(cat "$tmp/pictures/ended")" = 0
 trap - EXIT
+pkill -x TextEdit || true
 # A picture of each command, and the rename in git.
-test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 6
-test "$(grep -c . "$tmp/pictures/commands.log")" -eq 6
+test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 12
+test "$(grep -c . "$tmp/pictures/commands.log")" -eq 12
 git rev-parse --verify -q refs/heads/trunk-2 > /dev/null
 test -z "$(git rev-parse --verify -q refs/heads/main || true)"
 }
