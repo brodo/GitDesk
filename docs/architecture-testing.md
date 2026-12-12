@@ -550,3 +550,37 @@ through its message log, which finds no fault the mutator plants, and 128 sessio
 host (`test/mutant_probe_test.zig`). `results/` keeps the runs, each with a summary of the
 faults no test caught. A fault no input can show marks code that is dead, which is deleted, or
 an assertion, which stays.
+
+## Sample repositories
+
+Five sample repositories are worked in GitDesk by someone who doesn't know it, each with five
+tasks, so that where its UI is not found or is misread shows. `zig build sample-repos -- <dir>`
+builds them anew in a folder outside every repository, which it refuses where git finds one
+around it, and a relative path is read from the folder `zig build` runs in. Each is made by
+git with fixed authors, committers and dates, and a config of the build's alone (no person's,
+no system's), so that two builds give the same commits, refs and status. Its tasks are written
+to `<dir>/tasks/<name>.md`, as a person would ask them, by what is to hold, never by GitDesk's
+names for its controls, from easy to hard.
+`zig build sample-check -- <dir>` says of each task whether it holds, by what git reads in the
+repository; it holds none on the repositories as built. The checks are in the code alone, apart
+from the tasks, so that who works the tasks can't read them.
+
+- `pantry`, a small Python program: changes staged, not staged and new; a file to throw away,
+  a hunk to discard and another to commit, and an older commit's message to reword
+- `trailmap`, a club's website: branches that diverged, one merged, one stale, one whose merge
+  conflicts; a branch deleted and one renamed, two merges, one resolved by hand, and a commit
+  cherry-picked onto a release branch
+- `ledger`, a Go library, with the bare repository `server/ledger.git` beside it: main behind
+  and ahead of it, a branch of the remote to follow, a branch to push, the remote renamed, and
+  a commit reverted and pushed
+- `kitchen-notes`, recipes in Markdown with a history of eighteen commits and two tags: two
+  stashes, one dropped and one applied and committed, the last commit undone keeping its
+  changes, a file deleted in the history brought back, and a tag moved
+- `kettle`, a TypeScript library whose issues `git issue` keeps (`git issue` must be on the
+  `PATH`): an issue closed, one moved to a workflow state, one created with a label and a
+  milestone, one made a sub-issue, and one closed by the commit that fixes it
+
+`git issue` gives an issue and a milestone a random id, which the build replaces, after each
+is created, with one made from its title, so that its refs are the same in every build. The
+code is `tools/sample_repos/`: `main.zig` runs git and the checks, a file a repository builds
+it and holds its checks, and `tasks/` the tasks.

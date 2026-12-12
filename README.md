@@ -939,6 +939,10 @@ Other build steps:
   500 and 5 000 commits of the history loaded, and each command it runs, in a repository of
   10 000 commits it makes, or in the one `zig build bench-status -- <folder>` names, which it
   only reads (`bench/status_bench.zig`)
+- `zig build sample-repos -- <dir>`: Builds five sample repositories anew in a folder outside
+  every repository, the same commits and refs at each build, with five tasks for each in
+  `<dir>/tasks/`, for someone who doesn't know GitDesk to work in it; `zig build sample-check --
+  <dir>` says which tasks hold ([testing](docs/architecture-testing.md#sample-repositories))
 
 ### Linking the core
 

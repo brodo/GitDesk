@@ -564,6 +564,24 @@ pub fn build(b: *std.Build) void {
     run_replay.addPassthruArgs();
     b.step("replay", "Replay the log of a recorded session on the app core").dependOn(&run_replay.step);
 
+    // The sample repositories whose tasks people who don't know GitDesk work in it:
+    // `zig build sample-repos -- <dir>` builds them, `zig build sample-check -- <dir>` checks the tasks.
+    const sample_repos = b.addExecutable(.{ .name = "gitdesk-sample-repos", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/sample_repos/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const build_samples = b.addRunArtifact(sample_repos);
+    build_samples.addArg("build");
+    build_samples.addPassthruArgs();
+    b.step("sample-repos", "Build the five sample repositories and their tasks anew in the folder after --")
+        .dependOn(&build_samples.step);
+    const check_samples = b.addRunArtifact(sample_repos);
+    check_samples.addArg("check");
+    check_samples.addPassthruArgs();
+    b.step("sample-check", "Say which tasks of the sample repositories in the folder after -- hold")
+        .dependOn(&check_samples.step);
+
     // The executors against real git in temporary repositories, through a host and through
     // the exported C functions, and a recorded session replayed. The askpass helper is the one
     // built here.
