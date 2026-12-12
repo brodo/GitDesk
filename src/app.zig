@@ -230,6 +230,10 @@ pub const Window = struct {
     /// The options of the next commit that are on, which `commitOptions.toggle` turns on or off
     /// (docs/adr/index.md#0171).
     commit_options: std.EnumSet(t.CommitOption) = .empty,
+    /// The commit message the last pick of a template set: while the form holds it, the model names
+    /// its first placeholder for a shell to select, by the number of this pick, its `changes`
+    /// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+    template_pick: Held(t.CommitMessageFields) = .{},
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
     filter: changes_filter.Filter = .{},
@@ -398,6 +402,7 @@ pub const Window = struct {
         app.excluded.clear();
         app.partial.clear();
         app.amends.clear();
+        app.template_pick.clear();
         app.excluded_index.deinit(app.gpa);
         app.status_index.deinit(app.gpa);
         app.selection.file.clear();
@@ -1221,6 +1226,7 @@ pub const Window = struct {
     pub const showsItsDraft = commit_drafts.showsItsDraft;
     pub const startFromTemplate = commit_drafts.startFromTemplate;
     pub const pickTemplate = commit_drafts.pickTemplate;
+    pub const placeholderToSelect = commit_drafts.placeholderToSelect;
 
     /// HEAD can be undone: it is the most recent local commit, however it was made, as GitHub
     /// Desktop offers Undo (docs/decisions.md). HEAD is on a branch, the branch's upstream lacks

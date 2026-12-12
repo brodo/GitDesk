@@ -185,7 +185,13 @@ core, a library with a C ABI that a shell links, is further along than the shell
   operation waits. The button Templates under the description fills the message from Git's
   Template or from one of GitDesk's own, kept in the settings' pane Templates, where a new
   installation has Conventional Commits, and ⌘Z takes it
-  back ([ADR 0292](docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The summary
+  back ([ADR 0292](docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). A template
+  marks what is the person's to fill in with placeholders written `<#name#>`, as Xcode writes
+  them, git's template too: the core names each of the message and, after a pick, the first to
+  select, and a message with one left is not committed, the field that holds it saying "Fill in
+  or remove type"; a saved starter whose text is still its angle brackets' is read as the
+  starter
+  ([ADR 0307](docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)). The summary
   and the description complete a word as it is typed, in a list under the caret that the core
   ranks: the issues after `#`, as GitHub Desktop does, the commits of the branch after `c:` and
   the changed files after `\`, as Tower does, and a line by the fields names those prefixes;

@@ -16,6 +16,7 @@ const CommitOrder = status.CommitOrder;
 const ChangeKind = status.ChangeKind;
 const Inclusion = diff.Inclusion;
 const DiffArea = diff.DiffArea;
+const TextSpan = diff.TextSpan;
 const FilterOption = params.FilterOption;
 const Area = params.Area;
 const MaybeSha = params.MaybeSha;
@@ -363,6 +364,39 @@ pub const ChangesModel = struct {
     /// What the summary and the description say of the prefixes they complete: an issue, a commit
     /// and a changed file.
     completionHelp: CompletionHelp,
+    /// The placeholders of the summary and of the description as the form holds them, in their
+    /// order, which a shell draws as pills
+    /// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+    summaryPlaceholders: []const Placeholder = &.{},
+    descriptionPlaceholders: []const Placeholder = &.{},
+    /// The placeholder a shell selects, with the focus in its field, after a template that holds
+    /// one was picked; null where none is to be.
+    selectPlaceholder: ?PlaceholderSelection = null,
+};
+
+/// A placeholder of a text, `<#name#>`: `<#` and `#>` on one line, with a name between them that
+/// is not empty and holds neither, which the person fills in or removes, as Xcode's are
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+pub const Placeholder = struct {
+    /// Its bytes in the text, from its `<#` to after its `#>`, as each span of a text the core
+    /// sends counts them: a shell that counts in UTF-16 turns them into its own offsets.
+    span: TextSpan,
+    /// What is between its marks, which a pill shows alone: "optional scope".
+    name: []const u8,
+};
+
+/// A field of the commit form that holds placeholders.
+pub const CommitMessageField = enum { summary, description };
+
+/// The placeholder a shell selects after a template was picked: the field it is in, which takes
+/// the focus, and its place among that field's placeholders. It stays while the form holds what
+/// the pick set; a shell follows it once, the first time it sees its `pick`.
+pub const PlaceholderSelection = struct {
+    field: CommitMessageField,
+    place: u32,
+    /// Which pick of the window it follows: a later pick has a higher number, the same template
+    /// picked again too.
+    pick: u64,
 };
 
 /// What a row of a completion list stands for: `keyword` a closing word before an issue, "Closes #".
@@ -1337,6 +1371,10 @@ pub const FormDialogModel = struct {
     /// The place of the template selected, whose name and message the pane shows; null while none
     /// is, when the two fields can't be edited.
     selectedTemplate: ?u32 = null,
+    /// The placeholders of the message of the template selected as the form holds it, in their
+    /// order, which a shell draws as pills as soon as one's `#>` is typed; null for another dialog
+    /// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+    templatePlaceholders: ?[]const Placeholder = null,
     /// The names of the groups of the repositories, a row each of the pane Repositories in their
     /// order, and an item each of a repository's pop-up button after "None"; null for another dialog
     /// (docs/adr/0296-repositories-are-kept-in-groups-the-person-names.md).

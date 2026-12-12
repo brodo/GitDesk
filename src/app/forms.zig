@@ -398,9 +398,9 @@ fn check(
             // The file of the allowed signers says what it is for: GitDesk writes none of its lines.
             if (form == .AppSettingsDialog) hints.allowedSigners = allowed_signers_hint;
             // The message says how a pick reads it: its first line is the summary, a comment is
-            // taken out, and the placeholders of the starter are the person's to fill.
+            // taken out, and a placeholder is the person's to fill (ADR 0307).
             if (form == .AppSettingsDialog) hints.templateText = "The first line is the summary. Lines that start " ++
-                "with # are left out. Text in <angle brackets> is yours to replace.";
+                "with # are left out. Type <#name#> for what is yours to replace.";
             // A program is one that was found, or the one the settings name (ADR 0207).
             if (form == .AppSettingsDialog) inline for (ProgramKind.all) |kind| {
                 if (@field(v, @tagName(kind))) |choice| switch (choice) {
@@ -581,9 +581,12 @@ fn check(
                 hints.tagName = must(a.print("Will be created as {s}", .{clean}));
             }
         },
-        // A squash's message and a message edited are a commit's.
+        // A squash's message and a message edited are a commit's. One with a placeholder left is
+        // not committed: the field that holds the first says why (ADR 0307).
         .CommitMessageForm, .SquashDialog, .EditCommitMessageDialog => {
-            errors.summary = required(v.summary);
+            const summary_left = placeholderLeft(a, v.summary);
+            errors.summary = required(v.summary) orelse summary_left;
+            if (summary_left == null) errors.description = placeholderLeft(a, v.description);
             const summary = v.summary orelse "";
             const length = std.unicode.utf8CountCodepoints(summary) catch summary.len;
             if (length > 50) hints.summary = "Summary is longer than 50 characters";
@@ -619,7 +622,8 @@ pub fn squashMessage(a: Allocator, onto: t.CommitInfo, others: []const t.CommitI
 /// What the commit form starts from with the commit template `text`, as git cleans up a message
 /// written in its editor: without the lines of comments, which start with `#`, each line without
 /// the white space it ends with, a blank line for each run of them, and none first or last. Its
-/// first line is the summary, the rest the description.
+/// first line is the summary, the rest the description. Its placeholders are kept as they are
+/// written, `placeholders` finding them in each field.
 pub fn templateMessage(a: Allocator, text: []const u8) t.CommitMessageFields {
     var kept: std.ArrayList([]const u8) = .empty;
     var lines = std.mem.splitScalar(u8, text, '\n');
@@ -635,6 +639,59 @@ pub fn templateMessage(a: Allocator, text: []const u8) t.CommitMessageFields {
     const rest = kept.items[1..];
     const body = if (rest.len != 0 and rest[0].len == 0) rest[1..] else rest;
     return .{ .summary = kept.items[0], .description = must(std.mem.join(a, "\n", body)) };
+}
+
+/// The placeholders of `text`, in their order: each `<#name#>`, whose `<#` and `#>` are on one
+/// line, with a name between them that is not empty and holds neither. What is not closed on its
+/// line, and angle brackets alone, are plain text
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+pub fn placeholders(a: Allocator, text: []const u8) []const t.Placeholder {
+    var found: std.ArrayList(t.Placeholder) = .empty;
+    var from: usize = 0;
+    while (placeholderFrom(text, from)) |one| {
+        must(found.append(a, one));
+        from = one.span.end;
+    }
+    return found.items;
+}
+
+/// The first placeholder of `text`, or null for none.
+pub fn firstPlaceholder(text: []const u8) ?t.Placeholder {
+    return placeholderFrom(text, 0);
+}
+
+/// The first placeholder of `text` that starts at `from` or after it.
+fn placeholderFrom(text: []const u8, from: usize) ?t.Placeholder {
+    var at = from;
+    while (std.mem.indexOfPos(u8, text, at, "<#")) |open| {
+        const line_end = std.mem.indexOfScalarPos(u8, text, open, '\n') orelse text.len;
+        const line = text[0..line_end];
+        const close = std.mem.indexOfPos(u8, line, open + 2, "#>") orelse {
+            at = line_end;
+            continue;
+        };
+        // A `<#` before the `#>` starts the placeholder in its place: a name holds no `<#`.
+        if (std.mem.indexOfPos(u8, line[0..close], open + 2, "<#")) |later| {
+            at = later;
+            continue;
+        }
+        if (close == open + 2) {
+            at = open + 1;
+            continue;
+        }
+        return .{
+            .span = .{ .start = @intCast(open), .end = @intCast(close + 2) },
+            .name = text[open + 2 .. close],
+        };
+    }
+    return null;
+}
+
+/// Why a commit's message that holds a placeholder is not committed: it names the first one
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+fn placeholderLeft(a: Allocator, text: ?[]const u8) ?[]const u8 {
+    const left = firstPlaceholder(text orelse return null) orelse return null;
+    return must(a.print("Fill in or remove {s}", .{left.name}));
 }
 
 /// The name of what the settings add to `list`, a commit template, a group of repositories or a
@@ -1032,6 +1089,74 @@ test "a commit template is cleaned up as git cleans up a message: its first line
     try std.testing.expectEqualStrings("Body", templateMessage(a, "Subject\nBody\n").description.?);
     // Comments alone are no message.
     try std.testing.expectEqualStrings("", templateMessage(a, "# Write a summary\n\n#\n").summary.?);
+}
+
+/// The names of the placeholders of `text`, each with its first byte and the byte after it.
+fn expectPlaceholders(text: []const u8, expected: []const struct { u32, u32, []const u8 }) !void {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const found = placeholders(arena.allocator(), text);
+    try std.testing.expectEqual(expected.len, found.len);
+    for (expected, found) |want, got| {
+        try std.testing.expectEqual(t.TextSpan{ .start = want[0], .end = want[1] }, got.span);
+        try std.testing.expectEqualStrings(want[2], got.name);
+    }
+}
+
+test "a placeholder is <#name#> on one line, at either edge of a text or within it" {
+    try expectPlaceholders("<#type#>", &.{.{ 0, 8, "type" }});
+    try expectPlaceholders("<#type#>(<#optional scope#>): <#description#>", &.{
+        .{ 0, 8, "type" },
+        .{ 9, 27, "optional scope" },
+        .{ 30, 45, "description" },
+    });
+    try expectPlaceholders("fix: <#what#>", &.{.{ 5, 13, "what" }});
+    try expectPlaceholders("<#what#> broke", &.{.{ 0, 8, "what" }});
+    try expectPlaceholders("Body\n<#why#>\n", &.{.{ 5, 12, "why" }});
+    // Its bytes are UTF-8's, a name of any characters.
+    try expectPlaceholders("Ä <#Größe#>", &.{.{ 3, 14, "Größe" }});
+    try std.testing.expectEqualStrings("type", firstPlaceholder("x <#type#> <#scope#>").?.name);
+}
+
+test "what is not closed on its line, an empty name and angle brackets alone are plain text" {
+    try expectPlaceholders("<#type", &.{});
+    try expectPlaceholders("fix: <#what", &.{});
+    try expectPlaceholders("<#what\nbroke#>", &.{});
+    try expectPlaceholders("<#what\n<#why#>", &.{.{ 7, 14, "why" }});
+    try expectPlaceholders("<##>", &.{});
+    try expectPlaceholders("<#>", &.{});
+    try expectPlaceholders("<##> <#a#>", &.{.{ 5, 10, "a" }});
+    try expectPlaceholders("<type>(<optional scope>): <description>", &.{});
+    try expectPlaceholders("Co-authored-by: Ada <ada@example.org>\n#include <stdio.h>", &.{});
+    // A name holds no `<#`: the later one starts the placeholder.
+    try expectPlaceholders("<#a <#b#>", &.{.{ 4, 9, "b" }});
+    try expectPlaceholders("#> <#a#>#>", &.{.{ 3, 8, "a" }});
+    try std.testing.expectEqual(null, firstPlaceholder("<type>"));
+}
+
+test "a commit's message with a placeholder left says to fill in or remove the first" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const both = validate(a, .CommitMessageForm, no_facts, .{
+        .summary = "<#type#>: <#description#>",
+        .description = "<#body#>",
+    });
+    try std.testing.expect(!both.valid());
+    try std.testing.expectEqualStrings("Fill in or remove type", both.errors.summary.?);
+    try std.testing.expectEqual(null, both.errors.description);
+    const body = validate(a, .CommitMessageForm, no_facts, .{ .summary = "fix: it", .description = "<#body#>" });
+    try std.testing.expectEqual(null, body.errors.summary);
+    try std.testing.expectEqualStrings("Fill in or remove body", body.errors.description.?);
+    // An empty summary is required first; angle brackets alone are a message as any other.
+    const empty = validate(a, .SquashDialog, no_facts, .{ .summary = "", .description = "<#body#>" });
+    try std.testing.expectEqualStrings("Required", empty.errors.summary.?);
+    try std.testing.expectEqualStrings("Fill in or remove body", empty.errors.description.?);
+    const plain = validate(a, .EditCommitMessageDialog, no_facts, .{
+        .summary = "fix(<scope>): it",
+        .description = "Co-authored-by: Ada <ada@example.org>",
+    });
+    try std.testing.expect(plain.valid());
 }
 
 test "a template the settings add is named New Template, numbered after the names taken" {

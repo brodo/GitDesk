@@ -68,6 +68,29 @@ pub fn pickTemplate(app: *Window, pick: t.CommitTemplatePick) void {
     defer arena.deinit();
     app.forms.edit(.CommitMessageForm, forms.templateMessage(arena.allocator(), text));
     app.untouch(.CommitMessageForm);
+    app.template_pick.set(app.gpa, app.forms.get(.CommitMessageForm).?);
+}
+
+/// The placeholder a shell selects after the last pick of a template, of `summary` and
+/// `description`, those of what the form holds: the first, while the form holds what the pick set
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+pub fn placeholderToSelect(
+    app: *const Window,
+    summary: []const t.Placeholder,
+    description: []const t.Placeholder,
+) ?t.PlaceholderSelection {
+    const picked = app.template_pick.get() orelse return null;
+    const message = app.forms.get(.CommitMessageForm).?;
+    const same = std.mem.eql(u8, picked.summary.?, message.summary orelse "") and
+        std.mem.eql(u8, picked.description.?, message.description orelse "");
+    if (!same) return null;
+    const field: t.CommitMessageField = if (summary.len != 0)
+        .summary
+    else if (description.len != 0)
+        .description
+    else
+        return null;
+    return .{ .field = field, .place = 0, .pick = app.template_pick.changes };
 }
 
 /// The working tree whose draft the commit form is: the one open, of a repository the list

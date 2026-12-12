@@ -211,7 +211,8 @@ pub const HunkExpansion = enum {
     short,
 };
 
-/// Bytes of a line's text, `start` to before `end`, each at the start of a character.
+/// Bytes of a text, a line's of a diff or a field's, `start` to before `end`, each at the start
+/// of a character.
 pub const TextSpan = struct {
     start: u32,
     end: u32,

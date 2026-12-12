@@ -220,7 +220,16 @@ The library's rule, applied to GitDesk:
     selects is `Shared.template`, whose name and text are the form's fields `templateName` and
     `templateText`; a pick of the commit form's menu Templates fills its message with git's
     template or one of these
-    ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)).
+    ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The store reads a
+    template whose text is the starter's with angle brackets, unchanged, as the starter, whose
+    placeholders are `<#name#>`. The placeholders of a text are no state: `forms.placeholders`
+    finds them, in bytes, as each view model is made, the commit form's in `ChangesModel` and the
+    Message's in the settings' `FormDialogModel`. What the last pick set is kept in
+    `Window.template_pick`: while the form holds it, `ChangesModel.selectPlaceholder` names its
+    first placeholder by the number of the pick, which a shell follows once; an edit that changes
+    the message ends it. A message with a placeholder left is not valid, so `commit.submit` is not
+    offered, and the field that holds the first says why
+    ([ADR 0307](adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)).
     The groups of the repositories are saved as `repositoryGroups`, each a name and the paths of
     its repositories, an empty group too, which saved state without the key reads as none, and
     the store reads with a repository in its first group alone and only those it keeps;

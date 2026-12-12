@@ -149,6 +149,7 @@ pub const Store = struct {
         saved.repositories = try withoutDoubles(arena, saved.repositories);
         saved.repositoryGroups = try groupsOfKnown(arena, &saved);
         saved.diff = shown(saved.diff);
+        saved.settings.commitTemplates = try withStarterOfNow(arena, saved.settings.commitTemplates);
         return saved;
     }
 
@@ -194,6 +195,38 @@ fn shown(settings: t.DiffSettings) t.DiffSettings {
     var read = settings;
     if (settings.words) read.layout = .words;
     read.words = false;
+    return read;
+}
+
+/// The starter's text with angle brackets for its placeholders, which a saved state may hold.
+const angled_starter_text =
+    \\<type>(<optional scope>): <description>
+    \\
+    \\<Optional body: explain what changed and why.>
+    \\
+    \\<Optional footer(s), e.g. Refs: #123>
+    \\
+    \\# Type: what kind of change it is. feat adds a
+    \\# feature, fix mends a bug; or build, chore, ci,
+    \\# docs, perf, refactor, style, test.
+    \\# Scope: the part of the project it touches, such
+    \\# as (parser). Without one, remove
+    \\# "(<optional scope>)" and keep the colon.
+    \\# A breaking change has "!" before the colon, as in
+    \\# "feat(api)!: ...", or a footer that starts with
+    \\# "BREAKING CHANGE: " and says what breaks.
+    \\
+;
+
+/// The commit templates `templates`, each whose text is the starter's with angle brackets,
+/// unchanged, with the starter's text of placeholders; any other as it was written, its angle
+/// brackets plain text
+/// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
+fn withStarterOfNow(arena: Allocator, templates: []const t.CommitTemplate) Allocator.Error![]const t.CommitTemplate {
+    const read = try arena.dupe(t.CommitTemplate, templates);
+    for (read) |*template| {
+        if (std.mem.eql(u8, template.text, angled_starter_text)) template.text = t.CommitTemplate.starter.text;
+    }
     return read;
 }
 
@@ -606,6 +639,28 @@ test "the layout Words is saved as the unified layout with a field of its own, a
     const split = shown(before.diff);
     try expectEqual(t.DiffSettings{ .layout = .split, .hideWhitespace = false }, split);
     try expectEqual(split, onDisk(split));
+}
+
+test "a saved template with the starter's text in angle brackets, unchanged, is read as the starter" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const templates: []const t.CommitTemplate = &.{
+        .{ .name = "Conventional", .text = angled_starter_text },
+        .{ .name = "Edited", .text = angled_starter_text ++ "# Mine\n" },
+        .{ .name = "Fix", .text = "fix(<scope>): \n" },
+    };
+    const saved: Saved = .{ .settings = .{ .commitTemplates = templates } };
+    const written = try std.json.Stringify.valueAlloc(arena, saved, .{});
+    const parsed = try std.json.parseFromSliceLeaky(Saved, arena, written, read_options);
+    const read = try withStarterOfNow(arena, parsed.settings.commitTemplates);
+    try expectEqual(3, read.len);
+    // Its name is the person's, kept.
+    try expectEqualStrings("Conventional", read[0].name);
+    try expectEqualStrings(t.CommitTemplate.starter.text, read[0].text);
+    // Another, the starter's edited too, keeps its angle brackets as plain text.
+    try expectEqualStrings(angled_starter_text ++ "# Mine\n", read[1].text);
+    try expectEqualStrings("fix(<scope>): \n", read[2].text);
 }
 
 test "how images are compared is saved in the diff settings, read back, and side by side without it" {

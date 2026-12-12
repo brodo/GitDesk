@@ -1025,9 +1025,9 @@ keytitle Templates
 toolbarselected settings.pane.templates
 rows settings.templates 1
 expect field:templateName Conventional Commits
-expect field:templateText <type>(<optional scope>): <description>
+expect field:templateText <#type#>(<#optional scope#>): <#description#>
 expect field:templateText.hint The first line is the summary.
-expect field:templateText.hint Text in <angle brackets> is yours to replace.
+expect field:templateText.hint Type <#name#> for what is yours to replace.
 $(light_and_dark $out/5f-settings-templates $out/5g-settings-templates-dark)
 click settings.template.remove
 rows settings.templates 0

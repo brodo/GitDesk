@@ -714,6 +714,10 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
     const hides_all = s.changes.len != 0 and shown.len == 0;
     const on_branch: ?[]const u8 = if (s.tip == .detached) null else s.branch;
     const selected_lfs = if (app.selectedChangedFile()) |path| lfsItems(a, app, path) else null;
+    // The placeholders of the message, and the one a pick selects (ADR 0307).
+    const typed = app.forms.get(.CommitMessageForm).?;
+    const summary_placeholders = forms.placeholders(a, typed.summary orelse "");
+    const description_placeholders = forms.placeholders(a, typed.description orelse "");
     return .{
         .chrome = chrome(a, app, .changes, running),
         .ignoreExtension = if (app.selectedChangedFile()) |path|
@@ -755,6 +759,9 @@ fn changes(a: Allocator, app: *const Window, running: []const core.Running) t.Ch
         } else null,
         .completion = Window.completion(a, app, .CommitMessageForm),
         .completionHelp = Window.completionHelp(.CommitMessageForm),
+        .summaryPlaceholders = summary_placeholders,
+        .descriptionPlaceholders = description_placeholders,
+        .selectPlaceholder = app.placeholderToSelect(summary_placeholders, description_placeholders),
     };
 }
 

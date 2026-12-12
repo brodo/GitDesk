@@ -389,23 +389,26 @@ pub const CommitTemplate = struct {
     text: []const u8,
 
     /// The template a new installation has, of the Conventional Commits, in the shape of Tower's:
-    /// a subject of a type, a scope and a description, a body and footers, each a placeholder in
-    /// angle brackets, and comments that say what goes where. It is deleted and edited as any other.
+    /// a subject of a type, a scope and a description, a body and footers, each a placeholder,
+    /// and comments that say what goes where. It is deleted and edited as any other
+    /// (docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md).
     pub const starter: CommitTemplate = .{
         .name = "Conventional Commits",
         .text =
-        \\<type>(<optional scope>): <description>
+        \\<#type#>(<#optional scope#>): <#description#>
         \\
-        \\<Optional body: explain what changed and why.>
+        \\<#optional body#>
         \\
-        \\<Optional footer(s), e.g. Refs: #123>
+        \\<#optional footers#>
         \\
         \\# Type: what kind of change it is. feat adds a
         \\# feature, fix mends a bug; or build, chore, ci,
         \\# docs, perf, refactor, style, test.
         \\# Scope: the part of the project it touches, such
-        \\# as (parser). Without one, remove
-        \\# "(<optional scope>)" and keep the colon.
+        \\# as (parser). Without one, remove it with its
+        \\# parentheses and keep the colon.
+        \\# Body: what changed and why. Footers: such as
+        \\# "Refs: #123", one a line.
         \\# A breaking change has "!" before the colon, as in
         \\# "feat(api)!: ...", or a footer that starts with
         \\# "BREAKING CHANGE: " and says what breaks.
