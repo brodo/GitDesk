@@ -219,8 +219,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0215](docs/adr/index.md#0215)); a remote with no branch known has its row too, and
   `remote.add.open` adds one by a name and a URL, `origin` proposed where there is none, and a
   remote's menu renames it, edits its URL or removes it, asking first with the local branches
-  that track it named, as a main view does for the remote it is given by its name
-  (`remotes.rename.open`, `remotes.editUrl.open`, `remotes.remove.open`), each followed by the
+  that track it named, as a main view does, each by the remote its action carries
+  (`remote.rename.open`, `remote.editUrl.open`, `remote.remove.open`), each followed by the
   status read again
   ([decisions](docs/decisions.md)),
   and the worktrees while the repository has more than one, whose row switches to its worktree
@@ -646,7 +646,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   one, and Copy Branch Name copies `origin/<name>`
   ([ADR 0215](docs/adr/index.md#0215)); the group's button and Repository › Add Remote… add a
   remote, and a remote's menu has Fetch {remote}, which fetches it and shows its branches, Rename…,
-  Edit URL… and Remove…, and Repository › Fetch All Remotes fetches every remote
+  Edit URL… and Remove…, which Repository › Remotes has for each remote, dimmed while there is
+  none, and Repository › Fetch All Remotes fetches every remote
   ([decisions](docs/decisions.md));
   under them the worktrees with their marks, where a double click or Switch to Worktree of a
   row's menu switches to one and the group's button adds one

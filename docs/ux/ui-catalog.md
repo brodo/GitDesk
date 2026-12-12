@@ -353,7 +353,9 @@ which copies `origin/feature`; no *Delete*, as a remote's branch goes with its l
 the remote while a fetch can be made, and Repository › Fetch All Remotes (`remote.fetchAll`,
 `Op.FetchAllRemotes`) every remote; *Rename…* (`remote.rename.open`, `RenameRemoteDialog`),
 *Edit URL…* (`remote.editUrl.open`, `EditRemoteUrlDialog`), and *Remove…* (`remote.remove.open`), which leads to
-`ConfirmRemoveRemoteDialog`, naming the local branches that track the remote. The header of the
+`ConfirmRemoveRemoteDialog`, naming the local branches that track the remote; each of the three
+carries the remote, and Repository › Remotes sends them from a main view for each remote of
+`Chrome.remotes`. The header of the
 group Remote Branches has a button, *Add Remote…* (`remote.add.open`, `AddRemoteDialog`, Name
 and URL), which Repository › Add Remote… sends too ([decisions](../decisions.md)).
 

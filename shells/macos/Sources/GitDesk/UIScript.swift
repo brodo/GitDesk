@@ -408,9 +408,10 @@ final class UIScript {
 
     /// Whether the item of the menu bar is enabled, as AppKit validates it when its menu opens: by
     /// the shell for an item that sends an action, else by the responder that takes its action,
-    /// which may word it too, as the window words Show Sidebar.
+    /// which may word it too, as the window words Show Sidebar. An item with no action is enabled
+    /// while it has a submenu, as AppKit enables it.
     private func validate(_ item: NSMenuItem) -> Bool {
-        guard let action = item.action else { return false }
+        guard let action = item.action else { return item.submenu != nil }
         if item.target === windows { return windows?.validateMenuItem(item) == true }
         let target = NSApp.target(forAction: action, to: item.target, from: item)
         if target == nil { return false }

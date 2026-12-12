@@ -320,9 +320,11 @@ pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 // Repository › Add Remote… and the button of the sidebar's group of the remotes (`remote.add.open`);
 // the menu of a remote's row: Fetch {remote}, of its view model, Rename… (`rename_ellipsis`), Edit
 // URL… and Remove…
-// (`remove_ellipsis`) (`remote.rename.open`, `remote.editUrl.open`, `remote.remove.open`).
+// (`remove_ellipsis`) (`remote.rename.open`, `remote.editUrl.open`, `remote.remove.open`), which
+// Repository › Remotes has for each remote.
 pub const add_remote_ellipsis = "Add Remote\u{2026}";
 pub const edit_url_ellipsis = "Edit URL\u{2026}";
+pub const remotes = "Remotes";
 // Repository › … for the repository open (`repository.alias.edit`, `repository.alias.remove`)
 // (docs/adr/index.md#0172).
 pub const edit_alias_ellipsis = "Edit Alias\u{2026}";

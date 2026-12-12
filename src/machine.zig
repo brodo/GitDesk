@@ -981,22 +981,22 @@ pub const machine: uim.Machine = .{
         },
         .{ .name = .@"remote.add.open", .do = .to(.AddRemoteDialog), .when = .repositoryOpen },
         // Repository › Remotes › a remote's Rename…, Edit URL… and Remove…, which open the dialogs
-        // its menu opens (`remote.rename.open`, …), for the remote they carry, which the menu's take
-        // from its params (docs/ux/macos-conventions.md, The menu bar).
+        // its menu opens with the same actions, for the remote they carry
+        // (docs/ux/macos-conventions.md, The menu bar).
         .{
-            .name = .@"remotes.rename.open",
+            .name = .@"remote.rename.open",
             .do = .to(.RenameRemoteDialog),
             .when = .repositoryOpen,
             .payload = t.Remote,
         },
         .{
-            .name = .@"remotes.editUrl.open",
+            .name = .@"remote.editUrl.open",
             .do = .to(.EditRemoteUrlDialog),
             .when = .repositoryOpen,
             .payload = t.Remote,
         },
         .{
-            .name = .@"remotes.remove.open",
+            .name = .@"remote.remove.open",
             .do = .to(.ConfirmRemoveRemoteDialog),
             .when = .repositoryOpen,
             .payload = t.Remote,

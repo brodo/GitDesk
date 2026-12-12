@@ -114,9 +114,10 @@ pub const views: []const uim.def.View = &.{
             // Fetch upstream, while a fetch can be made, as Tower's menu of a remote fetches it
             // (docs/decisions.md).
             .{ .name = .@"remote.fetchRemote", .do = .to(.@"Op.FetchRemote"), .when = .canFetch },
-            .{ .name = .@"remote.rename.open", .do = .to(.RenameRemoteDialog) },
-            .{ .name = .@"remote.editUrl.open", .do = .to(.EditRemoteUrlDialog) },
-            .{ .name = .@"remote.remove.open", .do = .to(.ConfirmRemoveRemoteDialog) },
+            // Each carries the remote, its params, as Repository › Remotes sends it.
+            .{ .name = .@"remote.rename.open", .do = .to(.RenameRemoteDialog), .payload = t.Remote },
+            .{ .name = .@"remote.editUrl.open", .do = .to(.EditRemoteUrlDialog), .payload = t.Remote },
+            .{ .name = .@"remote.remove.open", .do = .to(.ConfirmRemoveRemoteDialog), .payload = t.Remote },
             .{ .name = .dismiss, .do = .back },
         },
     },

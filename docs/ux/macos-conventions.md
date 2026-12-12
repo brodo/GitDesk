@@ -1922,7 +1922,10 @@ focus to the search field over the issues, its text selected, as Mail's Mailbox 
 submenu goes to Mail's, and is enabled while the area Issues is shown. Repository begins with
 Push ⌘P, Pull ⇧⌘P and Fetch ⇧⌘T, which fetches the remote of the current branch, and Fetch All
 Remotes after it, without a key, which fetches every remote, the one of a remote's menu among
-them, and is dimmed while Fetch is. Branch begins
+them, and is dimmed while Fetch is. Its submenu Remotes, after Add Remote…, has an item for each
+remote, whose submenu has Rename…, Edit URL… and, after a separator,
+Remove…, the items of a remote's menu that act on it but its Fetch, without keys; it is dimmed
+while the repository has no remote. Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
 does; Update from {default} ⇧⌘U names the default branch as they word it, and is "Update from

@@ -356,19 +356,20 @@ enum Menus {
             open.trim()
         } else if shown.view == GD_VIEW_RemoteContextMenu {
             // Fetching the remote, named as the core words it; renaming it and editing its URL;
-            // removing it.
+            // removing it, each sent with the remote of the menu's params.
             if let model = gd_model_RemoteContextMenu(top)?.pointee {
                 open.add(text(model.fetch), id: "menu.fetchRemote", action: GD_ACTION_remote_fetchRemote,
                          in: shown) { core.send(gd_send_remote_fetchRemote) }
                 open.separate()
             }
+            let remote = gd_view_params_RemoteContextMenu(top).map { text($0.pointee.remote) } ?? ""
             open.add(GD_TEXT_rename_ellipsis, id: "menu.renameRemote", action: GD_ACTION_remote_rename_open,
-                     in: shown) { core.send(gd_send_remote_rename_open) }
+                     in: shown) { core.send(remote, gd_send_remote_rename_open) }
             open.add(GD_TEXT_edit_url_ellipsis, id: "menu.editRemoteUrl", action: GD_ACTION_remote_editUrl_open,
-                     in: shown) { core.send(gd_send_remote_editUrl_open) }
+                     in: shown) { core.send(remote, gd_send_remote_editUrl_open) }
             open.separate()
             open.add(GD_TEXT_remove_ellipsis, id: "menu.removeRemote", action: GD_ACTION_remote_remove_open,
-                     in: shown) { core.send(gd_send_remote_remove_open) }
+                     in: shown) { core.send(remote, gd_send_remote_remove_open) }
             open.trim()
         } else if shown.view == GD_VIEW_RemoteBranchContextMenu {
             // Checking out the local branch that tracks it, or one made for it; copying its name, the
@@ -862,6 +863,7 @@ enum MainMenu {
         reorder?.title = history.map { text($0.reorder) } ?? GD_TEXT_reorder_commit
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
         renderParents(model?.parentBranches ?? [])
+        renderRemotes(model?.remotes ?? [])
         renderMoves(shown.flatMap(selectedCard).map(CardMenu.targets) ?? [])
     }
 
@@ -916,6 +918,45 @@ enum MainMenu {
             submenu.addItem(item)
         }
         parentBranch.submenu = submenu
+    }
+
+    /// Repository › Remotes, an item for each remote the model of the main view lists, whose
+    /// submenu has the items of a remote's menu that act on it but Fetch: Rename…, Edit URL… and
+    /// Remove…, each sending its action with the remote. With none, the item has no submenu and is
+    /// dimmed. Its items are made again only where the remotes changed.
+    private static var remotesItem: NSMenuItem?
+    /// The items of a remote's submenu: their titles, their actions, and the tags of their entries.
+    private static var remoteItems: [(title: String, action: gd_action_id, tag: Int)] = []
+    private static var remotesShown: [String] = []
+
+    private static func renderRemotes(_ remotes: [String]) {
+        guard let remotesItem, remotes != remotesShown || (remotesItem.submenu == nil) != remotes.isEmpty
+        else { return }
+        remotesShown = remotes
+        guard !remotes.isEmpty else {
+            remotesItem.submenu = nil
+            return
+        }
+        let submenu = NSMenu(title: GD_TEXT_remotes)
+        for remote in remotes {
+            let actions = NSMenu(title: remote)
+            for (index, entry) in remoteItems.enumerated() {
+                // Remove… after a separator, as in a remote's menu.
+                if index == remoteItems.count - 1 { actions.addItem(.separator()) }
+                let item = NSMenuItem(title: entry.title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: "")
+                item.target = remotesItem.target
+                item.tag = entry.tag
+                item.representedObject = remote
+                item.identifier = NSUserInterfaceItemIdentifier(
+                    "menubar.\(text(gd_action_name(entry.action))).\(remote)")
+                actions.addItem(item)
+            }
+            let item = NSMenuItem(title: remote, action: nil, keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("menubar.remotes.\(remote)")
+            item.submenu = actions
+            submenu.addItem(item)
+        }
+        remotesItem.submenu = submenu
     }
 
     /// Branch › Ignore All *.txt Files, Commit › Reorder Commit and Delete Tag, whose titles the
@@ -1245,6 +1286,25 @@ enum MainMenu {
         repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))
         repository.addItem(item(GD_TEXT_add_remote_ellipsis, GD_ACTION_remote_add_open, gd_send_remote_add_open))
+        // Remotes, a submenu of the remotes, each with the items of its menu that act on it but
+        // Fetch, which send the remote their item carries (docs/ux/macos-conventions.md, The menu
+        // bar).
+        let remoteActions: [(String, gd_action_id, SendWith<gd_Remote>)] = [
+            (GD_TEXT_rename_ellipsis, GD_ACTION_remote_rename_open, gd_send_remote_rename_open),
+            (GD_TEXT_edit_url_ellipsis, GD_ACTION_remote_editUrl_open, gd_send_remote_editUrl_open),
+            (GD_TEXT_remove_ellipsis, GD_ACTION_remote_remove_open, gd_send_remote_remove_open),
+        ]
+        remoteItems = remoteActions.map { title, action, send in
+            entries.append(Entry(action: action, send: { _ in }, pick: { core, item in
+                if let remote = item.representedObject as? String { core.send(remote, send) }
+            }))
+            return (title, action, entries.count)
+        }
+        let remotesMenuItem = NSMenuItem(title: GD_TEXT_remotes, action: nil, keyEquivalent: "")
+        remotesMenuItem.target = windows
+        remotesMenuItem.identifier = NSUserInterfaceItemIdentifier("menubar.repository.remotes")
+        remotesItem = remotesMenuItem
+        repository.addItem(remotesMenuItem)
         repository.addItem(item(GD_TEXT_add_submodule_ellipsis, GD_ACTION_submodule_add_open,
                                 gd_send_submodule_add_open))
         // The toolbar's New Issue and Sync Issues while Issues is shown: ⌘I, GitHub Desktop's key of

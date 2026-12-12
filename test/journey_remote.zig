@@ -1418,7 +1418,7 @@ test "a remote's menu renames it, edits its URL and removes it, asking first" {
     defer j.destroy();
     j.send(.@"remote.contextMenu", .{ .remote = "origin" });
     try j.expectView(.RemoteContextMenu);
-    j.send(.@"remote.rename.open", {});
+    j.send(.@"remote.rename.open", .{ .remote = "origin" });
     try expectEqualStrings("origin", (try j.form(.RenameRemoteDialog)).fields.name.?);
     try expect(!try j.can(.@"dialog.submit")); // the same name renames nothing
     j.edit(.{ .RenameRemoteDialog = .{ .name = "mine" } });
@@ -1431,7 +1431,7 @@ test "a remote's menu renames it, edits its URL and removes it, asking first" {
     try j.finishWith(.@"Op.RenameRemote", j.status(.{}));
 
     j.send(.@"remote.contextMenu", .{ .remote = "origin" });
-    j.send(.@"remote.editUrl.open", {});
+    j.send(.@"remote.editUrl.open", .{ .remote = "origin" });
     try expectEqualStrings("https://example.com/ada/demo.git", (try j.form(.EditRemoteUrlDialog)).fields.url.?);
     j.edit(.{ .EditRemoteUrlDialog = .{ .url = "git@example.com:ada/demo.git" } });
     j.send(.@"dialog.submit", {});
@@ -1441,7 +1441,7 @@ test "a remote's menu renames it, edits its URL and removes it, asking first" {
     try j.finishWith(.@"Op.EditRemoteUrl", j.status(.{}));
 
     j.send(.@"remote.contextMenu", .{ .remote = "origin" });
-    j.send(.@"remote.remove.open", {});
+    j.send(.@"remote.remove.open", .{ .remote = "origin" });
     try j.expectView(.ConfirmRemoveRemoteDialog);
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("origin", (try j.step(.@"Op.RemoveRemote", .@"Git.RemoveRemote")).remote);
@@ -1465,7 +1465,7 @@ test "Repository › Remotes renames a remote, edits its URL and removes it, by 
     try expectEqualStrings("fork", remotes[0]);
     try expectEqualStrings("origin", remotes[1]);
 
-    j.send(.@"remotes.rename.open", .{ .remote = "fork" });
+    j.send(.@"remote.rename.open", .{ .remote = "fork" });
     try j.expectStack(&.{ .ChangesView, .RenameRemoteDialog });
     try expectEqualStrings("fork", (try j.form(.RenameRemoteDialog)).fields.name.?);
     j.edit(.{ .RenameRemoteDialog = .{ .name = "mine" } });
@@ -1476,7 +1476,7 @@ test "Repository › Remotes renames a remote, edits its URL and removes it, by 
     try j.finishWith(.@"Op.RenameRemote", withFork(j, false));
     try j.expectView(.ChangesView);
 
-    j.send(.@"remotes.editUrl.open", .{ .remote = "fork" });
+    j.send(.@"remote.editUrl.open", .{ .remote = "fork" });
     try j.expectStack(&.{ .ChangesView, .EditRemoteUrlDialog });
     try expectEqualStrings("https://example.com/ada/fork.git", (try j.form(.EditRemoteUrlDialog)).fields.url.?);
     j.edit(.{ .EditRemoteUrlDialog = .{ .url = "git@example.com:ada/fork.git" } });
@@ -1487,7 +1487,7 @@ test "Repository › Remotes renames a remote, edits its URL and removes it, by 
     try j.finishWith(.@"Op.EditRemoteUrl", withFork(j, false));
     try j.expectView(.ChangesView);
 
-    j.send(.@"remotes.remove.open", .{ .remote = "fork" });
+    j.send(.@"remote.remove.open", .{ .remote = "fork" });
     try j.expectStack(&.{ .ChangesView, .ConfirmRemoveRemoteDialog });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("fork", (try j.step(.@"Op.RemoveRemote", .@"Git.RemoveRemote")).remote);

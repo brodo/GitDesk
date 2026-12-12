@@ -390,7 +390,7 @@ sidebar-size compare compare-overflow merge-preview settings new-repository repo
 tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs
-diff-tools custom-tools remote-branches remotes patch-files copying
+diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
 quit-at-start"
 usage() {
@@ -7632,6 +7632,66 @@ session
 test "$(git remote)" = "fork"
 test -z "$(git rev-parse --abbrev-ref main@{upstream} 2>/dev/null)"
 test -z "$(git rev-parse --abbrev-ref feature@{upstream} 2>/dev/null)"
+}
+
+# ---- Repository › Remotes: a remote renamed, its URL edited and removed from the menu bar ----
+part_remotes_menu() {
+begin remotes-menu
+published_repo
+git init -q --bare "$tmp/fork.git"
+git remote add up-stream "$tmp/fork.git"
+open_repo
+# Remotes, after Add Remote…, has an item for each remote, whose submenu renames it, edits its URL
+# and removes it; with no remote left, it is dimmed.
+cat > "$tmp/script" <<SCRIPT
+wait sidebar.refs/remotes/up-stream/
+menubarmenu Repository
+item menubar.remote.add.open Add Remote
+item menubar.repository.remotes Remotes
+closemenu
+menubarmenu Remotes
+item menubar.remotes.origin origin
+item menubar.remotes.up-stream up-stream
+menu 2
+snapshot $out/remotes-menu-1-remotes
+closemenu
+menubarmenu up-stream
+item menubar.remote.rename.open.up-stream Rename
+item menubar.remote.editUrl.open.up-stream Edit URL
+item menubar.remote.remove.open.up-stream Remove
+menu 4
+snapshot $out/remotes-menu-2-remote
+closemenu
+menubar menubar.remote.rename.open.up-stream
+expect dialog.title Rename Remote
+is field:name up-stream
+type field:name fork
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/remotes/fork/
+gone sidebar.refs/remotes/up-stream/
+menubar menubar.remote.editUrl.open.fork
+expect dialog.title Edit Remote URL
+is field:url $tmp/fork.git
+type field:url $tmp/remote.git
+click dialog.submit
+gone dialog.title
+holds test "\$(git -C $tmp/repo remote get-url fork)" = "$tmp/remote.git"
+menubar menubar.remote.remove.open.fork
+expect dialog.title Remove Remote
+click dialog.submit
+gone dialog.title
+gone sidebar.refs/remotes/fork/
+menubar menubar.remote.remove.open.origin
+expect dialog.title Remove Remote
+click dialog.submit
+gone dialog.title
+gone sidebar.refs/remotes/origin/
+menubardisabled menubar.repository.remotes
+quit
+SCRIPT
+session
+test -z "$(git remote)"
 }
 
 # ---- copying, Update from main, the shortcuts and the help ----
