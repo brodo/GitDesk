@@ -245,7 +245,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   picking them, a card selected by a click or the arrow keys showing its issue beside the board,
   and dragged to a place in its column or another, a line showing where it lands, done work
   closing it and a state opening it again, or moved by Move to, Move Up ⌥⌘↑ and Move Down ⌥⌘↓ of
-  its menu and the menu Issue; the board's columns are edited in the sheet Edit Columns, from a
+  its menu and the menu Issue, in the list as on the board, and from the menu of the workflow
+  state in the issue's detail; the board's columns are edited in the sheet Edit Columns, from a
   button over the board, a column header's menu and View: the workflow states renamed in place,
   added, removed and moved by a drag, a row's menu or ⌥⌘↑ and ⌥⌘↓, Save writing them to
   `.gitissuez` and moving the issues of a state renamed, a state removed that issues are in

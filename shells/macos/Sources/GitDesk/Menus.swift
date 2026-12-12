@@ -825,6 +825,16 @@ enum MainMenu {
         shown.can(GD_ACTION_issue_move) ? CardPlaces(selectedIn: columns(shown)) : nil
     }
 
+    /// The items of Issue › Move to: the board's columns for the card it has selected, else, where
+    /// the issues are laid out as the list, the detail's workflow states for the issue selected.
+    static func moveTargets(_ shown: Shown) -> [CardMenu.Target] {
+        if let places = selectedCard(shown) { return CardMenu.targets(places) }
+        guard shown.can(GD_ACTION_issue_move), columns(shown).isEmpty,
+              let model = gd_model_IssuesView(shown.main)?.pointee,
+              let issue = optional(model.has_issue, model.issue) else { return [] }
+        return CardMenu.targets(issue)
+    }
+
     /// The items that send an action, by their tag, which is the index here plus one.
     private static var entries: [Entry] = []
 
@@ -864,10 +874,10 @@ enum MainMenu {
         deleteTag?.title = history.flatMap { optional($0.has_deleteTag, $0.deleteTag) } ?? GD_TEXT_delete_tag
         renderParents(model?.parentBranches ?? [])
         renderRemotes(model?.remotes ?? [])
-        renderMoves(shown.flatMap(selectedCard).map(CardMenu.targets) ?? [])
+        renderMoves(shown.map(moveTargets) ?? [])
     }
 
-    /// Issue › Move to, its items the board's columns for the card selected; with none, the item
+    /// Issue › Move to, its items the columns for the issue selected (`moveTargets`); with none, the item
     /// has no submenu and is dimmed. Its items are made again only where they changed.
     private static var moveTo: NSMenuItem?
     private static var moveTag = 0
@@ -1435,8 +1445,9 @@ enum MainMenu {
         addShared(SharedItems.reflogEntry, to: commit)
 
         // The items of a card's menu for the card the board has selected: Move to, whose items
-        // send the move each carries, and Move Up and Move Down with keys no other item and no text
-        // takes (docs/ux/macos-conventions.md, "A board of cards").
+        // send the move each carries, also for the issue the list has selected, and Move Up and
+        // Move Down with keys no other item and no text takes (docs/ux/macos-conventions.md, "A
+        // board of cards").
         let issue = NSMenu(title: GD_TEXT_issue_menu)
         entries.append(Entry(action: GD_ACTION_issue_move, send: { _ in }, pick: { core, item in
             (item.representedObject as? MovePick)?.move.send(core)

@@ -156,7 +156,10 @@
 #                        against `git issue ls --sort rank`, drops refused without a line, the
 #                        line of a drag held, Move to from a card's menu and Move Up and Move
 #                        Down from the menu Issue and its key
-#   issue-columns        the sheet Edit Columns, from the board's button, a column header's menu
+#   issue-workflow       the workflow state of the issue the list has selected: the detail's pop-up,
+#                        its state checked, light and dark, closed and open, a pick read back with
+#                        `git issue ls`, and Issue › Move to for it
+#   issue-columns       the sheet Edit Columns, from the board's button, a column header's menu
 #                        and View: a column added, a refused name with Save dimmed, a state renamed
 #                        whose issue moves, rows moved by a drag, a key and a row's menu, a state
 #                        with an issue removed and its note, a name edited by the keyboard alone,
@@ -416,7 +419,7 @@ file-history
 commit-links history-references
 issue-commits reflog files blame files-at-commit branches branch-folders pinned stacked
 parent-branch restack git-flow git-flow-finish git-flow-release
-review-branches worktrees submodules submodule-changes issues hidden-issues issue-board issue-columns
+review-branches worktrees submodules submodule-changes issues hidden-issues issue-board issue-workflow issue-columns
 sidebar-size compare compare-overflow merge-preview settings new-repository repository-settings signing
 tags exports reorder squash edit-message fixup completion
 issue-completion issue-rich-text issue-table issue-table-edit issue-references
@@ -4218,6 +4221,53 @@ click card:$board
 axselected card:$board
 expect issue.title Draw the board
 $(light_and_dark $out/issue-board-8-many-selected $out/issue-board-8-many-selected-dark)
+quit
+SCRIPT
+session
+}
+
+# ---- the workflow state of the issue the list has selected ----
+part_issue_workflow() {
+begin issue-workflow
+numbers_repo
+# A parent with an open sub-issue, in backlog: done work takes it not.
+created() { sed -n 's/^Created issue //p'; }
+parent="$(git issue create "Read the issues" | created)"
+git issue create --parent "$parent" "Draw the list" > /dev/null
+in_state() { git issue ls --workflow "$1" -f oneline | grep -q "^$parent "; }
+in_state backlog
+open_repo
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+select sidebar.issues
+segment issues.layout List
+wait issue:$parent
+select issue:$parent
+rowselected issue:$parent
+expect issue.title Read the issues
+expect issue.workflow backlog
+$(light_and_dark $out/issue-workflow-1-header $out/issue-workflow-1-header-dark)
+# The header's pop-up: the state it is in checked, done work dimmed.
+popupmenu issue.workflow.pick
+checked issue.workflow.pick:backlog
+unchecked issue.workflow.pick:in-progress
+snapshot $out/issue-workflow-2-open
+closemenu
+appearance dark
+popupmenu issue.workflow.pick
+snapshot $out/issue-workflow-2-open-dark
+closemenu
+appearance light
+choose issue.workflow.pick in-progress
+expect issue.workflow in-progress
+holds sh -c "git issue ls --workflow in-progress -f oneline | grep -q '^$parent '"
+# Issue › Move to, for the issue the list has selected: its state checked, another picked.
+menubarmenu Issue
+item menubar.issue.move.to
+checked menubar.issue.move.to.in-progress
+pick menubar.issue.move.to.review
+expect issue.workflow review
+holds sh -c "git issue ls --workflow review -f oneline | grep -q '^$parent '"
 quit
 SCRIPT
 session

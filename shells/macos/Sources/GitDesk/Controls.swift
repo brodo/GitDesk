@@ -310,12 +310,13 @@ final class FormTextView: NSObject, NSTextViewDelegate {
 }
 
 /// An item a menu of the model's offers to pick: the name of its item, what a pick of it sends, its
-/// title, and whether it is in effect.
+/// title, whether it is in effect, and whether it can be picked, dimmed where not.
 struct Pick: Equatable {
     let id: String
     let value: String
     let title: String
     let checked: Bool
+    var enabled = true
 }
 
 /// A pull-down button of the picks of the model, those in effect checked
@@ -344,6 +345,8 @@ final class PickButton: NSPopUpButton {
             contentTintColor = .secondaryLabelColor
         }
         menu?.addItem(title)
+        // A pick that can't be made is dimmed, as the model says, not as its action validates.
+        autoenablesItems = false
     }
 
     /// Lists `picks`, after None where it offers it, and shows `title` on the button where given.
@@ -364,6 +367,7 @@ final class PickButton: NSPopUpButton {
             let id = pick.id
             item.identifier = .init("\(named):\(id)")
             item.state = pick.checked ? .on : .off
+            item.isEnabled = pick.enabled
             menu?.addItem(item)
         }
     }

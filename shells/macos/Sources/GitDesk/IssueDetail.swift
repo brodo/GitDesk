@@ -7,11 +7,12 @@ import AppKit
 import CGitDesk
 
 /// The issue selected, in a view that scrolls: its title, with Edit; a line of its short id, Open
-/// or Closed, its workflow state, its author and its date; its fields in a grid, Labels, Milestone,
-/// Parent, Blocked by and Blocks, an issue named there a link that sends `issue.select`, Labels and
-/// Milestone with the menu that picks their values, Parent and Blocked by with the picker that finds
-/// an issue by typing (`IssuePicker`), and Commits, the commits related to it, each summary a link
-/// that sends `issue.commit.select`; its description, under its heading with Edit, and
+/// or Closed, its workflow state with the menu that moves it (`issue.move`), its author and its
+/// date; its fields in a grid, Labels, Milestone, Parent, Blocked by and Blocks, an issue named
+/// there a link that sends `issue.select`, Labels and Milestone with the menu that picks their
+/// values, Parent and Blocked by with the picker that finds an issue by typing (`IssuePicker`), and
+/// Commits, the commits related to it, each summary a link that sends `issue.commit.select`; its
+/// description, under its heading with Edit, and
 /// its comments, each read as it was written (`RichTextReader`), its text selectable and its links
 /// sending `issue.link.open`; and the comment field, with Close Issue
 /// or Reopen Issue and Comment. The title and the description are edited in place, in the form
@@ -455,8 +456,21 @@ final class IssueDetailView {
             meta.append(small(forgeIds, mono: true, id: "issue.forgeIds"))
         }
         meta.append(stateBadge(issue.state))
-        if let workflow = issue.workflow {
-            meta.append(small(workflow, id: "issue.workflow"))
+        // Its workflow state, followed by the menu that moves it to another, as Milestone is.
+        var workflow: [NSView] = []
+        if let name = issue.workflow {
+            workflow.append(small(name, id: "issue.workflow"))
+        }
+        if !issue.workflowStates.isEmpty {
+            workflow.append(picker("workflow", GD_TEXT_move_to, GD_ACTION_issue_move, none: false,
+                                   picks: issue.workflowStates) { [core] picked in
+                    if let picked { issue.moves[picked]?.send(core) }
+                })
+        }
+        if !workflow.isEmpty {
+            let state = row(workflow, spacing: 4)
+            state.alignment = .firstBaseline
+            meta.append(state)
         }
         let author = small(issue.author, weight: .semibold, id: "issue.author")
         let date = small(issue.date, id: "issue.date")
@@ -786,7 +800,7 @@ private struct Comment: Equatable {
 }
 
 /// What the detail draws of `gd_IssueDetails`, read out of the event, its labels by their names,
-/// and what the menus of Labels and Milestone offer; the pickers of Parent and Blocked by are
+/// and what the menus of its workflow state, Labels and Milestone offer; the pickers of Parent and Blocked by are
 /// shown apart, so what is typed in them doesn't draw the page again.
 private struct Details: Equatable {
     let id: String
@@ -812,6 +826,10 @@ private struct Details: Equatable {
     /// The labels of the list, those of the issue checked, by their places.
     let labelPicks: [Pick]
     let milestones: [Pick]
+    /// The columns of the board it can be moved to, the one it is in checked, and the move each
+    /// sends, nil for one dimmed.
+    let workflowStates: [Pick]
+    let moves: [CardMove?]
 
     init(_ issue: gd_IssueDetails, labels names: [String]) {
         id = text(issue.id)
@@ -819,7 +837,14 @@ private struct Details: Equatable {
         forgeIds = optional(issue.has_forgeIds, issue.forgeIds)
         title = text(issue.title)
         state = issue.state
-        workflow = optional(issue.has_workflow, issue.workflow)
+        let options = list(issue.workflowStates, issue.workflowStates_len)
+        workflowStates = options.map {
+            Pick(id: text($0.name), value: text($0.name), title: text($0.name), checked: $0.selected != 0,
+                 enabled: $0.has_move != 0)
+        }
+        moves = options.map { $0.has_move != 0 ? CardMove($0.move) : nil }
+        // The column it is in, as the pop-up shows its choice: done work's for one that is done.
+        workflow = workflowStates.first(where: \.checked)?.title ?? optional(issue.has_workflow, issue.workflow)
         author = text(issue.author)
         date = text(issue.date)
         let places = list(issue.labels, issue.labels_len).map { Int($0) }

@@ -68,6 +68,18 @@ struct CardMove: Equatable {
     let column: Int
     let before: String?
 
+    init(issue: String, column: Int, before: String?) {
+        self.issue = issue
+        self.column = column
+        self.before = before
+    }
+
+    /// The move a column of the detail's workflow states sends.
+    init(_ choice: gd_IssueMoveChoice) {
+        self.init(issue: text(choice.issue), column: Int(choice.column),
+                  before: optional(choice.has_before, choice.before))
+    }
+
     @MainActor
     func send(_ core: Core) {
         core.send(gd_send_issue_move) { text in
@@ -151,6 +163,15 @@ enum CardMenu {
     static func targets(_ places: CardPlaces) -> [Target] {
         places.columns.enumerated().map { c, column in
             Target(name: column.name, checked: c == places.column, move: places.moveTo(c))
+        }
+    }
+
+    /// The items of Move to for the issue of `issue`, the detail's workflow states, as the list
+    /// offers them.
+    static func targets(_ issue: gd_IssueDetails) -> [Target] {
+        list(issue.workflowStates, issue.workflowStates_len).map {
+            Target(name: text($0.name), checked: $0.selected != 0,
+                   move: $0.has_move != 0 ? CardMove($0.move) : nil)
         }
     }
 

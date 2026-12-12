@@ -250,7 +250,10 @@ Why: [ADR 0045](adr/index.md#0045).
   column's place and the card it lands before (`CardMove`). A card's context menu and the menu bar's
   Issue (`CardMenu`, `MainMenu.renderMoves`) have Move to, a submenu of the columns, and Move Up
   and Move Down, built from `IssuesModel.columns` for the card and sending the same move, worded
-  by `GD_TEXT_move_to`, `GD_TEXT_move_up` and `GD_TEXT_move_down`. The board's `IssuesFilter`
+  by `GD_TEXT_move_to`, `GD_TEXT_move_up` and `GD_TEXT_move_down`. In the list, the detail's
+  workflow state is a `PickButton` of `IssueDetails.workflowStates`, the one checked its title
+  and one without a move dimmed, and Issue › Move to is built from the same where the board's
+  columns are empty (`MainMenu.moveTargets`), each pick sending the option's `move`. The board's `IssuesFilter`
   has the button that sends `issues.columns.open`, a column header's context menu
   (`CardMenu.header`) the same item, and View › Edit Columns… too, each enabled by the event and
   explained by its reason. The sheet Edit Columns (`ColumnsSheet.swift`) draws `EditColumnsModel`

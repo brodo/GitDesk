@@ -290,7 +290,9 @@ pub const branch_menu = "Branch";
 pub const commit_menu = "Commit";
 // The menu of the card the board has selected, after Commit, and the items it and a card's menu
 // have: Move to, a submenu of the board's columns, and Move Up and Move Down within its column,
-// each sending `issue.move` (docs/ux/macos-conventions.md, "A board of cards").
+// each sending `issue.move` (docs/ux/macos-conventions.md, "A board of cards"). Move to is also
+// the menu of the workflow state in the detail, and Issue › Move to offers the columns for the
+// issue the list has selected too (`IssueDetails.workflowStates`).
 pub const issue_menu = "Issue";
 pub const move_to = "Move to";
 pub const move_up = "Move Up";

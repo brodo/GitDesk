@@ -567,9 +567,12 @@ taken, and those where it can't land dimmed; then Move Up and Move Down, which m
 within its column, above the card over it or under the card under it. A card moved to another
 column lands last in it. In the context menu, which hides what doesn't apply, Move Up is absent on
 the first card of its column and Move Down on the last; the menu Issue shows them always, dimmed
-there and while no card is selected or the issues are laid out as the list, with Move to without
-a submenu then. Move Up is ⌥⌘↑ and Move Down ⌥⌘↓, keys no item of the system's text editing or of
-GitDesk takes, as Option with Command is for the rarer commands; the context menu shows no keys.
+there and while no card is selected or the issues are laid out as the list. While the list is
+shown, its Move to lists the columns for the issue the list has selected, as the detail's
+workflow state does ([Picking the values of a field](#picking-the-values-of-a-field)); with no
+issue selected it has no submenu. Move Up is ⌥⌘↑ and Move Down ⌥⌘↓, keys no item of the
+system's text editing or of GitDesk takes, as Option with Command is for the rarer commands; the
+context menu shows no keys.
 
 ## A search field and a filter over a list
 
@@ -730,7 +733,8 @@ of its window, and holds no count the header has.
 GitDesk: the detail of the issue selected is a view that scrolls (`IssueDetailView`): its title,
 large and semibold; under it a line of its short id, its ids on the forges, Open or Closed on a
 tinted capsule, its
-workflow state, its author and its date, each a separate label in secondary text, as the
+workflow state with the menu that moves it ([below](#picking-the-values-of-a-field)), its author
+and its date, each a separate label in secondary text, as the
 commit's details have theirs; then its fields in a grid, each label at the trailing side of a
 column in secondary text, its value beside it: Labels as capsules, the milestone's name, and
 Parent, Blocked by and Blocks, an issue each to a line, its short id and its title, the title a
@@ -1105,6 +1109,9 @@ text holds its marks.
   for, and an image button can open one.
 - **A checkmark marks in a menu what is in effect,** so people find it by scanning; a menu may
   offer an item that removes what is in effect at once.
+- **A menu item that is unavailable is shown so,** often dimmed, not hidden; a menu whose items
+  are all unavailable can still be opened
+  ([Menus](https://developer.apple.com/design/human-interface-guidelines/menus)).
 - **A token field turns what is typed into tokens,** at a comma by default and at Return where
   the app adds it, and may suggest what to type.
 - The pages don't say whether a pick in a detail is written at once. GitHub's page of an issue
@@ -1115,9 +1122,13 @@ their value, a small borderless image button (`chevron.down`), whose accessibili
 are the field's title. Labels and Milestone open a menu of what the core lists, in its order:
 Labels checks those in effect, and a pick adds or takes away that one; Milestone starts with None,
 then its choices, the one in effect checked, and a pick sets it. Parent and Blocked by open the
-popover that finds an issue by typing ([below](#an-issue-found-by-typing)). Each pick is written
-at once, as GitHub's page does, and the field shows what the core then holds; a pick the core
-withholds is dimmed. In the sheet New Issue, the fields are a form's
+popover that finds an issue by typing ([below](#an-issue-found-by-typing)). The workflow state in
+the line under the title has the same button after its name, titled Move to: its menu lists the
+board's columns, in the board's order, the one the issue is in checked, and a column it can't go
+to dimmed, as a card's Move to has them ([A board of cards](#a-board-of-cards)); a pick moves it
+last there, and Issue › Move to in the menu bar offers the same while the list is shown. Each pick
+is written at once, as GitHub's page does, and the field shows what the core then holds; a pick
+the core withholds is dimmed. In the sheet New Issue, the fields are a form's
 ([Buttons, text fields, pop-up buttons and toggles](#buttons-text-fields-pop-up-buttons-and-toggles)):
 Labels a pull-down button over the labels the issues have, titled by those checked or None; New
 Labels a token field, a token at a comma or Return, each a label of its own; Milestone a pop-up
