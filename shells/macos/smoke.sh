@@ -8039,7 +8039,7 @@ item menubar.app.keyboardShortcuts.open Show Keyboard Shortcuts
 closemenu
 menubarkey menubar.app.keyboardShortcuts.open none
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 62
+rows shortcuts.list 65
 keytitle Keyboard Shortcuts
 expect shortcuts.menu:GitDesk GitDesk
 expect shortcuts.title:menubar.app.settings.open Settings…
@@ -8060,7 +8060,7 @@ scroll shortcuts.list 46
 expect shortcuts.title:menubar.issue.new.open New Issue…
 expect shortcuts.keys:menubar.issue.new.open ⌘I
 expect shortcuts.keys:menubar.issues.sync ⌘R
-scroll shortcuts.list 60
+scroll shortcuts.list 63
 expect shortcuts.menu:Window Window
 expect shortcuts.title:menubar.branch.updateFromDefault Update from Default Branch
 expect shortcuts.keys:menubar.branch.updateFromDefault ⇧⌘U
@@ -8075,7 +8075,7 @@ rows changes.files 1
 key cmd+w
 gone changes.files
 menubar menubar.app.keyboardShortcuts.open
-rows shortcuts.list 62
+rows shortcuts.list 65
 key cmd+w
 gone shortcuts.list
 quit
