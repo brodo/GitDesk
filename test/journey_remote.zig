@@ -1419,8 +1419,14 @@ test "a remote's menu renames it, edits its URL and removes it, asking first" {
     j.send(.@"remote.contextMenu", .{ .remote = "origin" });
     try j.expectView(.RemoteContextMenu);
     j.send(.@"remote.rename.open", .{ .remote = "origin" });
-    try expectEqualStrings("origin", (try j.form(.RenameRemoteDialog)).fields.name.?);
+    const opened = try j.form(.RenameRemoteDialog);
+    try expectEqualStrings("origin", opened.fields.name.?);
     try expect(!try j.can(.@"dialog.submit")); // the same name renames nothing
+    // It says so once the name is edited, and not before.
+    try expectEqual(null, opened.errors.name);
+    j.edit(.{ .RenameRemoteDialog = .{ .name = "origi" } });
+    j.edit(.{ .RenameRemoteDialog = .{ .name = "origin" } });
+    try expectEqualStrings("Enter a new name", (try j.form(.RenameRemoteDialog)).errors.name.?);
     j.edit(.{ .RenameRemoteDialog = .{ .name = "mine" } });
     j.send(.@"dialog.submit", {});
     const renamed = try j.step(.@"Op.RenameRemote", .@"Git.RenameRemote");

@@ -209,13 +209,20 @@ pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: M.Fie
 /// Each field of `checked` that is empty and not `touched` says nothing of its error yet: it is
 /// quiet, which keeps the form from being valid and shows nothing. A field that holds something
 /// shows its error, set by the user or by the core
-/// (docs/adr/index.md#0101).
+/// (docs/adr/index.md#0101), but the error `unchanged`, which says only that it still holds what
+/// the dialog opened with: a rename that opens with the name it renames says so once it is edited.
 pub fn quietUntouched(comptime form: M.Form, checked: *Rt.Checked(form), touched: Touched) void {
     inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
-        if (!touched.isSet(i) and holdsNothing(@field(checked.fields, name)))
-            checked.quieten(@field(M.FieldOf(form), name));
+        const said = @field(checked.errors, name);
+        const quiet = holdsNothing(@field(checked.fields, name)) or
+            (if (said) |text| std.mem.eql(u8, text, unchanged) else false);
+        if (!touched.isSet(i) and quiet) checked.quieten(@field(M.FieldOf(form), name));
     }
 }
+
+/// The error of a rename's name that is the one it renames, which is no fault of the name but
+/// says it is not changed yet. `quietUntouched` knows it as this text.
+const unchanged = "Enter a new name";
 
 /// A field holds nothing: it is null, a text of white space only, or an empty secret.
 fn holdsNothing(value: anytype) bool {
@@ -761,7 +768,7 @@ fn refName(
     if (clean.len == 0) {
         errors.name = "Required";
     } else if (rule.rename and std.mem.eql(u8, clean, facts.branch)) {
-        errors.name = "Enter a new name";
+        errors.name = unchanged;
     } else if (if (is_tag) hasTag(facts, clean) else contains(facts.branches, clean)) {
         errors.name = must(a.print("A {s} named {s} already exists", .{ rule.kind, clean }));
     } else if (!std.mem.eql(u8, clean, raw)) {
@@ -784,7 +791,7 @@ fn remoteName(
     if (clean.len == 0) {
         error_.* = "Required";
     } else if (if (facts.editedRemote) |was| std.mem.eql(u8, clean, was) else false) {
-        error_.* = "Enter a new name";
+        error_.* = unchanged;
     } else if (remoteOf(facts.remotes, clean) != null) {
         error_.* = must(a.print("A remote named {s} already exists", .{clean}));
     } else if (!std.mem.eql(u8, clean, typed)) {
@@ -1267,11 +1274,39 @@ test "an empty field that is not touched is quiet: it says nothing, and keeps th
     try std.testing.expectEqual(.quiet, fresh.state(.name));
     try std.testing.expectEqualStrings("Required", fresh.errors.path.?);
     try std.testing.expect(!fresh.valid());
-    // A field that holds something shows its error, touched or not.
+    // A field that holds something shows its error, touched or not, but that it is unchanged.
     var preset = validate(a, .AppSettingsDialog, no_facts, .{ .name = "Ada", .email = "ada" });
     quietUntouched(.AppSettingsDialog, &preset, .empty);
     try std.testing.expectEqualStrings("Not an email address", preset.errors.email.?);
     try std.testing.expectEqual(.valid, preset.state(.name));
+}
+
+test "no form says a name is not changed before it is edited, and every one says so after" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Each text holds the name of the branch checked out and of the remote renamed.
+    var facts = no_facts;
+    facts.editedRemote = facts.branch;
+    var said: std.EnumSet(M.Form) = .empty;
+    inline for (@typeInfo(M.Form).@"enum".field_names) |name| {
+        const form = @field(M.Form, name);
+        var values = uim.typed.blank(M.FieldsOf(form));
+        inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names) |field| {
+            if (@TypeOf(@field(values, field)) == ?[]const u8) @field(values, field) = facts.branch;
+        }
+        var opened = validate(a, form, facts, values);
+        quietUntouched(form, &opened, .empty);
+        const edited = validate(a, form, facts, values);
+        inline for (@typeInfo(M.FieldOf(form)).@"enum".field_names) |field| {
+            if (@field(opened.errors, field)) |text| try std.testing.expect(!std.mem.eql(u8, text, unchanged));
+            if (@field(edited.errors, field)) |text| {
+                if (std.mem.eql(u8, text, unchanged)) said.insert(form);
+            }
+        }
+    }
+    try std.testing.expect(said.contains(.RenameBranchDialog));
+    try std.testing.expect(said.contains(.RenameRemoteDialog));
 }
 
 test "a path is its folder and its name" {
