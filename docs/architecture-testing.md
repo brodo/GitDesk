@@ -278,6 +278,10 @@ The levels are the library's. GitDesk's tests at each level:
   sub-agent that knows nothing of GitDesk. Each command is a mouse's or a keyboard's, and is
   answered with the picture after it; no command names a view, and none reads the window's text
   or its accessibility
+- The brief: `tools/sample_repos/brief.md` is what a sub-agent of such a run is told, with the
+  command, the folder, the number of commands a task may take and the sample's tasks in the
+  places it marks. It asks for no log: the session records each command with its picture, and
+  the sub-agent reports how each task ended and the numbers of its first and last picture
 - Uses: `zig build drive -- <sample> <dir>`, run in the smoke slot in the background
   (`tools/slot.sh smoke zig build drive -- kettle /tmp/kettle-1`), which holds the slot for as
   long as the session runs. It hands `shells/macos/smoke.sh --drive` to the runner of the second
