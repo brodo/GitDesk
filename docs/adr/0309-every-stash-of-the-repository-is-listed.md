@@ -2,7 +2,7 @@
 
 ## What a person sees
 
-**What happens now.** Stashed Changes shows one stash: the one Stash All Changes made on the
+**Without it.** Stashed Changes shows one stash: the one Stash All Changes made on the
 branch checked out, or GitHub Desktop made there. A stash made with `git stash` in a terminal,
 or by another app, is nowhere in the app. In a repository that holds two such stashes and none
 of GitDesk's, View › Stashed Changes is dimmed and the sidebar has no row Stashed Changes; a
@@ -21,7 +21,7 @@ with "the date, message, and changes", applies one by the toolbar's Apply Stash,
 menu or the Apply button of its details, with "Delete Stash After Applying Changes", and
 restores a stash "independent of the current branch".
 
-**What is recommended.** Stashed Changes lists every stash of the repository, as Tower does,
+**What is decided.** Stashed Changes lists every stash of the repository, as Tower does,
 newest first, as `git stash list` has them. A row says what the stash holds in its message, the
 branch it was made on and when. The stash of the branch checked out, the one Stash All Changes
 made, is marked "This branch" and is selected when the area opens. Selecting a row shows that
