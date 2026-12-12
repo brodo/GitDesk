@@ -248,6 +248,11 @@ keyboard.
 - [ ] With VoiceOver on: the rich text editor reads its text, the comment field its label
   "Comment" and its placeholder "Add a comment", and its bar of format controls each
   control by its name, whether it is on, and the pop-up of a paragraph's kind its value
+- [ ] The pills of a template's placeholders in the commit form and the settings' Message: a click
+  on one selects it whole, the arrows move over it, Delete after it and forward Delete before it
+  remove it whole, ⌘Z after typing over one brings it back, ⇧Tab steps back from the description
+  into the summary, and with VoiceOver on (⌘F5) a pill is read by its name, in its line and as
+  the selection, not as its marks
 - [ ] With VoiceOver on: the chevrons of an issue's fields say the field's name, and the items of
   their menus an issue's state before its title
 - [ ] With VoiceOver on: View › Show Issues in Sidebar, Show Milestones in Sidebar and Show Reflog

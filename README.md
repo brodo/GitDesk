@@ -189,7 +189,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   back ([ADR 0292](docs/adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). A template
   marks what is the person's to fill in with placeholders written `<#name#>`, as Xcode writes
   them, git's template too: the core names each of the message and, after a pick, the first to
-  select, and a message with one left is not committed, the field that holds it saying "Fill in
+  select; the commit form and the settings' Message draw each as a pill with its name alone,
+  selected whole by a click, replaced by what is typed and removed whole by Delete, and Tab and
+  ⇧Tab step from one to the next across the summary and the description, as Xcode's do; a
+  message with one left is not committed, the field that holds it saying "Fill in
   or remove type"; a saved starter whose text is still its angle brackets' is read as the
   starter
   ([ADR 0307](docs/adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)). The summary

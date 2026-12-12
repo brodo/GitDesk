@@ -85,7 +85,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     init(core: Core) {
         self.core = core
         let form = GD_FORM_CommitMessageForm
-        summary = FormField(placeholder: GD_TEXT_commit_summary, identifier: "commit.summary") {
+        summary = FormField(placeholder: GD_TEXT_commit_summary, identifier: "commit.summary", pills: true) {
             core.edit(form, $0, gd_edit_CommitMessageForm_summary)
         }
         details = FormTextView(placeholder: GD_TEXT_commit_description, identifier: "commit.description") {
@@ -124,9 +124,17 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         diff = DiffPane(core: core, notice: "changes.notice")
         completing = CompletingFields(core: core, complete: gd_send_commit_complete,
                                       close: gd_send_commit_completion_close)
+        super.init()
+        // Tab and ⇧Tab step through the placeholders of both fields, before they move the focus; the
+        // completion list takes them first while it shows.
+        summary.commands = { [weak self] selector in
+            self?.step(selector, from: GD_CommitMessageField_summary) ?? false
+        }
+        details.commands = { [weak self] selector, _ in
+            self?.step(selector, from: GD_CommitMessageField_description) ?? false
+        }
         completing.attach(summary, as: GD_CompletionField_summary)
         completing.attach(details, as: GD_CompletionField_description)
-        super.init()
 
         files.table.dataSource = self
         files.table.delegate = self
@@ -338,8 +346,16 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
         if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.window)?.pointee {
             let current = core.includesEdits(form)
-            summary.show(optional(fields.has_summary, fields.summary) ?? "", current: current)
-            details.show(optional(fields.has_description, fields.description) ?? "", current: current)
+            let summaryText = optional(fields.has_summary, fields.summary) ?? ""
+            let descriptionText = optional(fields.has_description, fields.description) ?? ""
+            summary.show(summaryText, current: current)
+            details.show(descriptionText, current: current)
+            // The placeholders the model names, as pills (ADR 0307).
+            summary.showPills(Pill.of(list(model.summaryPlaceholders, model.summaryPlaceholders_len), in: summaryText),
+                              of: summaryText)
+            details.showPills(Pill.of(list(model.descriptionPlaceholders, model.descriptionPlaceholders_len),
+                                      in: descriptionText), of: descriptionText)
+            if current { follow(optional(model.has_selectPlaceholder, model.selectPlaceholder)) }
             for (field, error, hint) in [(GD_CommitMessageForm_summary, summaryError, summaryHint),
                                          (GD_CommitMessageForm_description, descriptionError, descriptionHint)] {
                 error.stringValue = text(gd_CommitMessageForm_error(shown.formEntry, field))
@@ -366,6 +382,77 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         lastCommit.isHidden = last == nil
         undo.isHidden = !shown.can(GD_ACTION_commit_undo)
         lastRow.isHidden = last == nil && undo.isHidden
+    }
+
+    // ---- the placeholders of the message ----
+
+    /// The pick of a template whose placeholder the form selected last: the model's selection is
+    /// followed once per pick.
+    private var followedPick: UInt64?
+
+    /// Selects the placeholder the model names after a pick, with the focus in its field, the
+    /// first time this pick is seen and once its field draws it.
+    private func follow(_ selection: gd_PlaceholderSelection?) {
+        guard let selection, selection.pick != followedPick, listPane.window != nil else { return }
+        let place = Int(selection.place)
+        if selection.field == GD_CommitMessageField_summary {
+            let pills = summary.pills
+            guard place < pills.count else { return }
+            selectInSummary(pills[place])
+        } else {
+            let pills = details.text.pills
+            guard place < pills.count else { return }
+            selectInDescription(pills[place])
+        }
+        followedPick = selection.pick
+    }
+
+    private func selectInSummary(_ pill: Pill) {
+        guard let window = summary.field.window else { return }
+        if summary.field.currentEditor() == nil { window.makeFirstResponder(summary.field) }
+        (summary.field.currentEditor() as? PillTextView)?.select(pill)
+    }
+
+    private func selectInDescription(_ pill: Pill) {
+        guard let window = details.text.window else { return }
+        window.makeFirstResponder(details.text)
+        details.text.select(pill)
+    }
+
+    /// Tab selects the next placeholder after the selection, from the summary on into the
+    /// description, and ⇧Tab the previous one, from the description back into the summary, as
+    /// Xcode's Tab steps through its placeholders; where none is left the field keeps the key.
+    /// True where it took it.
+    private func step(_ selector: Selector, from field: gd_CommitMessageField) -> Bool {
+        let forward = selector == #selector(NSResponder.insertTab(_:))
+        guard forward || selector == #selector(NSResponder.insertBacktab(_:)) else { return false }
+        let inSummary = field == GD_CommitMessageField_summary
+        guard let editor = inSummary ? summary.field.currentEditor() as? NSTextView : details.text else {
+            return false
+        }
+        let here = editor.selectedRange()
+        let own = inSummary ? summary.pills : details.text.pills
+        let select = inSummary ? selectInSummary : selectInDescription
+        if forward {
+            if let next = own.first(where: { $0.range.location >= NSMaxRange(here) }) {
+                select(next)
+                return true
+            }
+            if inSummary, let first = details.text.pills.first {
+                selectInDescription(first)
+                return true
+            }
+        } else {
+            if let previous = own.last(where: { NSMaxRange($0.range) <= here.location }) {
+                select(previous)
+                return true
+            }
+            if !inSummary, let last = summary.pills.last {
+                selectInSummary(last)
+                return true
+            }
+        }
+        return false
     }
 
     // ---- the filter ----

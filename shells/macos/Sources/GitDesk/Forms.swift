@@ -207,10 +207,11 @@ enum FormFields {
 
         /// A text of several lines: of code, such as patterns of files, in a monospaced font, or of
         /// prose, such as a commit's description, in the system's. `editable` and `applies` are a
-        /// text field's.
+        /// text field's. One with `placeholders` draws those the model names in its text as pills.
         func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                    value: KeyPath<Fields, UnsafePointer<CChar>?>, monospaced: Bool = true, height: CGFloat = 112,
                    editable: ((Shown) -> Bool)? = nil, applies: gd_SettingsField? = nil,
+                   placeholders: ((Shown) -> UnsafeBufferPointer<gd_Placeholder>)? = nil,
                    edit: @escaping (OpaquePointer?, UInt64, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             // Drawn as the text fields of the form are, which stand over and under it.
@@ -227,7 +228,9 @@ enum FormFields {
             input.view.height(height)
             return row(name, field, control: input.view, named: input.text) { shown, current in
                 let fields = self.fields(shown.window)?.pointee
-                input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
+                let shownValue = fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? ""
+                input.show(shownValue, current: current)
+                if let placeholders { input.showPills(Pill.of(placeholders(shown), in: shownValue), of: shownValue) }
                 input.text.isEditable = editable?(shown) ?? true
             }
         }
@@ -907,6 +910,12 @@ enum FormFields {
         let templateText = f.lines("templateText", GD_AppSettingsDialog_templateText, has: \.has_templateText,
                                    value: \.templateText, monospaced: false, height: NameList.height - 112,
                                    editable: selected, applies: GD_SettingsField_templateText,
+                                   placeholders: { shown in
+                                       guard let model = model(shown), model.has_templatePlaceholders != 0 else {
+                                           return list(nil, 0)
+                                       }
+                                       return list(model.templatePlaceholders, model.templatePlaceholders_len)
+                                   },
                                    edit: gd_edit_AppSettingsDialog_templateText)
         let templateFields = group([templateName, templateText])
         let templatePane = row([templateList.view, templateFields.view], spacing: 16)

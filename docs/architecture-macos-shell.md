@@ -86,8 +86,8 @@ Why: [ADR 0045](adr/index.md#0045).
     `DiffGutter.swift`
   - the dialogs and menus: `Sheets.swift` (the dialogs), `ColumnsSheet.swift` (the sheet Edit
     Columns of the board), `Forms.swift` (the fields of a form),
-    `Menus.swift` (the menus and the menu bar) and `Controls.swift` (small controls the views
-    share)
+    `Menus.swift` (the menus and the menu bar), `Controls.swift` (small controls the views
+    share) and `Placeholders.swift` (a placeholder of a text drawn as a pill)
 
 ## The bridge, threads and actors
 
@@ -464,6 +464,19 @@ Why: [ADR 0045](adr/index.md#0045).
   sends `commitTemplates.edit`. Before a pick the shell registers on the window's undo manager
   an undo that sends `edit` with the summary and the description the form held, so ⌘Z brings
   them back ([ADR 0292](adr/0292-gitdesk-keeps-commit-templates-of-its-own.md)). The
+  placeholders the model names, `summaryPlaceholders` and `descriptionPlaceholders`, are drawn
+  as pills (`Placeholders.swift`, [the conventions](ux/macos-conventions.md#a-placeholder-in-a-text)):
+  each span of UTF-8 is turned into the field's UTF-16 range and set as an attribute of its
+  characters, which moves with what is typed until the next event names them again, and the text
+  keeps `<#name#>`, so the field reports what the core holds. A `PillLayout`, a layout manager of
+  TextKit 1, lays out each mark, `<#` and `#>`, as a narrow blank and fills the pill behind the
+  name; a `PillTextView` takes a pill whole into a selection that reaches into it, removes it
+  whole at Delete beside it, and reads it to VoiceOver as its name. The description is one, and
+  the summary a `PillField`, whose cell edits in a `PillTextView` of its own and draws the pills
+  the same way while it is not edited. The first event of a new `selectPlaceholder.pick` focuses
+  its field and selects its placeholder; Tab and ⇧Tab select the next and the previous pill across
+  both fields, before the fields' own Tab. The settings' Message draws `templatePlaceholders` so
+  ([ADR 0307](adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)). The
   diff is a text view for each side
   ([ADR 0255](adr/0255-part-of-a-line-of-a-diff-is-selected-each-side-a-text-view.md)): the
   unified layout one, the split layout one per side in scroll views that scroll up and down

@@ -19,6 +19,11 @@
 #                        Templates and one removed, the menu of the button Templates under the
 #                        description with git's template first, a pick that replaces the message
 #                        and ⌘Z that brings it back, and Edit Templates…
+#   placeholders         a template's placeholders drawn as pills in the settings' Message, light
+#                        and dark; a pick that selects the first in the summary, Tab to the second
+#                        in the description and ⇧Tab back, the first typed over, Tab to the
+#                        second, typed over, ⌘Z that brings it back, and the commit of the message
+#                        typed
 #   split               a diff side by side, as the saved state says, a removed line beside the
 #                        added one and a run of more removed lines than added, light and dark, a
 #                        line of the new side left out from its gutter, and lines of the new side
@@ -401,7 +406,8 @@
 # that asks for a password, `tools/http_remote.zig`, which `zig build smoke` builds and hands it,
 # with what follows `--`: `zig build smoke -- history`.
 set -e
-parts="first-session lines commit-options commit-template commit-templates split hunk-controls diff-settings
+parts="first-session lines commit-options commit-template commit-templates placeholders split hunk-controls
+diff-settings
 under-popovers text-selection find diff-colors words images history history-search history-author history-graph
 file-history
 commit-links history-references
@@ -1156,6 +1162,75 @@ quit
 SCRIPT
 session
 grep -Eq '"name": ?"Docs"' "$tmp/state/state.json"
+}
+
+# ---- the placeholders of a template ----
+part_placeholders() {
+begin placeholders
+numbers_repo
+open_repo
+# A template whose placeholders, <#name#>, the settings' Message draws as pills; a pick selects the
+# first, in the summary; Tab selects the second, in the description, and ⇧Tab the first again,
+# which is typed over; Tab selects the second, typed over too, and ⌘Z brings it back (ADR 0307).
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+key cmd+,
+toolbar settings.pane.templates
+rows settings.templates 1
+click settings.template.remove
+rows settings.templates 0
+click settings.template.add
+rows settings.templates 1
+type field:templateName Fix
+leave field:templateName
+type field:templateText fix: <#what broke#>\n\n<#why#>
+expect field:templateText <#why#>
+leave field:templateText
+holds grep -q 'what broke' $tmp/state/state.json
+$(light_and_dark $out/5j-placeholders-settings $out/5k-placeholders-settings-dark)
+key cmd+w
+gone field:templateName
+click commit.templates
+item commitTemplate:0 Fix
+pick commitTemplate:0
+is commit.summary fix: <#what broke#>
+is commit.description <#why#>
+focused commit.summary
+disabled commit.submit
+$(light_and_dark $out/5l-placeholder-selected $out/5m-placeholder-selected-dark)
+key tab
+focused commit.description
+snapshot $out/5l2-placeholder-tabbed
+key shift+tab
+focused commit.summary
+key p
+key a
+key r
+key s
+key e
+key r
+is commit.summary fix: parser
+snapshot $out/5n-placeholder-typed
+key tab
+focused commit.description
+key c
+key r
+key a
+key s
+key h
+is commit.description crash
+key cmd+z
+is commit.description <#why#>
+snapshot $out/5o-placeholder-undone
+key cmd+shift+z
+is commit.description crash
+wait commit.submit
+click commit.submit
+expect commit.last Committed: fix: parser
+quit
+SCRIPT
+session
+test "$(git log -1 --format=%B)" = "$(printf 'fix: parser\n\ncrash')"
 }
 
 # ---- a diff side by side ----

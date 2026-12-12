@@ -134,15 +134,16 @@ extension ActionButton: NSMenuItemValidation {
 /// that includes every edit sent is shown; an older event is the echo of a keystroke the user
 /// has typed past, and the field keeps what it shows. A `secure` field hides what is typed, with
 /// a dot for each character, and can't be copied from (`NSSecureTextField`); `content` tells
-/// password AutoFill what the field holds.
+/// password AutoFill what the field holds. One that has `pills` draws the model's placeholders as
+/// pills (`showPills`).
 @MainActor
 final class FormField: NSObject, NSTextFieldDelegate {
     let field: NSTextField
     private let edited: (String) -> Void
 
-    init(placeholder: String, identifier: String, secure: Bool = false, content: NSTextContentType? = nil,
-         edited: @escaping (String) -> Void) {
-        field = secure ? NSSecureTextField(string: "") : NSTextField(string: "")
+    init(placeholder: String, identifier: String, secure: Bool = false, pills: Bool = false,
+         content: NSTextContentType? = nil, edited: @escaping (String) -> Void) {
+        field = secure ? NSSecureTextField(string: "") : pills ? PillField(string: "") : NSTextField(string: "")
         field.contentType = content
         field.placeholderString = placeholder
         field.setAccessibilityIdentifier(identifier)
@@ -177,6 +178,19 @@ final class FormField: NSObject, NSTextFieldDelegate {
         guard current, value != field.stringValue else { return }
         field.stringValue = value
     }
+
+    /// Draws `pills`, the placeholders the model names in `value`, while the field holds `value`,
+    /// and in its editor while it is edited; the pills drawn move with what is typed meanwhile.
+    func showPills(_ pills: [Pill], of value: String) {
+        guard let cell = (field as? PillField)?.pillCell, field.stringValue == value else { return }
+        cell.pills = pills
+        (field.currentEditor() as? PillTextView)?.show(pills)
+    }
+
+    /// The pills the field holds: its editor's while it is edited, as they moved with what was typed.
+    var pills: [Pill] {
+        (field.currentEditor() as? PillTextView)?.pills ?? (field as? PillField)?.pillCell?.pills ?? []
+    }
 }
 
 /// A text of several lines of a form the core holds, which sends and shows its value as a
@@ -185,19 +199,26 @@ final class FormField: NSObject, NSTextFieldDelegate {
 final class FormTextView: NSObject, NSTextViewDelegate {
     /// The text in a rounded box, as a text field draws itself.
     let view = FieldBox()
-    let scroll: NSScrollView
-    let text: NSTextView
+    let scroll = NSScrollView()
+    /// The text, which draws the pills of the model's placeholders (`showPills`).
+    let text = PillTextView.made()
     private let placeholder: NSTextField
     private let edited: (String) -> Void
 
     /// A `bezeled` one is drawn as a text field of a form is, on the text's background inside a
     /// thin border, where the others are a filled box, as the commit's description is.
     init(placeholder: String, identifier: String, bezeled: Bool = false, edited: @escaping (String) -> Void) {
-        scroll = NSTextView.scrollableTextView()
-        text = scroll.documentView as? NSTextView ?? NSTextView()
         self.placeholder = Unclickable(labelWithString: placeholder)
         self.edited = edited
         super.init()
+        // As a scrollable text view is made: as wide as the scroll view, as tall as its text.
+        text.minSize = .zero
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        scroll.hasVerticalScroller = true
+        scroll.documentView = text
         view.bezeled = bezeled
         scroll.borderType = .noBorder
         scroll.drawsBackground = false
@@ -279,6 +300,12 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     func show(_ value: String, current: Bool) {
         if current, value != text.string { text.string = value }
         placeholder.isHidden = !text.string.isEmpty
+    }
+
+    /// Draws `pills`, the placeholders the model names in `value`, while the text is `value`; the
+    /// pills drawn move with what is typed meanwhile.
+    func showPills(_ pills: [Pill], of value: String) {
+        if text.string == value { text.show(pills) }
     }
 }
 

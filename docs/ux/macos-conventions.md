@@ -1053,6 +1053,45 @@ each chip as a link within the text: a chip by its kind's word as its label and 
 value, "Issue, #40, link", the core's words for the kinds, a link by its words; a withheld chip
 is a link that is dimmed, and its press does nothing, as its click.
 
+## A placeholder in a text
+
+[Token fields](https://developer.apple.com/design/human-interface-guidelines/token-fields),
+[Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields),
+[Color](https://developer.apple.com/design/human-interface-guidelines/color),
+[Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
+
+- **A token field converts text into tokens that are easy to select and manipulate:** a token
+  is drawn on a rounded shape within the text and acted on as a whole
+  ([A reference in a text](#a-reference-in-a-text)).
+- **Tabbing between fields flows as people expect,** in a logical sequence.
+- **Information is conveyed with more than color,** and every element is described to
+  VoiceOver.
+- The pages say nothing of a placeholder within a text that is edited. Xcode has them, in its
+  code snippets and completions (*Editing source files in Xcode*): one is written
+  `<#placeholder name#>`, is drawn as a rounded token with its name alone, a click selects it
+  whole, what is typed replaces it, and Tab and ⇧Tab move to the next and the previous, as
+  Navigate › Jump to Next Placeholder and Jump to Previous Placeholder do.
+
+GitDesk: a placeholder the core names in the commit form's summary and description and in the
+settings' Message of a template
+([ADR 0307](../adr/0307-a-placeholder-in-a-template-is-written-as-xcode-writes-one.md)) is a
+pill: its name alone, in the font and color of the text where it stands, on a rounded rectangle of
+four points' radius filled with the system's secondary fill, three points wider than its name at
+each side, as tall as the font's ascender and descender with a point over and under. The gray
+tells it from a reference's chip, which is tinted as a link is, as a placeholder leads nowhere;
+GitDesk chose the gray where the pages leave the color, as Xcode draws its tokens gray. The text
+keeps `<#name#>`, so the field reports the text as the core holds it, and the marks are drawn as
+the pill's margins. A click on a pill, or a caret moved into it by an arrow, selects it whole:
+selected in the field with the focus, the pill is filled with the accent color and its name drawn
+in the selected text's white, as Xcode draws a placeholder selected. What is typed replaces the
+pill selected, Delete removes it, and Delete after a pill, or forward Delete before it, removes it
+whole; the field's undo brings it back. After a pick of a template, the field that holds its first
+placeholder takes the focus with that placeholder selected. Tab selects the next pill after the
+selection, from the summary on into the description, and ⇧Tab the previous one, from the
+description back into the summary; where none is left, Tab and ⇧Tab do what they do in the field
+without pills. VoiceOver reads a pill as its name, in the text and as the selection, where the
+text holds its marks.
+
 ## Picking the values of a field
 
 [Pull-down buttons](https://developer.apple.com/design/human-interface-guidelines/pull-down-buttons),
