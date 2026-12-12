@@ -9320,9 +9320,10 @@ give click 132 405
 give type trunk-2
 give key return
 # A double click on the renamed branch checks it out, as a person's does: Switch Branch of the
-# dialog that asks what becomes of the changes leaves them on feature.
+# dialog that asks what becomes of the changes leaves them on feature. Return presses it: a
+# dialog's buttons lie where the window's size puts them, which the screen's bounds.
 give double-click 87 334
-give click 782 482
+give key return
 tries=0
 until [ "$(git symbolic-ref --short HEAD)" = trunk-2 ]; do
     tries=$((tries + 1))

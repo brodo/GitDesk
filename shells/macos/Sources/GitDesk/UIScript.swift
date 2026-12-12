@@ -44,8 +44,8 @@
 //   chiphelp <id> <words> <text>  until the help (the tooltip) of the chip of these words, which
 //                        hold no space, in that text view contains this text
 //   rightclick <id>      a right click in the middle of the view
-//   doubleclick <id>     a double click in the middle of the view: two clicks 150 ms apart, the
-//                        second counted as the second of two
+//   doubleclick <id>     a double click in the middle of the view: two clicks, the second once
+//                        the core answered the first, counted as the second of two
 //   select <id>          selects the row of a table or an outline that holds the view with this
 //                        identifier, as a click on it does, once the table is enabled
 //   rowselected <id>     until the row of a table or an outline that holds this view is selected
@@ -535,10 +535,13 @@ final class UIScript {
 
     /// Whether what a command that acts caused settled: the core answered it, or gave no answer for a
     /// tenth of a second, and runs no call that asks nobody and waits for no effect of the shell's;
-    /// or 2 seconds passed.
+    /// or 2 seconds passed. The second click of a double click waits for the answer alone, and for
+    /// no call the first click started: a table takes two clicks further apart than the system's
+    /// interval for no double click, and a call may run for longer.
     private func settled(_ after: (heard: Int, since: Double)) -> Bool {
         let passed = Self.now - after.since
-        return passed >= 2 || (heard > after.heard || passed >= 0.1) && !working
+        let answered = heard > after.heard || passed >= 0.1
+        return passed >= 2 || answered && (!working || commands.first?.first == "secondclick")
     }
 
     /// What the core handed the shell, which the windows received first.
@@ -1258,7 +1261,10 @@ final class UIScript {
     private func menuBarCommand(_ command: [String], _ argument: String, _ rest: String) -> Outcome? {
         switch command[0] {
         case "menubar":
-            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            // An item made from a model, such as a remote's, comes with the event that brings the model.
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else {
+                return retry("the menu bar has no \(argument)")
+            }
             if !validate(item) { return retry("\(argument) is disabled") }
             guard let action = item.action else { fail("\(argument) does nothing") }
             NSApp.sendAction(action, to: item.target, from: item)
@@ -1438,8 +1444,8 @@ final class UIScript {
             case "secondclick": [(.leftMouseDown, 2), (.leftMouseUp, 2)]
             default: [(.rightMouseDown, 1), (.rightMouseUp, 1)]
             }
-            // The second click of a double click comes once what the first caused settled, as a
-            // hand's comes a moment after it: what the first sent is drawn by then.
+            // The second click of a double click comes once the core answered the first (`settled`),
+            // as a hand's comes a moment after it: what the first sent is drawn by then.
             // The first comes once the time in which the system counts clicks together has passed
             // since the click before it, and half of it again: a table counts a click within about
             // that time as one more of the same clicks, whatever the event says, and takes the
