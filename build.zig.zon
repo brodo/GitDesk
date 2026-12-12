@@ -7,8 +7,8 @@
         // The UI machine library, https://github.com/brodo/uim: a commit of its `main`. A change to
         // it is tried here with `zig build <step> --fork=<its checkout>` before it is pushed.
         .uim = .{
-            .url = "https://github.com/brodo/uim/archive/cf310e844928e2288bab93c8ad880a4cf6f5fbad.tar.gz",
-            .hash = "uim-0.0.0-wFQ-Vux_QACpzWH5kFZC7qxjzzOIWNmaEp7-ZPyGPniE",
+            .url = "https://github.com/brodo/uim/archive/d719765a1217e62bcee6b7229f1609cb1801916e.tar.gz",
+            .hash = "uim-0.0.0-wFQ-VqVGQQAeLGogRPibCutBcBRPWhDdSbJMQfJwcnS4",
         },
         .nightwatch = .{ .path = "third_party/nightwatch" },
         // The issues a repository keeps under refs/issues/, which the executors read through its
