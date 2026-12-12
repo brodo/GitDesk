@@ -788,7 +788,8 @@ and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
   test in the session of a second user (`tools/smoke-runner.sh`), the planter of faults in
   the app core and the scripts that run the tests on each, those that run a command on a
   rented server, and a remote over HTTP that asks for a password (`tools/http_remote.zig`),
-  which the tests against git and the smoke test serve a repository with
+  which the tests against git and the smoke test serve a repository with, the sample
+  repositories (`tools/sample_repos/`), and the command of a driven session (`tools/drive.zig`)
 - `bench/`: What the view models cost with a long history or many changed files, and what a read
   of the status costs against git with a long history loaded
 - `results/`: The runs of the planted faults, each with a summary of those no test caught
@@ -952,7 +953,14 @@ Other build steps:
 - `zig build sample-repos -- <dir>`: Builds five sample repositories anew in a folder outside
   every repository, the same commits and refs at each build, with five tasks for each in
   `<dir>/tasks/`, for someone who doesn't know GitDesk to work in it; `zig build sample-check --
-  <dir>` says which tasks hold ([testing](docs/architecture-testing.md#sample-repositories))
+  <dir>` says which tasks hold ([testing](docs/architecture-testing.md#sample-repositories)); a
+  sample's name after `<dir>` builds or checks that one alone
+- `zig build drive -- <sample> <dir>`: Starts the app on one sample repository in the second
+  user's session, where `zig-out/bin/gitdesk-drive <dir> <command>` clicks, drags, scrolls, types
+  and presses keys at points of a picture of its screen, one command at a time, and prints the
+  next picture's path, until `gitdesk-drive <dir> end`, which checks the sample's tasks; `<dir>`
+  keeps the pictures, the log of the commands and the check
+  ([testing](docs/architecture-testing.md#shell-a-driven-session))
 
 ### Linking the core
 

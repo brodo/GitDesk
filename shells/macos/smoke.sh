@@ -334,6 +334,9 @@
 #                        what was typed into a secure field
 #   quit-at-start        ⌘Q twice while the start reads git's version: the app ends, having saved
 #                        no windows over those saved
+#   drive                a driven session (below) given a person's commands by gitdesk-drive, by
+#                        points of its pictures alone: a branch's context menu opened, Rename…
+#                        picked from it, a name typed and Return pressed, read back from git
 #
 #   smoke.sh --list                      the names of the parts, in the order of a whole run
 #   smoke.sh <http-remote>                every part, in that order, on this display
@@ -343,6 +346,21 @@
 #   smoke.sh --runner <folder> <http-remote> [<part> ...]
 #                                         so, in the session of another user, by the runner the
 #                                         folder holds (below)
+#   smoke.sh [--in <folder> | --runner <folder>] <http-remote> --drive <sample> [<dir>]
+#                                         a driven session in place of the parts (below)
+#
+# The programs gitdesk-drive and gitdesk-sample-repos are beside <http-remote>, as `zig build`
+# puts them.
+#
+# A driven session (Sources/GitDesk/Drive.swift, tools/drive.zig) is the app on the sample
+# repository named, which gitdesk-sample-repos builds in the run, with the onboarding finished
+# and the repository added: it takes the commands of `gitdesk-drive <dir> …` one at a time and
+# answers each with a picture of the screen, until `end` or until none came for 10 minutes; then
+# gitdesk-sample-repos checks the sample's tasks. <dir>, an absolute path outside every
+# repository, empty or not there, gets the pictures, in order, the log of the commands, the run
+# as run/, the check as check.txt, and `ended`, which holds the script's status, as it ends.
+# `zig build drive -- <sample> <dir>` runs it in the session of the second user, as the parts
+# run, and holds the smoke slot for as long as it runs.
 #
 # On this display the app takes the focus from whoever works at the Mac, and a key typed meanwhile
 # fails a part. So `zig build smoke` hands the run to a second user logged in by fast user
@@ -360,7 +378,8 @@
 #   78  the runner is not installed, or is not the one staged last
 #   76  the runner did not take the job in 30 seconds
 #   70  the runner ended without the run's status
-#   124 the run took longer than 7 minutes a part, and was ended
+#   124 the run took longer than 7 minutes a part, or a driven session longer than 3 hours, and
+#       was ended
 #
 # Each part is a function `part_<name>`, dashes as underscores, and starts from nothing: a folder
 # of its own in the run's, with a repository, a state and a home of its own, where git, the app's
@@ -392,10 +411,11 @@ issue-completion issue-rich-text issue-table issue-table-edit issue-references
 patches dialogs conflict-marks remote stash-files lfs
 diff-tools custom-tools remote-branches remotes remotes-menu patch-files copying
 open-with command-line help shortcuts about notices clone-cancel accessibility repositories repository-groups git-asks
-quit-at-start"
+quit-at-start drive"
+samples="pantry trailmap ledger kitchen-notes kettle"
 usage() {
-    echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote> [part ...];" \
-        "the parts:" $parts >&2
+    echo "usage: smoke.sh --list | smoke.sh [--in <folder> | --runner <folder>] <http-remote>" \
+        "[part ... | --drive <sample> [<dir>]]; the parts:" $parts "; the samples:" $samples >&2
     exit 64
 }
 if [ "${1:-}" = --list ]; then
@@ -418,7 +438,32 @@ cmp -s "$notices" "$(dirname "$0")/../../THIRD_PARTY_NOTICES.md" ||
 version="$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' "$(dirname "$0")/../../build.zig.zon")"
 remote="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 shift
+# The programs of a driven session, beside the remote's.
+drive_client="$(dirname "$remote")/gitdesk-drive"
+sample_repos="$(dirname "$remote")/gitdesk-sample-repos"
+# A driven session: the sample, and the folder of its pictures, which the run in the second
+# user's session has none of.
+drive= drive_dir=
+if [ "${1:-}" = --drive ]; then
+    [ $# -ge 2 ] && [ $# -le 3 ] || usage
+    drive=$2 drive_dir=${3:-}
+    case " $samples " in *" $drive "*) ;; *) echo "smoke: no sample $drive" >&2 && usage ;; esac
+    if [ -n "$drive_dir" ]; then
+        case $drive_dir in /*) ;; *) echo "smoke: $drive_dir is not an absolute path" >&2 && exit 64 ;; esac
+        mkdir -p "$drive_dir"
+        if [ -n "$(ls -A "$drive_dir")" ]; then
+            echo "smoke: $drive_dir is not empty: name a folder of its own for the session" >&2
+            exit 64
+        fi
+        if top="$(git -C "$drive_dir" rev-parse --show-toplevel 2> /dev/null)"; then
+            echo "smoke: $drive_dir is in the repository $top: name a folder outside it" >&2
+            exit 64
+        fi
+    fi
+    set --
+fi
 chosen="${*:-$parts}"
+[ -z "$drive" ] || chosen=
 for part in $chosen; do
     case " $(echo $parts) " in *" $part "*) ;; *) echo "smoke: no part $part" >&2 && usage ;; esac
 done
@@ -443,17 +488,32 @@ if [ -n "$runner" ]; then
             "$instead" >&2
         exit 67
     fi
-    # The job: the app, the remote, this script and what it reads of the repository, the parts.
+    # The job: the app, the remote and the programs beside it, this script and what it reads of the
+    # repository, the parts or the driven session.
     job="$(mktemp -d "$runner/jobs/XXXXXX")"
     chmod 775 "$job"
-    back="$(cd "$(mktemp -d)" && pwd -P)"
+    if [ -n "$drive" ]; then
+        # The client of a driven session finds its folder in the job by this.
+        [ -n "$drive_dir" ] || { echo "smoke: a driven session in $user's session needs a <dir>" >&2; exit 64; }
+        back="$drive_dir/run"
+        echo "$job/run/drive" > "$drive_dir/session"
+    else
+        back="$(cd "$(mktemp -d)" && pwd -P)"
+    fi
     why="$(mktemp)"
     reader= watch=
-    # What is left of the job and the wait at the end, however it comes.
+    # What is left of the job and the wait at the end, however it comes; a driven session's folder
+    # says it ended, with the status.
     leave() {
+        status=$?
         [ -z "$reader" ] || kill "$reader" 2> /dev/null || true
         [ -z "$watch" ] || kill -- "-$watch" 2> /dev/null || true
         rm -rf "$job" "$why" 2> /dev/null || true
+        if [ -n "$drive" ]; then
+            rm -f "$drive_dir/session"
+            [ ! -f "$back/drive/check.txt" ] || cp "$back/drive/check.txt" "$drive_dir/check.txt"
+            echo "$status" > "$drive_dir/ended"
+        fi
     }
     trap leave EXIT
     trap 'exit 130' INT
@@ -464,7 +524,8 @@ if [ -n "$runner" ]; then
     cp "$0" "$job/tree/shells/macos/smoke.sh"
     cp "$(dirname "$0")/../../THIRD_PARTY_NOTICES.md" "$(dirname "$0")/../../build.zig.zon" "$job/tree/"
     cp "$remote" "$job/tree/http-remote"
-    echo $chosen > "$job/parts"
+    cp "$drive_client" "$sample_repos" "$job/tree/"
+    if [ -n "$drive" ]; then echo --drive "$drive" > "$job/parts"; else echo $chosen > "$job/parts"; fi
     [ -z "${GITDESK_UI_TRACE:-}" ] || : > "$job/trace"
     mkfifo -m 660 "$job/output" "$job/cancel"
     # Open while this script runs: its end, however it comes, ends the run.
@@ -474,8 +535,10 @@ if [ -n "$runner" ]; then
     sed -l "s|$job/run|$back|g" 2> /dev/null < "$job/output" 3>&- &
     reader=$!
     # The wait's bounds: the job taken in 30 seconds, and the run ended in 7 minutes a part, as
-    # the job of CI ends a part. The watch is a process group of its own, which ends whole.
+    # the job of CI ends a part, or a driven session in 3 hours. The watch is a process group of
+    # its own, which ends whole.
     bound=$((420 * $(echo $chosen | wc -w)))
+    [ -z "$drive" ] || bound=10800
     set -m
     (
         sleep 30
@@ -487,6 +550,11 @@ if [ -n "$runner" ]; then
     watch=$!
     set +m
     : > "$runner/queue/$(basename "$job")"
+    if [ -n "$drive" ]; then
+        echo "drive: the session on $drive starts in $user's session; give it commands with" \
+            "zig-out/bin/gitdesk-drive $drive_dir <command>, which waits for it, and end it with" \
+            "zig-out/bin/gitdesk-drive $drive_dir end; gitdesk-drive alone names the commands"
+    fi
     wait "$reader" || true
     case $(cat "$why") in
     untaken)
@@ -505,7 +573,10 @@ if [ -n "$runner" ]; then
             "$runner/runner.log" >&2
         exit 70
     fi
-    [ ! -d "$job/run" ] || { rmdir "$back" && mv "$job/run" "$back"; }
+    if [ -d "$job/run" ]; then
+        [ -n "$drive" ] || rmdir "$back"
+        mv "$job/run" "$back"
+    fi
     exit "$status"
 fi
 
@@ -634,14 +705,14 @@ hung() {
 }
 
 # A session that finishes the onboarding, from the global config, and adds the repository of
-# the part: the app starts on it from then on.
+# the part, or the one at the path $1: the app starts on it from then on.
 open_repo() {
     cat > "$tmp/script" <<SCRIPT
 expect welcome.name Ada Lovelace
 click welcome.finish
 wait blank.addLocal
 click blank.addLocal
-type field:path $tmp/repo
+type field:path ${1:-$tmp/repo}
 wait dialog.submit
 click dialog.submit
 gone dialog.title
@@ -9014,6 +9085,40 @@ test "$(grep -c -e '"State.Windows"' -e '"Op.OpenWindow"' "$out/quit-at-start.lo
 cmp "$tmp/state/state.json" "$tmp/saved.json"
 }
 
+part_drive() {
+begin drive
+published_repo
+open_repo
+# A driven session, as `zig build drive` starts one, given commands by gitdesk-drive with its
+# folder of pictures, $tmp/pictures, which `ended` ends.
+mkdir "$tmp/drive" "$tmp/pictures"
+echo "$tmp/drive" > "$tmp/pictures/session"
+(
+    status=0
+    GITDESK_UI_DRIVE="$tmp/drive" "$app" || status=$?
+    echo "$status" > "$tmp/pictures/ended"
+) &
+driven=$!
+trap 'pkill -P "$driven" 2> /dev/null || true' EXIT
+give() { "$drive_client" "$tmp/pictures" "$@"; }
+give shot
+# The points of the pictures: the branch main in the sidebar, under feature, and Rename… in the
+# menu that opens where it was clicked; a change of the window's layout moves them.
+give right-click 87 334
+give click 132 405
+give type trunk-2
+give key return
+give end
+wait "$driven"
+test "$(cat "$tmp/pictures/ended")" = 0
+trap - EXIT
+# A picture of each command, and the rename in git.
+test "$(ls "$tmp/pictures"/*.png | wc -l)" -eq 6
+test "$(grep -c . "$tmp/pictures/commands.log")" -eq 6
+git rev-parse --verify -q refs/heads/trunk-2 > /dev/null
+test -z "$(git rev-parse --verify -q refs/heads/main || true)"
+}
+
 # Another GitDesk of this user, such as the app of another worktree, takes the activation and the
 # clipboard from the one a part drives: no part starts beside one. One of another user's session
 # takes neither.
@@ -9024,6 +9129,33 @@ alone() {
     ps -o pid=,command= -p $others >&2
     return 1
 }
+
+# A driven session on the sample $drive (at the top): the sample built in the folder of the part
+# `session`, the onboarding finished and the repository added in a first session, and the app on
+# it, which takes the commands of gitdesk-drive from $out/drive until `end`, or until none came
+# for 10 minutes; then the check of the sample's tasks, as $out/drive/check.txt. On this display
+# with a <dir>, the folder of the session is named in <dir>, as the host names it for a run in
+# the second user's session, and <dir> gets the check and `ended` at the end.
+if [ -n "$drive" ]; then
+    part=drive attempt=1
+    alone
+    begin session
+    identity
+    "$sample_repos" build "$tmp/samples" "$drive"
+    open_repo "$tmp/samples/$drive"
+    mkdir "$out/drive"
+    if [ -n "$drive_dir" ]; then
+        echo "$out/drive" > "$drive_dir/session"
+        trap 'status=$?; rm -f "$drive_dir/session"; cp "$out/drive/check.txt" "$drive_dir/" 2> /dev/null;
+            echo "$status" > "$drive_dir/ended"' EXIT
+        echo "drive: give the session commands with $drive_client $drive_dir <command>"
+    fi
+    GITDESK_UI_DRIVE="$out/drive" "$app"
+    "$sample_repos" check "$tmp/samples" "$drive" > "$out/drive/check.txt"
+    cat "$out/drive/check.txt"
+    echo "ok: $out"
+    exit 0
+fi
 
 # Each part chosen, in a subshell of its own, which a failure ends, and the run with it. The ERR
 # trap reaches the part's functions (-E) and says the command that failed; the run's end says the

@@ -5,7 +5,8 @@
 // ends the app with exit code 1. The clicks reach the app while another app is active too, but a
 // popover or a menu closes as another app takes the activation, as a person's choice of another
 // app closes it: a command that fails after that says which app took it, and at which command,
-// and ends the app with exit code 86.
+// and ends the app with exit code 86. Where GITDESK_UI_DRIVE names a folder in place of a script,
+// the commands are those of a driven session, which come one at a time (Drive.swift).
 //
 // Where GITDESK_UI_TRACE is set and not empty, the script writes each command it starts to
 // stderr, once, with the seconds since the app started: `ui trace: 1.52 s: click welcome.finish`.
@@ -277,9 +278,16 @@ final class UIScript {
 
     /// The file of the script, which `GITDESK_UI_SCRIPT` names; nil where none drives the app.
     private static let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"]
-    /// A script drives the app: the views keep nothing in the user defaults, so that each session
-    /// starts as the one before did.
-    static let drives = path != nil
+    /// The folder of a driven session (Drive.swift), which `GITDESK_UI_DRIVE` names; nil where
+    /// none drives the app so.
+    private static let driveFolder = ProcessInfo.processInfo.environment["GITDESK_UI_DRIVE"]
+    /// A script or a driven session drives the app: the views keep nothing in the user defaults,
+    /// so that each session starts as the one before did.
+    static let drives = path != nil || driveFolder != nil
+    /// A script drives the app, which answers in place of a browser.
+    static let scripted = path != nil
+    /// How long a driven session waits for a command before it ends, in seconds.
+    private static let driveIdle = 600.0
 
     /// Whether the script writes the commands it starts, and where it stays, to stderr:
     /// `GITDESK_UI_TRACE` is set and not empty.
@@ -354,16 +362,23 @@ final class UIScript {
     private var traced = -1
 
     init?(windows: Windows) {
-        guard let path = Self.path else { return nil }
-        // A session no script drives would wait for nobody, until it is ended from outside.
-        let text: String
-        do { text = try String(contentsOfFile: path, encoding: .utf8) } catch {
-            let why = "ui script: \(path) is not read as UTF-8: \(error.localizedDescription)\n"
-            FileHandle.standardError.write(why.data(using: .utf8)!)
-            exit(1)
+        if let path = Self.path {
+            // A session no script drives would wait for nobody, until it is ended from outside.
+            let text: String
+            do { text = try String(contentsOfFile: path, encoding: .utf8) } catch {
+                let why = "ui script: \(path) is not read as UTF-8: \(error.localizedDescription)\n"
+                FileHandle.standardError.write(why.data(using: .utf8)!)
+                exit(1)
+            }
+            commands = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
+                .filter { !$0.isEmpty && !$0[0].hasPrefix("#") }
+        } else if let folder = Self.driveFolder {
+            // The commands come one at a time, from the folder.
+            commands = []
+            drive = DriveFolder(folder)
+        } else {
+            return nil
         }
-        commands = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
-            .filter { !$0.isEmpty && !$0[0].hasPrefix("#") }
         self.windows = windows
         // A context menu a view of the shell makes itself, as a cell of a table in a text does.
         let center = NotificationCenter.default
@@ -380,6 +395,16 @@ final class UIScript {
         }
     }
 
+    /// The folder of a driven session, which the commands come from one at a time.
+    private var drive: DriveFolder?
+    /// The actions of a driven session's commands that wait, by their numbers.
+    private var driving: [Int: DriveAction] = [:]
+    /// Whether the driven session placed the main window, which it does once.
+    private var placed = false
+    /// Whether the driven session ends, at `end` or for waiting too long for a command.
+    private var driveEnds = false
+    /// A menu of the driven session's menu bar is to open, and has not begun to.
+    private var barOpening = false
     /// A menu of the menu bar `menubarmenu` opened in the window, while it is open.
     private var menuBarMenu: NSMenu?
     /// The menu of a pop-up or pull-down button `popupmenu` opened, while it is open.
@@ -499,7 +524,7 @@ final class UIScript {
         "text", "righttext", "textdrag", "textword", "findtype", "drop", "dragover", "dragend", "carddrop",
         "cardover", "width",
         "sidebarwidth", "leave", "toolbar", "activate", "handed", "chooser", "save", "browser", "browserrefuses",
-        "openfile", "quit",
+        "openfile", "quit", "driveact",
     ]
 
     /// Whether what a command that acts caused settled: the core answered it, or gave no answer for a
@@ -695,7 +720,7 @@ final class UIScript {
 
     /// `CGWindowListCreateImage`, which the SDK keeps from Swift and the system still has, found by
     /// its name; nil where the system has none.
-    private static let createWindowImage = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
+    static let createWindowImage = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage")
         .map { unsafeBitCast($0, to: (@convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?).self) }
 
     /// The rows of `box`'s list as text, from its items or from its data source.
@@ -751,27 +776,7 @@ final class UIScript {
     /// with Shift, such as ⇧⌘O, only in such an event, and takes it for ⌘O in one made from its
     /// characters.
     private func press(_ keys: String) {
-        var parts = keys.split(separator: "+").map(String.init)
-        let key = parts.removeLast()
-        var flags: CGEventFlags = []
-        for part in parts {
-            switch part {
-            case "cmd": flags.insert(.maskCommand)
-            case "shift": flags.insert(.maskShift)
-            case "alt": flags.insert(.maskAlternate)
-            case "ctrl": flags.insert(.maskControl)
-            default: fail("unknown modifier \(part)")
-            }
-        }
-        let named: [String: UInt16] = [
-            "escape": 53, "return": 36, "tab": 48, "up": 126, "down": 125, "left": 123, "right": 124,
-            "delete": 51, "space": 49,
-        ]
-        // The other keys, each by the index of its character here.
-        let layout = Array("asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.\0 `")
-        guard let code = named[key] ?? (key.count == 1 ? layout.firstIndex(of: Character(key)).map(UInt16.init) : nil)
-        else { fail("unknown key \(key)") }
-        if (123 ... 126).contains(code) { flags.formUnion([.maskNumericPad, .maskSecondaryFn]) }
+        guard let (code, flags) = Keyboard.combination(keys) else { fail("unknown key or modifier in \(keys)") }
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else {
             fail("no key event")
         }
@@ -917,7 +922,7 @@ final class UIScript {
         }
         if let settling, !settled(settling) { return after(0.01) { self.step() } }
         settling = nil
-        guard let command = commands.first else { return }
+        guard let command = commands.first else { return driveWaits() }
         if Self.tracing, traced != done {
             traced = done
             let line = command.joined(separator: " ")
@@ -948,7 +953,8 @@ final class UIScript {
         if let outcome = checkCommand(command, argument, rest) ?? menuCommand(command, argument, rest)
             ?? menuBarCommand(command, argument, rest) ?? listCommand(command, argument, rest)
             ?? viewCommand(command, argument, rest) ?? diffCommand(command, argument, rest)
-            ?? dragCommand(command, argument, rest) ?? appCommand(command, argument, rest) {
+            ?? dragCommand(command, argument, rest) ?? appCommand(command, argument, rest)
+            ?? driveCommand(command, argument) {
             return outcome
         }
         fail("unknown command \(command[0])")
@@ -1889,6 +1895,142 @@ final class UIScript {
             return nil
         }
         return .done
+    }
+
+    // A driven session (Drive.swift): each command that comes is its action, `driveact`, and the
+    // picture after it, `driveshot`, which answers it.
+
+    /// Where a driven session has no command left: it takes the next that came, else looks again
+    /// in a moment, and ends once it waited `driveIdle` seconds for one. The main window is placed
+    /// first, and the folder says the session takes commands.
+    private func driveWaits() {
+        guard let drive, !driveEnds else { return }
+        if !placed {
+            guard let window = mainWindow, window.isVisible else { return after(0.05) { self.step() } }
+            placed = true
+            // At the top left of the picture, under the menu bar, with room around it for what
+            // opens over its edges.
+            let picture = DrivePicture.frame
+            let size = NSSize(width: min(1200, picture.width - 40),
+                              height: min(780, picture.height - DrivePicture.barHeight - 24))
+            let top = DrivePicture.screenPoint(CGPoint(x: 20, y: DrivePicture.barHeight + 12))
+            window.setFrame(NSRect(x: top.x, y: top.y - size.height, width: size.width, height: size.height),
+                            display: true)
+            window.makeKeyAndOrderFront(nil)
+            drive.open()
+        }
+        if let (number, line) = drive.next() {
+            switch DriveAction.parse(line) {
+            case .failure(let refusal):
+                drive.answer(number, "error " + refusal.why)
+            case .success(let action):
+                driving[number] = action
+                commands = [["driveact", String(number)], ["driveshot", String(number)]]
+            }
+            return after(0) { self.step() }
+        }
+        if Self.now - drive.lastCommand > Self.driveIdle {
+            driveEnds = true
+            let why = "drive: no command came for \(Int(Self.driveIdle)) s; the session ends\n"
+            FileHandle.standardError.write(why.data(using: .utf8)!)
+            windows?.quit()
+            return
+        }
+        after(0.05) { self.step() }
+    }
+
+    /// The picture of the last try of `driveshot`, and when its first try was.
+    private var lastDrivePicture: (png: Data, since: Double)?
+
+    private func driveCommand(_ command: [String], _ argument: String) -> Outcome? {
+        switch command[0] {
+        case "driveact":
+            guard let number = Int(argument), let action = driving[number] else { fail("no command \(argument)") }
+            switch action {
+            case .shot, .end:
+                break
+            case .click(let at):
+                if !barClick(at) { Mouse.click(at) }
+            case .rightClick(let at):
+                Mouse.rightClick(at)
+            case .doubleClick(let at):
+                Mouse.doubleClick(at)
+            case .drag(let from, let to):
+                Mouse.drag(from, to)
+            case .scroll(let at, let down):
+                Mouse.scroll(at, down)
+            case .type(let text):
+                for character in text {
+                    if let (code, shift) = Keyboard.typing(character) {
+                        let own = character == "\n" || character == "\t"
+                        Keyboard.post(code, flags: shift ? .maskShift : [], text: own ? nil : String(character))
+                    } else {
+                        Keyboard.post(0, flags: [], text: String(character))
+                    }
+                }
+            case .key(let code, let flags):
+                Keyboard.post(code, flags: flags)
+            }
+        case "driveshot":
+            guard let number = Int(argument), let drive else { fail("no command \(argument)") }
+            if barOpening {
+                after(0.05) { self.step() }
+                return .later
+            }
+            // Two pictures in a row the same: what moves, such as a menu that opens, is done.
+            guard let png = DrivePicture.picture(open: menuBarMenu) else {
+                drive.answer(number, "error the app has no picture of the screen")
+                driving[number] = nil
+                return .done
+            }
+            let since = lastDrivePicture?.since ?? Self.now
+            if lastDrivePicture?.png != png, Self.now - since < 2 {
+                lastDrivePicture = (png, since)
+                after(0.05) { self.step() }
+                return .later
+            }
+            lastDrivePicture = nil
+            let file = drive.shot(number)
+            do { try png.write(to: URL(fileURLWithPath: file)) } catch {
+                drive.answer(number, "error \(file) not written: \(error.localizedDescription)")
+                driving[number] = nil
+                return .done
+            }
+            drive.answer(number, "ok " + file)
+            if case .end = driving[number] {
+                driveEnds = true
+                windows?.quit()
+            }
+            driving[number] = nil
+        default:
+            return nil
+        }
+        return .done
+    }
+
+    /// A click on the menu bar of the picture: the menu of the title under it opens below it, as
+    /// the menu bar opens it, or closes where it is the one open, and a menu open elsewhere closes.
+    /// True where the click is on the bar.
+    private func barClick(_ at: CGPoint) -> Bool {
+        guard at.y < DrivePicture.barHeight else { return false }
+        let wasOpen = menuBarMenu
+        let other = menu()
+        other?.cancelTracking()
+        guard let title = DrivePicture.titles().first(where: { $0.frame.contains(at) }),
+              wasOpen?.title != title.menu.title, let copy = title.menu.copy() as? NSMenu
+        else { return true }
+        menuBarMenu = copy
+        barOpening = true
+        let point = DrivePicture.screenPoint(CGPoint(x: title.frame.minX, y: DrivePicture.barHeight))
+        // The menu open before ends its tracking first.
+        after(other == nil ? 0 : 0.2) {
+            RunLoop.performOnMain {
+                self.barOpening = false
+                copy.popUp(positioning: nil, at: point, in: nil)
+                if self.menuBarMenu === copy { self.menuBarMenu = nil }
+            }
+        }
+        return true
     }
 }
 

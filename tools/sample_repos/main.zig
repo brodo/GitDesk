@@ -1,9 +1,10 @@
 //! gitdesk-sample-repos: builds the five sample repositories that people who don't know GitDesk
 //! work their tasks in, and checks in git which of those tasks hold.
 //!
-//!     gitdesk-sample-repos build <dir>
-//!     gitdesk-sample-repos check <dir>
+//!     gitdesk-sample-repos build <dir> [<sample>]
+//!     gitdesk-sample-repos check <dir> [<sample>]
 //!
+//! Each does so for every sample, or for the one named alone.
 //! `build` makes each repository anew under `<dir>`, with fixed authors, committers and dates,
 //! so that two builds give the same commits, refs and status, and writes the tasks of each to
 //! `<dir>/tasks/<name>.md`. The checks are here alone, apart from the tasks, so that who works
@@ -22,8 +23,8 @@ const kitchen_notes = @import("kitchen_notes.zig");
 const kettle = @import("kettle.zig");
 
 const usage =
-    \\usage: gitdesk-sample-repos build <dir>
-    \\       gitdesk-sample-repos check <dir>
+    \\usage: gitdesk-sample-repos build <dir> [pantry|trailmap|ledger|kitchen-notes|kettle]
+    \\       gitdesk-sample-repos check <dir> [pantry|trailmap|ledger|kitchen-notes|kettle]
     \\
 ;
 
@@ -346,7 +347,7 @@ pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len != 3) {
+    if (args.len != 3 and args.len != 4) {
         std.debug.print(usage, .{});
         return 2;
     }
@@ -355,6 +356,13 @@ pub fn main(init: std.process.Init) !u8 {
         std.debug.print(usage, .{});
         return 2;
     }
+    // Every sample, or the one named.
+    const chosen: []const Sample = if (args.len == 3) &samples else for (&samples) |*sample| {
+        if (std.mem.eql(u8, sample.name, args[3])) break sample[0..1];
+    } else {
+        std.debug.print("gitdesk-sample-repos: no sample {s}\n" ++ usage, .{args[3]});
+        return 2;
+    };
     const cwd = Io.Dir.cwd();
     if (building) try cwd.createDirPath(io, args[2]);
     var dir = cwd.openDir(io, args[2], .{}) catch |err| {
@@ -395,7 +403,7 @@ pub fn main(init: std.process.Init) !u8 {
 
     if (building) {
         try dir.createDirPath(io, "tasks");
-        for (samples) |sample| {
+        for (chosen) |sample| {
             try dir.deleteTree(io, sample.name);
             try dir.createDirPath(io, sample.name);
             var repo: Repo = .{
@@ -416,7 +424,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     var held: usize = 0;
-    for (samples) |sample| {
+    for (chosen) |sample| {
         try out.print("{s}\n", .{sample.name});
         var repo: Repo = .{
             .arena = arena,
@@ -435,7 +443,7 @@ pub fn main(init: std.process.Init) !u8 {
             try out.print("  {d} {s}  {s}\n", .{ number, verdict, check.label });
         }
     }
-    try out.print("{d} of {d} tasks hold\n", .{ held, samples.len * 5 });
+    try out.print("{d} of {d} tasks hold\n", .{ held, chosen.len * 5 });
     try out.flush();
     return 0;
 }

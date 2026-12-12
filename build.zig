@@ -315,6 +315,35 @@ pub fn build(b: *std.Build) void {
     });
     const http_remote = b.addExecutable(.{ .name = "http-remote", .root_module = http_remote_module });
 
+    // The sample repositories whose tasks people who don't know GitDesk work in it:
+    // `zig build sample-repos -- <dir> [<sample>]` builds them, `zig build sample-check -- <dir>
+    // [<sample>]` checks the tasks.
+    const sample_repos = b.addExecutable(.{ .name = "gitdesk-sample-repos", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/sample_repos/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const build_samples = b.addRunArtifact(sample_repos);
+    build_samples.addArg("build");
+    build_samples.addPassthruArgs();
+    b.step("sample-repos", "Build the five sample repositories and their tasks anew in the folder after --")
+        .dependOn(&build_samples.step);
+    const check_samples = b.addRunArtifact(sample_repos);
+    check_samples.addArg("check");
+    check_samples.addPassthruArgs();
+    b.step("sample-check", "Say which tasks of the sample repositories in the folder after -- hold")
+        .dependOn(&check_samples.step);
+
+    // The command of a driven session of the macOS shell, which `zig build drive` starts:
+    // installed as zig-out/bin/gitdesk-drive.
+    const drive_client = b.addExecutable(.{ .name = "gitdesk-drive", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/drive.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const install_drive_client = b.addInstallArtifact(drive_client, .{});
+    b.getInstallStep().dependOn(&install_drive_client.step);
+
     // The tokeniser of a diff's colours, with Oniguruma's C, which the executors alone import. Its
     // tests run on grammars of their own, and need no grammar the build fetches.
     const syntax = addSyntax(b, target, optimize, sanitize_thread, machine);
@@ -452,10 +481,15 @@ pub fn build(b: *std.Build) void {
         // The runner's folder, named after its user, which the user installing it and this user
         // both reach.
         const runner_dir = b.pathJoin(&.{ "/Users/Shared/GitDesk", smoke_user });
+        // The programs the script runs, side by side, where it finds the others beside the remote.
+        const programs = b.addWriteFiles();
+        const remote = programs.addCopyFile(http_remote.getEmittedBin(), "http-remote");
+        _ = programs.addCopyFile(drive_client.getEmittedBin(), "gitdesk-drive");
+        _ = programs.addCopyFile(sample_repos.getEmittedBin(), "gitdesk-sample-repos");
         const smoke = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
         smoke.setCwd(b.path("."));
         if (!smoke_display) smoke.addArgs(&.{ "--runner", runner_dir });
-        smoke.addArtifactArg2(http_remote, .{});
+        smoke.addFileArg(remote);
         smoke.addPassthruArgs();
         smoke.step.dependOn(&build_shell.step);
         smoke.has_side_effects = true;
@@ -463,6 +497,23 @@ pub fn build(b: *std.Build) void {
             "smoke",
             "Build the macOS shell and run its smoke test in a second user's session, or on this display",
         ).dependOn(&smoke.step);
+        // A driven session (shells/macos/smoke.sh, at its top): `zig build drive -- kettle <dir>`
+        // starts the app on the sample repository kettle in the second user's session, where
+        // zig-out/bin/gitdesk-drive gives it commands until `end`; it runs until then. It is run
+        // in the smoke slot, which it holds for as long as it runs.
+        const drive = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
+        drive.setCwd(b.path("."));
+        if (!smoke_display) drive.addArgs(&.{ "--runner", runner_dir });
+        drive.addFileArg(remote);
+        drive.addArg("--drive");
+        drive.addPassthruArgs();
+        drive.step.dependOn(&build_shell.step);
+        drive.step.dependOn(&install_drive_client.step);
+        drive.has_side_effects = true;
+        b.step(
+            "drive",
+            "Start a driven session of the macOS shell on a sample repository: -- <sample> <absolute dir>",
+        ).dependOn(&drive.step);
         addSmokeRunner(b, runner_dir, smoke_user);
     }
 
@@ -563,24 +614,6 @@ pub fn build(b: *std.Build) void {
     const run_replay = b.addRunArtifact(b.addExecutable(.{ .name = "gitdesk-replay", .root_module = replay }));
     run_replay.addPassthruArgs();
     b.step("replay", "Replay the log of a recorded session on the app core").dependOn(&run_replay.step);
-
-    // The sample repositories whose tasks people who don't know GitDesk work in it:
-    // `zig build sample-repos -- <dir>` builds them, `zig build sample-check -- <dir>` checks the tasks.
-    const sample_repos = b.addExecutable(.{ .name = "gitdesk-sample-repos", .root_module = b.createModule(.{
-        .root_source_file = b.path("tools/sample_repos/main.zig"),
-        .target = target,
-        .optimize = optimize,
-    }) });
-    const build_samples = b.addRunArtifact(sample_repos);
-    build_samples.addArg("build");
-    build_samples.addPassthruArgs();
-    b.step("sample-repos", "Build the five sample repositories and their tasks anew in the folder after --")
-        .dependOn(&build_samples.step);
-    const check_samples = b.addRunArtifact(sample_repos);
-    check_samples.addArg("check");
-    check_samples.addPassthruArgs();
-    b.step("sample-check", "Say which tasks of the sample repositories in the folder after -- hold")
-        .dependOn(&check_samples.step);
 
     // The executors against real git in temporary repositories, through a host and through
     // the exported C functions, and a recorded session replayed. The askpass helper is the one

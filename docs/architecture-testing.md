@@ -271,6 +271,52 @@ The levels are the library's. GitDesk's tests at each level:
     runner of GitHub has, where the window is 677 points tall: a part scrolls the diff to a row
     near its end before it clicks it
 
+## Shell: a driven session
+
+- What: the app on one sample repository (below, "Sample repositories"), used as a person uses it,
+  one command at a time, by someone who sees nothing but pictures of the screen, such as a
+  sub-agent that knows nothing of GitDesk. Each command is a mouse's or a keyboard's, and is
+  answered with the picture after it; no command names a view, and none reads the window's text
+  or its accessibility
+- Uses: `zig build drive -- <sample> <dir>`, run in the smoke slot in the background
+  (`tools/slot.sh smoke zig build drive -- kettle /tmp/kettle-1`), which holds the slot for as
+  long as the session runs. It hands `shells/macos/smoke.sh --drive` to the runner of the second
+  user's session, as the parts are handed, with `gitdesk-sample-repos` and `gitdesk-drive`: that
+  user builds the sample there (`kettle` needs `git issue` on the runner's `PATH`, which has
+  `/opt/homebrew/bin`), a first session finishes the onboarding and adds it, with a state and a
+  home of the run's own, and the app then starts on it with `GITDESK_UI_DRIVE`, which makes its
+  UI script take its commands from a folder of the job, one at a time
+  (`shells/macos/Sources/GitDesk/Drive.swift`). The commands are those of
+  `zig-out/bin/gitdesk-drive <dir> <command>` (`tools/drive.zig`), run from this user's side:
+  `shot`, `click X Y`, `right-click X Y`, `double-click X Y`, `drag X1 Y1 X2 Y2`, `scroll X Y DY`,
+  `type TEXT`, `key COMBO` and `end`. Each waits for the session to take commands, acts, lets the
+  app settle as a UI script's command that acts does, and prints the path of a PNG in `<dir>`,
+  numbered in order: `0003-right-click.png`. `<dir>/commands.log` has a line a command: the time
+  it was given, the seconds it took, the command and its picture. `end` ends the app; the sample's
+  tasks are checked by `gitdesk-sample-repos check` in that user's session, and `<dir>` gets the
+  run as `run/`, the check as `check.txt` and `ended`, with the status, which `end` waits for.
+  A session that takes no command for 10 minutes ends so too; one that runs 3 hours is ended
+- The picture: the top left of the main screen of that session, at most 1440 by 900 points, a
+  pixel a point, so at a scale of 1: the app's windows where the window server has them, each as
+  `CGWindowListCreateImage` takes it, with what is over them (a sheet, a popover, an open menu, a
+  second window), on a plain grey, and across its top a menu bar the app draws, the app's name and
+  its menus' titles. A point of a command is a pixel of the picture, from its top left. The main
+  window is placed under the menu bar at the start, 1200 by 780 points at most, with room around
+  it for what opens over its edges
+- Events: a click is the events of a mouse, posted to the app at the point, with the window under
+  it as the window server would find it, which takes them as a hand's, and the pointer of that
+  session moved there first, as a hand moves it, where a menu opened at the pointer opens: a
+  right-click opens the context menu under it, and a click on an item of an open menu picks it.
+  A click on a title of the drawn menu bar opens a copy of that menu under it, its items enabled
+  as the menu bar's,
+  where a click picks one as in any menu, and a click on its title again closes it. A key and a
+  typed text are the events of a keyboard, made from the keys' codes on a US keyboard, which the
+  key window takes; a character no key types is typed by its text alone. The app takes no focus
+  and no screen from the person at the Mac, whose own GitDesk goes on running
+- Held by: the smoke part `drive`, which gives a session the commands a person gives: it opens a
+  branch's context menu, picks Rename…, types the new name and presses Return, and reads the
+  rename back from git
+
 ## Watcher, replay, the order of calls and the fake git against git
 
 - Watcher

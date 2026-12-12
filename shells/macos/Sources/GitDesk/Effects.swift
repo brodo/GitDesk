@@ -228,7 +228,7 @@ enum Browser {
     /// couldn't, or nil.
     static func open(_ address: String, _ done: @escaping (Failure?) -> Void) {
         guard let url = URL(string: address) else { return done(Failure(error: GD_ERROR_Shell_Refused)) }
-        if UIScript.drives {
+        if UIScript.scripted {
             asked.append((address, done))
             return
         }
