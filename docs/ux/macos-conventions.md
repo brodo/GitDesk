@@ -76,7 +76,10 @@ overflow menu is an entry there that does what its control does: the comparison'
 Branch with a submenu of the same branches, badges and End Comparison, without the filter; while
 it is there, Branch › Compare to Branch shows the History alone. The window's title is not shown in the
 toolbar, as
-the repository's button names it. A main view of no repository shows none of the items. Each
+the repository's button names it. A main view of no repository shows none of the items. The
+first and the last control of a glass keep 6 points from its ends: the repository's button
+from its start, and the remote's button, whose last part is the button of its menu, the badge,
+the time of the last fetch or its title, from its end. Each
 button has the toolbar's height and one line: the repository's button is a pull-down button
 (below) with the name of the repository open and a chevron, no symbol before it, and "Current
 Repository" as its accessibility label. While the area Issues is shown, New Issue stands before

@@ -355,6 +355,8 @@ final class RemoteControl {
         view = row([spinner, button, fetched, badge, menuButton], spacing: 2)
         view.setCustomSpacing(6, after: fetched)
         view.setCustomSpacing(6, after: badge)
+        // The last control of its glass, after the repository and the diff settings.
+        view.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)
     }
 
     /// The symbol of what a click does, each made once.
