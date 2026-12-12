@@ -21,8 +21,9 @@ hold for you; what follows is what a brief would otherwise repeat.
 ## While you work
 
 - Edit with the Edit and Write tools. Hooks refuse `sed -i`, `perl -i` and python that writes.
-- Run `zig build test-fast` as often as you like: the machine, the app core, its journeys, the
-  executors' parsers, the layers and a brief exploration, in half a minute, with no slot.
+- Run `tools/slot.sh test zig build test-fast` as often as you like, in the background: the
+  machine, the app core, its journeys, the executors' parsers, the layers and a brief
+  exploration, in half a minute once it has a slot.
 - Run no full suite (`zig build test`) and not the whole smoke test (`zig build smoke`): they
   are the main session's runs at the milestone's end. Where the step changes what the shell
   draws or reports, run an end-to-end test of that feature alone, its parts of

@@ -1,7 +1,7 @@
 #!/bin/sh
 # PreToolUse hook for Bash: refuses the commands CLAUDE.md rules out, with the rule as the reason.
 #
-#   a suite or the smoke test outside tools/slot.sh
+#   the tests, a suite or the smoke test outside tools/slot.sh
 #   a suite in a smoke slot, the smoke test in a test slot
 #   a run that holds a simulation while the machine is on battery
 #   an edit of a file by sed, perl, ruby, awk or python
@@ -60,8 +60,9 @@ sets='[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*'
 start="(^|[;&|({])[[:space:]]*((${runs}|${sets}) +)*"
 ends='([[:space:];&|)]|$)'
 # A step that takes a slot, wherever it stands among the arguments of `zig build`: an option may
-# come before it, and zig may be named by its path. `test-fast` is none.
-tests='(test|test-sim|test-git|test-sim-daily|probe)'
+# come before it, and zig may be named by its path. `test-fast` is one: the agents that work side
+# by side each run it, and the slots keep them to two at a time.
+tests='(test|test-fast|test-sim|test-git|test-sim-daily|probe)'
 zig='([^[:space:]]*/)?zig +build( +[^;&|]*)? +'
 # A script by its path, or handed to a shell. `S=tools/x.sh` sets a variable and runs nothing.
 script='((ba|z|da)?sh +(-[^[:space:]]+ +)*)?([^[:space:]=]*/)?'
@@ -72,10 +73,11 @@ asked=$(printf '%s' "$bare" | sed -E \
     -e 's/smoke\.sh +--list([[:space:];&|)]|$)/\1/g' \
     -e 's/(ba|z|da)?sh +-n +[^[:space:]]*smoke\.sh//g')
 if printf '%s' "$asked" | grep -Eq -e "$suite|$smoke"; then
-    deny "Run a suite and the smoke test in a slot: tools/slot.sh test zig build test, in \
-~/repos/uim /Users/brodo/repos/GitDesk/tools/slot.sh test zig build test, \
+    deny "Run the tests and the smoke test in a slot: tools/slot.sh test zig build test-fast, \
+tools/slot.sh test zig build test, in ~/repos/uim \
+/Users/brodo/repos/GitDesk/tools/slot.sh test zig build test, \
 tools/slot.sh test zig build test-sim or test-git, tools/slot.sh smoke zig build smoke. In the \
-background, and wait for the notification. zig build test-fast needs no slot."
+background, and wait for the notification."
 fi
 
 # A slot of the kind of its step: what drives the app on the display takes a smoke slot, a suite a

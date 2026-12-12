@@ -99,9 +99,9 @@ Zig 0.17.1. A step is done when its checks pass on this Mac, and a milestone whe
 runs for its commit of `main` do: the full suite on the rented server and the smoke test of CI
 (skill `milestone`).
 
-**A step** runs `zig build test-fast`: the tests of the machine, the app core, its journeys,
-the layers, the executors' parsers and a brief exploration in half a minute, with no slot and
-no git. It runs no full suite and not the whole smoke test. Beside it:
+**A step** runs `tools/slot.sh test zig build test-fast`: the tests of the machine, the app
+core, its journeys, the layers, the executors' parsers and a brief exploration in half a
+minute, with no git. It runs no full suite and not the whole smoke test. Beside it:
 
 - a step that changes an executor runs the tests against real git of what it changed
   (`test/exec_test.zig`), those whose names hold the words of the filter, in a slot:
@@ -118,7 +118,7 @@ no git. It runs no full suite and not the whole smoke test. Beside it:
   (`-Dsmoke-display`) unasked;
 - a step that changes uim runs what the skill `uim-change` names.
 
-A suite, the smoke test and an end-to-end test of one feature are run through
+The fast tests, a suite, the smoke test and an end-to-end test of one feature are run through
 `tools/slot.sh`, never bare, by the main session and by every sub-agent. The script waits
 where no slot is free, so run it in the background and wait for its notification. Never wait
 for a command in a shell loop (`until … do sleep`, `while pgrep …`). The output of a run that
