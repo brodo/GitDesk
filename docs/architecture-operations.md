@@ -41,6 +41,9 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   while it runs, it runs once more after the call that runs ends; `AutoFetch` is refused while
   it runs, a fetch due then being covered by the one that runs
   ([ADR 0198](adr/index.md#0198)).
+  `ReadHeadFiles: {op: Op.ReadHeadFiles, when: headTreeWanted, while_running: once_more}`,
+  which `Op.ShowIssues` names in its `starts`, reads HEAD's files beside the issues
+  ([ADR 0308](adr/0308-an-operation-or-an-action-starts-and-stops-tasks-beside-its-target.md)).
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That withholds the remote's button,
   Fetch, Pull and Push with the reason `busy`, as GitHub Desktop's menu turns them off while
@@ -309,12 +312,15 @@ none crosses as JSON text.
   which `area.select` of Issues and `milestone.select` start beside the window's other calls,
   shows the area Issues at once, of every milestone or of the one selected; it reads the issues
   only where none were read in the working tree open, so that a read that fails is said in the
-  area's notice. After them, where the window holds no files of HEAD as it is now, it reads
-  HEAD's tree (`Git.Files` of `HEAD`), which an issue's text completes after `\` and refers to
-  as paths: the list is drawn without it, the commits related to the issue selected follow it, and
-  a read that fails ends the call quietly. On a repository of some 20,000 files it takes some
-  20 ms and keeps some 1.5 MB. A milestone the issues read hold none of fails it in `prepare` with
-  `Input.Invalid`, whose route is quiet.
+  area's notice. Beside them it starts the task `ReadHeadFiles`, which reads HEAD's tree
+  (`Git.Files` of `HEAD`, `Op.ReadHeadFiles`) where the window holds none of HEAD as it is now
+  (the condition `headTreeWanted`): an issue's text completes it after `\` and refers to it as
+  paths. The two reads begin in the same message and either may end first; the list is drawn
+  without the files, the commits related to the issue selected follow the issues alone, and a
+  read of the files that fails ends quietly. The area shown again while the files are read leaves
+  that read running, which reads once more after it where HEAD moved meanwhile. On a repository
+  of some 20,000 files it takes some 20 ms and keeps some 1.5 MB. A milestone the issues read
+  hold none of fails `Op.ShowIssues` in `prepare` with `Input.Invalid`, whose route is quiet.
   `Op.SelectIssue` and `Op.FilterIssues` read nothing: they select an issue, or set the search,
   Open or Closed, or the label of the list (`Window.issues_area`), and refuse an issue or a label
   the issues read have none of in the same way. `Op.ShowIssues` and `Op.SelectIssue` go on to

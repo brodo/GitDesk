@@ -803,6 +803,9 @@ pub const machine: uim.Machine = .{
             .window(.@"repo.remoteStatus"),
         } },
         .{ .name = .repositoryOpen, .reads = &.{.window(.repositoryOpen)} },
+        // The window of a repository open holds none of HEAD's files, or those of another commit
+        // than HEAD is now: `ReadHeadFiles` reads them.
+        .{ .name = .headTreeWanted, .reads = &.{.window(.headTreeWanted)} },
         // The error the dialog holds is a failure of a command of git in the working tree open,
         // which a terminal there can look into.
         .{ .name = .failedInGit, .reads = &.{ .@"error", .window(.repositoryOpen) } },
@@ -1650,8 +1653,7 @@ pub const machine: uim.Machine = .{
         // ---- what the repository settings read and write (ADR 0121) ----
         .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings, .ends_call = true },
         // ---- the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md) ----
-        // Showing the area Issues reads HEAD's files after them (`Op.ShowIssues`).
-        .{ .name = .@"Git.Issues", .result = t.Issues },
+        .{ .name = .@"Git.Issues", .result = t.Issues, .ends_call = true },
         // The commits of HEAD's history that may be related to an issue: the one its `Fixed-By`
         // names, and those whose message holds what names it.
         .{
@@ -1710,6 +1712,17 @@ pub const machine: uim.Machine = .{
             .name = .ReadChanges,
             .op = .@"Op.RefreshStatus",
             .when = .repositoryOpen,
+            .while_running = .once_more,
+            .window = .Repository,
+        },
+        // Read HEAD's files, which an issue's text completes and refers to, started beside the
+        // issues as the area Issues shows (`Op.ShowIssues`), where the window holds none of HEAD
+        // as it is now. Started while a read runs, it reads once more after it where HEAD moved
+        // (docs/adr/0308-an-operation-or-an-action-starts-and-stops-tasks-beside-its-target.md).
+        .{
+            .name = .ReadHeadFiles,
+            .op = .@"Op.ReadHeadFiles",
+            .when = .headTreeWanted,
             .while_running = .once_more,
             .window = .Repository,
         },

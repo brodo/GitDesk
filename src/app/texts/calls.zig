@@ -560,6 +560,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.LoadRepositorySettings" => "Reading the repository settings\u{2026}",
         .@"Op.ReadIssues", .@"Op.ReadArrivedIssues", .@"Op.ShowIssues" => "Reading the issues\u{2026}",
         .@"Op.ReadIssueCommits" => "Reading the commits of the issue\u{2026}",
+        .@"Op.ReadHeadFiles" => "Reading the files\u{2026}",
         .@"Op.ShowFiles" => switch (waits_for) {
             .@"Git.FileContent" => "Reading the file\u{2026}",
             .@"Git.Blame" => "Reading the blame\u{2026}",

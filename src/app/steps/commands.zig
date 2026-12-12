@@ -142,6 +142,8 @@ pub fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(
             if (r.path) |path| .{ .@"Git.Blame" = .{ .rev = r.rev, .path = path } } else null,
         },
         .@"Op.ShowFile" => &.{ .{ .@"Git.FileContent" = r }, .{ .@"Git.Blame" = r } },
+        // HEAD's files, which an issue's text completes and refers to.
+        .@"Op.ReadHeadFiles" => &.{.{ .@"Git.Files" = .{ .rev = "HEAD" } }},
         .@"Op.ShowCommit" => &.{
             if (r.page) |page| .{ .@"Git.Log" = page } else null,
             .{ .@"Git.Diff" = r.diff },

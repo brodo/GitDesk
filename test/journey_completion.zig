@@ -191,10 +191,10 @@ const head_files: []const t.TreeEntry = &.{
     .{ .path = "README.md" },
 };
 
-/// The area Issues shown, which reads HEAD's files, `head_files`.
+/// The area Issues shown, which reads HEAD's files beside the issues, `head_files`.
 fn showIssues(j: *Journey) !void {
     j.send(.@"area.select", .{ .area = .issues });
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = "b2", .entries = head_files } });
+    try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = "b2", .entries = head_files } });
 }
 
 test "the commit form completes the changed files alone, once the area Issues read HEAD's too" {

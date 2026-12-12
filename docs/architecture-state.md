@@ -434,8 +434,9 @@ The library's rule, applied to GitDesk:
     commits and those related to the issue selected, and a path as code whose whole text is a file
     of HEAD's tree as the window read it last, or a change of the status of a file HEAD has.
     What it knows none of is text. HEAD's files are the window's (`FilesArea.head`): a read of
-    HEAD's tree by any call keeps them, the area Files' own, and `Op.ShowIssues` reads them, quietly,
-    after the issues where it reads those, where the window holds none of HEAD as it is now; a call
+    HEAD's tree by any call keeps them, the area Files' own, and the task `ReadHeadFiles`, which
+    `Op.ShowIssues` starts beside the issues, reads them, quietly, where the window holds none of
+    HEAD as it is now; a call
     that moves HEAD reads them again after its status as it reads the area's tree. Completion in an
     issue's text lists them after `\`, with the changed files (`src/app/completion.zig`); the
     commit form lists the changed files alone. A click sends `issue.select`, `history.author`,

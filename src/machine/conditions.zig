@@ -1381,6 +1381,10 @@ pub fn Of(comptime M: type) type {
             return open;
         }
 
+        pub fn headTreeWanted(wanted: bool) bool {
+            return wanted;
+        }
+
         pub fn templateSelected(selected: bool) bool {
             return selected;
         }

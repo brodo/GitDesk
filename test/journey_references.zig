@@ -61,7 +61,7 @@ fn referringIn(entries: []const t.TreeEntry) !*Journey {
     errdefer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = &commits }) });
     j.send(.@"area.select", .{ .area = .issues });
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = head_sha, .entries = entries } });
+    try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = head_sha, .entries = entries } });
     j.send(.@"issue.select", .{ .issue = refers_id });
     try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
     return j;
@@ -125,7 +125,7 @@ test "the path of a file the status doesn't list is known as the area Issues rea
     // Shown again with HEAD as it was, the area reads its files no more.
     j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"area.select", .{ .area = .issues });
-    for (j.rt.calls(j.arena.allocator())) |call| try expect(call.request.call.op != .@"Op.ShowIssues");
+    for (j.rt.calls(j.arena.allocator())) |call| try expect(call.request.call.op != .@"Op.ReadHeadFiles");
 }
 
 test "HEAD's files are read again as HEAD moved, and a read that fails says nothing" {
@@ -139,8 +139,8 @@ test "HEAD's files are read again as HEAD moved, and a read that fails says noth
     } }) });
     j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"area.select", .{ .area = .issues });
-    try expectEqualStrings("HEAD", (try j.step(.@"Op.ShowIssues", .@"Git.Files")).rev);
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = moved, .entries = &.{
+    try expectEqualStrings("HEAD", (try j.step(.@"Op.ReadHeadFiles", .@"Git.Files")).rev);
+    try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = moved, .entries = &.{
         .{ .path = "app.js" },
         .{ .path = "src/lib/util.js" },
     } } });
@@ -149,7 +149,7 @@ test "HEAD's files are read again as HEAD moved, and a read that fails says noth
     j.notify(.{ .status = j.status(.{ .commits = &commits }) });
     j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"area.select", .{ .area = .issues });
-    const id = try j.idOf(.@"Op.ShowIssues");
+    const id = try j.idOf(.@"Op.ReadHeadFiles");
     j.resolve(id, .{ .failure = .{ .name = .@"Git.Failed", .cause = "fatal: bad tree" } });
     try expectEqualStrings(moved, j.app.files.head.get().?.commit.?);
     try expectEqual(null, (try j.modelOf(.IssuesView)).notice);

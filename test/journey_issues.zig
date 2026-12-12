@@ -470,11 +470,12 @@ test "a read as the window opens that fails says nothing, and the area says why 
     // None were read: the area reads them as it shows, and a read that fails says so there; the list
     // is not loading.
     j.send(.@"area.select", .{ .area = .issues });
-    try j.expectRunning(&.{.@"Op.ShowIssues"});
+    try j.expectRunning(&.{ .@"Op.ShowIssues", .@"Op.ReadHeadFiles" });
     try expectEqual(null, (try issues(j)).rows);
     try expectEqualStrings("Loading\u{2026}", (try issues(j)).rowsLabel);
     try expectEqual(null, (try issues(j)).placeholder);
     try j.fail(.@"Op.ShowIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
+    try j.readHeadFiles(&.{});
     try expectEqualStrings("Couldn't read the issues: git issue said no", (try issues(j)).notice.?.text);
     try expectEqual(null, (try issues(j)).rows);
     try expectEqualStrings("", (try issues(j)).rowsLabel);
@@ -488,15 +489,64 @@ test "a read as the window opens that fails says nothing, and the area says why 
     try expectEqualStrings("3", issuesRow((try issues(j)).chrome.sidebar).badge.?);
 }
 
-test "the area shown with no issues read reads them, then HEAD's files" {
+test "the area shown with no issues read reads them, and HEAD's files beside them, which may come first" {
     const j = try opening();
     defer j.destroy();
     try j.fail(.@"Op.ReadIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
+    j.asked.clearRetainingCapacity();
     j.send(.@"area.select", .{ .area = .issues });
+    // Both reads begin in the message that shows the area.
+    try j.expectSteps(&.{ .@"Git.Issues", .@"Git.Files" });
+    try expectEqual(M.Task.ReadHeadFiles, (try j.request(.@"Op.ReadHeadFiles")).call.task.?);
+    try expectEqualStrings("HEAD", (try j.step(.@"Op.ReadHeadFiles", .@"Git.Files")).rev);
+    try j.readHeadFiles(&.{.{ .path = "app.js" }});
+    try expectEqualStrings("app.js", j.app.files.head.get().?.entries[0].path);
+    try expectEqual(null, (try issues(j)).rows);
+    try j.expectRunning(&.{.@"Op.ShowIssues"});
     try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
-    try expectEqualStrings("HEAD", (try j.step(.@"Op.ShowIssues", .@"Git.Files")).rev);
-    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .entries = &.{.{ .path = "app.js" }} } });
     try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+    try expectEqual(0, j.unresolved());
+}
+
+test "showing the area again while HEAD's files are read leaves that read running" {
+    const j = try Journey.start(.{ .issues = example });
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .issues });
+    const reading = try j.idOf(.@"Op.ReadHeadFiles");
+    // A milestone, then Issues once more: the issues are held, and the read of the files goes on.
+    j.asked.clearRetainingCapacity();
+    j.send(.@"milestone.select", .{ .milestone = next_id });
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.expectSteps(&.{});
+    try expectEqual(reading, try j.idOf(.@"Op.ReadHeadFiles"));
+    try j.expectRunning(&.{.@"Op.ReadHeadFiles"});
+    // HEAD did not move meanwhile: the read ends, and none follows it.
+    try j.readHeadFiles(&.{.{ .path = "app.js" }});
+    try expectEqual(0, j.unresolved());
+    try j.expectSteps(&.{});
+}
+
+test "a read of HEAD's files that HEAD moved under reads them once more where the area was shown again" {
+    const j = try Journey.start(.{ .issues = example });
+    defer j.destroy();
+    j.send(.@"area.select", .{ .area = .issues });
+    const reading = try j.idOf(.@"Op.ReadHeadFiles");
+    const before = try j.arena.allocator().dupe(u8, j.app.st().commits[0].sha);
+    // HEAD moves while the files are read, and the area is shown again.
+    const moved = "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2";
+    const commits = try j.arena.allocator().dupe(t.CommitInfo, j.app.st().commits);
+    commits[0].sha = moved;
+    j.notify(.{ .status = j.status(.{ .commits = commits }) });
+    j.send(.@"area.select", .{ .area = .issues });
+    try expectEqual(reading, try j.idOf(.@"Op.ReadHeadFiles"));
+    // The read ends with the files of HEAD as it was: they are read once more, of HEAD as it is.
+    j.asked.clearRetainingCapacity();
+    try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = before } });
+    try j.expectSteps(&.{.@"Git.Files"});
+    try expect(reading != try j.idOf(.@"Op.ReadHeadFiles"));
+    try j.readHeadFiles(&.{});
+    try expectEqualStrings(moved, j.app.files.head.get().?.commit.?);
+    try expectEqual(0, j.unresolved());
 }
 
 test "every refresh reads the issues again, last, and a read that fails keeps what was read" {
@@ -550,7 +600,7 @@ test "another repository forgets the issues read, the filter and the issue selec
     try expectEqualStrings("1", issuesRow((try j.modelOf(.ChangesView)).chrome.sidebar).badge.?);
     j.send(.@"area.select", .{ .area = .issues });
     // It forgot HEAD's files of the other, and reads its own.
-    try expectEqualStrings("/r/other", (try j.request(.@"Op.ShowIssues")).subject.?.repository.?);
+    try expectEqualStrings("/r/other", (try j.request(.@"Op.ReadHeadFiles")).subject.?.repository.?);
     try j.readHeadFiles(&.{});
     try expectEqual(0, j.unresolved());
     const model = try issues(j);

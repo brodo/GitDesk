@@ -283,6 +283,9 @@ pub const WindowState = struct {
     arrival: Arrival = .none,
     /// The area Files shows the files of a commit a commit's menu named, not HEAD's.
     filesAtCommit: bool = false,
+    /// A repository is open and the window holds none of HEAD's files, or those of another commit
+    /// than HEAD is now: an issue's text completes and refers to the changed files alone.
+    headTreeWanted: bool = false,
     repo: Repo,
     selection: Selection,
     history: History,

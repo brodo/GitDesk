@@ -60,10 +60,9 @@ pub const operations: []const uim.def.Operation = &.{
         .effects = &.{.@"Git.Issues"},
     },
     // Show the area Issues, of every milestone or of the one the sidebar selected; where no issues
-    // were read in the working tree open, read them, and say why where that fails; where the
-    // window holds no files of HEAD as it is now, read them, which an issue's text completes and
-    // refers to, quietly; then the commits related to the issue selected. A milestone the issues
-    // read hold none of shows nothing, and says nothing
+    // were read in the working tree open, read them, and say why where that fails; beside them,
+    // HEAD's files (`ReadHeadFiles`); then the commits related to the issue selected. A milestone
+    // the issues read hold none of shows nothing, and says nothing
     // (docs/adr/0286-issues-are-an-area-of-the-window.md).
     .{
         .name = .@"Op.ShowIssues",
@@ -73,7 +72,20 @@ pub const operations: []const uim.def.Operation = &.{
         .keeps_of = kept.Of,
         .subject = true,
         .reads = true,
-        .effects = &.{ .@"Git.Issues", .@"Git.Files" },
+        .effects = &.{.@"Git.Issues"},
+        .starts = &.{.ReadHeadFiles},
+    },
+    // Read the files of HEAD's tree, which an issue's text completes after `\` and refers to as a
+    // path, as the task `ReadHeadFiles`; a read that fails says nothing
+    // (docs/adr/0308-an-operation-or-an-action-starts-and-stops-tasks-beside-its-target.md).
+    .{
+        .name = .@"Op.ReadHeadFiles",
+        .then = .stay,
+        .mode = .concurrent,
+        .keeps_of = kept.Of,
+        .subject = true,
+        .reads = true,
+        .effects = &.{.@"Git.Files"},
     },
     // Select an issue, of the list or one the detail names; one the issues read hold none of
     // selects nothing, and says nothing.

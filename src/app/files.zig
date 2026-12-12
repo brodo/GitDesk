@@ -38,7 +38,7 @@ pub const FilesArea = struct {
     content: Held(t.FileContent) = .{},
     blame: Held(t.Blame) = .{},
     /// The files of HEAD's tree as a read of it last brought them, the area's or the one of
-    /// `Op.ShowIssues`, whatever commit the area shows: what an issue's text completes after `\`
+    /// `Op.ReadHeadFiles`, whatever commit the area shows: what an issue's text completes after `\`
     /// and refers to as a path (`src/app/completion.zig`, `src/app/references.zig`). None until one
     /// was read in the working tree open.
     head: Held(t.FileTree) = .{},
@@ -219,8 +219,8 @@ fn moved(app: *const Window, read: ?t.FileTree) bool {
     return !core.optionalEql((read orelse return false).commit, now);
 }
 
-/// Whether `Op.ShowIssues` reads HEAD's files: the window holds none, or those of another commit
-/// than HEAD is now.
+/// Whether the window wants HEAD's files, which the task `ReadHeadFiles` reads: it holds none, or
+/// those of another commit than HEAD is now.
 pub fn headTreeWanted(app: *const Window) bool {
     const read = app.files.head.get() orelse return true;
     return moved(app, read);

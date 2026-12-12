@@ -792,12 +792,14 @@ pub const Journey = struct {
         j.collect();
     }
 
-    /// The area Issues shown reads HEAD's files, which an issue's text completes and refers to: the
-    /// newest call of `Op.ShowIssues` reads `entries` as the files of HEAD as the status names it.
+    /// The area Issues shown reads HEAD's files beside the issues, which an issue's text completes
+    /// and refers to: the call of the task `ReadHeadFiles` reads `entries` as the files of HEAD as
+    /// the status names it.
     pub fn readHeadFiles(j: *Journey, entries: []const t.TreeEntry) !void {
         const commits = j.app.st().commits;
         const commit: ?[]const u8 = if (commits.len != 0) commits[0].sha else null;
-        try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .commit = commit, .entries = entries } });
+        const read: t.FileTree = .{ .rev = "HEAD", .commit = commit, .entries = entries };
+        try j.answer(.@"Op.ReadHeadFiles", .{ .@"Git.Files" = read });
     }
 
     /// The step the newest call of `op` waits for ends with `result`.
