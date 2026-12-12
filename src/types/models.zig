@@ -306,6 +306,10 @@ pub const Chrome = struct {
     /// “login”…"; null where it is of no kind of git-flow's
     /// (docs/adr/0300-branches-follow-a-workflow.md).
     gitFlowFinish: ?[]const u8 = null,
+    /// The items of Repository › Remotes: the remotes of the repository open, by their names, in
+    /// the status's order, each of which `remotes.rename.open`, `remotes.editUrl.open` and
+    /// `remotes.remove.open` carry; empty while it has none, and while none is open.
+    remotes: []const []const u8 = &.{},
 };
 
 pub const ChangesModel = struct {

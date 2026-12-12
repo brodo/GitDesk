@@ -1456,6 +1456,48 @@ test "a remote's menu renames it, edits its URL and removes it, asking first" {
     try j.expectView(.ChangesView);
 }
 
+test "Repository › Remotes renames a remote, edits its URL and removes it, by its name" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = withFork(j, false) });
+    const remotes = (try j.shown()).top().view_model.ChangesView.chrome.remotes;
+    try expectEqual(2, remotes.len);
+    try expectEqualStrings("fork", remotes[0]);
+    try expectEqualStrings("origin", remotes[1]);
+
+    j.send(.@"remotes.rename.open", .{ .remote = "fork" });
+    try j.expectStack(&.{ .ChangesView, .RenameRemoteDialog });
+    try expectEqualStrings("fork", (try j.form(.RenameRemoteDialog)).fields.name.?);
+    j.edit(.{ .RenameRemoteDialog = .{ .name = "mine" } });
+    j.send(.@"dialog.submit", {});
+    const renamed = try j.step(.@"Op.RenameRemote", .@"Git.RenameRemote");
+    try expectEqualStrings("fork", renamed.remote);
+    try expectEqualStrings("mine", renamed.name);
+    try j.finishWith(.@"Op.RenameRemote", withFork(j, false));
+    try j.expectView(.ChangesView);
+
+    j.send(.@"remotes.editUrl.open", .{ .remote = "fork" });
+    try j.expectStack(&.{ .ChangesView, .EditRemoteUrlDialog });
+    try expectEqualStrings("https://example.com/ada/fork.git", (try j.form(.EditRemoteUrlDialog)).fields.url.?);
+    j.edit(.{ .EditRemoteUrlDialog = .{ .url = "git@example.com:ada/fork.git" } });
+    j.send(.@"dialog.submit", {});
+    const edited = try j.step(.@"Op.EditRemoteUrl", .@"Git.SetRemote");
+    try expectEqualStrings("fork", edited.remote);
+    try expectEqualStrings("git@example.com:ada/fork.git", edited.remoteUrl.?);
+    try j.finishWith(.@"Op.EditRemoteUrl", withFork(j, false));
+    try j.expectView(.ChangesView);
+
+    j.send(.@"remotes.remove.open", .{ .remote = "fork" });
+    try j.expectStack(&.{ .ChangesView, .ConfirmRemoveRemoteDialog });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("fork", (try j.step(.@"Op.RemoveRemote", .@"Git.RemoveRemote")).remote);
+    try j.finishWith(.@"Op.RemoveRemote", j.status(.{}));
+    try j.expectView(.ChangesView);
+    const left = (try j.shown()).top().view_model.ChangesView.chrome.remotes;
+    try expectEqual(1, left.len);
+    try expectEqualStrings("origin", left[0]);
+}
+
 test "a remote with no branches yet has a row of its own" {
     const j = try Journey.start(.{});
     defer j.destroy();

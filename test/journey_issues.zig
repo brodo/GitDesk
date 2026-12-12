@@ -488,6 +488,17 @@ test "a read as the window opens that fails says nothing, and the area says why 
     try expectEqualStrings("3", issuesRow((try issues(j)).chrome.sidebar).badge.?);
 }
 
+test "the area shown with no issues read reads them, then HEAD's files" {
+    const j = try opening();
+    defer j.destroy();
+    try j.fail(.@"Op.ReadIssues", .{ .name = .@"Git.Failed", .cause = "git issue said no" });
+    j.send(.@"area.select", .{ .area = .issues });
+    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Issues" = example });
+    try expectEqualStrings("HEAD", (try j.step(.@"Op.ShowIssues", .@"Git.Files")).rev);
+    try j.answer(.@"Op.ShowIssues", .{ .@"Git.Files" = .{ .rev = "HEAD", .entries = &.{.{ .path = "app.js" }} } });
+    try expectRows(j, &.{ parent_id, sub_id, blocker_id });
+}
+
 test "every refresh reads the issues again, last, and a read that fails keeps what was read" {
     const j = try Journey.start(.{ .issues = example });
     defer j.destroy();

@@ -160,7 +160,16 @@ fn chrome(a: Allocator, app: *const Window, shown: t.Area, running: []const core
         .checkoutSelected = texts.checkOut(a, shownName(a, app)),
         .parentBranches = if (app.st().tip == .branch) parentItems(a, app, app.st().branch) else &.{},
         .gitFlowFinish = if (app.st().tip == .branch) gitFlowFinishItem(a, app, app.st().branch) else null,
+        .remotes = remoteNames(a, app),
     };
+}
+
+/// The items of Repository › Remotes: the remotes' names, in the status's order.
+fn remoteNames(a: Allocator, app: *const Window) []const []const u8 {
+    const remotes = app.st().remotes;
+    const names = must(a.alloc([]const u8, remotes.len));
+    for (remotes, names) |remote, *name| name.* = remote.name;
+    return names;
 }
 
 /// The item that finishes `branch` as git-flow does, which names it by its kind and its name after

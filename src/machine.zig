@@ -980,6 +980,27 @@ pub const machine: uim.Machine = .{
             .payload = t.Remote,
         },
         .{ .name = .@"remote.add.open", .do = .to(.AddRemoteDialog), .when = .repositoryOpen },
+        // Repository › Remotes › a remote's Rename…, Edit URL… and Remove…, which open the dialogs
+        // its menu opens (`remote.rename.open`, …), for the remote they carry, which the menu's take
+        // from its params (docs/ux/macos-conventions.md, The menu bar).
+        .{
+            .name = .@"remotes.rename.open",
+            .do = .to(.RenameRemoteDialog),
+            .when = .repositoryOpen,
+            .payload = t.Remote,
+        },
+        .{
+            .name = .@"remotes.editUrl.open",
+            .do = .to(.EditRemoteUrlDialog),
+            .when = .repositoryOpen,
+            .payload = t.Remote,
+        },
+        .{
+            .name = .@"remotes.remove.open",
+            .do = .to(.ConfirmRemoveRemoteDialog),
+            .when = .repositoryOpen,
+            .payload = t.Remote,
+        },
         // A row of the sidebar's worktrees: a double click switches to its worktree, the one open
         // staying, and a right click opens its menu (docs/adr/index.md#0225).
         .{ .name = .@"worktree.select", .do = .to(.@"Worktree.Route"), .when = .repositoryOpen, .payload = t.Worktree },
@@ -1629,7 +1650,8 @@ pub const machine: uim.Machine = .{
         // ---- what the repository settings read and write (ADR 0121) ----
         .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings, .ends_call = true },
         // ---- the issues the repository keeps (docs/adr/0286-issues-are-an-area-of-the-window.md) ----
-        .{ .name = .@"Git.Issues", .result = t.Issues, .ends_call = true },
+        // Showing the area Issues reads HEAD's files after them (`Op.ShowIssues`).
+        .{ .name = .@"Git.Issues", .result = t.Issues },
         // The commits of HEAD's history that may be related to an issue: the one its `Fixed-By`
         // names, and those whose message holds what names it.
         .{
