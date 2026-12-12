@@ -1024,6 +1024,10 @@ pub const IssueDetails = struct {
     /// Its workflow state, as git's config or the issue names it: "in-progress"; null for one that
     /// is done.
     workflow: ?[]const u8 = null,
+    /// The columns of the board it can be moved to, in the board's order, the one it is in checked,
+    /// as the pop-up of its workflow state and Issue › Move to offer them, in the list as on the
+    /// board; a move of it that runs shows it in the column it goes to.
+    workflowStates: []const WorkflowOption = &.{},
     /// Who wrote it, and when, as the history words a commit's time as of the model's time: "3
     /// hours ago", and from seven days on the date in their time zone: "2026-11-17 14:03".
     author: []const u8,
@@ -1105,6 +1109,22 @@ pub const MilestoneOption = struct {
     name: []const u8,
     /// The issue is in it: the item is checked.
     selected: bool = false,
+};
+
+/// A column of the board as the issue selected can be moved to: a workflow state, or done work,
+/// last.
+pub const WorkflowOption = struct {
+    /// The workflow state's name, as git's config or an issue names it: "in-progress"; "Done"
+    /// (`texts.done_work`) for done work.
+    name: []const u8,
+    /// It is done work's: the issue moved there is closed, and one moved out of it open again.
+    done: bool = false,
+    /// The issue is in it: the item is checked.
+    selected: bool = false,
+    /// What a pick of it sends, `issue.move` with the issue last in that column; null, the item
+    /// dimmed, for the column it is in and one it lands not in, as a card of the board lands not
+    /// (`IssueColumnItem.takesCards`, `IssueCard.staysOpen`, `IssueCard.staysDone`).
+    move: ?params.IssueMoveChoice = null,
 };
 
 /// The sheet New Issue, which `NewIssueFields` fills and `dialog.submit` writes

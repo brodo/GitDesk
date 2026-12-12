@@ -982,6 +982,39 @@ fn boardColumns(
     return items;
 }
 
+/// The columns of the board the issue of `read` at `place` can be moved to, as its detail offers
+/// them: each with the move a pick of it sends, last in that column, none for the column it is in,
+/// with the moves of `running` on the board, and none for one it lands not in, as a card of the
+/// board lands not.
+fn workflowOptions(
+    a: Allocator,
+    read: t.Issues,
+    index: *const Index,
+    running: []const core.Running,
+    place: u32,
+) []const t.WorkflowOption {
+    const columns = boardOf(a, read);
+    withMoves(a, read, index, columns, running);
+    const family = kinOf(a, read, index);
+    const issue = read.issues[place];
+    const stays_open = issue.state == .open and family.open_under[place];
+    const stays_done = issue.state == .closed and family.closed_above[place];
+    const states: u32 = @intCast(read.workflowStates.len);
+    const options = must(a.alloc(t.WorkflowOption, columns.len));
+    for (options, columns, 0..) |*option, column, c| {
+        const done = c == states;
+        const here = std.mem.findScalar(u32, column.items, place) != null;
+        const takes = (done or c < @min(read.configuredStates, states)) and (if (done) !stays_open else !stays_done);
+        option.* = .{
+            .name = if (done) M.texts.done_work else read.workflowStates[c],
+            .done = done,
+            .selected = here,
+            .move = if (here or !takes) null else .{ .issue = issue.id, .column = @intCast(c) },
+        };
+    }
+    return options;
+}
+
 /// Who `issue` of `read` is assigned to, as a card names them: "@" and the login of the default
 /// mirror's forge where `read` knows it, else the part of the e-mail address before its `@`.
 fn assigneesOf(a: Allocator, read: t.Issues, issue: t.Issue) []const []const u8 {
@@ -1131,7 +1164,7 @@ pub fn model(a: Allocator, app: *const Window, chrome: t.Chrome, running: []cons
     if (read.unmerged != 0) out.unmerged = texts.unmerged(a, read.unmerged);
     const selected = if (area.selected.get()) |id| index.get(id) else null;
     if (selected) |place| {
-        out.issue = details(a, app, read, &index, read.issues[place]);
+        out.issue = details(a, app, read, &index, running, place);
         out.completion = Window.completion(a, app, .IssueForm);
     } else out.placeholder = if (read.issues.len == 0) M.texts.no_issues_yet else M.texts.no_issue_selected;
     return out;
@@ -1221,8 +1254,16 @@ fn issueRows(
     return rows.items;
 }
 
-/// The detail of `issue`, of `read`, the issue selected.
-fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index, issue: t.Issue) t.IssueDetails {
+/// The detail of the issue of `read` at `place`, the issue selected.
+fn details(
+    a: Allocator,
+    app: *const Window,
+    read: t.Issues,
+    index: *const Index,
+    running: []const core.Running,
+    place: u32,
+) t.IssueDetails {
+    const issue = read.issues[place];
     var milestones: std.ArrayList(t.MilestoneOption) = .empty;
     for (read.milestones) |m| if (m.status == .open) must(milestones.append(a, .{
         .id = m.id,
@@ -1247,7 +1288,7 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         break;
     };
     var blocked_by: std.ArrayList(t.IssueLink) = .empty;
-    for (issue.blockedBy) |id| if (index.get(id)) |place| must(blocked_by.append(a, linkOf(read.issues[place])));
+    for (issue.blockedBy) |id| if (index.get(id)) |at| must(blocked_by.append(a, linkOf(read.issues[at])));
     const known = referencesKnown(a, app);
     const comments = must(a.alloc(t.IssueCommentItem, issue.comments.len));
     for (comments, issue.comments) |*item, comment| item.* = .{
@@ -1265,12 +1306,13 @@ fn details(a: Allocator, app: *const Window, read: t.Issues, index: *const Index
         .forgeIds = texts.forgeIds(a, issue.forgeIds),
         .title = issue.title,
         .state = issue.state,
-        .workflow = if (issue.workflow) |place| read.workflowStates[place] else null,
+        .workflow = if (issue.workflow) |state| read.workflowStates[state] else null,
+        .workflowStates = workflowOptions(a, read, index, running, place),
         .author = issue.author.name,
         .date = texts.when(a, issue.author, app.shared.now),
         .labels = issue.labels,
         .milestone = milestone,
-        .parent = if (issue.parent) |id| if (index.get(id)) |place| linkOf(read.issues[place]) else null else null,
+        .parent = if (issue.parent) |id| if (index.get(id)) |at| linkOf(read.issues[at]) else null else null,
         .blockedBy = blocked_by.items,
         .blocks = blocks.items,
         .description = issue.description,

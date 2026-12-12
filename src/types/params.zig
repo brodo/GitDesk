@@ -298,9 +298,10 @@ pub const IssuesLayoutChoice = struct {
     issuesLayout: IssuesLayout,
 };
 
-/// A card of the board moved (`issue.move`): the issue, by its id, the column it goes to, by its
-/// place in `IssuesModel.columns`, and the card it lands right before there, by its id; none for
-/// after every other card of the column.
+/// A card of the board moved (`issue.move`), or the issue selected by its workflow state's pop-up
+/// or Issue › Move to (`WorkflowOption.move`): the issue, by its id, the column it goes to, by its
+/// place among the board's columns, as `IssuesModel.columns` lists them, and the card it lands
+/// right before there, by its id; none for after every other card of the column.
 pub const IssueMoveChoice = struct {
     issue: []const u8,
     column: u32,

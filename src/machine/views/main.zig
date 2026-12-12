@@ -579,7 +579,9 @@ pub const views: []const uim.def.View = &.{
             .{ .name = .@"issue.milestone", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMilestone },
             .{ .name = .@"issue.parent", .do = .to(.@"Op.EditIssue"), .payload = t.IssueParent },
             .{ .name = .@"issue.blockedBy", .do = .to(.@"Op.EditIssue"), .payload = t.IssueBlockers },
-            // A card of the board dropped in a column, at a place among its cards.
+            // A card of the board dropped in a column, at a place among its cards; and the issue
+            // selected moved to a column by Move to or its workflow state's pop-up, in the list as
+            // on the board (`IssueDetails.workflowStates`).
             .{ .name = .@"issue.move", .do = .to(.@"Op.EditIssue"), .payload = t.IssueMoveChoice },
             // Comment, which writes the comment the form holds, and Close Issue, Reopen Issue on a
             // closed one.

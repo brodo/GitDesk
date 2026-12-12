@@ -398,7 +398,11 @@ The library's rule, applied to GitDesk:
     nothing. While its call runs, the board shows the card where its request puts it, read from
     the calls in flight; once the write failed, the issues read again show it where it was. A
     move sent while another of the working tree runs is checked against the issues as read
-    before that one is written. The columns are customized as the workflow states the settings
+    before that one is written. The detail of the issue selected, in the list as on the board,
+    holds the board's columns it can be moved to (`IssueDetails.workflowStates`): the one it is
+    in checked, with the moves in flight on the board, and each other the `issue.move` that puts
+    it last there, none where it lands not, which its workflow state's pop-up and Issue › Move to
+    send. The columns are customized as the workflow states the settings
     name, in the dialog `EditColumnsDialog` (`issues.columns.open`, `src/app/columns.zig`): its
     form `EditColumnsFields` holds the list, each row with the state it was as the dialog opened,
     null for one added, which tells a rename from a state removed and another added;

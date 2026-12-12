@@ -568,6 +568,7 @@ pub const IssueCommentItem = models.IssueCommentItem;
 pub const IssueCommitItem = models.IssueCommitItem;
 pub const IssueDetails = models.IssueDetails;
 pub const MilestoneOption = models.MilestoneOption;
+pub const WorkflowOption = models.WorkflowOption;
 pub const NewIssueModel = models.NewIssueModel;
 pub const EditColumnsModel = models.EditColumnsModel;
 pub const ColumnRow = models.ColumnRow;

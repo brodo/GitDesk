@@ -1004,6 +1004,72 @@ test "the labels, the milestone, the parent and the blockers are changed as they
     try expectEqual(0, j.unresolved());
 }
 
+/// The workflow state the detail of the issue selected offers by `name`.
+fn workflowOption(j: *Journey, name: []const u8) !t.WorkflowOption {
+    for ((try issues(j)).issue.?.workflowStates) |option| if (std.mem.eql(u8, option.name, name)) return option;
+    return error.TestUnexpectedResult;
+}
+
+/// `read` with the issue `id` in the workflow state at `workflow`.
+fn inState(j: *Journey, read: t.Issues, id: []const u8, workflow: u32) !t.Issues {
+    const all = try j.arena.allocator().dupe(t.Issue, read.issues);
+    for (all) |*issue| if (std.mem.eql(u8, issue.id, id)) {
+        issue.workflow = workflow;
+    };
+    var out = read;
+    out.issues = all;
+    return out;
+}
+
+test "the issue selected in the list moves to another workflow state by Move to and by its detail's pop-up" {
+    var read = example;
+    read.configuredStates = 2;
+    const j = try shownWith(read);
+    defer j.destroy();
+    j.send(.@"issue.select", .{ .issue = blocker_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqual(.list, (try issues(j)).layout);
+    // The board's columns, its own checked: each other one moves it there, last.
+    const states = (try issues(j)).issue.?.workflowStates;
+    try expectEqual(3, states.len);
+    for (states, [_][]const u8{ "backlog", "in-progress", M.texts.done_work }) |option, name|
+        try expectEqualStrings(name, option.name);
+    try expect(states[0].selected and states[0].move == null);
+    try expect(!states[1].selected and !states[1].done);
+    try expect(states[2].done);
+    try expectEqualDeep(t.IssueMoveChoice{ .issue = blocker_id, .column = 2 }, states[2].move.?);
+
+    // Issue › Move to › in-progress: the move its item sends.
+    j.send(.@"issue.move", (try workflowOption(j, "in-progress")).move.?);
+    const to = (try change(j)).move;
+    try expectEqualStrings("in-progress", to.to.workflow);
+    try expectEqual(.last, to.place);
+    // While it is written, the detail shows it where it goes.
+    try expect((try workflowOption(j, "in-progress")).selected);
+    try expect((try workflowOption(j, "backlog")).move != null);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    read = try inState(j, read, blocker_id, 1);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = read });
+    try expectEqualStrings("in-progress", (try issues(j)).issue.?.workflow.?);
+    try expectEqual(0, j.unresolved());
+
+    // The pop-up of the state of another issue in the backlog, in its detail.
+    j.send(.@"issue.select", .{ .issue = sub_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    j.send(.@"issue.move", (try workflowOption(j, "in-progress")).move.?);
+    try expectEqualStrings(sub_id, (try j.request(.@"Op.EditIssue")).request.@"Op.EditIssue".issue);
+    try expectEqualStrings("in-progress", (try change(j)).move.to.workflow);
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.EditIssue" = {} });
+    try j.answer(.@"Op.EditIssue", .{ .@"Git.Issues" = try inState(j, read, sub_id, 1) });
+    try expectEqualStrings("in-progress", (try issues(j)).issue.?.workflow.?);
+    try expectEqual(0, j.unresolved());
+
+    // A parent with an open sub-issue is not done: Done offers it nothing.
+    j.send(.@"issue.select", .{ .issue = parent_id });
+    try j.answer(.@"Op.ReadIssueCommits", .{ .@"Git.IssueCommits" = .{} });
+    try expectEqual(null, (try workflowOption(j, M.texts.done_work)).move);
+}
+
 test "a description another edited since it was read is not written over, and the field keeps mine" {
     var edited_once = example.issues[0..].*;
     edited_once[0].descriptionEdits = 1;
