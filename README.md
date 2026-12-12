@@ -270,8 +270,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   comment complete an issue after `#`, a commit after `c:` as the commit form does, any file of
   HEAD's tree or changed after `\`, the changed ones first, which the area Issues reads as it
   shows, the file's path as a code span, and a person after `@`, whom the issues and
-  the history name, by their login on the default mirror's forge where `.gitissuez` or a noreply
-  address gives one, else by name, a line by each naming those four prefixes; a description another edited since the
+  the history name, once whatever e-mails, names and noreply addresses they use, by their login
+  on the default mirror's forge where `.gitissuez` or a noreply address gives one, else by name,
+  a line by each naming those four prefixes; a description another edited since the
   edit began is not written over, and the detail shows it as it is now while the field keeps
   the text typed; a fetch, the background's too, a pull and a push sync the
   issues with their remote after them, and where that fails the fetch, the pull or the push is

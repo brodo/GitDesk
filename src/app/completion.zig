@@ -279,72 +279,204 @@ fn files(
     return closest(a, ranked.items);
 }
 
-/// A person an issue or a commit names.
-const Person = struct {
+/// A name and an e-mail address an issue or a commit names someone by.
+const Signature = struct {
     /// Empty where only an assignment names them, by e-mail alone.
     name: []const u8,
     email: []const u8,
+};
+
+/// The signatures of one person, each name and each e-mail once whatever its case, in the order
+/// they were first given, those of their own addresses before those of a forge's noreply ones.
+const Person = struct {
+    names: std.ArrayList([]const u8) = .empty,
+    emails: std.ArrayList([]const u8) = .empty,
+    /// How many of `names` and of `emails` are of their own addresses, the first ones.
+    own_names: usize = 0,
+    own_emails: usize = 0,
+    /// Their login on the default mirror's forge, of the first of their e-mails the issues know one of.
+    login: ?[]const u8 = null,
+
+    /// Their first name, else their first e-mail.
+    fn sortKey(p: Person) []const u8 {
+        return if (p.names.items.len != 0) p.names.items[0] else p.emails.items[0];
+    }
 
     /// By name, else by e-mail, whatever the case.
     fn before(_: void, x: Person, y: Person) bool {
         return std.ascii.lessThanIgnoreCase(x.sortKey(), y.sortKey());
     }
-
-    fn sortKey(p: Person) []const u8 {
-        return if (p.name.len != 0) p.name else p.email;
-    }
 };
 
 /// The people the issues and the history name: the issues' authors, assignees and the authors of
-/// their comments, then the authors of the commits of the current branch the status read, each
-/// e-mail once whatever its case, with the first name given for it; by what is typed, their name,
-/// e-mail or login as `fuzzy` ranks them, those as close as each other by name, as GitHub Desktop
-/// orders those by login. Each inserts what git-native-issuez mentions them by, their login on the
-/// default mirror's forge after a `@` (`@ada`), else, as the mirror writes a person who has none
-/// there, their name, else their e-mail address: a `@` and a word of GitDesk's making would mention
-/// another on the forge. Its detail is what the insert doesn't say.
+/// their comments, then the authors of the commits of the current branch the status read.
 fn people(a: Allocator, app: *const Window, typed: []const u8) []const t.CompletionItem {
-    var by_email: std.StringArrayHashMapUnmanaged(Person) = .empty;
+    var signatures: std.ArrayList(Signature) = .empty;
     const read = app.issues.get();
     if (read) |all| for (all.issues) |issue| {
-        add(a, &by_email, issue.author.name, issue.author.email);
-        for (issue.assignees) |email| add(a, &by_email, "", email);
-        for (issue.comments) |comment| add(a, &by_email, comment.author.name, comment.author.email);
+        must(signatures.append(a, .{ .name = issue.author.name, .email = issue.author.email }));
+        for (issue.assignees) |email| must(signatures.append(a, .{ .name = "", .email = email }));
+        for (issue.comments) |comment|
+            must(signatures.append(a, .{ .name = comment.author.name, .email = comment.author.email }));
     };
-    for (app.st().commits) |commit| if (commit.author) |author| add(a, &by_email, author.name, author.email);
-    const found = by_email.values();
+    for (app.st().commits) |commit| if (commit.author) |author|
+        must(signatures.append(a, .{ .name = author.name, .email = author.email }));
+    return listed(a, signatures.items, if (read) |all| all.logins else &.{}, typed);
+}
+
+/// The people of `signatures`, one row each, by what is typed: any of their names, e-mails or their
+/// login as `fuzzy` ranks them, those as close as each other by name, as GitHub Desktop orders those
+/// by login. Each inserts what git-native-issuez mentions them by, their login on the default
+/// mirror's forge after a `@` (`@ada`), else, as the mirror writes a person who has none there,
+/// their name, else their e-mail address: a `@` and a word of GitDesk's making would mention
+/// another on the forge. Its detail is what the insert doesn't say, of the e-mails the one closest
+/// to what is typed, their own before a forge's noreply address of those as close.
+fn listed(
+    a: Allocator,
+    signatures: []const Signature,
+    logins: []const t.Login,
+    typed: []const u8,
+) []const t.CompletionItem {
+    const found = persons(a, signatures, logins);
     std.mem.sort(Person, found, {}, Person.before);
 
     var ranked: std.ArrayList(Ranked) = .empty;
     for (found) |person| {
-        const login: ?[]const u8 = if (read) |all| for (all.logins) |l| {
-            if (std.ascii.eqlIgnoreCase(l.email, person.email)) break l.login;
-        } else null else null;
-        const score = closer(
-            closer(fuzzy.score(person.name, typed), fuzzy.score(person.email, typed)),
-            if (login) |l| fuzzy.score(l, typed) else null,
-        ) orelse continue;
-        const insert = if (login) |l| must(a.print("@{s}", .{l})) else person.sortKey();
+        var email = person.emails.items[0];
+        var by_email: ?fuzzy.Score = null;
+        for (person.emails.items) |e| if (fuzzy.score(e, typed)) |s| {
+            if (by_email == null or s.closer(by_email.?)) {
+                by_email = s;
+                email = e;
+            }
+        };
+        var score = closer(by_email, if (person.login) |l| fuzzy.score(l, typed) else null);
+        for (person.names.items) |n| score = closer(score, fuzzy.score(n, typed));
+        const name = if (person.names.items.len != 0) person.names.items[0] else "";
+        const insert = if (person.login) |l|
+            must(a.print("@{s}", .{l}))
+        else if (name.len != 0) name else email;
         // What the insert doesn't say: after a login the name and the e-mail, after the name the
         // e-mail, after the e-mail nothing.
-        const detail = if (login == null)
-            (if (person.name.len != 0) person.email else "")
-        else if (person.name.len != 0)
-            must(a.print("{s} <{s}>", .{ person.name, person.email }))
+        const detail = if (person.login == null)
+            (if (name.len != 0) email else "")
+        else if (name.len != 0)
+            must(a.print("{s} <{s}>", .{ name, email }))
         else
-            person.email;
-        must(ranked.append(a, .{ .score = score, .item = .{ .kind = .person, .insert = insert, .detail = detail } }));
+            email;
+        must(ranked.append(a, .{
+            .score = score orelse continue,
+            .item = .{ .kind = .person, .insert = insert, .detail = detail },
+        }));
     }
     return closest(a, ranked.items);
 }
 
-/// The person of `email` among `by_email`, by it whatever its case, with `name` where they have none
-/// yet.
-fn add(a: Allocator, by_email: *std.StringArrayHashMapUnmanaged(Person), name: []const u8, email: []const u8) void {
-    if (email.len == 0) return;
-    const entry = must(by_email.getOrPut(a, must(std.ascii.allocLowerString(a, email))));
-    if (!entry.found_existing) entry.value_ptr.* = .{ .name = name, .email = email };
-    if (entry.value_ptr.name.len == 0) entry.value_ptr.name = name;
+/// The people `signatures` name, in the order they are first named. Two signatures are one person
+/// where they share a key: their e-mail; their name, its letters and digits alone whatever their
+/// case, as `git shortlog` takes one name for one person; the login a forge's noreply address holds,
+/// or their login of `logins`, each against the others' and against a name so read (`Jan Beelte`,
+/// `janbeelte@noreply.codeberg.org`, `JanBeelte@users.noreply.github.com`).
+fn persons(a: Allocator, signatures: []const Signature, logins: []const t.Login) []Person {
+    // Each signature's person as a forest: `up[i]` leads to the first signature of its person.
+    const up = must(a.alloc(usize, signatures.len));
+    var by_key: std.StringHashMapUnmanaged(usize) = .empty;
+    for (signatures, 0..) |signature, i| {
+        up[i] = i;
+        if (signature.email.len == 0) continue;
+        const login = loginOf(signature.email, logins);
+        const keys = [_]?[]const u8{
+            must(std.ascii.allocLowerString(a, signature.email)),
+            letters(a, signature.name),
+            if (noreplyLogin(signature.email)) |l| letters(a, l) else null,
+            if (login) |l| letters(a, l) else null,
+        };
+        for (keys, 0..) |maybe, k| {
+            const key = maybe orelse continue;
+            if (key.len == 0) continue;
+            // The e-mail apart from the other keys, so that an address is no name.
+            const spaced = if (k == 0) must(a.print("@{s}", .{key})) else key;
+            const entry = must(by_key.getOrPut(a, spaced));
+            if (!entry.found_existing) entry.value_ptr.* = i else join(up, entry.value_ptr.*, i);
+        }
+    }
+
+    var out: std.ArrayList(Person) = .empty;
+    var at: std.AutoHashMapUnmanaged(usize, usize) = .empty;
+    for (signatures, 0..) |signature, i| {
+        if (signature.email.len == 0) continue;
+        const entry = must(at.getOrPut(a, root(up, i)));
+        if (!entry.found_existing) {
+            entry.value_ptr.* = out.items.len;
+            must(out.append(a, .{}));
+        }
+        const person = &out.items[entry.value_ptr.*];
+        const own = noreplyLogin(signature.email) == null;
+        if (signature.name.len != 0 and !lists(person.names.items, signature.name)) {
+            if (own) {
+                must(person.names.insert(a, person.own_names, signature.name));
+                person.own_names += 1;
+            } else must(person.names.append(a, signature.name));
+        }
+        if (!lists(person.emails.items, signature.email)) {
+            if (own) {
+                must(person.emails.insert(a, person.own_emails, signature.email));
+                person.own_emails += 1;
+            } else must(person.emails.append(a, signature.email));
+        }
+    }
+    for (out.items) |*person| person.login = for (person.emails.items) |e| {
+        if (loginOf(e, logins)) |l| break l;
+    } else null;
+    return out.items;
+}
+
+/// The first signature of the person of signature `i`.
+fn root(up: []usize, i: usize) usize {
+    var r = i;
+    while (up[r] != r) r = up[r];
+    return r;
+}
+
+/// Makes the people of signatures `x` and `y` one, led by the first of the two.
+fn join(up: []usize, x: usize, y: usize) void {
+    const rx = root(up, x);
+    const ry = root(up, y);
+    if (rx < ry) up[ry] = rx else up[rx] = ry;
+}
+
+/// Whether `list` holds `text` whatever its case.
+fn lists(list: []const []const u8, text: []const u8) bool {
+    for (list) |item| if (std.ascii.eqlIgnoreCase(item, text)) return true;
+    return false;
+}
+
+/// The login on the default mirror's forge the issues name for `email`, whatever its case.
+fn loginOf(email: []const u8, logins: []const t.Login) ?[]const u8 {
+    for (logins) |l| if (std.ascii.eqlIgnoreCase(l.email, email)) return l.login;
+    return null;
+}
+
+/// The login a forge's noreply address holds: of GitHub's `login@users.noreply.github.com` and
+/// `12345+login@users.noreply.github.com`, as GitHub Desktop's `parseStealthEmail` reads them, also of
+/// an enterprise server's `users.noreply.` host, and of Forgejo's and Gitea's
+/// `login@noreply.codeberg.org`. Null for another address.
+fn noreplyLogin(email: []const u8) ?[]const u8 {
+    const at = std.mem.findScalarLast(u8, email, '@') orelse return null;
+    const host = email[at + 1 ..];
+    if (!std.ascii.startsWithIgnoreCase(host, "users.noreply.") and !std.ascii.startsWithIgnoreCase(host, "noreply."))
+        return null;
+    const local = email[0..at];
+    const plus = std.mem.findScalar(u8, local, '+') orelse return if (local.len != 0) local else null;
+    for (local[0..plus]) |c| if (!std.ascii.isDigit(c)) return null;
+    return if (plus + 1 < local.len) local[plus + 1 ..] else null;
+}
+
+/// The letters and digits of `text`, lower case, its other bytes of ASCII left out.
+fn letters(a: Allocator, text: []const u8) []const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (text) |c| if (c >= 0x80 or std.ascii.isAlphanumeric(c)) must(out.append(a, std.ascii.toLower(c)));
+    return out.items;
 }
 
 test "the commit form names every prefix but a person's and a changed file, an issue's text every one and a file" {
@@ -409,6 +541,54 @@ test "a file is ranked as `fuzzy` ranks its path, a changed one first of those a
     var many: [most + 5]t.TreeEntry = undefined;
     for (&many, 0..) |*entry, i| entry.* = .{ .path = must(a.print("f{d}", .{i})) };
     try std.testing.expectEqual(most, files(a, &.{}, &many, "f", true).len);
+}
+
+test "a person with several e-mails is one row, found by any of their names and e-mails" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const expectEqual = std.testing.expectEqual;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const signatures: []const Signature = &.{
+        .{ .name = "janbeelte", .email = "janbeelte@noreply.codeberg.org" },
+        .{ .name = "Linus Torvalds", .email = "linus@example.com" },
+        .{ .name = "JanBeelte", .email = "JanBeelte@users.noreply.github.com" },
+        .{ .name = "Jan Beelte", .email = "jan@beeltek.eu" },
+        // A login of GitHub's noreply address against a name, and an assignment by e-mail alone.
+        .{ .name = "", .email = "12345+ada@users.noreply.github.com" },
+        .{ .name = "Ada", .email = "ada@example.com" },
+        .{ .name = "", .email = "JAN@beeltek.eu" },
+    };
+    const all = listed(a, signatures, &.{}, "");
+    try expectEqual(3, all.len);
+    // Named by the name and the e-mail of their own address.
+    try expectEqualStrings("Ada", all[0].insert);
+    try expectEqualStrings("ada@example.com", all[0].detail);
+    try expectEqualStrings("Jan Beelte", all[1].insert);
+    try expectEqualStrings("jan@beeltek.eu", all[1].detail);
+    try expectEqualStrings("Linus Torvalds", all[2].insert);
+    // Each of the e-mails and names finds the one row, showing the e-mail typed.
+    for ([_][]const u8{ "janbeelte@noreply", "JanBeelte@users", "jan@beeltek", "JanBeelte", "Jan Be" }) |typed| {
+        const found = listed(a, signatures, &.{}, typed);
+        try expectEqual(1, found.len);
+        try expectEqualStrings("Jan Beelte", found[0].insert);
+    }
+    try expectEqualStrings("janbeelte@noreply.codeberg.org", listed(a, signatures, &.{}, "noreply.codeberg")[0].detail);
+    // A login the issues know for any of the e-mails is inserted.
+    const logins: []const t.Login = &.{.{ .email = "janbeelte@users.noreply.github.com", .login = "JanBeelte" }};
+    const by_login = listed(a, signatures, logins, "jan");
+    try expectEqual(1, by_login.len);
+    try expectEqualStrings("@JanBeelte", by_login[0].insert);
+    try expectEqualStrings("Jan Beelte <jan@beeltek.eu>", by_login[0].detail);
+}
+
+test "a forge's noreply address holds a login" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("janbeelte", noreplyLogin("janbeelte@noreply.codeberg.org").?);
+    try expectEqualStrings("JanBeelte", noreplyLogin("JanBeelte@users.noreply.github.com").?);
+    try expectEqualStrings("login", noreplyLogin("12345+login@users.noreply.github.com").?);
+    try std.testing.expectEqual(null, noreplyLogin("jan@beeltek.eu"));
+    try std.testing.expectEqual(null, noreplyLogin("a+b@users.noreply.github.com"));
 }
 
 test "the word at the caret starts with a trigger where a word starts" {
