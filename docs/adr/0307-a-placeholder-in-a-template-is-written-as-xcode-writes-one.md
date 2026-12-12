@@ -2,7 +2,7 @@
 
 ## What a person sees
 
-**What happens now.** A commit template is one text. The template a new installation has,
+**Without it.** A commit template is one text. The template a new installation has,
 Conventional Commits, marks what the person is to fill in with angle brackets,
 `<type>(<optional scope>): <description>`, and the settings say under the template's Message
 that "Text in <angle brackets> is yours to replace". The brackets mean nothing to GitDesk: a
@@ -18,7 +18,7 @@ snippets and completions: one is written `<#name#>`, is drawn as a rounded token
 alone, is selected whole by a click, is replaced by what is typed, and Tab moves to the next;
 one left in the source is an error when it is built.
 
-**What is recommended.** Three choices, of which the first is hard to undo:
+**What is decided.** Three choices, of which the first is hard to undo:
 
 1. *A placeholder is written `<#name#>`,* as Xcode writes one, in a template's Message and in
    git's template file: `<#` and `#>` on one line, with a name between them that is not empty
